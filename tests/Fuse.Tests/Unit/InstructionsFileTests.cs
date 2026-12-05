@@ -112,6 +112,21 @@ public class InstructionsFileTests
     }
 
     [Fact]
+    public void The_section_names_navigation_and_refactoring_with_preview_by_default()
+    {
+        Assert.Contains("Navigate and refactor", InstructionsFile.Section, StringComparison.Ordinal);
+        Assert.Contains("fuse outline", InstructionsFile.Section, StringComparison.Ordinal);
+        Assert.Contains("fuse refs", InstructionsFile.Section, StringComparison.Ordinal);
+        Assert.Contains("fuse refactor", InstructionsFile.Section, StringComparison.Ordinal);
+        Assert.Contains("rename", InstructionsFile.Section, StringComparison.Ordinal);
+        Assert.Contains("move", InstructionsFile.Section, StringComparison.Ordinal);
+        Assert.Contains("adjust-namespaces", InstructionsFile.Section, StringComparison.Ordinal);
+        Assert.Contains("fix-usings", InstructionsFile.Section, StringComparison.Ordinal);
+        Assert.Contains("batch", InstructionsFile.Section, StringComparison.Ordinal);
+        Assert.Contains("--apply", InstructionsFile.Section, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Init_without_the_option_writes_no_instruction_file()
     {
         using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string> { ["App/App.csproj"] = "<Project />" });

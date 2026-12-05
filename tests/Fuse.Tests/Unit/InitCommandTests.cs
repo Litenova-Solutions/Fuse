@@ -77,7 +77,7 @@ public class InitCommandTests
         var commands = post.SelectMany(g => g!["hooks"]!.AsArray()).Select(h => h!["command"]!.GetValue<string>()).ToList();
         Assert.Equal(["prettier --write", "fuse hook claude post-edit"], commands);
         var allow = settings["permissions"]!["allow"]!.AsArray().Select(r => r!.GetValue<string>()).ToList();
-        Assert.Equal(["Bash(dotnet test:*)", "Read", "Bash(fuse test:*)"], allow);
+        Assert.Equal(["Bash(dotnet test:*)", "Read", "Bash(fuse test:*)", "Bash(fuse outline:*)", "Bash(fuse refs:*)"], allow);
     }
 
     [Fact]
@@ -115,6 +115,61 @@ public class InitCommandTests
         Init(repo);
         var allow = Json(repo, ".claude/settings.json")["permissions"]!["allow"]!.AsArray().Select(r => r!.GetValue<string>());
         Assert.Equal(["Read"], allow);
+    }
+
+    [Fact]
+    public void A_dotnet_build_allowance_adds_fuse_build_outline_and_refs_but_not_fuse_test()
+    {
+        using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string>
+        {
+            ["App/App.csproj"] = "<Project />",
+            [".claude/settings.json"] = """{ "permissions": { "allow": [ "Bash(dotnet build --no-restore:*)" ] } }""",
+        });
+        Init(repo);
+        var allow = Json(repo, ".claude/settings.json")["permissions"]!["allow"]!.AsArray().Select(r => r!.GetValue<string>());
+        Assert.Equal(["Bash(dotnet build --no-restore:*)", "Bash(fuse build:*)", "Bash(fuse outline:*)", "Bash(fuse refs:*)"], allow);
+    }
+
+    [Fact]
+    public void A_blanket_dotnet_allowance_adds_build_test_outline_and_refs()
+    {
+        using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string>
+        {
+            ["App/App.csproj"] = "<Project />",
+            [".claude/settings.json"] = """{ "permissions": { "allow": [ "Bash(dotnet:*)" ] } }""",
+        });
+        Assert.Equal(0, Init(repo));
+        Assert.Equal(0, Init(repo));
+        var allow = Json(repo, ".claude/settings.json")["permissions"]!["allow"]!.AsArray().Select(r => r!.GetValue<string>());
+        Assert.Equal(["Bash(dotnet:*)", "Bash(fuse build:*)", "Bash(fuse test:*)", "Bash(fuse outline:*)", "Bash(fuse refs:*)"], allow);
+    }
+
+    [Fact]
+    public void A_refactor_command_is_never_added_to_permissions()
+    {
+        using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string>
+        {
+            ["App/App.csproj"] = "<Project />",
+            [".claude/settings.json"] = """{ "permissions": { "allow": [ "Bash(dotnet:*)" ] } }""",
+        });
+        Init(repo);
+        var allow = Json(repo, ".claude/settings.json")["permissions"]!["allow"]!.AsArray().Select(r => r!.GetValue<string>());
+        Assert.DoesNotContain("Bash(fuse refactor:*)", allow);
+    }
+
+    [Fact]
+    public void The_vs_code_summary_names_all_five_mcp_tools()
+    {
+        using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string>
+        {
+            ["App/App.csproj"] = "<Project />",
+            [".vscode/settings.json"] = "{}",
+        });
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        Assert.Equal(0, InitCommand.Run(repo.Root.Path, output, error));
+        foreach (var tool in new[] { "fuse_check", "fuse_test", "fuse_build", "fuse_inspect", "fuse_refactor" })
+            Assert.Contains(tool, output.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -272,7 +327,7 @@ public class InitCommandTests
         });
         Assert.Equal(0, Init(repo));
         var allow = Json(repo, ".claude/settings.json")["permissions"]!["allow"]!.AsArray().Select(r => r!.ToJsonString()).ToList();
-        Assert.Equal(["7", "\"Bash(dotnet build:*)\"", "\"Bash(fuse build:*)\""], allow);
+        Assert.Equal(["7", "\"Bash(dotnet build:*)\"", "\"Bash(fuse build:*)\"", "\"Bash(fuse outline:*)\"", "\"Bash(fuse refs:*)\""], allow);
     }
 
     [Fact]

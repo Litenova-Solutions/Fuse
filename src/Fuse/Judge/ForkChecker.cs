@@ -10,6 +10,7 @@ using Fuse.Check.Pipeline;
 using Fuse.Graph;
 using Fuse.Paths;
 using Fuse.Workspace.Generations;
+using Fuse.Workspace.Views;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Text;
 namespace Fuse.Judge;
@@ -32,7 +33,8 @@ internal static class ForkChecker
         CandidateBinding binding,
         CancellationToken cancellationToken)
     {
-        var forkGeneration = generation with { Current = fork };
+        var unsummarized = ViewSummaryApplicator.UnsummarizeForProjects(fork, generation.SourceCurrent, AffectedIds(generation, targets));
+        var forkGeneration = generation with { Current = unsummarized };
         var context = new CheckContext(AnalyzerRun.Full, reuse: false);
         introduced.BeginContext(context);
         var errors = new ConcurrentBag<CompilerError>();
@@ -41,11 +43,11 @@ internal static class ForkChecker
             new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = cancellationToken },
             async (target, ct) =>
             {
-                foreach (var error in await introduced.InFileOfAsync(fork, target, forkGeneration, context, ct).ConfigureAwait(false))
+                foreach (var error in await introduced.InFileOfAsync(unsummarized, target, forkGeneration, context, ct).ConfigureAwait(false))
                     errors.Add(error);
             }).ConfigureAwait(false);
 
-        var (changed, breaks) = await DeclarationChangesAsync(targets, generation.Baseline, fork, cancellationToken).ConfigureAwait(false);
+        var (changed, breaks) = await DeclarationChangesAsync(targets, generation.Baseline, unsummarized, cancellationToken).ConfigureAwait(false);
         Reach reach = new Reach.None();
         if (changed.Count > 0)
         {
@@ -73,6 +75,21 @@ internal static class ForkChecker
         }
 
         return bases;
+    }
+
+    /// <summary>The projects that own <paramref name="targets"/> and their transitive dependents, as the unsummarized view holds them, so a fork binds them from source.</summary>
+    private static HashSet<ProjectId> AffectedIds(Generation generation, IReadOnlyList<RepoPath> targets)
+    {
+        var owners = targets.SelectMany(generation.Graph.OwnersOf).DistinctBy(n => n.Path).ToList();
+        var dependents = owners.SelectMany(generation.Graph.DependentsOf).DistinctBy(n => n.Path).ToList();
+        var ids = new HashSet<ProjectId>();
+        foreach (var node in owners.Concat(dependents))
+        {
+            foreach (var project in RepoWorkspace.ProjectsFor(generation.SourceCurrent, node))
+                ids.Add(project.Id);
+        }
+
+        return ids;
     }
 
     /// <summary>The current view with the buffers' texts, and the files that differ from it.</summary>

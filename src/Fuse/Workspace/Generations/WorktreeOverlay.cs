@@ -432,6 +432,7 @@ internal sealed class WorktreeOverlay : IDisposable
         var current = Views.Current;
         var sourceCurrent = Views.SourceCurrent;
         var baseline = Views.Baseline;
+        var sourceBaseline = Views.SourceBaseline;
         var graph = Projects.Graph;
         var changed = Tracker.Changed;
         var nonSources = Tracker.NonSources;
@@ -442,6 +443,7 @@ internal sealed class WorktreeOverlay : IDisposable
             && ReferenceEquals(published.Current, current)
             && ReferenceEquals(published.SourceCurrent, sourceCurrent)
             && ReferenceEquals(published.Baseline, baseline)
+            && ReferenceEquals(published.SourceBaseline, sourceBaseline)
             && ReferenceEquals(published.Graph, graph)
             && published.Head == head
             && published.ConfigurationGeneration == configuration
@@ -456,6 +458,7 @@ internal sealed class WorktreeOverlay : IDisposable
             current,
             sourceCurrent,
             baseline,
+            sourceBaseline,
             graph,
             [.. changed],
             [.. nonSources],
@@ -477,6 +480,7 @@ internal sealed class WorktreeOverlay : IDisposable
             (Solution?)Views.Current ?? empty,
             Views.TrySourceCurrent ?? empty,
             (Solution?)Views.Baseline ?? empty,
+            Views.TrySourceBaseline ?? empty,
             graph,
             [.. Tracker.Changed],
             [.. Tracker.NonSources],

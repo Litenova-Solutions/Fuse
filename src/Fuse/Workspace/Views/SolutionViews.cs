@@ -113,6 +113,12 @@ internal sealed class SolutionViews
     /// <summary>The unsummarized working-tree view when derived, or null before the first rebuild.</summary>
     internal Solution? TrySourceCurrent => _sources?.Current;
 
+    /// <summary>The loaded projects at HEAD content, without summary substitution.</summary>
+    public Solution SourceBaseline => Sources.Baseline;
+
+    /// <summary>The unsummarized baseline view when derived, or null before the first rebuild.</summary>
+    internal Solution? TrySourceBaseline => _sources?.Baseline;
+
     /// <summary>The loaded projects with every changed file at its HEAD content, with references to projects outside the change cone supplied by their summaries when one is kept.</summary>
     public Solution Baseline => _applicator.SummaryBaseline ?? Sources.Baseline;
 

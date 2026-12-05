@@ -15,6 +15,7 @@ namespace Fuse.Workspace.Generations;
 /// <param name="Current">The loaded projects as they are on disk.</param>
 /// <param name="SourceCurrent">The loaded projects as they are on disk, without summary substitution.</param>
 /// <param name="Baseline">The loaded projects with every changed file at its HEAD content.</param>
+/// <param name="SourceBaseline">The loaded projects at HEAD content, without summary substitution.</param>
 /// <param name="Graph">Every C# project in the repository, as the last evaluation found it.</param>
 /// <param name="Changed">The C# and Razor files that differ from HEAD, including deleted ones.</param>
 /// <param name="NonSources">The files that differ from HEAD and are not sources, including deleted ones.</param>
@@ -28,6 +29,7 @@ internal sealed record Generation(
     Solution Current,
     Solution SourceCurrent,
     Solution Baseline,
+    Solution SourceBaseline,
     RepoGraph Graph,
     IReadOnlyList<RepoPath> Changed,
     IReadOnlyList<RepoPath> NonSources,

@@ -1,6 +1,10 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Fuse.Check.Model;
 using Fuse.Protocol.Analysis;
+using Fuse.Protocol.Check;
+using Fuse.Protocol.Navigation;
+using Fuse.Protocol.Refactor;
 using Fuse.Protocol.Requests;
 using Fuse.Protocol.Transport;
 namespace Fuse.Tests.Unit;
@@ -19,6 +23,10 @@ public partial class ProtocolJsonTests
         new EngineRequest.CheckFiles(["Lib/Calc.cs", "App/Program.cs"], WaitForLoad: true),
         new EngineRequest.PlanAffectedTests(),
         new EngineRequest.PlanAllTests(),
+        new EngineRequest.Outline(new OutlineRequest(["Lib/Calc.cs", "App/Program.cs"], Project: "Lib", TypesOnly: true)),
+        new EngineRequest.SymbolRefs(new SymbolRefsRequest(new SymbolTargetSpec.BySymbol("Lib.Calc.Add"))),
+        new EngineRequest.PlanRefactor(new RefactorPlanRequest(new RefactorOpSpec.Rename(new SymbolTargetSpec.BySymbol("Lib.Calc.Add"), "Sum", KeepFileName: true))),
+        new EngineRequest.RecordSessionEdits("session-1", ["Lib/Calc.cs"]),
     ];
 
     [Fact]
@@ -111,6 +119,233 @@ public partial class ProtocolJsonTests
 
         Assert.True(read.LeaveOutCompilationWide);
         Assert.Equal(50_000, read.WaitMs);
+    }
+
+    [Fact]
+    public void A_symbol_target_at_a_source_location_reads_back_with_its_line_and_column()
+    {
+        var line = ProtocolJson.Serialize(new EngineRequest.SymbolRefs(
+            new SymbolRefsRequest(new SymbolTargetSpec.AtLocation("Lib/Calc.cs", 5, 17), IncludeImplementations: false, MaxReferences: 20)));
+
+        Assert.Contains("\"by\":\"AtLocation\"", line, StringComparison.Ordinal);
+        var read = Assert.IsType<EngineRequest.SymbolRefs>(ProtocolJson.ReadRequest(line));
+        var target = Assert.IsType<SymbolTargetSpec.AtLocation>(read.Spec.Target);
+        Assert.Equal(("Lib/Calc.cs", 5, 17), (target.Path, target.Line, target.Column));
+        Assert.False(read.Spec.IncludeImplementations);
+        Assert.Equal(20, read.Spec.MaxReferences);
+    }
+
+    [Fact]
+    public void A_symbol_target_by_symbol_name_reads_back_with_its_qualified_name()
+    {
+        var line = ProtocolJson.Serialize(new EngineRequest.SymbolRefs(new SymbolRefsRequest(new SymbolTargetSpec.BySymbol("Lib.Calc.Add"))));
+
+        Assert.Contains("\"by\":\"BySymbol\"", line, StringComparison.Ordinal);
+        var read = Assert.IsType<EngineRequest.SymbolRefs>(ProtocolJson.ReadRequest(line));
+        Assert.Equal("Lib.Calc.Add", Assert.IsType<SymbolTargetSpec.BySymbol>(read.Spec.Target).QualifiedName);
+        // A request that names neither optional field reads them as their defaults.
+        Assert.True(read.Spec.IncludeImplementations);
+        Assert.Equal(100, read.Spec.MaxReferences);
+    }
+
+    [Fact]
+    public void A_symbol_target_by_file_reads_back_with_its_path()
+    {
+        var line = ProtocolJson.Serialize(new EngineRequest.SymbolRefs(new SymbolRefsRequest(new SymbolTargetSpec.ByFile("Lib/Calc.cs"))));
+
+        Assert.Contains("\"by\":\"ByFile\"", line, StringComparison.Ordinal);
+        var read = Assert.IsType<EngineRequest.SymbolRefs>(ProtocolJson.ReadRequest(line));
+        Assert.Equal("Lib/Calc.cs", Assert.IsType<SymbolTargetSpec.ByFile>(read.Spec.Target).Path);
+    }
+
+    [Fact]
+    public void A_refactor_operation_names_its_kind_and_reads_back_as_it_was_written()
+    {
+        RefactorOpSpec[] operations =
+        [
+            new RefactorOpSpec.Rename(new SymbolTargetSpec.BySymbol("Lib.Calc.Add"), "Sum"),
+            new RefactorOpSpec.Move(["Lib/Calc.cs"], "Lib/Core"),
+            new RefactorOpSpec.AdjustNamespaces(["Lib"]),
+            new RefactorOpSpec.FixUsings(["Lib/Calc.cs"]),
+            new RefactorOpSpec.Batch([new RefactorOpSpec.FixUsings(["Lib/Calc.cs"])]),
+        ];
+
+        foreach (var operation in operations)
+        {
+            var line = ProtocolJson.Serialize(new EngineRequest.PlanRefactor(new RefactorPlanRequest(operation, Session: "session-1", IncludeDiff: true)));
+
+            Assert.Contains($"\"op\":\"{operation.GetType().Name}\"", line, StringComparison.Ordinal);
+            var read = Assert.IsType<EngineRequest.PlanRefactor>(ProtocolJson.ReadRequest(line));
+            Assert.Equal(operation.GetType(), read.Spec.Operation.GetType());
+            Assert.Equal(("session-1", true), (read.Spec.Session, read.Spec.IncludeDiff));
+        }
+    }
+
+    [Fact]
+    public void A_rename_reads_back_with_its_target_name_and_flags()
+    {
+        var line = ProtocolJson.Serialize(new EngineRequest.PlanRefactor(new RefactorPlanRequest(new RefactorOpSpec.Rename(
+            new SymbolTargetSpec.AtLocation("Lib/Calc.cs", 5, 17), "Sum", KeepFileName: true, RenameOverloads: true, RenameInComments: true))));
+
+        var read = Assert.IsType<EngineRequest.PlanRefactor>(ProtocolJson.ReadRequest(line));
+        var rename = Assert.IsType<RefactorOpSpec.Rename>(read.Spec.Operation);
+        Assert.Equal("Sum", rename.NewName);
+        Assert.True(rename.KeepFileName);
+        Assert.True(rename.RenameOverloads);
+        Assert.True(rename.RenameInComments);
+        Assert.Equal("Lib/Calc.cs", Assert.IsType<SymbolTargetSpec.AtLocation>(rename.Target).Path);
+        // A plan request that names neither optional field reads them as their defaults.
+        Assert.Null(read.Spec.Session);
+        Assert.False(read.Spec.IncludeDiff);
+    }
+
+    [Fact]
+    public void A_batched_refactor_reads_back_with_its_operations_in_order()
+    {
+        var line = ProtocolJson.Serialize(new EngineRequest.PlanRefactor(new RefactorPlanRequest(new RefactorOpSpec.Batch(
+        [
+            new RefactorOpSpec.Move(["Lib/Calc.cs"], "Lib/Core"),
+            new RefactorOpSpec.FixUsings(["Lib"]),
+        ]))));
+
+        var batch = Assert.IsType<RefactorOpSpec.Batch>(Assert.IsType<EngineRequest.PlanRefactor>(ProtocolJson.ReadRequest(line)).Spec.Operation);
+
+        Assert.Equal(2, batch.Operations.Length);
+        var move = Assert.IsType<RefactorOpSpec.Move>(batch.Operations[0]);
+        Assert.Equal(("Lib/Calc.cs", "Lib/Core", true), (Assert.Single(move.Sources), move.Destination, move.UpdateNamespace));
+        Assert.Equal(["Lib"], Assert.IsType<RefactorOpSpec.FixUsings>(batch.Operations[1]).Paths);
+    }
+
+    [Fact]
+    public void An_outline_request_without_its_optional_fields_reads_them_as_their_defaults()
+    {
+        var read = Assert.IsType<EngineRequest.Outline>(ProtocolJson.ReadRequest("""{"request":"Outline","spec":{"paths":["Lib/Calc.cs"]}}"""));
+
+        Assert.Equal(["Lib/Calc.cs"], read.Spec.Paths);
+        Assert.Null(read.Spec.Project);
+        Assert.False(read.Spec.TypesOnly);
+    }
+
+    [Fact]
+    public void A_session_edit_record_carries_its_session_and_paths()
+    {
+        var line = ProtocolJson.Serialize(new EngineRequest.RecordSessionEdits("session-1", ["Lib/Calc.cs", "App/Report.cs"]));
+
+        var read = Assert.IsType<EngineRequest.RecordSessionEdits>(ProtocolJson.ReadRequest(line));
+
+        Assert.Equal("session-1", read.Session);
+        Assert.Equal(["Lib/Calc.cs", "App/Report.cs"], read.Paths);
+    }
+
+    [Fact]
+    public void An_outline_answer_reads_back_with_its_files_declarations_and_members()
+    {
+        var report = new OutlineReport(
+            TypesOnly: false,
+            FileCount: 1,
+            TypeCount: 1,
+            ElapsedMs: 12,
+            Files:
+            [
+                new OutlinedFile("Lib/Calc.cs", "Lib",
+                [
+                    new OutlinedDeclaration("class", "public class Calc", 3, DocSummary: "Adds and multiplies.", Attributes: ["[Obsolete]"],
+                        Members: [new OutlinedDeclaration("method", "public int Add(int a, int b)", 5)]),
+                ]),
+            ]);
+
+        var read = Assert.IsType<EngineResponse.OutlineAnswered>(ProtocolJson.ReadResponse(ProtocolJson.Serialize(new EngineResponse.OutlineAnswered(report)))).Report;
+
+        Assert.Equal((false, 1, 1, 12L), (read.TypesOnly, read.FileCount, read.TypeCount, read.ElapsedMs));
+        var file = Assert.Single(read.Files);
+        Assert.Equal(("Lib/Calc.cs", "Lib"), (file.Path, file.Namespace));
+        var declaration = Assert.Single(file.Declarations);
+        Assert.Equal(("class", "public class Calc", 3), (declaration.Kind, declaration.Signature, declaration.Line));
+        Assert.Equal("Adds and multiplies.", declaration.DocSummary);
+        Assert.NotNull(declaration.Attributes);
+        Assert.Equal(["[Obsolete]"], declaration.Attributes);
+        Assert.NotNull(declaration.Members);
+        Assert.Equal("public int Add(int a, int b)", Assert.Single(declaration.Members).Signature);
+    }
+
+    [Fact]
+    public void A_symbol_refs_answer_reads_back_with_its_definitions_implementations_and_references()
+    {
+        var definition = new ReportedSymbolLocation("Lib/Calc.cs", 5, 17, "Lib", "definition", "public int Add(int a, int b) => a + b;");
+        var call = definition with { Kind = "call", Line = 9 };
+        var report = new SymbolRefsReport("method", "Lib.Calc.Add(int, int)", "Lib", "Adds two numbers.", [definition], [definition], [call], TotalReferenceCount: 7, ElapsedMs: 33);
+
+        var read = Assert.IsType<EngineResponse.SymbolRefsAnswered>(ProtocolJson.ReadResponse(ProtocolJson.Serialize(new EngineResponse.SymbolRefsAnswered(report)))).Report;
+
+        Assert.Equal(("method", "Lib.Calc.Add(int, int)", "Lib", "Adds two numbers.", 7, 33L), (read.SymbolKind, read.DisplayName, read.OwningProject, read.DocSummary, read.TotalReferenceCount, read.ElapsedMs));
+        Assert.Equal("definition", Assert.Single(read.Definitions).Kind);
+        Assert.Equal("definition", Assert.Single(read.Implementations).Kind);
+        var reference = Assert.Single(read.References);
+        Assert.Equal(("call", 9), (reference.Kind, reference.Line));
+    }
+
+    [Fact]
+    public void A_refactor_plan_reads_back_with_its_moves_edits_conflicts_and_diff()
+    {
+        var baseSha256 = new string('a', 64);
+        var plan = new RefactorPlanReport(
+            IsClean: false,
+            Summary: "One file moves and one method is renamed.",
+            Moves: [new PlannedMove("Lib/Calc.cs", "Lib/Core/Calc.cs", baseSha256)],
+            Edits: [new PlannedEdit("Lib/Core/Calc.cs", baseSha256, [new TextSpanEdit(10, 3, "Sum"), new TextSpanEdit(40, 0, " // renamed")])],
+            Deletes: ["Lib/Old.cs"],
+            Conflicts: [new ReportedRefactorConflict("SurfaceGuard", "Lib/Calc.cs", "the public surface of Lib changes")],
+            IntroducedErrors: [new ReportedError(new CompilerError("Lib/Core/Calc.cs", 7, 9, "CS0103", "The name 'Add' does not exist.", false))],
+            OtherFileMentions: ["docs/calc.md"],
+            UnifiedDiff: "diff --git a/Lib/Calc.cs b/Lib/Core/Calc.cs\n",
+            ElapsedMs: 42);
+
+        var line = ProtocolJson.Serialize(new EngineResponse.RefactorPlanned(plan));
+        var read = Assert.IsType<EngineResponse.RefactorPlanned>(ProtocolJson.ReadResponse(line)).Plan;
+
+        Assert.False(read.IsClean);
+        Assert.Equal("One file moves and one method is renamed.", read.Summary);
+        var move = Assert.Single(read.Moves);
+        Assert.Equal(("Lib/Calc.cs", "Lib/Core/Calc.cs", baseSha256), (move.SourcePath, move.TargetPath, move.BaseSha256));
+        var edit = Assert.Single(read.Edits);
+        Assert.Equal(("Lib/Core/Calc.cs", baseSha256), (edit.Path, edit.BaseSha256));
+        Assert.Equal([new TextSpanEdit(10, 3, "Sum"), new TextSpanEdit(40, 0, " // renamed")], edit.Edits);
+        Assert.Equal(["Lib/Old.cs"], read.Deletes);
+        Assert.Equal("SurfaceGuard", Assert.Single(read.Conflicts).Kind);
+        Assert.Equal("CS0103", Assert.Single(read.IntroducedErrors).Error.Id);
+        Assert.Equal(["docs/calc.md"], read.OtherFileMentions);
+        Assert.Equal("diff --git a/Lib/Calc.cs b/Lib/Core/Calc.cs\n", read.UnifiedDiff);
+        Assert.Equal(42L, read.ElapsedMs);
+    }
+
+    [Fact]
+    public void A_refactor_plan_without_a_diff_leaves_it_off_the_line()
+    {
+        var plan = new RefactorPlanReport(true, "Clean.", [], [], [], [], [], [], UnifiedDiff: null, ElapsedMs: 3);
+
+        var line = ProtocolJson.Serialize(new EngineResponse.RefactorPlanned(plan));
+
+        Assert.DoesNotContain("unifiedDiff", line, StringComparison.Ordinal);
+        Assert.Null(Assert.IsType<EngineResponse.RefactorPlanned>(ProtocolJson.ReadResponse(line)).Plan.UnifiedDiff);
+    }
+
+    [Fact]
+    public void Two_hundred_planned_edits_round_trip_within_the_pipe_line_limit()
+    {
+        var baseSha256 = new string('a', 64);
+        var edits = Enumerable.Range(0, 200)
+            .Select(i => new PlannedEdit($"Lib/File{i}.cs", baseSha256, [new TextSpanEdit(i, 3, "Renamed" + i + new string('x', 200))]))
+            .ToArray();
+        var plan = new RefactorPlanReport(true, "Two hundred files edited.", [], edits, [], [], [], [], UnifiedDiff: null, ElapsedMs: 5);
+
+        var line = ProtocolJson.Serialize(new EngineResponse.RefactorPlanned(plan));
+
+        Assert.True(line.Length < PipeLineReader.MaxLineBytes, $"the plan line is {line.Length} characters, under the pipe limit of {PipeLineReader.MaxLineBytes}.");
+        var read = Assert.IsType<EngineResponse.RefactorPlanned>(ProtocolJson.ReadResponse(line)).Plan;
+        Assert.Equal(200, read.Edits.Length);
+        var last = read.Edits[199];
+        Assert.Equal("Lib/File199.cs", last.Path);
+        Assert.Equal("Renamed199" + new string('x', 200), Assert.Single(last.Edits).NewText);
     }
 
     [Fact]

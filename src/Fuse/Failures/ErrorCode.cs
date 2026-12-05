@@ -35,4 +35,10 @@ internal enum ErrorCode
 
     /// <summary>The engine is busy: its scheduler or its memory budget refused the request, with its queue position and an estimated wait.</summary>
     Busy,
+
+    /// <summary>A navigation or refactoring target named no symbol in the loaded projects.</summary>
+    SymbolNotFound,
+
+    /// <summary>A navigation or refactoring target matched two or more symbols; use --at with one candidate location.</summary>
+    AmbiguousSymbol,
 }

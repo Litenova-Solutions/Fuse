@@ -8,6 +8,8 @@ using Fuse.Failures;
 using Fuse.Judge.Model;
 using Fuse.Paths;
 using Fuse.Workspace.Generations;
+using Fuse.Workspace.Views;
+using Microsoft.CodeAnalysis;
 namespace Fuse.Judge;
 
 /// <summary>
@@ -107,9 +109,13 @@ internal sealed class CandidateJudge
         var buffers = new Dictionary<RepoPath, string?>(bases);
         if (TryApply(prepared, buffers) is { } conflict)
             return Conflicted(prepared.Spec.Name, conflict, timer);
-        var (fork, touched) = await ForkChecker.ForkAsync(generation.Current, generation.Graph, buffers, cancellationToken).ConfigureAwait(false);
+        var affectedPaths = prepared.Files.SelectMany(f => f.Target is { } target ? new[] { f.Path, target } : new[] { f.Path }).ToList();
+        var affectedIds = AffectedIds(generation, affectedPaths);
+        var unsummarized = ViewSummaryApplicator.UnsummarizeForProjects(generation.Current, generation.SourceCurrent, affectedIds);
+        var unsummarizedBaseline = ViewSummaryApplicator.UnsummarizeForProjects(generation.Baseline, generation.SourceBaseline, affectedIds);
+        var (fork, touched) = await ForkChecker.ForkAsync(unsummarized, generation.Graph, buffers, cancellationToken).ConfigureAwait(false);
         var owned = touched.Where(p => generation.Graph.OwnersOf(p).Count > 0).ToList();
-        var (errors, reach, breaks) = await ForkChecker.CheckForkAsync(fork, generation, owned, introduced, reacher, binding, cancellationToken).ConfigureAwait(false);
+        var (errors, reach, breaks) = await ForkChecker.CheckForkAsync(fork, generation with { Baseline = unsummarizedBaseline }, owned, introduced, reacher, binding, cancellationToken).ConfigureAwait(false);
         var ordered = errors.Distinct().OrderBy(e => e.Path, StringComparer.Ordinal).ThenBy(e => e.Line).ThenBy(e => e.Column).ToList();
         var reported = CauseLines.Attach(ordered, reach, _root, owned).Take(MaxReportedErrors).Select(Score).ToArray();
         return new CandidateScore(
@@ -156,9 +162,13 @@ internal sealed class CandidateJudge
                 conflictByIndex[i] = Conflicted(prepared[i].Spec.Name, conflict, timer);
         }
 
-        var (fork, touched) = await ForkChecker.ForkAsync(generation.Current, generation.Graph, buffers, cancellationToken).ConfigureAwait(false);
+        var combinedPaths = prepared.SelectMany(p => p.Files.SelectMany(f => f.Target is { } target ? new[] { f.Path, target } : new[] { f.Path })).ToList();
+        var combinedIds = AffectedIds(generation, combinedPaths);
+        var combinedBase = ViewSummaryApplicator.UnsummarizeForProjects(generation.Current, generation.SourceCurrent, combinedIds);
+        var combinedBaseline = ViewSummaryApplicator.UnsummarizeForProjects(generation.Baseline, generation.SourceBaseline, combinedIds);
+        var (fork, touched) = await ForkChecker.ForkAsync(combinedBase, generation.Graph, buffers, cancellationToken).ConfigureAwait(false);
         var owned = touched.Where(p => generation.Graph.OwnersOf(p).Count > 0).ToList();
-        var (errors, reach, breaks) = await ForkChecker.CheckForkAsync(fork, generation, owned, introduced, reacher, binding, cancellationToken).ConfigureAwait(false);
+        var (errors, reach, breaks) = await ForkChecker.CheckForkAsync(fork, generation with { Baseline = combinedBaseline }, owned, introduced, reacher, binding, cancellationToken).ConfigureAwait(false);
         var ordered = errors.Distinct().OrderBy(e => e.Path, StringComparer.Ordinal).ThenBy(e => e.Line).ThenBy(e => e.Column).ToList();
         var reported = CauseLines.Attach(ordered, reach, _root, owned).Take(MaxReportedErrors).Select(Score).ToArray();
         var ranked = new List<CandidateScore>(prepared.Count);
@@ -237,6 +247,21 @@ internal sealed class CandidateJudge
             if (totalBytes > budget.MaxTotalDiffBytes)
                 throw new FuseException(ErrorCode.InvalidPath, $"the candidates hold {totalBytes} bytes of diff, more than the 8 MB a judge call scores; name fewer or shorten the diffs");
         }
+    }
+
+    /// <summary>The projects that own <paramref name="paths"/> and their transitive dependents, as the unsummarized view holds them, so a fork binds them from source.</summary>
+    private static HashSet<ProjectId> AffectedIds(Generation generation, IReadOnlyList<RepoPath> paths)
+    {
+        var owners = paths.SelectMany(generation.Graph.OwnersOf).DistinctBy(n => n.Path).ToList();
+        var dependents = owners.SelectMany(generation.Graph.DependentsOf).DistinctBy(n => n.Path).ToList();
+        var ids = new HashSet<ProjectId>();
+        foreach (var node in owners.Concat(dependents))
+        {
+            foreach (var project in RepoWorkspace.ProjectsFor(generation.SourceCurrent, node))
+                ids.Add(project.Id);
+        }
+
+        return ids;
     }
 
     /// <summary>Pins a generation with the touched files' owners and their dependents loaded, so every fork binds from it.</summary>

@@ -38,6 +38,31 @@ public class CandidateJudgeTests
     }
 
     [Fact]
+    public async Task A_signature_break_is_detected_when_summaries_are_warmed()
+    {
+        await using var engine = await InProcessEngine.StartAsync();
+        engine.Workspace.UseSummaries = true;
+        await engine.CheckAsync("App/Report.cs");
+        var cancellationToken = TestContext.Current.CancellationToken;
+        foreach (var node in engine.Workspace.Graph.Projects.ToList())
+            await engine.Workspace.EmitSummaryAsync(node, cancellationToken);
+        await engine.Workspace.RebuildViewsAsync(cancellationToken);
+        var directory = Path.Combine(engine.Repo.Root.SharedStateDirectory, "summaries");
+        Assert.True(Directory.Exists(directory) && Directory.EnumerateFiles(directory, "*.dll", SearchOption.AllDirectories).Any());
+
+        var breaking = PatchFor(engine, "Lib/Calc.cs", "public int Add(", "public int Plus(");
+        var service = new CandidateJudge(engine.Workspace, engine.Repo.Root);
+        var report = await JudgeAsync(service, JudgeMode.Race, new JudgeCandidate("breaking", breaking));
+
+        Assert.True(engine.Workspace.UseSummaries);
+        Assert.False(report.Clean);
+        var verdict = Assert.Single(report.Verdicts);
+        Assert.False(verdict.Compiles);
+        Assert.Contains(verdict.Errors, e => e.Error.Id == "CS1061" && e.Error.Path == "App/Program.cs");
+        Assert.Equal("", FixtureRepo.Run(engine.Repo.Root.Path, "git", "status", "--porcelain"));
+    }
+
+    [Fact]
     public async Task Combine_reports_overlapping_candidates_as_a_conflict()
     {
         await using var engine = await InProcessEngine.StartAsync();

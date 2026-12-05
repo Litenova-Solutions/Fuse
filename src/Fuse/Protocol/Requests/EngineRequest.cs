@@ -33,6 +33,10 @@ namespace Fuse.Protocol.Requests;
 [JsonDerivedType(typeof(Impact), nameof(Impact))]
 [JsonDerivedType(typeof(SessionGuard), nameof(SessionGuard))]
 [JsonDerivedType(typeof(WatchStream), nameof(WatchStream))]
+[JsonDerivedType(typeof(Outline), nameof(Outline))]
+[JsonDerivedType(typeof(SymbolRefs), nameof(SymbolRefs))]
+[JsonDerivedType(typeof(PlanRefactor), nameof(PlanRefactor))]
+[JsonDerivedType(typeof(RecordSessionEdits), nameof(RecordSessionEdits))]
 internal abstract partial record EngineRequest
 {
     private readonly string _buildId = "";

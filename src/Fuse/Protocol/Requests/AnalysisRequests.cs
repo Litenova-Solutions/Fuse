@@ -1,4 +1,6 @@
 using Fuse.Protocol.Analysis;
+using Fuse.Protocol.Navigation;
+using Fuse.Protocol.Refactor;
 namespace Fuse.Protocol.Requests;
 
 internal abstract partial record EngineRequest
@@ -29,6 +31,22 @@ internal abstract partial record EngineRequest
     public sealed record Impact(string[] Paths) : EngineRequest
     {
         /// <summary>Absolute or repository-relative paths to evaluate.</summary>
+        public string[] Paths { get; init; } = Paths ?? [];
+    }
+
+    /// <summary>Returns compact C# symbol outlines for the requested paths or project (<c>fuse outline</c>).</summary>
+    public sealed record Outline(OutlineRequest Spec) : EngineRequest;
+
+    /// <summary>Returns definitions, implementations, overrides, and semantic references for one symbol (<c>fuse refs</c>).</summary>
+    public sealed record SymbolRefs(SymbolRefsRequest Spec) : EngineRequest;
+
+    /// <summary>Plans and verifies a semantic C# refactoring in memory without writing disk (<c>fuse refactor</c>).</summary>
+    public sealed record PlanRefactor(RefactorPlanRequest Spec) : EngineRequest;
+
+    /// <summary>Credits files applied on disk by the client to <paramref name="Session"/>, answered with <see cref="EngineResponse.Acknowledged"/>.</summary>
+    public sealed record RecordSessionEdits(string Session, string[] Paths) : EngineRequest
+    {
+        /// <summary>Repository-relative or absolute paths written by the session.</summary>
         public string[] Paths { get; init; } = Paths ?? [];
     }
 }

@@ -2,6 +2,8 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Fuse.Protocol.Analysis;
 using Fuse.Protocol.Check;
+using Fuse.Protocol.Navigation;
+using Fuse.Protocol.Refactor;
 using Fuse.Protocol.Requests;
 namespace Fuse.Protocol.Transport;
 
@@ -29,6 +31,29 @@ namespace Fuse.Protocol.Transport;
 [JsonSerializable(typeof(WatchEvent.Waiting))]
 [JsonSerializable(typeof(WatchEvent.Line), TypeInfoPropertyName = "WatchEventLine")]
 [JsonSerializable(typeof(FreezeGuardRequest))]
+[JsonSerializable(typeof(OutlineRequest))]
+[JsonSerializable(typeof(OutlineReport))]
+[JsonSerializable(typeof(OutlinedFile))]
+[JsonSerializable(typeof(OutlinedDeclaration))]
+[JsonSerializable(typeof(SymbolTargetSpec))]
+[JsonSerializable(typeof(SymbolTargetSpec.AtLocation))]
+[JsonSerializable(typeof(SymbolTargetSpec.BySymbol))]
+[JsonSerializable(typeof(SymbolTargetSpec.ByFile))]
+[JsonSerializable(typeof(SymbolRefsRequest))]
+[JsonSerializable(typeof(SymbolRefsReport))]
+[JsonSerializable(typeof(ReportedSymbolLocation))]
+[JsonSerializable(typeof(RefactorPlanRequest))]
+[JsonSerializable(typeof(RefactorOpSpec))]
+[JsonSerializable(typeof(RefactorOpSpec.Rename))]
+[JsonSerializable(typeof(RefactorOpSpec.Move))]
+[JsonSerializable(typeof(RefactorOpSpec.AdjustNamespaces))]
+[JsonSerializable(typeof(RefactorOpSpec.FixUsings))]
+[JsonSerializable(typeof(RefactorOpSpec.Batch))]
+[JsonSerializable(typeof(RefactorPlanReport))]
+[JsonSerializable(typeof(PlannedEdit))]
+[JsonSerializable(typeof(PlannedMove))]
+[JsonSerializable(typeof(TextSpanEdit))]
+[JsonSerializable(typeof(ReportedRefactorConflict))]
 internal sealed partial class ProtocolJson : JsonSerializerContext
 {
     private static readonly string BuildIdProperty = JsonNamingPolicy.CamelCase.ConvertName(nameof(Fuse.Protocol.Requests.EngineRequest.BuildId));

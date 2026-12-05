@@ -13,6 +13,7 @@ namespace Fuse.Workspace.Generations;
 /// <param name="Number">How many generations the workspace published before this one, counting from zero.</param>
 /// <param name="Head">The commit the baseline is taken from, or null in a repository without commits.</param>
 /// <param name="Current">The loaded projects as they are on disk.</param>
+/// <param name="SourceCurrent">The loaded projects as they are on disk, without summary substitution.</param>
 /// <param name="Baseline">The loaded projects with every changed file at its HEAD content.</param>
 /// <param name="Graph">Every C# project in the repository, as the last evaluation found it.</param>
 /// <param name="Changed">The C# and Razor files that differ from HEAD, including deleted ones.</param>
@@ -25,6 +26,7 @@ internal sealed record Generation(
     long Number,
     string? Head,
     Solution Current,
+    Solution SourceCurrent,
     Solution Baseline,
     RepoGraph Graph,
     IReadOnlyList<RepoPath> Changed,

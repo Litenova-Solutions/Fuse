@@ -8,13 +8,24 @@ namespace Fuse.Protocol.Transport;
 /// </summary>
 internal sealed class PipeLineReader
 {
+    /// <summary>Maximum UTF-8 byte length accepted for a single pipe line (64 MB).</summary>
+    public const int MaxLineBytes = 64 * 1024 * 1024;
+
     private readonly Stream _stream;
     private readonly byte[] _buffer = new byte[4096];
+    private readonly int _maxLineBytes;
     private int _start;
     private int _end;
 
     /// <param name="stream">The stream to read lines from.</param>
-    public PipeLineReader(Stream stream) => _stream = stream;
+    /// <param name="maxLineBytes">Maximum byte length accepted for one line before refusing.</param>
+    public PipeLineReader(Stream stream, int maxLineBytes = MaxLineBytes)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxLineBytes);
+        _stream = stream;
+        _maxLineBytes = maxLineBytes;
+    }
 
     /// <summary>Reads the next line.</summary>
     /// <returns>The line without its newline, or null when the stream ended before anything of a line was read.</returns>
@@ -28,12 +39,16 @@ internal sealed class PipeLineReader
                 var newline = Array.IndexOf(_buffer, (byte)'\n', _start, _end - _start);
                 if (newline >= 0)
                 {
-                    line.Write(_buffer, _start, newline - _start);
+                    var chunkLength = newline - _start;
+                    EnsureWithinLimit(line.Length, chunkLength);
+                    line.Write(_buffer, _start, chunkLength);
                     _start = newline + 1;
                     return Encoding.UTF8.GetString(line.GetBuffer(), 0, (int)line.Length);
                 }
 
-                line.Write(_buffer, _start, _end - _start);
+                var remaining = _end - _start;
+                EnsureWithinLimit(line.Length, remaining);
+                line.Write(_buffer, _start, remaining);
             }
 
             _start = 0;
@@ -41,5 +56,11 @@ internal sealed class PipeLineReader
             if (_end == 0)
                 return line.Length == 0 ? null : Encoding.UTF8.GetString(line.GetBuffer(), 0, (int)line.Length);
         }
+    }
+
+    private void EnsureWithinLimit(long currentLength, int addedBytes)
+    {
+        if (currentLength + addedBytes > _maxLineBytes)
+            throw new InvalidDataException($"pipe message exceeds the {_maxLineBytes} byte limit");
     }
 }

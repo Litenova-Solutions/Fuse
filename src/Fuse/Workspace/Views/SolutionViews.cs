@@ -107,6 +107,12 @@ internal sealed class SolutionViews
     /// <summary>The loaded projects as they are on disk, with references to projects outside the change cone supplied by their summaries when one is kept.</summary>
     public Solution Current => _applicator.SummaryCurrent ?? Sources.Current;
 
+    /// <summary>The loaded projects as they are on disk, without summary substitution.</summary>
+    public Solution SourceCurrent => Sources.Current;
+
+    /// <summary>The unsummarized working-tree view when derived, or null before the first rebuild.</summary>
+    internal Solution? TrySourceCurrent => _sources?.Current;
+
     /// <summary>The loaded projects with every changed file at its HEAD content, with references to projects outside the change cone supplied by their summaries when one is kept.</summary>
     public Solution Baseline => _applicator.SummaryBaseline ?? Sources.Baseline;
 

@@ -396,10 +396,15 @@ internal sealed class RepoGraph
 
         var assets = project.GetPropertyValue("ProjectAssetsFile");
         var runSettings = evaluations.Select(e => e.GetPropertyValue("RunSettingsFilePath").Trim()).FirstOrDefault(s => s.Length > 0);
+        var projectName = System.IO.Path.GetFileNameWithoutExtension(project.FullPath);
+        var rootNamespace = evaluations.Select(e => e.GetPropertyValue("RootNamespace").Trim()).FirstOrDefault(r => r.Length > 0);
+        if (string.IsNullOrEmpty(rootNamespace))
+            rootNamespace = SanitizeNamespace(projectName);
         return new ProjectNode
         {
             Path = path,
-            Name = System.IO.Path.GetFileNameWithoutExtension(project.FullPath),
+            Name = projectName,
+            RootNamespace = rootNamespace,
             Directory = root.PathOf(dir.TrimEnd(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar)),
             References = [.. references],
             Sources = sources,
@@ -435,4 +440,17 @@ internal sealed class RepoGraph
         return packages.Contains("NUnit") || packages.Contains("NUnit3TestAdapter") ? TestFramework.NUnit : TestFramework.Unknown;
     }
 
+    /// <summary>Sanitizes a fallback project name into a dotted C# namespace when MSBuild reports no <c>RootNamespace</c>.</summary>
+    private static string SanitizeNamespace(string projectName)
+    {
+        var segments = projectName.Split('.', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        for (var i = 0; i < segments.Length; i++)
+        {
+            var chars = segments[i].Select(c => char.IsLetterOrDigit(c) || c == '_' ? c : '_').ToArray();
+            var segment = new string(chars);
+            segments[i] = segment.Length > 0 && char.IsDigit(segment[0]) ? "_" + segment : segment;
+        }
+
+        return string.Join('.', segments);
+    }
 }

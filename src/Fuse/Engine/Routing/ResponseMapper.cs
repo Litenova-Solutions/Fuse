@@ -23,9 +23,20 @@ internal static class ResponseMapper
     /// <summary>The answer to a request that <paramref name="failure"/> ended: its code, and its message, which names the fix.</summary>
     public static EngineResponse Unanswered(FuseException failure) => new EngineResponse.Unanswered(failure.Code, failure.Message);
 
+    /// <summary>One introduced error as the client receives it, with its cause line and optional repair packet.</summary>
+    public static ReportedError ToReportedError(IntroducedError error) => new(
+        error.Error,
+        Reported(error.Cause),
+        error.IsCauseLeftOut)
+    {
+        GeneratedFile = error.GeneratedFile,
+        CausedBy = error.CausedBy,
+        Repair = Repaired(error.Repair),
+    };
+
     /// <summary>A check result as the client receives it, each error carrying the cause to print under it and the repair packet a brief check attached.</summary>
     public static CheckReport Report(CheckResult result) => new(
-        [.. result.Errors.Select(e => new ReportedError(e.Error, Reported(e.Cause), e.IsCauseLeftOut) { GeneratedFile = e.GeneratedFile, CausedBy = e.CausedBy, Repair = Repaired(e.Repair) })],
+        [.. result.Errors.Select(ToReportedError)],
         result.FilesChecked,
         [.. result.Projects],
         [.. result.DeclarationsChangedIn],

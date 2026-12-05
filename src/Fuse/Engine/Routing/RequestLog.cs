@@ -29,6 +29,8 @@ internal sealed class RequestLog
         EngineRequest.PlanAffectedTests plan => plan.Session,
         EngineRequest.BeginSession begin => begin.Name,
         EngineRequest.EndSession end => end.Name,
+        EngineRequest.PlanRefactor plan => plan.Spec.Session,
+        EngineRequest.RecordSessionEdits edits => edits.Session,
         _ => null,
     };
 

@@ -45,7 +45,7 @@
       "url": "https://fuse.codes/docs/benchmarks",
       "mainEntityOfPage": "https://fuse.codes/docs/benchmarks",
       "inLanguage": "en",
-      "dateModified": "2026-11-28",
+      "dateModified": "2026-12-05",
       "image": "https://fuse.codes/assets/og.png",
       "isPartOf": {
         "@type": "WebSite",
@@ -131,6 +131,7 @@
         <li><a href="#a-large-tree">Large tree</a></li>
         <li><a href="#another-writers-errors">Another session's errors</a></li>
         <li><a href="#swarm">Worktrees and swarm commands</a></li>
+        <li><a href="#navigation-and-refactoring">Navigation and refactoring</a></li>
         <li><a href="#dotnet-11">.NET 11 SDK</a></li>
         <li><a href="#reading-the-numbers">Reading the numbers</a></li>
         <li><a href="#how-it-was-measured">How it was measured</a></li>
@@ -357,6 +358,30 @@
       </table>
     </div>
     <p class="sources">These numbers come from <code>swarm-FluentValidation-20261128-0034.json</code>, <code>swarm-NodaTime-20261128-0033.json</code>, <code>swarm-Jellyfin-20261128-0036.json</code> and <code>swarm-Polly-20261128-0039.json</code> in <code>evals/results</code> (build <code>7.1.0/6cf989c25a664e37b1db4f777c7e2bf3</code>, measured with SDK 10.0.404).</p>
+
+    <h2 id="navigation-and-refactoring">Navigation and refactoring <a class="anchor" href="#navigation-and-refactoring" aria-label="Link to this section">#</a></h2>
+    <p>The <a href="evals#refactor-suite">refactor suite</a> measures Fuse 7.2.0's navigation and refactoring commands on their own, with no external-tool comparison: 5 warm rounds each of <code>fuse outline</code> (skeleton and <code>--types</code>) over the largest project directory up to 200 files, 5 warm rounds of <code>fuse refs --implementations</code> on a cross-project interface, and 3 warm preview rounds each of <code>fuse refactor rename</code> and <code>fuse refactor move</code> with full <code>ForkChecker</code> verification, followed by <code>--apply</code> and <code>dotnet build</code> whenever the plan is clean. Every time below is end-to-end client wall time with the native client.</p>
+    <div class="table-scroll" role="region" aria-label="Navigation and refactoring measurements" tabindex="0">
+      <table>
+        <caption class="sr-only">Warm outline, symbol reference, rename and move measurements on FluentValidation, NodaTime, Jellyfin and Polly</caption>
+        <thead><tr><th scope="col"><span class="sr-only">Measurement</span></th><th scope="col">FluentValidation</th><th scope="col">NodaTime</th><th scope="col">Jellyfin</th><th scope="col">Polly</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Outlined project directory</th><td class="num">141 files, 200 types</td><td class="num">182 files, 265 types</td><td class="num">171 files, 171 types</td><td class="num">174 files, 189 types</td></tr>
+          <tr><th scope="row"><code>fuse outline</code> (skeleton), P50 / P95</th><td class="num">54 / 68 ms</td><td class="num">80 / 93 ms</td><td class="num">47 / 52 ms</td><td class="num">37 / 39 ms</td></tr>
+          <tr><th scope="row">Skeleton byte compression (raw / outline)</th><td class="num">4.2x</td><td class="num">4.2x</td><td class="num">4.1x</td><td class="num">3.1x</td></tr>
+          <tr><th scope="row"><code>fuse outline --types</code>, P50 / P95</th><td class="num">42 / 47 ms</td><td class="num">55 / 59 ms</td><td class="num">46 / 57 ms</td><td class="num">35 / 44 ms</td></tr>
+          <tr><th scope="row">Types byte compression (raw / outline)</th><td class="num">24.8x</td><td class="num">58.1x</td><td class="num">54.0x</td><td class="num">17.6x</td></tr>
+          <tr><th scope="row"><code>fuse refs --implementations</code>, P50 / P95</th><td class="num">86 / 102 ms</td><td class="num">123 / 156 ms</td><td class="num">48 / 66 ms</td><td class="num">116 / 173 ms</td></tr>
+          <tr><th scope="row">Cross-project references / implementations found</th><td class="num">60 / 66</td><td class="num">70 / 3</td><td class="num">9 / 1</td><td class="num">1,434 / 4</td></tr>
+          <tr><th scope="row"><code>fuse refactor rename</code> preview, P50 / P95</th><td class="num">1.57 / 2.40 s</td><td class="num">15.0 / 21.7 s</td><td class="num">0.74 / 2.67 s</td><td class="num">6.59 / 7.60 s</td></tr>
+          <tr><th scope="row">Rename applied, edits / moves, <code>dotnet build</code> exit</th><td class="num">17 / 1, exit 0</td><td class="num">6 / 1, exit 0</td><td class="num">6 / 1, exit 0</td><td class="num">12 / 1, exit 0</td></tr>
+          <tr><th scope="row"><code>fuse refactor move</code> preview, P50 / P95</th><td class="num">0.70 / 1.30 s</td><td class="num">1.22 / 1.25 s</td><td class="num">2.30 / 2.37 s</td><td class="num">1.88 / 2.05 s</td></tr>
+          <tr><th scope="row">Move applied, edits / moves, <code>dotnet build</code> exit</th><td class="num">2 / 1, exit 0</td><td class="num">14 / 1, exit 0</td><td class="num">9 / 1, exit 0</td><td class="num">refused (AmbiguousUsing)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Every rename applied cleanly and passed <code>dotnet build</code> with exit code 0: <code>FluentValidation.IValidator</code>, <code>NodaTime.IClock</code> (across multi-targeted <code>net8.0</code> and <code>netstandard2.0</code>), <code>Emby.Server.Implementations.IStartupOptions</code> in Jellyfin's 40-project solution, and <code>Polly.Caching.IAsyncCacheProvider</code> with 1,434 references. On Polly, moving <code>src/Polly.Core/Hedging/Controller/HedgedTaskType.cs</code> into <code>EvalMove</code> would have introduced an ambiguous <code>using</code> directive, so the preview reported <code>AmbiguousUsing</code> conflicts and left the working tree untouched rather than applying a broken move.</p>
+    <p class="sources">These numbers come from <code>refactor-FluentValidation-20261205-1245.json</code>, <code>refactor-NodaTime-20261205-1247.json</code>, <code>refactor-Jellyfin-20261205-1247.json</code> and <code>refactor-Polly-20261205-1251.json</code> in <code>evals/results</code> (build <code>7.2.0/716550d45ba243cf8a57a3d3f8c36a1d</code>, measured with SDK 10.0.404).</p>
 
     <h2 id="dotnet-11">.NET 11 SDK <a class="anchor" href="#dotnet-11" aria-label="Link to this section">#</a></h2>
     <p>The correctness, selection, latency and swarm suites also ran on FluentValidation, NodaTime and Polly with each repository's <code>global.json</code> pointed at SDK 11.0.100. Jellyfin is left out because its pinned commit does not build with that SDK: the SDK's analyzers report CA1860 ("Prefer comparing 'Count' to 0 rather than using 'Any()'") as errors at HEAD, for example in <code>Jellyfin.Server.Implementations/Users/UserManager.cs</code> and <code>MediaBrowser.Providers/Music/AlbumMetadataService.cs</code>.</p>

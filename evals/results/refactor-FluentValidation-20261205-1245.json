@@ -1,0 +1,126 @@
+{
+  "suite": "refactor",
+  "repo": "FluentValidation",
+  "commit": "fa3c160b17796ff67d6aa5ae6c4b05b471f1a791",
+  "fuseBuild": "7.2.0/716550d45ba243cf8a57a3d3f8c36a1d",
+  "dotnetSdk": "10.0.404",
+  "outline": {
+    "directory": "src/FluentValidation",
+    "fileCount": 141,
+    "rawSourceBytes": 661078,
+    "skeleton": {
+      "wallLatency": {
+        "p50": 54.2,
+        "p95": 67.7,
+        "max": 67.7,
+        "n": 5
+      },
+      "engineLatency": {
+        "p50": 3,
+        "p95": 4,
+        "max": 4,
+        "n": 5
+      },
+      "reportFileCount": 141,
+      "reportTypeCount": 200,
+      "outputBytes": 158383,
+      "compressionRatio": 4.17
+    },
+    "types": {
+      "wallLatency": {
+        "p50": 42.2,
+        "p95": 47.2,
+        "max": 47.2,
+        "n": 5
+      },
+      "engineLatency": {
+        "p50": 3,
+        "p95": 4,
+        "max": 4,
+        "n": 5
+      },
+      "reportFileCount": 141,
+      "reportTypeCount": 200,
+      "outputBytes": 26697,
+      "compressionRatio": 24.76
+    }
+  },
+  "refs": {
+    "symbol": "FluentValidation.IValidator",
+    "kind": "interface",
+    "declaringFile": "src/FluentValidation/IValidator.cs",
+    "wallLatency": {
+      "p50": 85.6,
+      "p95": 102.2,
+      "max": 102.2,
+      "n": 5
+    },
+    "engineLatency": {
+      "p50": 33,
+      "p95": 44,
+      "max": 44,
+      "n": 5
+    },
+    "definitions": 1,
+    "implementations": 66,
+    "references": 60,
+    "totalReferenceCount": 60
+  },
+  "rename": {
+    "symbol": "FluentValidation.IValidator",
+    "newName": "IValidatorEvalRenamed",
+    "preview": {
+      "previewLatency": {
+        "p50": 1569.3,
+        "p95": 2397.9,
+        "max": 2397.9,
+        "n": 3
+      },
+      "previewEngineLatency": {
+        "p50": 1527,
+        "p95": 2354,
+        "max": 2354,
+        "n": 3
+      },
+      "previewClean": true,
+      "previewEdits": 17,
+      "previewMoves": 1,
+      "previewDeletes": 0,
+      "introducedErrors": 0,
+      "otherFileMentions": 8,
+      "conflictKinds": []
+    },
+    "applyExitCode": 0,
+    "buildExitCode": 0,
+    "buildErrors": []
+  },
+  "move": {
+    "source": "src/FluentValidation/Validators/ComparableComparer.cs",
+    "destination": "src/FluentValidation/EvalMove/ComparableComparer.cs",
+    "preview": {
+      "previewLatency": {
+        "p50": 697.5,
+        "p95": 1295,
+        "max": 1295,
+        "n": 3
+      },
+      "previewEngineLatency": {
+        "p50": 638,
+        "p95": 1110,
+        "max": 1110,
+        "n": 3
+      },
+      "previewClean": true,
+      "previewEdits": 2,
+      "previewMoves": 1,
+      "previewDeletes": 0,
+      "introducedErrors": 0,
+      "otherFileMentions": 1,
+      "conflictKinds": []
+    },
+    "applyExitCode": 0,
+    "buildExitCode": 0,
+    "buildErrors": []
+  },
+  "treeCleanAfter": true
+}

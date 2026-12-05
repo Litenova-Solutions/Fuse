@@ -40,6 +40,12 @@ internal static class InstructionsFile
         - `fuse build <same arguments> --all-errors` replays every error from the finished build. `fuse build --changed` builds only the projects that own changed files and their dependents.
         - After editing a `.csproj` file or `Directory.Packages.props`, run `dotnet restore` (or `fuse build`). Fuse never restores, and reloads once `obj/project.assets.json` updates.
 
+        Navigate and refactor
+
+        - `fuse outline <paths...>` prints the declarations in files, directories or patterns. `--types` prints one line per type, `--project <name>` outlines one project.
+        - `fuse refs --at <path:line:col>` (or `--symbol <name>`) prints where a symbol is defined, implemented and referenced.
+        - `fuse refactor` previews `rename`, `move`, `adjust-namespaces`, `fix-usings` and `batch` without editing anything. Add `--apply` to write the previewed changes.
+
         Several agents
 
         - Subagents with hooks are isolated automatically: each is told only the errors its own edits cause.

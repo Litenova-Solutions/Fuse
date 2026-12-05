@@ -8,6 +8,7 @@ using Fuse.Identity;
 using Fuse.Inspection;
 using Fuse.Judge;
 using Fuse.Judge.Model;
+using Fuse.Navigation;
 using Fuse.Paths;
 using Fuse.Protocol.Analysis;
 using Fuse.Protocol.Requests;
@@ -361,6 +362,7 @@ internal sealed class InspectionRoute
         {
             _answers.Clear();
             _checker.ClearKeptAnswers();
+            SyntaxOutliner.ClearCache();
         }
 
         if (budget.Shed.Contains(MemoryBudget.ShedStep.SessionViews))
@@ -383,6 +385,7 @@ internal sealed class InspectionRoute
     {
         foreach (var child in worktrees)
             await child.Inspection.YieldCachesAsync(child.WorktreeSnapshot(), cancellationToken).ConfigureAwait(false);
+        SyntaxOutliner.ClearCache();
         await _workspace.ClearSessionViewsAsync(cancellationToken).ConfigureAwait(false);
         await _workspace.ClearHeadCompilationsAsync(cancellationToken).ConfigureAwait(false);
         await _workspace.ClearIdleConeProjectsAsync(cancellationToken).ConfigureAwait(false);

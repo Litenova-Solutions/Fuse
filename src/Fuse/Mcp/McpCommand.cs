@@ -15,7 +15,7 @@ using ModelContextProtocol.Server;
 namespace Fuse.Mcp;
 
 /// <summary>
-///     <c>fuse mcp</c>: a stdio MCP server with three tools for MCP hosts that cannot run hooks or shell commands. Each
+///     <c>fuse mcp</c>: a stdio MCP server with five tools for MCP hosts that cannot run hooks or shell commands. Each
 ///     tool returns the same text the CLI prints, without the tree stamp the command line carries; an answer Fuse could
 ///     not give is marked with <c>isError</c>.
 /// </summary>
@@ -45,6 +45,22 @@ internal static class McpCommand
             Title = "Build",
             Description = "Runs dotnet build and reports its errors.",
             InputSchema = Schema("""{"type":"object","properties":{"target":{"type":"string","description":"Project or solution to build. Omit to build what dotnet build picks in the repository root."}}}"""),
+            Annotations = new ToolAnnotations { ReadOnlyHint = false, DestructiveHint = false, OpenWorldHint = false },
+        },
+        new()
+        {
+            Name = "fuse_inspect",
+            Title = "Outline declarations or find references",
+            Description = "Outlines the declarations in files, directories, or globs, or finds a symbol's definitions, implementations, and references. Set mode to outline for paths with an optional project and types_only, or to refs for at or symbol with optional implementations and max_refs.",
+            InputSchema = Schema("""{"type":"object","properties":{"mode":{"type":"string","enum":["outline","refs"],"description":"What to read: outline for declarations, refs for a symbol's definitions, implementations, and references."},"paths":{"type":"array","items":{"type":"string"},"description":"Files, directories, or glob patterns to outline (outline mode)."},"project":{"type":"string","description":"Project name or .csproj path to outline (outline mode)."},"types_only":{"type":"boolean","description":"Outline one line per declared type instead of the full skeleton (outline mode)."},"at":{"type":"string","description":"Symbol location as path:line:col with a 1-based line and column (refs mode)."},"symbol":{"type":"string","description":"Qualified type or member name to find (refs mode)."},"implementations":{"type":"boolean","description":"Expand implementations, overrides, and derived types (refs mode)."},"max_refs":{"type":"integer","description":"Show at most this many references (refs mode)."}},"required":["mode"]}"""),
+            Annotations = new ToolAnnotations { ReadOnlyHint = true, IdempotentHint = true, DestructiveHint = false, OpenWorldHint = false },
+        },
+        new()
+        {
+            Name = "fuse_refactor",
+            Title = "Preview or apply a refactoring",
+            Description = "Plans a rename, move, adjust_namespaces, fix_usings, or batch refactoring and previews it, or applies it when apply is true. A plan is applied only when it is clean. Set diff to carry the unified diff.",
+            InputSchema = Schema("""{"type":"object","properties":{"operation":{"type":"string","enum":["rename","move","adjust_namespaces","fix_usings","batch"],"description":"The refactoring to plan."},"apply":{"type":"boolean","description":"Apply the clean plan to the working tree instead of previewing it (default false)."},"diff":{"type":"boolean","description":"Carry the unified diff after the summary (default false)."},"at":{"type":"string","description":"Symbol location as path:line:col with a 1-based line and column (rename)."},"symbol":{"type":"string","description":"Qualified type or member name to rename (rename)."},"file":{"type":"string","description":"Path of a file declaring one type to rename (rename)."},"to":{"type":"string","description":"The new name (rename) or the destination file or directory (move)."},"paths":{"type":"array","items":{"type":"string"},"description":"Source paths (move) or files, directories, or glob patterns to adjust (adjust_namespaces, fix_usings)."},"keep_file_name":{"type":"boolean","description":"Keep the declaring file's name when it matches the old type name (rename)."},"overloads":{"type":"boolean","description":"Rename every overload of the symbol (rename)."},"in_comments":{"type":"boolean","description":"Rename the name in comments too (rename)."},"no_namespace":{"type":"boolean","description":"Keep the moved files' namespaces instead of rewriting them to the destination's (move)."},"operations":{"type":"array","items":{"type":"object"},"description":"Ordered rename, move, adjust_namespaces, and fix_usings steps in the wire's JSON shape, run as one transaction (batch)."}},"required":["operation"]}"""),
             Annotations = new ToolAnnotations { ReadOnlyHint = false, DestructiveHint = false, OpenWorldHint = false },
         },
     ];
@@ -86,6 +102,11 @@ internal static class McpCommand
     }
 
     /// <summary>Answers one tool call for the repository that contains <paramref name="workingDirectory"/>, reporting a Busy answer to <paramref name="progress"/> before its final answer when it is given one.</summary>
+    /// <remarks>
+    ///     A <c>fuse_inspect</c> call without a <c>mode</c> of <c>outline</c> or <c>refs</c>, and a
+    ///     <c>fuse_refactor</c> call without a known <c>operation</c>, is refused with the message that names it and
+    ///     <c>isError</c>, before anything is sent to the engine.
+    /// </remarks>
     internal static async Task<CallToolResult> CallAsync(CallToolRequestParams? request, string workingDirectory, CancellationToken cancellationToken, IProgress<ProgressNotificationValue>? progress = null)
     {
         var root = RepoRoot.Find(workingDirectory);
@@ -142,8 +163,14 @@ internal static class McpCommand
                 var target = arguments.TryGetValue("target", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString() : null;
                 result = await BuildOperation.RunAsync(root, root.Path, target is null ? [] : [target], cancellationToken).ConfigureAwait(false);
                 break;
+            case "fuse_inspect":
+                result = await McpInspectHandler.CallAsync(new Dictionary<string, JsonElement>(arguments), root, cancellationToken).ConfigureAwait(false);
+                break;
+            case "fuse_refactor":
+                result = await McpRefactorHandler.CallAsync(new Dictionary<string, JsonElement>(arguments), root, cancellationToken).ConfigureAwait(false);
+                break;
             default:
-                return Text($"fuse: unknown tool {request?.Name}; the tools are fuse_check, fuse_test and fuse_build", isError: true);
+                return Text($"fuse: unknown tool {request?.Name}; the tools are fuse_check, fuse_test, fuse_build, fuse_inspect and fuse_refactor", isError: true);
         }
 
         // A Busy answer goes out as progress first, with its position and estimate in its message, so a host

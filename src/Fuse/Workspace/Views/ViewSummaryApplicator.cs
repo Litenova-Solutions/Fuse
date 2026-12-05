@@ -346,6 +346,73 @@ internal sealed class ViewSummaryApplicator
     }
 
     /// <summary>
+    ///     Returns <paramref name="summarized"/> with every <see cref="ProjectReference"/> targeting a project in
+    ///     <paramref name="sourceBackedProjects"/> (and their transitive dependents) restored from
+    ///     <paramref name="sourceCurrent"/>, removing summary metadata references on those dependents so Roslyn
+    ///     semantic operations see live source references rather than HEAD summary DLLs.
+    /// </summary>
+    internal static Solution UnsummarizeForProjects(
+        Solution summarized,
+        Solution sourceCurrent,
+        IReadOnlySet<ProjectId> sourceBackedProjects)
+    {
+        ArgumentNullException.ThrowIfNull(summarized);
+        ArgumentNullException.ThrowIfNull(sourceCurrent);
+        ArgumentNullException.ThrowIfNull(sourceBackedProjects);
+        if (sourceBackedProjects.Count == 0)
+            return summarized;
+
+        // Expand to the reverse transitive closure in sourceCurrent so any dependent chain targeting a source-backed
+        // project binds against source rather than a summary DLL.
+        var dependentsByTarget = new Dictionary<ProjectId, List<ProjectId>>();
+        foreach (var project in sourceCurrent.Projects)
+        {
+            foreach (var reference in project.ProjectReferences)
+            {
+                if (!dependentsByTarget.TryGetValue(reference.ProjectId, out var list))
+                    dependentsByTarget[reference.ProjectId] = list = [];
+                list.Add(project.Id);
+            }
+        }
+
+        var unsummarized = new HashSet<ProjectId>(sourceBackedProjects);
+        var queue = new Queue<ProjectId>(sourceBackedProjects);
+        while (queue.Count > 0)
+        {
+            var current = queue.Dequeue();
+            if (!dependentsByTarget.TryGetValue(current, out var dependents))
+                continue;
+            foreach (var dependent in dependents)
+            {
+                if (unsummarized.Add(dependent))
+                    queue.Enqueue(dependent);
+            }
+        }
+
+        var result = summarized;
+        foreach (var projectId in unsummarized)
+        {
+            if (result.GetProject(projectId) is not { } target || sourceCurrent.GetProject(projectId) is not { } source)
+                continue;
+            var changed = false;
+            if (!target.ProjectReferences.SequenceEqual(source.ProjectReferences))
+            {
+                result = result.WithProjectReferences(projectId, source.ProjectReferences);
+                changed = true;
+            }
+
+            if (changed || !target.MetadataReferences.SequenceEqual(source.MetadataReferences))
+            {
+                result = result.WithProjectMetadataReferences(projectId, source.MetadataReferences);
+                if (source.CompilationOptions is { } options)
+                    result = result.WithProjectCompilationOptions(projectId, options);
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
     ///     <paramref name="view"/> with each project's references taken from the same project of
     ///     <paramref name="source"/>: the summaries a project's references are supplied by follow the change cone as
     ///     the tree view has it, while the view's own documents, the files it holds at HEAD among them, stay.

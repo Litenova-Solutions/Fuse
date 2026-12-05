@@ -11,6 +11,7 @@ using Fuse.Graph;
 using Fuse.Paths;
 using Fuse.Telemetry;
 using Fuse.Workspace.Generations;
+using Fuse.Workspace.Indexing;
 using Fuse.Workspace.Views;
 using Microsoft.CodeAnalysis;
 namespace Fuse.Check.Pipeline;
@@ -76,6 +77,12 @@ internal sealed class Checker
 
     /// <summary>Drops every kept answer, for the memory budget's shed order; a later check binds again.</summary>
     public void ClearKeptAnswers() => _kept.Clear();
+
+    /// <summary>Shared syntax token index warmed by checks and reused by navigation and refactoring.</summary>
+    internal SyntaxTokenIndex TokenIndex => _reach.TokenIndex;
+
+    /// <summary>Shared introduced-error collector holding warm analyzer profiles and baseline store caches.</summary>
+    internal IntroducedErrors Introduced => _introduced;
 
     /// <param name="workspace">The repository's projects and views.</param>
     /// <param name="sessions">Which sessions wrote each changed file; a check answered to a session reads it.</param>

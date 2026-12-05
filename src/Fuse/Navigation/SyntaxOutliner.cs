@@ -1,0 +1,608 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Text;
+using Fuse.Failures;
+using Fuse.Navigation.Model;
+using Fuse.Paths;
+using Fuse.Workspace.Generations;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+namespace Fuse.Navigation;
+
+/// <summary>
+/// Reads the syntax-only C# surface of the files an outline scope covers: namespaces, types with their modifiers,
+/// generic parameters, base lists and attributes, and member signatures with bodies stripped and XML doc summaries
+/// condensed. It binds nothing: types come from the parsed syntax trees of the pinned generation, falling back to
+/// parsing the files on disk when their projects are not loaded. Every declaration carries its 1-based line number.
+/// </summary>
+internal static class SyntaxOutliner
+{
+    private const int MaxCacheEntries = 4000;
+
+    private static readonly ConcurrentDictionary<(DocumentId Id, VersionStamp Version, bool TypesOnly), OutlinedFileResult> LoadedCache = new();
+    private static readonly ConcurrentDictionary<(string Path, long WriteTicksUtc, long Length, bool TypesOnly), OutlinedFileResult> DiskCache = new();
+
+    /// <summary>Drops all cached per-file outlines, called when the engine sheds caches.</summary>
+    internal static void ClearCache()
+    {
+        LoadedCache.Clear();
+        DiskCache.Clear();
+    }
+
+    /// <summary>The syntax-only outline of the files <paramref name="scope"/> covers, sorted by repository-relative path.</summary>
+    /// <exception cref="FuseException">The scope names nothing, matches no C# file, or matches more than its mode covers.</exception>
+    public static async Task<OutlineResult> OutlineAsync(Generation generation, RepoRoot root, OutlineScope scope, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(generation);
+        ArgumentNullException.ThrowIfNull(root);
+        ArgumentNullException.ThrowIfNull(scope);
+        var timer = Stopwatch.StartNew();
+        var files = new OutlineTargetResolver(root, generation.Graph).Resolve(scope, cancellationToken);
+        var typesOnly = scope.Mode == OutlineMode.TypesOnly;
+        var documentsByPath = BuildDocumentMap(generation.Current, root, files.Count);
+        var outlinedSlots = new OutlinedFileResult?[files.Count];
+        if (files.Count <= 2)
+        {
+            for (var i = 0; i < files.Count; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                outlinedSlots[i] = await OutlineOneAsync(generation, documentsByPath, files[i], typesOnly, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        else
+        {
+            await Parallel.ForEachAsync(
+                Enumerable.Range(0, files.Count),
+                new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = cancellationToken },
+                async (i, ct) =>
+                {
+                    outlinedSlots[i] = await OutlineOneAsync(generation, documentsByPath, files[i], typesOnly, ct).ConfigureAwait(false);
+                }).ConfigureAwait(false);
+        }
+
+        var outlined = new List<OutlinedFileResult>(files.Count);
+        var types = 0;
+        for (var i = 0; i < outlinedSlots.Length; i++)
+        {
+            if (outlinedSlots[i] is not { } outlinedFile)
+                continue;
+            outlined.Add(outlinedFile);
+            types += CountTypes(outlinedFile.Declarations);
+        }
+
+        return new OutlineResult(scope.Mode, outlined.Count, types, timer.ElapsedMilliseconds, outlined);
+    }
+
+    /// <summary>Outlines one file using its loaded document or disk file, reusing the bounded cache when unchanged.</summary>
+    private static async Task<OutlinedFileResult?> OutlineOneAsync(
+        Generation generation,
+        Dictionary<RepoPath, Document>? documentsByPath,
+        RepoPath file,
+        bool typesOnly,
+        CancellationToken cancellationToken)
+    {
+        Document? document = null;
+        if (documentsByPath is not null)
+            documentsByPath.TryGetValue(file, out document);
+        if (document is null)
+        {
+            foreach (var id in generation.Current.GetDocumentIdsWithFilePath(file.Absolute))
+            {
+                document = generation.Current.GetDocument(id);
+                if (document is not null)
+                    break;
+            }
+        }
+
+        if (document is not null)
+        {
+            var version = await document.GetTextVersionAsync(cancellationToken).ConfigureAwait(false);
+            var key = (document.Id, version, typesOnly);
+            if (LoadedCache.TryGetValue(key, out var cachedLoaded))
+                return cachedLoaded;
+            var tree = await document.GetSyntaxTreeAsync(cancellationToken).ConfigureAwait(false);
+            if (tree is null)
+                return null;
+            var outlined = OutlineTree(file, tree, typesOnly, cancellationToken);
+            if (LoadedCache.Count >= MaxCacheEntries)
+                LoadedCache.Clear();
+            LoadedCache[key] = outlined;
+            return outlined;
+        }
+
+        FileInfo info;
+        try
+        {
+            info = new FileInfo(file.Absolute);
+            if (!info.Exists)
+                return null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
+
+        var writeTicks = info.LastWriteTimeUtc.Ticks;
+        var length = info.Length;
+        var cacheable = (DateTime.UtcNow - info.LastWriteTimeUtc) >= TimeSpan.FromSeconds(2);
+        var diskKey = (file.Absolute, writeTicks, length, typesOnly);
+        if (cacheable && DiskCache.TryGetValue(diskKey, out var cachedDisk))
+            return cachedDisk;
+
+        string text;
+        try
+        {
+            text = await File.ReadAllTextAsync(file.Absolute, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
+
+        var parsed = CSharpSyntaxTree.ParseText(text, path: file.Absolute, cancellationToken: cancellationToken);
+        var result = OutlineTree(file, parsed, typesOnly, cancellationToken);
+        if (cacheable)
+        {
+            if (DiskCache.Count >= MaxCacheEntries)
+                DiskCache.Clear();
+            DiskCache[diskKey] = result;
+        }
+
+        return result;
+    }
+
+    /// <summary>O(1) lookup from repository path to loaded Roslyn document when outlining multiple files.</summary>
+    private static Dictionary<RepoPath, Document>? BuildDocumentMap(Solution solution, RepoRoot root, int fileCount)
+    {
+        if (fileCount <= 4)
+            return null;
+        var map = new Dictionary<RepoPath, Document>();
+        foreach (var project in solution.Projects)
+        {
+            if (project.Language != LanguageNames.CSharp)
+                continue;
+            foreach (var document in project.Documents)
+            {
+                if (document.FilePath is not null)
+                    map.TryAdd(root.PathOf(document.FilePath), document);
+            }
+        }
+
+        return map.Count == 0 ? null : map;
+    }
+
+    /// <summary>The outline of the one file <paramref name="tree"/> parses.</summary>
+    private static OutlinedFileResult OutlineTree(RepoPath file, SyntaxTree tree, bool typesOnly, CancellationToken cancellationToken)
+    {
+        var compilationRoot = tree.GetCompilationUnitRoot(cancellationToken);
+        string? primary = null;
+        var declarations = new List<OutlinedDeclarationResult>();
+        foreach (var member in compilationRoot.Members)
+        {
+            if (member is BaseNamespaceDeclarationSyntax ns)
+            {
+                primary ??= Dotted(ns.Name);
+                foreach (var nested in ns.Members)
+                    AddDeclaration(nested, tree, typesOnly, declarations);
+                continue;
+            }
+
+            AddDeclaration(member, tree, typesOnly, declarations);
+        }
+
+        return new OutlinedFileResult(file, primary, declarations);
+    }
+
+    /// <summary>Adds the outline of a top-level declaration; anything that declares no surface is skipped.</summary>
+    private static void AddDeclaration(MemberDeclarationSyntax member, SyntaxTree tree, bool typesOnly, List<OutlinedDeclarationResult> into)
+    {
+        var outlined = member switch
+        {
+            BaseTypeDeclarationSyntax type => OutlineType(type, tree, typesOnly),
+            DelegateDeclarationSyntax delegateDeclaration => new OutlinedDeclarationResult(
+                "delegate",
+                Signature(Flat(delegateDeclaration.Modifiers), "delegate", SingleLine(delegateDeclaration.ReturnType.ToString()), delegateDeclaration.Identifier.Text, delegateDeclaration.TypeParameterList, delegateDeclaration.ParameterList, null, delegateDeclaration.ConstraintClauses),
+                LineOf(tree, delegateDeclaration),
+                typesOnly ? null : DocSummaryOf(delegateDeclaration),
+                typesOnly ? [] : AttributesOf(delegateDeclaration),
+                []),
+            _ => null,
+        };
+        if (outlined is not null)
+            into.Add(outlined);
+    }
+
+    /// <summary>The outline of a type and, except in types-only mode, the members declared in its body.</summary>
+    private static OutlinedDeclarationResult OutlineType(BaseTypeDeclarationSyntax type, SyntaxTree tree, bool typesOnly)
+    {
+        var members = new List<OutlinedDeclarationResult>();
+        if (typesOnly)
+        {
+            if (type is TypeDeclarationSyntax nestedOwner)
+            {
+                foreach (var member in nestedOwner.Members)
+                {
+                    if (member is BaseTypeDeclarationSyntax or DelegateDeclarationSyntax)
+                        AddDeclaration(member, tree, typesOnly: true, members);
+                }
+            }
+        }
+        else if (type is EnumDeclarationSyntax enumDeclaration)
+        {
+            foreach (var member in enumDeclaration.Members)
+                AddMember(member, tree, members);
+        }
+        else if (type is TypeDeclarationSyntax typeDeclaration)
+        {
+            foreach (var member in typeDeclaration.Members)
+                AddMember(member, tree, members);
+        }
+
+        string signature;
+        if (type is ExtensionBlockDeclarationSyntax extension)
+        {
+            signature = Signature(Flat(extension.Modifiers), "extension", "", "", null, extension.ParameterList, null, []);
+        }
+        else if (type is TypeDeclarationSyntax typeDeclaration)
+        {
+            signature = Signature(Flat(type.Modifiers), TypeKeyword(type), "", type.Identifier.Text, typeDeclaration.TypeParameterList, typeDeclaration.ParameterList, type.BaseList, typeDeclaration.ConstraintClauses);
+        }
+        else
+        {
+            signature = Signature(Flat(type.Modifiers), TypeKeyword(type), "", type.Identifier.Text, null, null, type.BaseList, []);
+        }
+
+        return new OutlinedDeclarationResult(
+            KindOf(type),
+            signature,
+            LineOf(tree, type),
+            typesOnly ? null : DocSummaryOf(type),
+            typesOnly ? [] : AttributesOf(type),
+            members);
+    }
+
+    /// <summary>Adds the outline of one member; destructors and anything without a signature are skipped.</summary>
+    private static void AddMember(MemberDeclarationSyntax member, SyntaxTree tree, List<OutlinedDeclarationResult> into)
+    {
+        switch (member)
+        {
+            case BaseTypeDeclarationSyntax nested:
+                into.Add(OutlineType(nested, tree, typesOnly: false));
+                break;
+            case DelegateDeclarationSyntax delegateDeclaration:
+                into.Add(new OutlinedDeclarationResult(
+                    "delegate",
+                    Signature(Flat(delegateDeclaration.Modifiers), "delegate", SingleLine(delegateDeclaration.ReturnType.ToString()), delegateDeclaration.Identifier.Text, delegateDeclaration.TypeParameterList, delegateDeclaration.ParameterList, null, delegateDeclaration.ConstraintClauses),
+                    LineOf(tree, delegateDeclaration),
+                    DocSummaryOf(delegateDeclaration),
+                    AttributesOf(delegateDeclaration),
+                    []));
+                break;
+            case MethodDeclarationSyntax method:
+                into.Add(new OutlinedDeclarationResult(
+                    "method",
+                    Signature(Flat(method.Modifiers), "", SingleLine(method.ReturnType.ToString()), Explicit(method.ExplicitInterfaceSpecifier) + method.Identifier.Text, method.TypeParameterList, method.ParameterList, null, method.ConstraintClauses),
+                    LineOf(tree, method),
+                    DocSummaryOf(method),
+                    AttributesOf(method),
+                    []));
+                break;
+            case ConstructorDeclarationSyntax constructor:
+                into.Add(new OutlinedDeclarationResult(
+                    "constructor",
+                    Signature(Flat(constructor.Modifiers), "", "", constructor.Identifier.Text, null, constructor.ParameterList, null, []),
+                    LineOf(tree, constructor),
+                    DocSummaryOf(constructor),
+                    AttributesOf(constructor),
+                    []));
+                break;
+            case PropertyDeclarationSyntax property:
+                into.Add(new OutlinedDeclarationResult(
+                    "property",
+                    Signature(Flat(property.Modifiers), "", SingleLine(property.Type.ToString()), Explicit(property.ExplicitInterfaceSpecifier) + property.Identifier.Text, null, null, null, []) + " " + AccessorShape(property.AccessorList),
+                    LineOf(tree, property),
+                    DocSummaryOf(property),
+                    AttributesOf(property),
+                    []));
+                break;
+            case IndexerDeclarationSyntax indexer:
+                into.Add(new OutlinedDeclarationResult(
+                    "indexer",
+                    Signature(Flat(indexer.Modifiers), "", SingleLine(indexer.Type.ToString()), "this", null, indexer.ParameterList, null, []) + " " + AccessorShape(indexer.AccessorList),
+                    LineOf(tree, indexer),
+                    DocSummaryOf(indexer),
+                    AttributesOf(indexer),
+                    []));
+                break;
+            case EventDeclarationSyntax evt:
+                into.Add(new OutlinedDeclarationResult(
+                    "event",
+                    Signature(Flat(evt.Modifiers), "event", SingleLine(evt.Type.ToString()), Explicit(evt.ExplicitInterfaceSpecifier) + evt.Identifier.Text, null, null, null, []) + (evt.AccessorList is null ? "" : " " + AccessorShape(evt.AccessorList)),
+                    LineOf(tree, evt),
+                    DocSummaryOf(evt),
+                    AttributesOf(evt),
+                    []));
+                break;
+            case EventFieldDeclarationSyntax eventField:
+                foreach (var variable in eventField.Declaration.Variables)
+                {
+                    into.Add(new OutlinedDeclarationResult(
+                        "event",
+                        Signature(Flat(eventField.Modifiers), "event", SingleLine(eventField.Declaration.Type.ToString()), variable.Identifier.Text, null, null, null, []),
+                        LineOf(tree, variable),
+                        DocSummaryOf(eventField),
+                        AttributesOf(eventField),
+                        []));
+                }
+
+                break;
+            case FieldDeclarationSyntax field:
+                AddField(field, tree, into);
+                break;
+            case OperatorDeclarationSyntax op:
+                into.Add(new OutlinedDeclarationResult(
+                    "operator",
+                    Signature(Flat(op.Modifiers), "", SingleLine(op.ReturnType.ToString()) + " operator", Checked(op.CheckedKeyword) + op.OperatorToken.Text, null, op.ParameterList, null, []),
+                    LineOf(tree, op),
+                    DocSummaryOf(op),
+                    AttributesOf(op),
+                    []));
+                break;
+            case ConversionOperatorDeclarationSyntax conversion:
+                into.Add(new OutlinedDeclarationResult(
+                    "operator",
+                    Signature(Flat(conversion.Modifiers), "operator", (conversion.ImplicitOrExplicitKeyword.Text + " " + Checked(conversion.CheckedKeyword)).Trim(), SingleLine(conversion.Type.ToString()), null, conversion.ParameterList, null, []),
+                    LineOf(tree, conversion),
+                    DocSummaryOf(conversion),
+                    AttributesOf(conversion),
+                    []));
+                break;
+            case EnumMemberDeclarationSyntax enumMember:
+                into.Add(new OutlinedDeclarationResult(
+                    "enummember",
+                    enumMember.Identifier.Text + (enumMember.EqualsValue is null ? "" : " " + SingleLine(enumMember.EqualsValue.ToString())),
+                    LineOf(tree, enumMember),
+                    DocSummaryOf(enumMember),
+                    AttributesOf(enumMember),
+                    []));
+                break;
+            default:
+                break;
+        }
+    }
+
+    /// <summary>Adds one outline per variable of a field: constants always, other fields unless private and undocumented.</summary>
+    private static void AddField(FieldDeclarationSyntax field, SyntaxTree tree, List<OutlinedDeclarationResult> into)
+    {
+        var isConst = field.Modifiers.Any(SyntaxKind.ConstKeyword);
+        var isPrivate = field.Modifiers.Any(SyntaxKind.PrivateKeyword);
+        if (!isConst && isPrivate && field.AttributeLists.Count == 0 && DocSummaryOf(field) is null)
+            return;
+        foreach (var variable in field.Declaration.Variables)
+        {
+            into.Add(new OutlinedDeclarationResult(
+                isConst ? "const" : "field",
+                Signature(Flat(field.Modifiers), "", SingleLine(field.Declaration.Type.ToString()), variable.Identifier.Text, null, null, null, []) + (isConst && variable.Initializer is not null ? " " + SingleLine(variable.Initializer.ToString()) : ""),
+                LineOf(tree, variable),
+                DocSummaryOf(field),
+                AttributesOf(field),
+                []));
+        }
+    }
+
+    /// <summary>The declaration kind word: class, record, struct, interface, enum, delegate, or extension.</summary>
+    private static string KindOf(BaseTypeDeclarationSyntax type) => type switch
+    {
+        RecordDeclarationSyntax => "record",
+        ClassDeclarationSyntax => "class",
+        StructDeclarationSyntax => "struct",
+        InterfaceDeclarationSyntax => "interface",
+        EnumDeclarationSyntax => "enum",
+        ExtensionBlockDeclarationSyntax => "extension",
+        _ => "type",
+    };
+
+    /// <summary>The type keyword as written: class, record, record class, record struct, struct, interface, enum, or extension.</summary>
+    private static string TypeKeyword(BaseTypeDeclarationSyntax type) => type switch
+    {
+        RecordDeclarationSyntax record => record.ClassOrStructKeyword.Text.Length == 0 ? "record" : "record " + record.ClassOrStructKeyword.Text,
+        ClassDeclarationSyntax => "class",
+        StructDeclarationSyntax => "struct",
+        InterfaceDeclarationSyntax => "interface",
+        EnumDeclarationSyntax => "enum",
+        ExtensionBlockDeclarationSyntax => "extension",
+        _ => "type",
+    };
+
+    /// <summary>The signature words joined with single spaces: modifiers, keyword, return type, name, generics, parameters, base list, and constraints.</summary>
+    private static string Signature(string modifiers, string keyword, string returns, string name, TypeParameterListSyntax? typeParameters, BaseParameterListSyntax? parameters, BaseListSyntax? bases, IEnumerable<TypeParameterConstraintClauseSyntax> constraints)
+    {
+        var parts = new List<string>();
+        if (modifiers.Length > 0)
+            parts.Add(modifiers);
+        if (keyword.Length > 0)
+            parts.Add(keyword);
+        if (returns.Length > 0)
+            parts.Add(returns);
+        var target = name;
+        if (typeParameters is not null)
+            target += SingleLine(typeParameters.ToString());
+        if (parameters is not null)
+            target += SingleLine(parameters.ToString());
+        if (target.Length > 0)
+            parts.Add(target);
+        if (bases is not null)
+            parts.Add(SingleLine(bases.ToString()));
+        foreach (var constraint in constraints)
+            parts.Add(SingleLine(constraint.ToString()));
+        return string.Join(" ", parts);
+    }
+
+    /// <summary>The accessor shape of a property, indexer, or custom event: <c>{ get; }</c>, <c>{ get; private set; }</c>, or <c>{ get; init; }</c>.</summary>
+    private static string AccessorShape(AccessorListSyntax? accessors)
+    {
+        if (accessors is null)
+            return "{ get; }";
+        var shapes = new List<string>();
+        foreach (var accessor in accessors.Accessors)
+        {
+            var head = Flat(accessor.Modifiers);
+            shapes.Add((head.Length == 0 ? "" : head + " ") + accessor.Keyword.Text + ";");
+        }
+
+        return "{ " + string.Join(" ", shapes) + " }";
+    }
+
+    /// <summary>The attributes on a declaration, one <c>[Name(args)]</c> string per attribute.</summary>
+    private static List<string> AttributesOf(MemberDeclarationSyntax member)
+    {
+        var attributes = new List<string>();
+        foreach (var list in member.AttributeLists)
+        {
+            foreach (var attribute in list.Attributes)
+                attributes.Add("[" + SingleLine(attribute.ToString()) + "]");
+        }
+
+        return attributes;
+    }
+
+    /// <summary>The condensed XML doc summary and specification tags of a declaration, or null when it has none.</summary>
+    private static string? DocSummaryOf(SyntaxNode node)
+    {
+        foreach (var trivia in node.GetLeadingTrivia())
+        {
+            if (trivia.GetStructure() is not DocumentationCommentTriviaSyntax comment)
+                continue;
+            var parts = new List<string>();
+            foreach (var content in comment.Content)
+            {
+                if (content is not XmlElementSyntax element || element.StartTag is null)
+                    continue;
+                var tag = SingleLine(element.StartTag.Name.ToString());
+                if (tag is not ("summary" or "implements" or "follows"))
+                    continue;
+                var text = SingleLine(string.Concat(element.Content.OfType<XmlTextSyntax>().SelectMany(t => t.TextTokens).Select(t => t.Text)));
+                if (text.Length == 0)
+                    continue;
+                parts.Add(tag == "summary" ? text : "<" + tag + "> " + text);
+            }
+
+            return parts.Count == 0 ? null : string.Join(" ", parts);
+        }
+
+        return null;
+    }
+
+    /// <summary>How many declared types the outline holds, counting nested types but not extension blocks.</summary>
+    private static int CountTypes(IReadOnlyList<OutlinedDeclarationResult> declarations)
+    {
+        var count = 0;
+        foreach (var declaration in declarations)
+        {
+            if (declaration.Kind is "class" or "record" or "struct" or "interface" or "enum" or "delegate")
+                count++;
+            count += CountTypes(declaration.Members);
+        }
+
+        return count;
+    }
+
+    /// <summary>The 1-based line number of <paramref name="node"/>'s declaration header (past any attribute lists) in <paramref name="tree"/>.</summary>
+    private static int LineOf(SyntaxTree tree, SyntaxNode node)
+    {
+        var span = node is MemberDeclarationSyntax { AttributeLists.Count: > 0 } member
+            ? member.AttributeLists[^1].GetLastToken().GetNextToken().Span
+            : node.Span;
+        return tree.GetLineSpan(span).StartLinePosition.Line + 1;
+    }
+
+    /// <summary>An explicit interface qualifier as written, with a trailing dot, or empty.</summary>
+    private static string Explicit(ExplicitInterfaceSpecifierSyntax? specifier) =>
+        specifier is null ? "" : SingleLine(specifier.ToString());
+
+    /// <summary>A checked operator marker, or empty.</summary>
+    private static string Checked(SyntaxToken keyword) =>
+        keyword.IsKind(SyntaxKind.CheckedKeyword) ? "checked " : "";
+
+    /// <summary>A namespace name with its trivia removed, <c>A.B</c> however it is spaced.</summary>
+    private static string Dotted(NameSyntax name) =>
+        string.Concat(name.DescendantTokens().Select(t => t.Text));
+
+    /// <summary>The node's tokens separated by single spaces.</summary>
+    private static string Flat(SyntaxNode? node)
+    {
+        if (node is null)
+            return "";
+        var builder = new StringBuilder();
+        foreach (var token in node.DescendantTokens())
+        {
+            if (builder.Length > 0)
+                builder.Append(' ');
+            builder.Append(token.Text);
+        }
+
+        return builder.ToString();
+    }
+
+    /// <summary>Modifiers separated by single spaces.</summary>
+    private static string Flat(SyntaxTokenList tokens) =>
+        string.Join(" ", tokens.Select(t => t.Text));
+
+    /// <summary><paramref name="text"/> on one line: every whitespace run reads as one space, with no leading or trailing space.</summary>
+    private static string SingleLine(string text)
+    {
+        if (text.Length == 0)
+            return text;
+        var clean = text[0] != ' ' && text[^1] != ' ';
+        if (clean)
+        {
+            var prevSpace = false;
+            for (var i = 0; i < text.Length; i++)
+            {
+                var c = text[i];
+                if (c is '\t' or '\r' or '\n')
+                {
+                    clean = false;
+                    break;
+                }
+
+                if (c == ' ')
+                {
+                    if (prevSpace)
+                    {
+                        clean = false;
+                        break;
+                    }
+
+                    prevSpace = true;
+                }
+                else
+                {
+                    prevSpace = false;
+                }
+            }
+        }
+
+        if (clean)
+            return text;
+        var builder = new StringBuilder(text.Length);
+        var pendingSpace = false;
+        foreach (var c in text)
+        {
+            if (c == ' ' || c == '\t' || c == '\r' || c == '\n')
+            {
+                pendingSpace = true;
+            }
+            else
+            {
+                if (pendingSpace && builder.Length > 0)
+                    builder.Append(' ');
+                pendingSpace = false;
+                builder.Append(c);
+            }
+        }
+
+        return builder.ToString();
+    }
+}

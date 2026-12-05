@@ -45,7 +45,7 @@
       "url": "https://fuse.codes/docs/",
       "mainEntityOfPage": "https://fuse.codes/docs/",
       "inLanguage": "en",
-      "dateModified": "2026-11-28",
+      "dateModified": "2026-12-05",
       "image": "https://fuse.codes/assets/og.png",
       "isPartOf": {
         "@type": "WebSite",
@@ -149,7 +149,8 @@
       <li><strong>Short output.</strong> An answer holds at most 20 errors or 10 test failures, plus one summary line. It reports nothing when the edit is clean.</li>
       <li><strong>Made for subagents.</strong> All agents in a repository share one engine, so the solution is loaded once. Builds through Fuse take turns, and parallel builds reported 0 locked-file errors in the benchmarks. All git worktrees of a repository share one engine, and agents in different worktrees never wait for each other's builds.</li>
       <li><strong>Made for judges and workers.</strong> External writers register their paths as sessions, and each worker passes with <code>fuse gate --session &lt;name&gt;</code>, which checks only that session's files. The orchestrator runs its own final check with <code>FUSE_SESSION=judge</code>. With <code>--json</code>, the errors split into briefs. <a href="parallel-agents">Subagents and parallel agents</a> shows the session workflow.</li>
-      <li><strong>Safe.</strong> If Fuse cannot answer, the hook stays silent and the agent continues. The stop hook sends the agent back at most once. Fuse never edits your code. It runs locally and has no telemetry.</li>
+      <li><strong>Navigation and refactoring.</strong> <code>fuse outline</code> prints a compact C# outline with line numbers, <code>fuse refs</code> finds every definition and reference of a symbol, and <code>fuse refactor</code> renames, moves, adjusts namespaces and fixes usings across projects. Every refactoring is previewed and verified in memory first; only <code>fuse refactor --apply</code> writes files. <a href="commands#fuse-refactor">Commands</a> shows each one.</li>
+      <li><strong>Safe.</strong> If Fuse cannot answer, the hook stays silent and the agent continues. The stop hook sends the agent back at most once. Fuse never edits your code except when you explicitly run <code>fuse refactor --apply</code>. It runs locally and has no telemetry.</li>
       <li><strong>No configuration.</strong> <code>fuse init</code> is the only required setup, and <code>dotnet tool update</code> works while Fuse runs. A repository-root <code>.fuseignore</code> file is optional and only excludes paths.</li>
     </ul>
 

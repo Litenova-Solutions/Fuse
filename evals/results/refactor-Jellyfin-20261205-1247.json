@@ -1,0 +1,126 @@
+{
+  "suite": "refactor",
+  "repo": "Jellyfin",
+  "commit": "1d7c6af520da5c84ceac1c21a1d2da34837540ac",
+  "fuseBuild": "7.2.0/716550d45ba243cf8a57a3d3f8c36a1d",
+  "dotnetSdk": "10.0.404",
+  "outline": {
+    "directory": "Jellyfin.Api",
+    "fileCount": 171,
+    "rawSourceBytes": 1226231,
+    "skeleton": {
+      "wallLatency": {
+        "p50": 47.2,
+        "p95": 52.1,
+        "max": 52.1,
+        "n": 5
+      },
+      "engineLatency": {
+        "p50": 3,
+        "p95": 4,
+        "max": 4,
+        "n": 5
+      },
+      "reportFileCount": 171,
+      "reportTypeCount": 171,
+      "outputBytes": 296916,
+      "compressionRatio": 4.13
+    },
+    "types": {
+      "wallLatency": {
+        "p50": 46.2,
+        "p95": 57.2,
+        "max": 57.2,
+        "n": 5
+      },
+      "engineLatency": {
+        "p50": 5,
+        "p95": 6,
+        "max": 6,
+        "n": 5
+      },
+      "reportFileCount": 171,
+      "reportTypeCount": 171,
+      "outputBytes": 22703,
+      "compressionRatio": 54.01
+    }
+  },
+  "refs": {
+    "symbol": "Emby.Server.Implementations.IStartupOptions",
+    "kind": "interface",
+    "declaringFile": "Emby.Server.Implementations/IStartupOptions.cs",
+    "wallLatency": {
+      "p50": 47.9,
+      "p95": 66.2,
+      "max": 66.2,
+      "n": 5
+    },
+    "engineLatency": {
+      "p50": 10,
+      "p95": 15,
+      "max": 15,
+      "n": 5
+    },
+    "definitions": 1,
+    "implementations": 1,
+    "references": 9,
+    "totalReferenceCount": 9
+  },
+  "rename": {
+    "symbol": "Emby.Server.Implementations.IStartupOptions",
+    "newName": "IStartupOptionsEvalRenamed",
+    "preview": {
+      "previewLatency": {
+        "p50": 739.3,
+        "p95": 2672.3,
+        "max": 2672.3,
+        "n": 3
+      },
+      "previewEngineLatency": {
+        "p50": 675,
+        "p95": 2571,
+        "max": 2571,
+        "n": 3
+      },
+      "previewClean": true,
+      "previewEdits": 6,
+      "previewMoves": 1,
+      "previewDeletes": 0,
+      "introducedErrors": 0,
+      "otherFileMentions": 0,
+      "conflictKinds": []
+    },
+    "applyExitCode": 0,
+    "buildExitCode": 0,
+    "buildErrors": []
+  },
+  "move": {
+    "source": "Jellyfin.Api/Attributes/ParameterObsoleteAttribute.cs",
+    "destination": "Jellyfin.Api/EvalMove/ParameterObsoleteAttribute.cs",
+    "preview": {
+      "previewLatency": {
+        "p50": 2301.5,
+        "p95": 2365.3,
+        "max": 2365.3,
+        "n": 3
+      },
+      "previewEngineLatency": {
+        "p50": 2254,
+        "p95": 2315,
+        "max": 2315,
+        "n": 3
+      },
+      "previewClean": true,
+      "previewEdits": 9,
+      "previewMoves": 1,
+      "previewDeletes": 0,
+      "introducedErrors": 0,
+      "otherFileMentions": 0,
+      "conflictKinds": []
+    },
+    "applyExitCode": 0,
+    "buildExitCode": 0,
+    "buildErrors": []
+  },
+  "treeCleanAfter": true
+}

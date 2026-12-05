@@ -96,6 +96,34 @@ public class MuseCodeTests
         Assert.Equal(@"C:\repo", output["updatedInput"]!["workdir"]!.GetValue<string>());
     }
 
+    [Theory]
+    [InlineData("fuse_inspect", true)]
+    [InlineData("mcp__fuse__fuse_inspect", true)]
+    [InlineData("fuse_refactor", false)]
+    [InlineData("mcp__fuse__fuse_refactor", false)]
+    [InlineData("read_file", true)]
+    [InlineData("edit_file", false)]
+    [InlineData(null, false)]
+    public void Only_a_read_only_MCP_call_fast_paths_not_an_edit_or_a_refactor(string? tool, bool readOnly)
+    {
+        Assert.Equal(readOnly, MuseCode.IsReadOnlyTool(tool));
+    }
+
+    [Fact]
+    public void The_plugin_description_names_outlines_references_and_refactor_previews()
+    {
+        using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string> { ["App/App.csproj"] = "<Project />", [".muse/.keep"] = "" });
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        Assert.Equal(0, InitCommand.Run(repo.Root.Path, output, error));
+
+        var description = JsonNode.Parse(repo.Read(".muse/plugins/fuse/.muse-plugin/plugin.json"))!["description"]!.GetValue<string>();
+        Assert.Contains("outline", description, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("reference", description, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("refactor", description, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public void A_report_after_an_edit_is_a_block_reason_Muse_shows_the_model()
     {

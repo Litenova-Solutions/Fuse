@@ -4,6 +4,36 @@ This file lists the changes in each release. The release workflow publishes each
 
 The [changelog page](https://fuse.codes/docs/changelog) explains each release with its upgrade steps and says which versions are supported. Each release groups its changes as Added, Changed, Removed, Fixed, Security and Documentation, listing only the groups it has. Versions before 5.0.0 are deprecated.
 
+## 7.2.0
+
+Released 2026-12-05. Compared with 7.1.0, this release adds semantic navigation and compiler-verified refactoring. `fuse outline` reads a C# surface without its bodies, `fuse refs` finds every definition and reference of a symbol, and `fuse refactor` renames, moves, adjusts namespaces and fixes usings across projects. Every refactoring is previewed in memory and checked with the compiler and analyzers before anything is written, and only `--apply` writes it, from the client. The MCP server gains two tools for the same work, for 5 in total. The engine stays read-only. No upgrade steps are required. Update with `dotnet tool update -g Fuse`; a 7.1.0 engine restarts as 7.2.0 on the next request. Run `fuse init --instructions` again if you want the refreshed instructions block.
+
+### Added
+
+- `fuse outline <paths...> [--project <name>] [--types] [--json]` prints a compact, syntax-only outline of C# files: each file and namespace, then every type and member signature with its attributes, XML doc summaries and 1-based line numbers, without method bodies. Paths may be files, directories or globs, `--project` outlines a whole project, and `--types` prints one line per declared type. One call covers at most 200 files, or 1,000 in types mode. See [Commands](https://fuse.codes/docs/commands#fuse-outline).
+- `fuse refs (--at <path:line:col> | --symbol <name>) [--implementations] [--max <n>] [--json]` finds a symbol's definitions, references, implementations, overrides and derived types across the projects that use it. References are grouped by project with their kind, `--max` caps them from 1 to 10,000 (100 by default), and an ambiguous `--symbol` lists every candidate so you can pick one with `--at`. See [Commands](https://fuse.codes/docs/commands#fuse-refs).
+- `fuse refactor rename|move|adjust-namespaces|fix-usings|batch [--diff] [--apply] [--allow-errors] [--json]` plans compiler-verified C# refactorings in memory. `rename` renames a symbol and its file unless `--keep-file-name`, `move` moves files or folders and rewrites namespaces and callers, `adjust-namespaces` aligns declarations with their project, `fix-usings` adds unambiguous missing usings and removes unused ones, and `batch` threads up to 250 operations over one solution and verifies once. `--diff` emits a git-style unified diff with rename headers. See [Commands](https://fuse.codes/docs/commands#fuse-refactor).
+- `fuse refactor --apply` writes a verified plan on the client. It refuses a plan with conflicts or introduced errors unless `--allow-errors` is given, re-checks each file's SHA-256 against the plan, preserves the original BOM and line endings, writes atomically with rollback on failure, handles case-only renames on Windows, and credits the written paths to `FUSE_SESSION` so `fuse gate --session` sees them.
+- Session ownership and frozen surface guard conflicts: a plan that would edit, move or delete a file owned by another live session, or change a declaration under a frozen guard, is refused with a conflict that `--allow-errors` never bypasses. See [Subagents and parallel agents](https://fuse.codes/docs/parallel-agents).
+- Non-C# mention advisories: a rename or move lists up to 50 non-C# files that still mention an old name, and never edits them.
+- The MCP server has 5 tools. `fuse_inspect` answers outline or refs requests, and `fuse_refactor` plans the five operations, previews by default and applies with `apply: true`; it never exposes `allow_errors`. `fuse_check`, `fuse_test` and `fuse_build` are unchanged. See [Commands](https://fuse.codes/docs/commands#fuse-mcp).
+- `fuse init` adds `fuse outline` and `fuse refs` to Claude Code's allowed commands when it already allows `dotnet`, and leaves `fuse refactor` for you to confirm because `--apply` edits files. Muse Code's post-edit hook fast-exits on `fuse_inspect`. See [Connect your agent](https://fuse.codes/docs/harnesses).
+- The project graph stores each project's MSBuild `RootNamespace`, so `move` and `adjust-namespaces` place a type in the namespace its project expects. The stored graph format moves to version 3, so an old graph is re-evaluated once.
+
+### Changed
+
+- `fuse init --instructions` writes a refreshed block with a "Navigate and refactor" subsection naming `fuse outline`, `fuse refs` and `fuse refactor`, and says that refactoring previews by default.
+- The VS Code MCP registration summary names all 5 tools.
+- The engine remains strictly read-only. The client writes only for `fuse refactor --apply` or MCP `fuse_refactor` with `apply: true`, and only after the transformed solution compiles in memory.
+
+### Fixed
+
+- `fuse judge` and the refactorer could verify a change against a summary of a project's HEAD compilation instead of its source, so a compile error in a dependent project could be missed. Semantic work now restores the source of the target projects and their transitive dependents, and `fuse judge` forks from that view. A regression test warms summaries on a clean tree, breaks a method signature in a referenced library, and checks that the dependent project's error is still reported.
+
+### Documentation
+
+- [Commands](https://fuse.codes/docs/commands), [How it works](https://fuse.codes/docs/how-it-works), [Architecture](https://fuse.codes/docs/architecture), [FAQ](https://fuse.codes/docs/faq), [Connect your agent](https://fuse.codes/docs/harnesses), [Messages and fixes](https://fuse.codes/docs/messages), [Subagents and parallel agents](https://fuse.codes/docs/parallel-agents), [Limits](https://fuse.codes/docs/limits), [Best practices](https://fuse.codes/docs/best-practices) and [Evals](https://fuse.codes/docs/evals) describe navigation and refactoring. Architecture adds Decision D20: the engine is read-only and the client applies a verified refactoring.
+
 ## 7.1.0
 
 Released 2026-11-28. Compared with 7.0.0, this release fixes the engine stalls and wrong answers that several agents working in one large repository ran into, scopes `fuse gate --session` to the session's own paths, picks up restores and `AdditionalFiles` edits without a restart, and makes `fuse test` and `fuse build` output complete enough for scripts to rely on. No upgrade steps are required. Update with `dotnet tool update -g Fuse`; a 7.0.0 engine restarts as 7.1.0 on the next request. Run `fuse init --instructions` again if you want the refreshed instructions block in `AGENTS.md`, `CLAUDE.md` or `GEMINI.md`.

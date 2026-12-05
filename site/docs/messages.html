@@ -45,7 +45,7 @@
       "url": "https://fuse.codes/docs/messages",
       "mainEntityOfPage": "https://fuse.codes/docs/messages",
       "inLanguage": "en",
-      "dateModified": "2026-11-28",
+      "dateModified": "2026-12-05",
       "image": "https://fuse.codes/assets/og.png",
       "isPartOf": {
         "@type": "WebSite",
@@ -123,7 +123,7 @@
         <li>When Fuse cannot answer, it prints <code>fuse:</code> plus one of the messages on this page. It then exits with 2.</li>
         <li>Each message names its fix. Text in angle brackets varies.</li>
         <li>The MCP server returns every message as an error result. A hook reports only <code>RestoreNeeded</code> and stays silent on the rest.</li>
-        <li>On a usage failure, the command also exits with 2. The rerun lines and the container lines at the end are answers with their own exit codes.</li>
+        <li>On a usage failure, the command also exits with 2. A refactor plan with conflicts or introduced errors exits with 1. The rerun lines, the container lines and the refactor plan lines at the end are answers with their own exit codes.</li>
       </ul>
     </div>
     <p>Each message has a code. The MCP server and the hooks act on that code. The MCP server returns each message as an error result. A hook reports <code>RestoreNeeded</code>, because the agent can fix it by running the command. It stays silent on the rest, because a hook never breaks the agent's session. Text in angle brackets varies.</p>
@@ -141,6 +141,9 @@
         <li><a href="#noregisteredsession">NoRegisteredSession</a></li>
         <li><a href="#internal">Internal</a></li>
         <li><a href="#busy">Busy</a></li>
+        <li><a href="#outline-refusals">Outline refusals</a></li>
+        <li><a href="#refs-refusals">Refs refusals</a></li>
+        <li><a href="#refactor-conflicts">Refactor plans and conflicts</a></li>
         <li><a href="#usage-failures">Usage failures</a></li>
         <li><a href="#no-failures-to-rerun">No failures to rerun</a></li>
         <li><a href="#no-container-runtime">No container runtime</a></li>
@@ -245,6 +248,45 @@ fuse: the engine is busy: &lt;N&gt; request(s) ahead; try again</code></pre>
     <p>The command line waits the estimate, bounded, and sends the request again while its own wait remains. Past the wait it prints this line and exits with 2. A hook stays silent on Busy, as it does on every answer but an introduced error and a missing restore. An MCP call with a progress token sends the position and estimate as a progress notification before the final error. <code>engine.log</code> logs every Busy answer with its request kind, its code and its session.</p>
     <p><strong>Fix.</strong> Run the command again. If it repeats, let fewer workers run at once, or stop an engine you no longer need with <code>fuse stop</code> so its memory goes back. <code>fuse status --json</code> reports the engine's memory and budget.</p>
 
+    <h2 id="outline-refusals">Outline refusals <a class="anchor" href="#outline-refusals" aria-label="Link to this section">#</a></h2>
+    <pre class="out" data-label="Message"><code>usage: fuse outline &lt;paths...&gt; [--project &lt;name-or-path&gt;] [--types] [--json]
+fuse: --project takes a project name or .csproj path
+fuse: '...' is not a fuse outline option
+fuse: a path named in the outline is empty; name each path by its path
+fuse: "..." named in the outline is not a valid path
+fuse: the outline names 240 paths, more than the 200 a call covers; name a narrower path or a glob, or use --types for up to 1000 files</code></pre>
+    <p><strong>Cause.</strong> <code>fuse outline</code> and the <code>fuse_inspect</code> tool in <code>outline</code> mode read the files the call names. The first line means neither paths nor <code>--project</code> was given, so the command printed its usage instead of outlining the whole repository. The next lines mean the project flag named nothing, an unknown option was passed, a path was empty, or a path was not a path. The last line means the call named more paths than one outline covers: 200 files, or 1000 with <code>--types</code>. A pattern that matches no C# file refuses the call with the unmatched pattern named, and explicitly naming only a non-C# file refuses it too.</p>
+    <p><strong>Fix.</strong> Name a file, directory or glob, or a project with <code>--project</code>. For a wide tree, name a narrower path or pass <code>--types</code>.</p>
+
+    <h2 id="refs-refusals">Refs refusals <a class="anchor" href="#refs-refusals" aria-label="Link to this section">#</a></h2>
+    <pre class="out" data-label="Message"><code>fuse: refs takes --at &lt;path:line:col&gt; or --symbol &lt;qualified-name&gt;; give one to name the symbol
+fuse: refs takes one target; give --at or --symbol, not both
+fuse: --at takes &lt;path:line:col&gt; with a 1-based line and column, not '...'
+fuse: --symbol takes a qualified type or member name
+fuse: --max takes a count of 1 to 10000, not '...'
+fuse: refs takes (--at &lt;path:line:col&gt; | --symbol &lt;qualified-name&gt;) [--implementations] [--max &lt;n&gt;] [--json]; '...' is not one
+fuse: refs takes no paths; '...' is not one</code></pre>
+    <p><strong>Cause.</strong> <code>fuse refs</code> and the <code>fuse_inspect</code> tool in <code>refs</code> mode inspect one symbol. The first two lines mean the call named no target or two targets. The next three mean the location, the qualified name or the count did not parse: the line and column are 1-based, and the count runs from 1 to 10000. The last two mean a stray token was passed: refs takes no paths, only its target and its flags. A symbol that resolves to several unrelated declarations is ambiguous: the refusal lists every candidate with its <code>path:line:col</code> and signature, so the caller can pick one with <code>--at</code>. A symbol nothing declares is reported as not found.</p>
+    <p><strong>Fix.</strong> Give one target with <code>--at</code> or <code>--symbol</code>. For an ambiguous symbol, pick one candidate and pass it with <code>--at</code>.</p>
+
+    <h2 id="refactor-conflicts">Refactor plans and conflicts <a class="anchor" href="#refactor-conflicts" aria-label="Link to this section">#</a></h2>
+    <pre class="out" data-label="Message"><code>fuse refactor rename (--at &lt;path:line:col&gt; | --symbol &lt;name&gt; | --file &lt;path&gt;) --to &lt;new-name&gt; [--keep-file-name] [--overloads] [--in-comments] [--diff] [--apply] [--allow-errors] [--json]
+fuse refactor move &lt;source-path...&gt; --to &lt;dest-path&gt; [--no-namespace] [--diff] [--apply] [--allow-errors] [--json]
+fuse refactor adjust-namespaces &lt;path...&gt; [--diff] [--apply] [--allow-errors] [--json]
+fuse refactor fix-usings &lt;path...&gt; [--diff] [--apply] [--allow-errors] [--json]
+fuse refactor batch [--file &lt;manifest.json&gt;] [--diff] [--apply] [--allow-errors] [--json]
+fuse: refactor takes rename, move, adjust-namespaces, fix-usings or batch, not '...'
+fuse: rename takes a target: --at &lt;path:line:col&gt;, --symbol &lt;name&gt; or --file &lt;path&gt;
+fuse: the refactor batch manifest is empty; give {"operations": [...]} or one operation per line
+fuse: the manifest names 300 operations, more than the 250 one batch runs; split it</code></pre>
+    <p><strong>Cause.</strong> <code>fuse refactor</code> plans one of five operations. The usage lines mean the operation or its target did not parse: an unknown operation, a rename with no target, a batch manifest that is empty or holds more than 250 steps, or a manifest step that is not a <code>rename</code>, <code>move</code>, <code>adjust_namespaces</code> or <code>fix_usings</code> operation. A plan that parses can still be not clean. It prints its conflicts and introduced errors as part of the answer and exits with 1:</p>
+    <pre class="out" data-label="Message"><code>  conflict: SessionOwnership Lib/Worker.cs: that file is written only by session worker-a
+  conflict: SurfaceGuard Lib/Api.cs: the plan changes a declaration under frozen guard api
+  plan: not clean</code></pre>
+    <p>Every conflict prints as <code>conflict: KIND path: message</code> with one of 7 kinds: <code>SessionOwnership</code> (the plan edits, moves or deletes a file only another live session wrote, naming the file and the owning session), <code>SurfaceGuard</code> (the plan changes a declaration under a frozen guard pattern, naming the guard, the pattern and the declaration), <code>AmbiguousUsing</code> (a missing type resolves to two or more namespaces, naming the candidates instead of guessing), <code>MissingProjectReference</code> (a move target needs a project reference no existing consumer has, naming the reference to add), <code>DestinationExists</code> (a move target already exists), <code>NameCollision</code> (the new name is already declared), and <code>OutOfRepository</code> (a planned path lies outside the repository). Session ownership and frozen guard conflicts are hard blockers: <code>--allow-errors</code> never bypasses them. An ambiguous symbol refuses the plan the way <a href="#refs-refusals">refs</a> does, listing every candidate. Non-C# mentions print as <code>mention: path</code> and are advisory only: they are never edited.</p>
+    <p>Applying a plan that is not clean is refused with exit code 1: <code>fuse: refactor plan has N conflict(s); resolve them and plan again</code>, or <code>fuse: refactor plan introduces N error(s); pass --allow-errors to apply it anyway</code> when only errors remain. The client writes nothing in these cases. A disk that changed since planning stops the apply with exit code 2 and no writes: <code>fuse: ... changed on disk since planning (base ..., disk ...); plan again</code>, <code>fuse: ... is missing on disk since planning; plan again</code>, or <code>fuse: cannot move ... to ...: the destination already exists</code>. A write that fails past the first one restores every change: <code>fuse: could not apply the refactor plan (...); every change was rolled back</code>.</p>
+    <p><strong>Fix.</strong> For a refusal, read the usage line and run the command again. For a conflict, resolve what it names (pick one candidate, add the missing reference, end the other session or unfreeze the guard) and plan again. For a disk mismatch, plan again on the current tree.</p>
+
     <h2 id="usage-failures">Usage failures <a class="anchor" href="#usage-failures" aria-label="Link to this section">#</a></h2>
     <pre class="out" data-label="Message"><code>fuse: check takes files and [--max-errors &lt;n&gt;|--all-errors] [--json]; '&lt;token&gt;' is not one
 fuse: '&lt;token&gt;' is not a fuse build option; did you mean '&lt;option&gt;'?
@@ -256,10 +298,14 @@ fuse: --all runs every test and cannot be combined with other arguments; pass th
 fuse: --failed reruns the tests that failed last time and cannot be combined with other arguments; pass the arguments without --failed to choose the scope
 fuse: status takes [--json]; '&lt;token&gt;' is not one
 fuse: max_errors takes a count of 1 to 100000
-fuse: failed reruns the tests that failed last time and cannot be combined with all; set only one of them</code></pre>
+fuse: failed reruns the tests that failed last time and cannot be combined with all; set only one of them
+fuse: '...' is not a fuse outline option
+fuse: refs takes no paths; '...' is not one
+fuse: '...' is not a fuse refactor rename option</code></pre>
     <p><strong>Cause.</strong> Fuse could not parse the arguments, so the command ran nothing: no root lookup, no engine start, no build and no lock. The refusals are:</p>
     <ul>
       <li><code>fuse check</code> refuses every <code>--</code> option it does not take. <code>fuse build</code> and <code>fuse test</code> pass unknown tokens to <code>dotnet</code> and refuse only a near miss of one of their own options, naming the option you meant.</li>
+      <li><code>fuse outline</code> refuses every option it does not take. <code>fuse refs</code> takes no paths, only its target and its flags. <code>fuse refactor</code> refuses an unknown option of the named operation, naming that operation.</li>
       <li>The command refuses a <code>--max-errors</code> with no count or 0, or with text that is no count of 1 to 100000. It also refuses <code>--all-errors</code> with <code>--max-errors</code>, <code>--failed</code> with any other argument, <code>--all</code> with an argument that chooses the tests itself, and anything but <code>--json</code> to <code>fuse status</code>. <code>--all</code> takes the same scope as a plain run: a directory, a project file or a solution file, <code>--project</code> and <code>--solution</code>, <code>-c</code>, <code>-f</code> and <code>--no-build</code>.</li>
       <li>A <code>fuse test --session</code> with no id prints <code>fuse: --session takes the session's id</code>. You never pass that flag yourself: the pre-shell hook passes it.</li>
       <li>The last two lines are the MCP server's, and it returns them as error results.</li>

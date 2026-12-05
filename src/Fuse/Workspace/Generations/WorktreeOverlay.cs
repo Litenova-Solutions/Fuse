@@ -430,7 +430,9 @@ internal sealed class WorktreeOverlay : IDisposable
     private Generation PublishLocked()
     {
         var current = Views.Current;
+        var sourceCurrent = Views.SourceCurrent;
         var baseline = Views.Baseline;
+        var sourceBaseline = Views.SourceBaseline;
         var graph = Projects.Graph;
         var changed = Tracker.Changed;
         var nonSources = Tracker.NonSources;
@@ -439,7 +441,9 @@ internal sealed class WorktreeOverlay : IDisposable
         var baselineGeneration = Views.BaselineGeneration;
         if (_generation is { } published
             && ReferenceEquals(published.Current, current)
+            && ReferenceEquals(published.SourceCurrent, sourceCurrent)
             && ReferenceEquals(published.Baseline, baseline)
+            && ReferenceEquals(published.SourceBaseline, sourceBaseline)
             && ReferenceEquals(published.Graph, graph)
             && published.Head == head
             && published.ConfigurationGeneration == configuration
@@ -452,7 +456,9 @@ internal sealed class WorktreeOverlay : IDisposable
             _generationNumber++,
             head,
             current,
+            sourceCurrent,
             baseline,
+            sourceBaseline,
             graph,
             [.. changed],
             [.. nonSources],
@@ -472,7 +478,9 @@ internal sealed class WorktreeOverlay : IDisposable
             _generationNumber++,
             Tracker.Head,
             (Solution?)Views.Current ?? empty,
+            Views.TrySourceCurrent ?? empty,
             (Solution?)Views.Baseline ?? empty,
+            Views.TrySourceBaseline ?? empty,
             graph,
             [.. Tracker.Changed],
             [.. Tracker.NonSources],

@@ -23,7 +23,7 @@ public class NamespaceDependencyTests
 
     private static readonly string[] Foundation = ["Fuse.Identity", "Fuse.Paths", "Fuse.Failures", "Fuse.Telemetry"];
     private static readonly string[] Sources = ["Fuse.Repo", "Fuse.Graph", "Fuse.Dotnet"];
-    private static readonly string[] Features = ["Fuse.Check", "Fuse.Check.Model", "Fuse.Testing", "Fuse.Testing.Model", "Fuse.Judge", "Fuse.Judge.Model", "Fuse.Inspection"];
+    private static readonly string[] Features = ["Fuse.Check", "Fuse.Check.Model", "Fuse.Testing", "Fuse.Testing.Model", "Fuse.Judge", "Fuse.Judge.Model", "Fuse.Inspection", "Fuse.Navigation", "Fuse.Navigation.Model", "Fuse.Refactor", "Fuse.Refactor.Model"];
 
     /// <summary>
     ///     The table under "Dependency rules": each layer root and the Fuse layer roots it may use. Null means any. A
@@ -53,6 +53,10 @@ public class NamespaceDependencyTests
         // The judge scores candidates with the check's own steps.
         ["Fuse.Judge"] = ["Fuse.Judge.Model", "Fuse.Check", "Fuse.Check.Model", "Fuse.Changes", "Fuse.Changes.Model", "Fuse.Workspace", .. Sources, .. Foundation],
         ["Fuse.Inspection"] = ["Fuse.Check", "Fuse.Check.Model", "Fuse.Testing", "Fuse.Testing.Model", "Fuse.Changes", "Fuse.Changes.Model", "Fuse.Workspace", .. Sources, .. Foundation],
+        ["Fuse.Navigation.Model"] = ["Fuse.Changes.Model", .. Foundation],
+        ["Fuse.Navigation"] = ["Fuse.Navigation.Model", "Fuse.Changes", "Fuse.Changes.Model", "Fuse.Workspace", .. Sources, .. Foundation],
+        ["Fuse.Refactor.Model"] = ["Fuse.Changes.Model", "Fuse.Check.Model", "Fuse.Navigation.Model", .. Foundation],
+        ["Fuse.Refactor"] = ["Fuse.Refactor.Model", "Fuse.Navigation", "Fuse.Navigation.Model", "Fuse.Check", "Fuse.Check.Model", "Fuse.Judge", "Fuse.Judge.Model", "Fuse.Changes", "Fuse.Changes.Model", "Fuse.Workspace", .. Sources, .. Foundation],
         ["Fuse.Engine"] = [.. Features, "Fuse.Changes", "Fuse.Changes.Model", "Fuse.Workspace", .. Sources, .. Foundation, "Fuse.Protocol"],
         // Decision D11: the wire carries the check model's CompilerError unchanged.
         ["Fuse.Protocol"] = [.. Foundation, "Fuse.Check.Model"],
@@ -74,7 +78,7 @@ public class NamespaceDependencyTests
         ["Fuse.Cli", "Fuse.Hooks", "Fuse.Mcp", "Fuse.Harnesses", "Fuse.Operations", "Fuse.Client", "Fuse.Protocol", "Fuse.Check.Model", "Fuse.Repo", "Fuse.Dotnet", .. Foundation];
 
     /// <summary>The rows rule 2 names as using Roslyn or MSBuild, whether or not a file in them names it directly.</summary>
-    private static readonly string[] EngineSide = ["Fuse.Graph", "Fuse.Workspace", "Fuse.Changes", "Fuse.Check", "Fuse.Testing", "Fuse.Judge", "Fuse.Inspection", "Fuse.Engine"];
+    private static readonly string[] EngineSide = ["Fuse.Graph", "Fuse.Workspace", "Fuse.Changes", "Fuse.Check", "Fuse.Testing", "Fuse.Judge", "Fuse.Inspection", "Fuse.Navigation", "Fuse.Navigation.Model", "Fuse.Refactor", "Fuse.Refactor.Model", "Fuse.Engine"];
 
     private static readonly Lazy<Scan> Code = new(Scan.Read);
 

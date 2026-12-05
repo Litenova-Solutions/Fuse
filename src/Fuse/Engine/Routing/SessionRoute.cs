@@ -43,6 +43,7 @@ internal sealed class SessionRoute
             EngineRequest.BeginSession begin => BeginSession(begin),
             EngineRequest.EndSession end => EndSession(end),
             EngineRequest.SessionGuard guard => GuardSession(guard),
+            EngineRequest.RecordSessionEdits edits => RecordSessionEdits(edits),
             _ => throw new UnreachableException($"{request.GetType().Name} is not a session request"),
         });
     }
@@ -118,6 +119,45 @@ internal sealed class SessionRoute
         catch (Exception e) when (e is not OperationCanceledException)
         {
             _log.Write($"SessionGuard failed: {e}");
+            return new EngineResponse.Unanswered(ErrorCode.Internal, $"internal error: {e.Message} (details in {_log.FilePath})");
+        }
+    }
+
+    /// <summary>Credits the paths a client apply wrote on disk to <paramref name="edits"/>'s session.</summary>
+    private EngineResponse RecordSessionEdits(EngineRequest.RecordSessionEdits edits)
+    {
+        try
+        {
+            if (!SessionEdits.IsValid(edits.Session))
+                return new EngineResponse.Unanswered(ErrorCode.InvalidPath, ErrorMessages.InvalidSessionName(edits.Session));
+            var paths = new List<RepoPath>(edits.Paths.Length);
+            foreach (var named in edits.Paths)
+            {
+                try
+                {
+                    var path = _root.PathOfNamed(named);
+                    if (_root.Contains(path.Absolute))
+                        paths.Add(path);
+                }
+                catch (Exception e) when (e is ArgumentException or PathTooLongException or NotSupportedException)
+                {
+                    return new EngineResponse.Unanswered(
+                        ErrorCode.InvalidPath,
+                        string.IsNullOrWhiteSpace(named) ? ErrorMessages.EmptyPath : ErrorMessages.InvalidPath(named));
+                }
+            }
+
+            if (paths.Count > 0)
+                _sessions.Record(edits.Session, paths);
+            return new EngineResponse.Acknowledged();
+        }
+        catch (FuseException e)
+        {
+            return ResponseMapper.Unanswered(e);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            _log.Write($"RecordSessionEdits failed: {e}");
             return new EngineResponse.Unanswered(ErrorCode.Internal, $"internal error: {e.Message} (details in {_log.FilePath})");
         }
     }

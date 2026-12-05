@@ -35,6 +35,37 @@ public class PipeLineReaderTests
         Assert.Equal("next", await reader.ReadLineAsync(TestContext.Current.CancellationToken));
     }
 
+    [Fact]
+    public void The_line_limit_is_64_megabytes() => Assert.Equal(64 * 1024 * 1024, PipeLineReader.MaxLineBytes);
+
+    [Fact]
+    public async Task A_line_at_the_limit_is_read_whole()
+    {
+        var text = new string('x', 1024);
+        var reader = new PipeLineReader(new MemoryStream(Encoding.UTF8.GetBytes(text + "\n")), maxLineBytes: 1024);
+
+        Assert.Equal(text, await reader.ReadLineAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task A_line_over_the_limit_is_refused()
+    {
+        var reader = new PipeLineReader(new MemoryStream(Encoding.UTF8.GetBytes(new string('x', 1025) + "\n")), maxLineBytes: 1024);
+
+        var refused = await Assert.ThrowsAsync<InvalidDataException>(() => reader.ReadLineAsync(TestContext.Current.CancellationToken));
+
+        Assert.Contains("1024", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_line_that_reaches_the_limit_before_its_newline_is_refused()
+    {
+        // The refusal happens while the message grows, not only once its newline arrives.
+        var reader = new PipeLineReader(new ChunkedStream(Encoding.UTF8.GetBytes(new string('x', 3000)), chunk: 256), maxLineBytes: 1024);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => reader.ReadLineAsync(TestContext.Current.CancellationToken));
+    }
+
     /// <summary>A read-only stream that returns at most <c>chunk</c> bytes per read, as a pipe can.</summary>
     private sealed class ChunkedStream(byte[] data, int chunk) : MemoryStream(data)
     {

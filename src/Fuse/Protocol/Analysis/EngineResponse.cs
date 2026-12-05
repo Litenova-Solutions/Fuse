@@ -1,6 +1,8 @@
 using System.Text.Json.Serialization;
 using Fuse.Failures;
 using Fuse.Protocol.Check;
+using Fuse.Protocol.Navigation;
+using Fuse.Protocol.Refactor;
 using Fuse.Protocol.Requests;
 using Fuse.Protocol.Testing;
 namespace Fuse.Protocol.Analysis;
@@ -28,6 +30,9 @@ namespace Fuse.Protocol.Analysis;
 [JsonDerivedType(typeof(GraphAnswered), nameof(GraphAnswered))]
 [JsonDerivedType(typeof(ImpactAnswered), nameof(ImpactAnswered))]
 [JsonDerivedType(typeof(WatchEventPushed), nameof(WatchEventPushed))]
+[JsonDerivedType(typeof(OutlineAnswered), nameof(OutlineAnswered))]
+[JsonDerivedType(typeof(SymbolRefsAnswered), nameof(SymbolRefsAnswered))]
+[JsonDerivedType(typeof(RefactorPlanned), nameof(RefactorPlanned))]
 internal abstract record EngineResponse
 {
     private EngineResponse()
@@ -78,4 +83,13 @@ internal abstract record EngineResponse
 
     /// <summary>One pushed event on a <see cref="EngineRequest.WatchStream"/> pipe connection.</summary>
     public sealed record WatchEventPushed(WatchEvent Event) : EngineResponse;
+
+    /// <summary>The answer to <see cref="EngineRequest.Outline"/>: outlined C# files and declarations.</summary>
+    public sealed record OutlineAnswered(OutlineReport Report) : EngineResponse;
+
+    /// <summary>The answer to <see cref="EngineRequest.SymbolRefs"/>: definitions, implementations, and references.</summary>
+    public sealed record SymbolRefsAnswered(SymbolRefsReport Report) : EngineResponse;
+
+    /// <summary>The answer to <see cref="EngineRequest.PlanRefactor"/>: verified refactoring plan.</summary>
+    public sealed record RefactorPlanned(RefactorPlanReport Plan) : EngineResponse;
 }

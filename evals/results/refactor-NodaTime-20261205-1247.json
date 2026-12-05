@@ -1,0 +1,126 @@
+{
+  "suite": "refactor",
+  "repo": "NodaTime",
+  "commit": "fcd80e11216ba403ccce0abbcedc41ba37bb352e",
+  "fuseBuild": "7.2.0/716550d45ba243cf8a57a3d3f8c36a1d",
+  "dotnetSdk": "10.0.404",
+  "outline": {
+    "directory": "src/NodaTime",
+    "fileCount": 182,
+    "rawSourceBytes": 1815600,
+    "skeleton": {
+      "wallLatency": {
+        "p50": 79.8,
+        "p95": 93.4,
+        "max": 93.4,
+        "n": 5
+      },
+      "engineLatency": {
+        "p50": 5,
+        "p95": 8,
+        "max": 8,
+        "n": 5
+      },
+      "reportFileCount": 182,
+      "reportTypeCount": 265,
+      "outputBytes": 436239,
+      "compressionRatio": 4.16
+    },
+    "types": {
+      "wallLatency": {
+        "p50": 54.5,
+        "p95": 58.5,
+        "max": 58.5,
+        "n": 5
+      },
+      "engineLatency": {
+        "p50": 4,
+        "p95": 7,
+        "max": 7,
+        "n": 5
+      },
+      "reportFileCount": 182,
+      "reportTypeCount": 265,
+      "outputBytes": 31267,
+      "compressionRatio": 58.07
+    }
+  },
+  "refs": {
+    "symbol": "NodaTime.IClock",
+    "kind": "interface",
+    "declaringFile": "src/NodaTime/IClock.cs",
+    "wallLatency": {
+      "p50": 123.3,
+      "p95": 156.3,
+      "max": 156.3,
+      "n": 5
+    },
+    "engineLatency": {
+      "p50": 43,
+      "p95": 93,
+      "max": 93,
+      "n": 5
+    },
+    "definitions": 1,
+    "implementations": 3,
+    "references": 70,
+    "totalReferenceCount": 70
+  },
+  "rename": {
+    "symbol": "NodaTime.IClock",
+    "newName": "IClockEvalRenamed",
+    "preview": {
+      "previewLatency": {
+        "p50": 14996.4,
+        "p95": 21712.1,
+        "max": 21712.1,
+        "n": 3
+      },
+      "previewEngineLatency": {
+        "p50": 14955,
+        "p95": 21671,
+        "max": 21671,
+        "n": 3
+      },
+      "previewClean": true,
+      "previewEdits": 6,
+      "previewMoves": 1,
+      "previewDeletes": 0,
+      "introducedErrors": 0,
+      "otherFileMentions": 2,
+      "conflictKinds": []
+    },
+    "applyExitCode": 0,
+    "buildExitCode": 0,
+    "buildErrors": []
+  },
+  "move": {
+    "source": "src/NodaTime/Annotations/FxCopAttributes.cs",
+    "destination": "src/NodaTime/EvalMove/FxCopAttributes.cs",
+    "preview": {
+      "previewLatency": {
+        "p50": 1224.4,
+        "p95": 1248,
+        "max": 1248,
+        "n": 3
+      },
+      "previewEngineLatency": {
+        "p50": 1176,
+        "p95": 1187,
+        "max": 1187,
+        "n": 3
+      },
+      "previewClean": true,
+      "previewEdits": 14,
+      "previewMoves": 1,
+      "previewDeletes": 0,
+      "introducedErrors": 0,
+      "otherFileMentions": 1,
+      "conflictKinds": []
+    },
+    "applyExitCode": 0,
+    "buildExitCode": 0,
+    "buildErrors": []
+  },
+  "treeCleanAfter": true
+}

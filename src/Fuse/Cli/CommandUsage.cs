@@ -24,6 +24,12 @@ internal static class CommandUsage
           fuse graph [--json]       print the project DAG, coupling clusters, and test ownership map
           fuse impact <paths...> [--json]
                                     print projects, files, and test projects affected by the named paths
+          fuse outline <paths...> [--project <name>] [--types] [--json]
+                                    print compact C# symbol outlines with line numbers and XML doc summaries
+          fuse refs (--at <path:line:col> | --symbol <name>) [--implementations] [--max <n>] [--json]
+                                    find definitions, implementations, overrides, derived types, and references
+          fuse refactor <rename|move|adjust-namespaces|fix-usings|batch> [options] [--diff] [--apply]
+                                    plan compiler-verified C# refactorings (preview by default; --apply writes disk)
           fuse slim [--json]        ask the running engine to shed transient caches and compact memory
           fuse batch                process NDJSON EngineRequest lines on stdin over one persistent pipe
           fuse status [--json]      show the engine and the changed files
@@ -37,7 +43,7 @@ internal static class CommandUsage
           fuse watch (--session <name> | --all) [--json]
                                     stream check answers and guard violations as the engine produces them
           fuse stop [--all]         stop this repository's engine (--all: every engine); the next command starts one
-          fuse mcp                  stdio MCP server (fuse_check, fuse_test, fuse_build) for MCP hosts that run no hooks
+          fuse mcp                  stdio MCP server (fuse_check, fuse_test, fuse_build, fuse_inspect, fuse_refactor)
           fuse hook <harness> <event>   the command registered hooks run
         """;
 
@@ -104,6 +110,39 @@ internal static class CommandUsage
           --json  print the ImpactReport JSON object
         """;
 
+    internal const string Outline = """
+        fuse outline <paths...> [--project <name>] [--types] [--json]
+          print compact C# symbol outlines (namespaces, attributes, XML doc summaries, signatures, 1-based line numbers)
+          without reading method bodies. Paths may be files, directories, or globs.
+          --project <name>  outline every C# source file of the named project
+          --types           list only top-level types and line numbers (up to 1000 files)
+          --json            print the OutlineReport JSON object
+        """;
+
+    internal const string Refs = """
+        fuse refs (--at <path:line:col> | --symbol <qualified-name>) [--implementations] [--max <n>] [--json]
+          find semantic definitions, implementations, overrides, derived types, and references of one C# symbol.
+          --at <path:line:col>       address a symbol by 1-based line and column
+          --symbol <qualified-name>  address a symbol by qualified type or member name
+          --implementations          expand all interface implementations, overrides, and derived classes
+          --max <n>                  show at most n references (1 to 10000; default 100)
+          --json                     print the SymbolRefsReport JSON object
+        """;
+
+    internal const string Refactor = """
+        fuse refactor rename (--at <path:line:col> | --symbol <name> | --file <path>) --to <new-name>
+                             [--keep-file-name] [--overloads] [--in-comments] [--diff] [--apply] [--allow-errors] [--json]
+        fuse refactor move <source-path...> --to <dest-path> [--no-namespace] [--diff] [--apply] [--allow-errors] [--json]
+        fuse refactor adjust-namespaces <path...> [--diff] [--apply] [--allow-errors] [--json]
+        fuse refactor fix-usings <path...> [--diff] [--apply] [--allow-errors] [--json]
+        fuse refactor batch [--file <manifest.json>] [--diff] [--apply] [--allow-errors] [--json]
+          plan compiler-verified C# refactorings in memory (preview by default; --apply writes files on the client).
+          --diff          emit a git-style unified diff (including rename headers)
+          --apply         write the verified edits and moves to disk (refuses on conflicts or errors)
+          --allow-errors  allow --apply when compiler errors remain (never bypasses conflicts)
+          --json          print the RefactorPlanReport JSON object
+        """;
+
     internal const string Slim = """
         fuse slim [--json]
           ask the running engine to release transient caches and run a compacting Gen2 GC without starting one.
@@ -159,7 +198,7 @@ internal static class CommandUsage
 
     internal const string Mcp = """
         fuse mcp
-          stdio MCP server (fuse_check, fuse_test, fuse_build) for MCP hosts that run no hooks.
+          stdio MCP server (fuse_check, fuse_test, fuse_build, fuse_inspect, fuse_refactor) for MCP hosts.
         """;
 
     internal const string Engine = """

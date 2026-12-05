@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Fuse.Graph;
 using Fuse.Tests.Fixtures;
 namespace Fuse.Tests.Engine;
@@ -88,6 +89,83 @@ public class GraphStoreTests
     }
 
     [Fact]
+    public async Task A_default_sdk_root_namespace_survives_evaluation_and_the_stored_graph()
+    {
+        using var repo = FixtureRepo.CreateStandard();
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        var evaluated = await RepoGraph.EvaluateAsync(repo.Root, cancellationToken);
+        Assert.Empty(evaluated.Failures);
+        var evaluatedLib = evaluated.Find(repo.PathOf("Lib/Lib.csproj"));
+        var evaluatedApp = evaluated.Find(repo.PathOf("App/App.csproj"));
+        Assert.NotNull(evaluatedLib);
+        Assert.NotNull(evaluatedApp);
+        Assert.Equal("Lib", evaluatedLib.RootNamespace);
+        Assert.Equal("App", evaluatedApp.RootNamespace);
+
+        var stored = await RepoGraph.EvaluateAsync(repo.Root, cancellationToken);
+
+        AssertGraphEqual(evaluated, stored);
+        var storedLib = stored.Find(repo.PathOf("Lib/Lib.csproj"));
+        Assert.NotNull(storedLib);
+        Assert.Equal("Lib", storedLib.RootNamespace);
+    }
+
+    [Fact]
+    public async Task A_custom_root_namespace_survives_evaluation_and_the_stored_graph()
+    {
+        using var repo = FixtureRepo.CreateStandard();
+        var cancellationToken = TestContext.Current.CancellationToken;
+        repo.Replace(
+            "Lib/Lib.csproj",
+            "<TargetFramework>net10.0</TargetFramework>",
+            "<RootNamespace>Custom.Root</RootNamespace>\n    <TargetFramework>net10.0</TargetFramework>");
+
+        var evaluated = await RepoGraph.EvaluateAsync(repo.Root, cancellationToken);
+        Assert.Empty(evaluated.Failures);
+        var evaluatedLib = evaluated.Find(repo.PathOf("Lib/Lib.csproj"));
+        Assert.NotNull(evaluatedLib);
+        Assert.Equal("Custom.Root", evaluatedLib.RootNamespace);
+
+        var stored = await RepoGraph.EvaluateAsync(repo.Root, cancellationToken);
+
+        AssertGraphEqual(evaluated, stored);
+        var storedLib = stored.Find(repo.PathOf("Lib/Lib.csproj"));
+        Assert.NotNull(storedLib);
+        Assert.Equal("Custom.Root", storedLib.RootNamespace);
+        Assert.Contains("\"RootNamespace\":\"Custom.Root\"", File.ReadAllText(GraphFile(repo)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_stored_graph_of_an_earlier_format_version_evaluates_again()
+    {
+        using var repo = FixtureRepo.CreateStandard();
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var evaluated = await RepoGraph.EvaluateAsync(repo.Root, cancellationToken);
+        var paths = evaluated.Projects.Select(p => p.Path).ToList();
+        var file = GraphFile(repo);
+        var stored = JsonNode.Parse(File.ReadAllText(file));
+        Assert.NotNull(stored);
+        var version = stored["Version"];
+        Assert.NotNull(version);
+        Assert.Equal(3, version.GetValue<int>());
+
+        // A graph written by Fuse 7.1.0 carries version 2 and no root namespace: it is another graph, not this one.
+        stored["Version"] = 2;
+        File.WriteAllText(file, stored.ToJsonString());
+
+        Assert.Null(GraphStore.TryLoad(repo.Root, paths));
+        var again = await RepoGraph.EvaluateAsync(repo.Root, cancellationToken);
+
+        AssertGraphEqual(evaluated, again);
+        var rewritten = JsonNode.Parse(File.ReadAllText(file));
+        Assert.NotNull(rewritten);
+        var rewrittenVersion = rewritten["Version"];
+        Assert.NotNull(rewrittenVersion);
+        Assert.Equal(3, rewrittenVersion.GetValue<int>());
+    }
+
+    [Fact]
     public void Pruning_keeps_the_two_most_recently_written_graphs()
     {
         using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string> { ["a.txt"] = "x" });
@@ -110,6 +188,9 @@ public class GraphStoreTests
         Assert.True(Directory.Exists(newest));
     }
 
+    private static string GraphFile(FixtureRepo repo) =>
+        Assert.Single(Directory.EnumerateFiles(GraphStore.DirectoryFor(repo.Root.SharedStateDirectory), "graph.json", SearchOption.AllDirectories));
+
     private static void AssertGraphEqual(RepoGraph expected, RepoGraph actual)
     {
         Assert.Equal(
@@ -121,6 +202,7 @@ public class GraphStoreTests
             var stored = actual.Find(project.Path)!;
             Assert.NotNull(stored);
             Assert.Equal(project.Name, stored.Name);
+            Assert.Equal(project.RootNamespace, stored.RootNamespace);
             Assert.Equal(project.Directory.Relative, stored.Directory.Relative);
             Assert.Equal(project.References.Select(r => r.Relative).Order(StringComparer.Ordinal), stored.References.Select(r => r.Relative).Order(StringComparer.Ordinal));
             Assert.Equal(project.Sources.Select(s => s.Relative).Order(StringComparer.Ordinal), stored.Sources.Select(s => s.Relative).Order(StringComparer.Ordinal));

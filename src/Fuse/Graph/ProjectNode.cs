@@ -9,6 +9,9 @@ internal sealed class ProjectNode
 
     public required string Name { get; init; }
 
+    /// <summary>The MSBuild <c>RootNamespace</c> of the project, falling back to a sanitized project name when blank.</summary>
+    public string RootNamespace { get; init; } = "";
+
     /// <summary>The directory that holds the project file.</summary>
     public required RepoPath Directory { get; init; }
 

@@ -1,0 +1,133 @@
+{
+  "suite": "refactor",
+  "repo": "Polly",
+  "commit": "31d7ac300743b10163d00ef72fccea88f3acabad",
+  "fuseBuild": "7.2.0/716550d45ba243cf8a57a3d3f8c36a1d",
+  "dotnetSdk": "10.0.404",
+  "outline": {
+    "directory": "src/Polly.Core",
+    "fileCount": 174,
+    "rawSourceBytes": 398400,
+    "skeleton": {
+      "wallLatency": {
+        "p50": 37,
+        "p95": 39.1,
+        "max": 39.1,
+        "n": 5
+      },
+      "engineLatency": {
+        "p50": 3,
+        "p95": 3,
+        "max": 3,
+        "n": 5
+      },
+      "reportFileCount": 174,
+      "reportTypeCount": 189,
+      "outputBytes": 129541,
+      "compressionRatio": 3.08
+    },
+    "types": {
+      "wallLatency": {
+        "p50": 35.3,
+        "p95": 43.5,
+        "max": 43.5,
+        "n": 5
+      },
+      "engineLatency": {
+        "p50": 3,
+        "p95": 4,
+        "max": 4,
+        "n": 5
+      },
+      "reportFileCount": 174,
+      "reportTypeCount": 189,
+      "outputBytes": 22632,
+      "compressionRatio": 17.6
+    }
+  },
+  "refs": {
+    "symbol": "Polly.Caching.IAsyncCacheProvider",
+    "kind": "interface",
+    "declaringFile": "src/Polly/Caching/IAsyncCacheProvider.cs",
+    "wallLatency": {
+      "p50": 115.8,
+      "p95": 173.4,
+      "max": 173.4,
+      "n": 5
+    },
+    "engineLatency": {
+      "p50": 73,
+      "p95": 123,
+      "max": 123,
+      "n": 5
+    },
+    "definitions": 1,
+    "implementations": 4,
+    "references": 100,
+    "totalReferenceCount": 1434
+  },
+  "rename": {
+    "symbol": "Polly.Caching.IAsyncCacheProvider",
+    "newName": "IAsyncCacheProviderEvalRenamed",
+    "preview": {
+      "previewLatency": {
+        "p50": 6589.7,
+        "p95": 7596.3,
+        "max": 7596.3,
+        "n": 3
+      },
+      "previewEngineLatency": {
+        "p50": 6535,
+        "p95": 7544,
+        "max": 7544,
+        "n": 3
+      },
+      "previewClean": true,
+      "previewEdits": 12,
+      "previewMoves": 1,
+      "previewDeletes": 0,
+      "introducedErrors": 0,
+      "otherFileMentions": 1,
+      "conflictKinds": []
+    },
+    "applyExitCode": 0,
+    "buildExitCode": 0,
+    "buildErrors": []
+  },
+  "move": {
+    "source": "src/Polly.Core/Hedging/Controller/HedgedTaskType.cs",
+    "destination": "src/Polly.Core/EvalMove/HedgedTaskType.cs",
+    "preview": {
+      "previewLatency": {
+        "p50": 1878.4,
+        "p95": 2045.1,
+        "max": 2045.1,
+        "n": 3
+      },
+      "previewEngineLatency": {
+        "p50": 1846,
+        "p95": 2008,
+        "max": 2008,
+        "n": 3
+      },
+      "previewClean": false,
+      "previewEdits": 4,
+      "previewMoves": 1,
+      "previewDeletes": 0,
+      "introducedErrors": 2,
+      "otherFileMentions": 0,
+      "conflictKinds": [
+        "AmbiguousUsing",
+        "AmbiguousUsing",
+        "AmbiguousUsing",
+        "AmbiguousUsing",
+        "AmbiguousUsing",
+        "AmbiguousUsing"
+      ]
+    },
+    "applyExitCode": null,
+    "buildExitCode": null,
+    "buildErrors": []
+  },
+  "treeCleanAfter": true
+}

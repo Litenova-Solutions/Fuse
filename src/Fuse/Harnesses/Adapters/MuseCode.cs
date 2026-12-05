@@ -38,6 +38,7 @@ internal sealed class MuseCode : Harness
     /// <summary>
     ///     True when <paramref name="toolName"/> is a known read-only or search tool across Muse Code and sibling
     ///     harnesses, allowing the pre-root fast path to exit 0 immediately without touching git or the engine.
+    ///     <c>fuse_inspect</c> only reads, so its direct and MCP-prefixed names fast-path too.
     /// </summary>
     internal static bool IsReadOnlyTool(string? toolName) => toolName is
         "read_file" or "Read" or
@@ -45,7 +46,8 @@ internal sealed class MuseCode : Harness
         "grep" or "Grep" or "grep_search" or "search" or "Search" or
         "glob" or "Glob" or "find_by_name" or
         "ls" or "LS" or "list_dir" or
-        "web_fetch" or "WebFetch" or "web_search" or "WebSearch";
+        "web_fetch" or "WebFetch" or "web_search" or "WebSearch" or
+        "fuse_inspect" or "mcp__fuse__fuse_inspect";
 
     /// <summary>What to run once after <c>fuse init</c>, so Muse loads the bundle.</summary>
     public override string? NextStep =>
@@ -59,7 +61,7 @@ internal sealed class MuseCode : Harness
             ["name"] = "fuse",
             ["displayName"] = "Fuse",
             ["version"] = "1.0.0",
-            ["description"] = "Compiler errors your edits introduced, affected tests and compact build output for .NET, from fuse.codes.",
+            ["description"] = "Compiler errors your edits introduced, affected tests, compact build output, outlines, references and refactor previews for .NET, from fuse.codes.",
             ["compat"] = new JsonObject { ["source"] = "native", ["manifestDir"] = ".muse-plugin" },
             ["capabilities"] = new JsonObject
             {

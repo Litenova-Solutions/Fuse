@@ -45,7 +45,7 @@
       "url": "https://fuse.codes/docs/changelog",
       "mainEntityOfPage": "https://fuse.codes/docs/changelog",
       "inLanguage": "en",
-      "dateModified": "2026-11-28",
+      "dateModified": "2026-12-05",
       "image": "https://fuse.codes/assets/og.png",
       "isPartOf": {
         "@type": "WebSite",
@@ -122,6 +122,7 @@
       <p>On this page</p>
       <ol>
         <li><a href="#supported-versions">Supported versions</a></li>
+        <li><a href="#v7-2-0">7.2.0</a></li>
         <li><a href="#v7-1-0">7.1.0</a></li>
         <li><a href="#v7-0-0">7.0.0</a></li>
         <li><a href="#v6-0-0">6.0.0</a></li>
@@ -147,23 +148,64 @@
     <table>
       <thead><tr><th scope="col">Version</th><th scope="col">Status</th></tr></thead>
       <tbody>
-        <tr><th scope="row">7.1.x</th><td>Supported. This is the latest release.</td></tr>
-        <tr><th scope="row">7.0.x</th><td>No longer fixed. Upgrade to 7.1.0 by following the <a href="#upgrading-to-7-1-0">steps below</a>.</td></tr>
-        <tr><th scope="row">6.0.x</th><td>No longer fixed. Upgrade to 7.1.0 by following the <a href="#upgrading-to-7-0-0">steps for 7.0.0</a> and <a href="#upgrading-to-7-1-0">7.1.0</a>.</td></tr>
-        <tr><th scope="row">5.7.x</th><td>No longer fixed. Upgrade to 7.1.0 by following the <a href="#upgrading-to-6-0-0">steps for 6.0.0</a>, <a href="#upgrading-to-7-0-0">7.0.0</a> and <a href="#upgrading-to-7-1-0">7.1.0</a>.</td></tr>
-        <tr><th scope="row">5.6.x</th><td>No longer fixed. Upgrade to 7.1.0 by following the <a href="#upgrading-to-5-7-0">steps for 5.7.0</a>, <a href="#upgrading-to-6-0-0">6.0.0</a>, <a href="#upgrading-to-7-0-0">7.0.0</a> and <a href="#upgrading-to-7-1-0">7.1.0</a>.</td></tr>
-        <tr><th scope="row">5.5.x</th><td>No longer fixed. Upgrade to 7.1.0 by following the <a href="#upgrading-to-5-6-0">steps for 5.6.0</a>, <a href="#upgrading-to-5-7-0">5.7.0</a>, <a href="#upgrading-to-6-0-0">6.0.0</a>, <a href="#upgrading-to-7-0-0">7.0.0</a> and <a href="#upgrading-to-7-1-0">7.1.0</a>.</td></tr>
-        <tr><th scope="row">5.4.x</th><td>No longer fixed. Upgrade to 7.1.0 by following the <a href="#upgrading-to-5-5-0">steps for 5.5.0</a>, <a href="#upgrading-to-5-6-0">5.6.0</a>, <a href="#upgrading-to-5-7-0">5.7.0</a>, <a href="#upgrading-to-6-0-0">6.0.0</a>, <a href="#upgrading-to-7-0-0">7.0.0</a> and <a href="#upgrading-to-7-1-0">7.1.0</a>.</td></tr>
-        <tr><th scope="row">5.3.x</th><td>No longer fixed. Upgrade to 7.1.0 by following the <a href="#upgrading-to-5-4-0">steps for 5.4.0</a>, <a href="#upgrading-to-5-5-0">5.5.0</a>, <a href="#upgrading-to-5-6-0">5.6.0</a>, <a href="#upgrading-to-5-7-0">5.7.0</a>, <a href="#upgrading-to-6-0-0">6.0.0</a>, <a href="#upgrading-to-7-0-0">7.0.0</a> and <a href="#upgrading-to-7-1-0">7.1.0</a>.</td></tr>
-        <tr><th scope="row">5.2.x</th><td>No longer fixed. Upgrade to 7.1.0 by following the <a href="#upgrading-to-5-3-0">steps for 5.3.0</a>, <a href="#upgrading-to-5-4-0">5.4.0</a>, <a href="#upgrading-to-5-5-0">5.5.0</a>, <a href="#upgrading-to-5-6-0">5.6.0</a>, <a href="#upgrading-to-5-7-0">5.7.0</a>, <a href="#upgrading-to-6-0-0">6.0.0</a>, <a href="#upgrading-to-7-0-0">7.0.0</a> and <a href="#upgrading-to-7-1-0">7.1.0</a>.</td></tr>
-        <tr><th scope="row">5.1.x</th><td>No longer fixed. Upgrade to 7.1.0 by following the <a href="#upgrading-from-5-1-0">steps below</a> and then the steps for 5.2.0 to <a href="#upgrading-to-7-1-0">7.1.0</a>.</td></tr>
-        <tr><th scope="row">5.0.x</th><td>No longer fixed. Upgrade to 5.1.0 by following the <a href="#upgrading-from-5-0-0">steps below</a>, then upgrade to 7.1.0.</td></tr>
+        <tr><th scope="row">7.2.x</th><td>Supported. This is the latest release.</td></tr>
+        <tr><th scope="row">7.1.x</th><td>No longer fixed. Upgrade to 7.2.0 by following the <a href="#upgrading-to-7-2-0">steps below</a>.</td></tr>
+        <tr><th scope="row">7.0.x</th><td>No longer fixed. Upgrade to 7.2.0 by following the <a href="#upgrading-to-7-1-0">steps for 7.1.0</a> and <a href="#upgrading-to-7-2-0">7.2.0</a>.</td></tr>
+        <tr><th scope="row">6.0.x</th><td>No longer fixed. Upgrade to 7.2.0 by following the steps for <a href="#upgrading-to-7-0-0">7.0.0</a>, <a href="#upgrading-to-7-1-0">7.1.0</a> and <a href="#upgrading-to-7-2-0">7.2.0</a>.</td></tr>
+        <tr><th scope="row">5.7.x</th><td>No longer fixed. Upgrade to 7.2.0 by following the steps for <a href="#upgrading-to-6-0-0">6.0.0</a>, <a href="#upgrading-to-7-0-0">7.0.0</a>, <a href="#upgrading-to-7-1-0">7.1.0</a> and <a href="#upgrading-to-7-2-0">7.2.0</a>.</td></tr>
+        <tr><th scope="row">5.6.x</th><td>No longer fixed. Upgrade to 7.2.0 by following the steps for <a href="#upgrading-to-5-7-0">5.7.0</a>, <a href="#upgrading-to-6-0-0">6.0.0</a>, <a href="#upgrading-to-7-0-0">7.0.0</a>, <a href="#upgrading-to-7-1-0">7.1.0</a> and <a href="#upgrading-to-7-2-0">7.2.0</a>.</td></tr>
+        <tr><th scope="row">5.5.x</th><td>No longer fixed. Upgrade to 7.2.0 by following the steps for <a href="#upgrading-to-5-6-0">5.6.0</a>, <a href="#upgrading-to-5-7-0">5.7.0</a>, <a href="#upgrading-to-6-0-0">6.0.0</a>, <a href="#upgrading-to-7-0-0">7.0.0</a>, <a href="#upgrading-to-7-1-0">7.1.0</a> and <a href="#upgrading-to-7-2-0">7.2.0</a>.</td></tr>
+        <tr><th scope="row">5.4.x</th><td>No longer fixed. Upgrade to 7.2.0 by following the steps for <a href="#upgrading-to-5-5-0">5.5.0</a>, <a href="#upgrading-to-5-6-0">5.6.0</a>, <a href="#upgrading-to-5-7-0">5.7.0</a>, <a href="#upgrading-to-6-0-0">6.0.0</a>, <a href="#upgrading-to-7-0-0">7.0.0</a>, <a href="#upgrading-to-7-1-0">7.1.0</a> and <a href="#upgrading-to-7-2-0">7.2.0</a>.</td></tr>
+        <tr><th scope="row">5.3.x</th><td>No longer fixed. Upgrade to 7.2.0 by following the steps for <a href="#upgrading-to-5-4-0">5.4.0</a>, <a href="#upgrading-to-5-5-0">5.5.0</a>, <a href="#upgrading-to-5-6-0">5.6.0</a>, <a href="#upgrading-to-5-7-0">5.7.0</a>, <a href="#upgrading-to-6-0-0">6.0.0</a>, <a href="#upgrading-to-7-0-0">7.0.0</a>, <a href="#upgrading-to-7-1-0">7.1.0</a> and <a href="#upgrading-to-7-2-0">7.2.0</a>.</td></tr>
+        <tr><th scope="row">5.2.x</th><td>No longer fixed. Upgrade to 7.2.0 by following the steps for <a href="#upgrading-to-5-3-0">5.3.0</a>, <a href="#upgrading-to-5-4-0">5.4.0</a>, <a href="#upgrading-to-5-5-0">5.5.0</a>, <a href="#upgrading-to-5-6-0">5.6.0</a>, <a href="#upgrading-to-5-7-0">5.7.0</a>, <a href="#upgrading-to-6-0-0">6.0.0</a>, <a href="#upgrading-to-7-0-0">7.0.0</a>, <a href="#upgrading-to-7-1-0">7.1.0</a> and <a href="#upgrading-to-7-2-0">7.2.0</a>.</td></tr>
+        <tr><th scope="row">5.1.x</th><td>No longer fixed. Upgrade to 7.2.0 by following the <a href="#upgrading-from-5-1-0">steps below</a> and then the steps for 5.2.0 to <a href="#upgrading-to-7-2-0">7.2.0</a>.</td></tr>
+        <tr><th scope="row">5.0.x</th><td>No longer fixed. Upgrade to 5.1.0 by following the <a href="#upgrading-from-5-0-0">steps below</a>, then upgrade to 7.2.0.</td></tr>
         <tr><th scope="row">1.0.0 to 4.4.0</th><td>Deprecated and unsupported. These versions are a different program under the same name. <a href="#moving-from-4-x">Moving from 4.x</a> says what to remove.</td></tr>
       </tbody>
     </table>
     </div>
     <p>To upgrade the tool itself to the latest release:</p>
     <pre data-label="Shell"><code>dotnet tool update -g Fuse</code></pre>
+
+    <h2 id="v7-2-0">7.2.0 <a class="anchor" href="#v7-2-0" aria-label="Link to this section">#</a></h2>
+    <p class="intro">Released 2026-12-05. Compared with 7.1.0, this release adds semantic navigation and compiler-verified refactoring. <code>fuse outline</code> reads a C# surface without its bodies, <code>fuse refs</code> finds every definition and reference of a symbol, and <code>fuse refactor</code> renames, moves, adjusts namespaces and fixes usings across projects. Every refactoring is previewed in memory and checked with the compiler and analyzers before anything is written, and only <code>--apply</code> writes it, from the client. The MCP server gains two tools for the same work, for 5 in total. The engine stays read-only.</p>
+
+    <h3 id="upgrading-to-7-2-0">Upgrading to 7.2.0 <a class="anchor" href="#upgrading-to-7-2-0" aria-label="Link to this section">#</a></h3>
+    <ul>
+      <li><b>No upgrade steps are required.</b> Update with <code>dotnet tool update -g Fuse</code>. The pipe protocol needs no versioning by hand: a 7.1.0 engine drains its queued and running requests and restarts as 7.2.0 on the next request.</li>
+      <li><b>Agent instructions and permissions.</b> Run <code>fuse init --instructions</code> again to refresh the Fuse block in <code>AGENTS.md</code>, <code>CLAUDE.md</code> or <code>GEMINI.md</code> with the navigation and refactoring commands. Run <code>fuse init</code> again to add <code>fuse outline</code> and <code>fuse refs</code> to Claude Code's allowed commands. <code>fuse refactor</code> still asks for confirmation, because <code>--apply</code> edits files.</li>
+      <li><b>New, opt-in writes.</b> <code>fuse refactor</code> previews by default and writes only with <code>--apply</code>, and MCP hosts get <code>fuse_inspect</code> and <code>fuse_refactor</code> beside the 3 existing tools. Existing hooks and commands behave as before.</li>
+    </ul>
+
+    <h3>Added</h3>
+    <ul>
+      <li><code>fuse outline &lt;paths...&gt; [--project &lt;name&gt;] [--types] [--json]</code> prints a compact, syntax-only outline of C# files: each file and namespace, then every type and member signature with its attributes, XML doc summaries and 1-based line numbers, without method bodies. Paths may be files, directories or globs, <code>--project</code> outlines a whole project, and <code>--types</code> prints one line per declared type. One call covers at most 200 files, or 1,000 in types mode. See <a href="commands#fuse-outline">Commands</a>.</li>
+      <li><code>fuse refs (--at &lt;path:line:col&gt; | --symbol &lt;name&gt;) [--implementations] [--max &lt;n&gt;] [--json]</code> finds a symbol's definitions, references, implementations, overrides and derived types across the projects that use it. References are grouped by project with their kind, <code>--max</code> caps them from 1 to 10,000 (100 by default), and an ambiguous <code>--symbol</code> lists every candidate so you can pick one with <code>--at</code>. See <a href="commands#fuse-refs">Commands</a>.</li>
+      <li><code>fuse refactor rename|move|adjust-namespaces|fix-usings|batch [--diff] [--apply] [--allow-errors] [--json]</code> plans compiler-verified C# refactorings in memory. <code>rename</code> renames a symbol and its file unless <code>--keep-file-name</code>, <code>move</code> moves files or folders and rewrites namespaces and callers, <code>adjust-namespaces</code> aligns declarations with their project, <code>fix-usings</code> adds unambiguous missing usings and removes unused ones, and <code>batch</code> threads up to 250 operations over one solution and verifies once. <code>--diff</code> emits a git-style unified diff with rename headers. See <a href="commands#fuse-refactor">Commands</a>.</li>
+      <li><code>fuse refactor --apply</code> writes a verified plan on the client. It refuses a plan with conflicts or introduced errors unless <code>--allow-errors</code> is given, re-checks each file's SHA-256 against the plan, preserves the original BOM and line endings, writes atomically with rollback on failure, handles case-only renames on Windows, and credits the written paths to <code>FUSE_SESSION</code> so <code>fuse gate --session</code> sees them.</li>
+      <li>Session ownership and frozen surface guard conflicts: a plan that would edit, move or delete a file owned by another live session, or change a declaration under a frozen guard, is refused with a conflict that <code>--allow-errors</code> never bypasses. See <a href="parallel-agents">Subagents and parallel agents</a>.</li>
+      <li>Non-C# mention advisories: a rename or move lists up to 50 non-C# files that still mention an old name, and never edits them.</li>
+      <li>The MCP server has 5 tools. <code>fuse_inspect</code> answers outline or refs requests, and <code>fuse_refactor</code> plans the five operations, previews by default and applies with <code>apply: true</code>; it never exposes <code>allow_errors</code>. <code>fuse_check</code>, <code>fuse_test</code> and <code>fuse_build</code> are unchanged. See <a href="commands#fuse-mcp">Commands</a>.</li>
+      <li><code>fuse init</code> adds <code>fuse outline</code> and <code>fuse refs</code> to Claude Code's allowed commands when it already allows <code>dotnet</code>, and leaves <code>fuse refactor</code> for you to confirm because <code>--apply</code> edits files. Muse Code's post-edit hook fast-exits on <code>fuse_inspect</code>. See <a href="harnesses">Connect your agent</a>.</li>
+      <li>The project graph stores each project's MSBuild <code>RootNamespace</code>, so <code>move</code> and <code>adjust-namespaces</code> place a type in the namespace its project expects. The stored graph format moves to version 3, so an old graph is re-evaluated once.</li>
+    </ul>
+
+    <h3>Changed</h3>
+    <ul>
+      <li><code>fuse init --instructions</code> writes a refreshed block with a "Navigate and refactor" subsection naming <code>fuse outline</code>, <code>fuse refs</code> and <code>fuse refactor</code>, and says that refactoring previews by default.</li>
+      <li>The VS Code MCP registration summary names all 5 tools.</li>
+      <li>The engine remains strictly read-only. The client writes only for <code>fuse refactor --apply</code> or MCP <code>fuse_refactor</code> with <code>apply: true</code>, and only after the transformed solution compiles in memory.</li>
+    </ul>
+
+    <h3>Fixed</h3>
+    <ul>
+      <li><code>fuse judge</code> and the refactorer could verify a change against a summary of a project's HEAD compilation instead of its source, so a compile error in a dependent project could be missed. Semantic work now restores the source of the target projects and their transitive dependents, and <code>fuse judge</code> forks from that view. A regression test warms summaries on a clean tree, breaks a method signature in a referenced library, and checks that the dependent project's error is still reported.</li>
+    </ul>
+
+    <h3>Documentation</h3>
+    <ul>
+      <li><a href="commands">Commands</a>, <a href="how-it-works">How it works</a>, <a href="architecture">Architecture</a>, <a href="faq">FAQ</a>, <a href="harnesses">Connect your agent</a>, <a href="messages">Messages and fixes</a>, <a href="parallel-agents">Subagents and parallel agents</a>, <a href="limits">Limits</a>, <a href="best-practices">Best practices</a> and <a href="evals">Evals</a> describe navigation and refactoring. <a href="architecture">Architecture</a> adds Decision D20: the engine is read-only and the client applies a verified refactoring.</li>
+    </ul>
 
     <h2 id="v7-1-0">7.1.0 <a class="anchor" href="#v7-1-0" aria-label="Link to this section">#</a></h2>
     <p class="intro">Released 2026-11-28. Compared with 7.0.0, this release fixes the engine stalls and wrong answers that several agents working in one large repository ran into, scopes <code>fuse gate --session</code> to the session's own paths, picks up restores and <code>AdditionalFiles</code> edits without a restart, and makes <code>fuse test</code> and <code>fuse build</code> output complete enough for scripts to rely on.</p>

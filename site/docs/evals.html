@@ -45,7 +45,7 @@
       "url": "https://fuse.codes/docs/evals",
       "mainEntityOfPage": "https://fuse.codes/docs/evals",
       "inLanguage": "en",
-      "dateModified": "2026-11-28",
+      "dateModified": "2026-12-05",
       "image": "https://fuse.codes/assets/og.png",
       "isPartOf": {
         "@type": "WebSite",
@@ -122,13 +122,13 @@
       <p>In short</p>
       <ul>
         <li>Every suite runs the real <code>fuse</code> executable and checks each answer against a real <code>dotnet build</code> or <code>dotnet test</code>.</li>
-        <li>Correctness, test selection and latency are the main suites. Attribution, analyzers, scale, stale, concurrency and swarm are lighter suites that need no truth.</li>
+        <li>Correctness, test selection and latency are the main suites. Attribution, analyzers, scale, stale, concurrency, swarm and refactor are lighter suites that need no truth.</li>
         <li>Times depend on what else the machine is doing, so the recorded numbers come from GitHub Actions runners that run nothing else.</li>
         <li>Each run writes one JSON file to <code>evals/results</code>, and that file becomes the newest for its suite and repository, so commit result files only from full runs.</li>
         <li>Run the suite your change touches and attach the result to the pull request.</li>
       </ul>
     </div>
-    <p><code>evals/Fuse.Evals</code> is the console project that runs the evals. It holds 3 main suites, correctness, test selection and latency, and the lighter attribution, analyzers, scale, stale, concurrency and swarm suites. Every benchmark calls the <code>fuse</code> executable, the way an agent calls it, and compares each answer with the truth from a real <code>dotnet build</code> or <code>dotnet test</code>. Each run of a suite writes one JSON file to <code>evals/results</code>. The published numbers, the chart and the site quote the newest file of each suite and repository.</p>
+    <p><code>evals/Fuse.Evals</code> is the console project that runs the evals. It holds 3 main suites, correctness, test selection and latency, and the lighter attribution, analyzers, scale, stale, concurrency, swarm and refactor suites. Every benchmark calls the <code>fuse</code> executable, the way an agent calls it, and compares each answer with the truth from a real <code>dotnet build</code> or <code>dotnet test</code>. Each run of a suite writes one JSON file to <code>evals/results</code>. The published numbers, the chart and the site quote the newest file of each suite and repository.</p>
 
     <nav class="toc" aria-label="On this page">
       <p>On this page</p>
@@ -171,7 +171,7 @@ usage: Fuse.Evals &lt;suite&gt; &lt;repo&gt; [--mutations N] [--seed S] [--solut
        Fuse.Evals chart
        Fuse.Evals clone &lt;repo&gt;
        Fuse.Evals clean
-  suite: correctness | selection | latency | attribution | analyzers | scale | stale | concurrency | swarm | all
+  suite: correctness | selection | latency | attribution | analyzers | scale | stale | concurrency | swarm | refactor | all
   repo:  fixture (generated under evals/.work/fixture), analyzer-fixture (generated under evals/.work/analyzer-fixture),
          scale-fixture (generated under evals/.work/scale-fixture), a pinned repository name, or a path to a git repository
   truth: runs shard K of N of the truth side (the real dotnet build or dotnet test) and writes it to a file; the
@@ -191,6 +191,8 @@ usage: Fuse.Evals &lt;suite&gt; &lt;repo&gt; [--mutations N] [--seed S] [--solut
          Busy answers, cold-start time and the engine's idle and peak working set; no truth
   swarm: shared hypervisor RAM across git worktrees, zero-restore worktree checks, fuse slim, fuse check --brief,
          fuse gate --brief --test, fuse judge (--combine/--race), fuse batch throughput, fuse graph/impact, and shadow tests
+  refactor: outline skeleton and types with compression, refs of a cross-project symbol, rename and move
+         preview with apply and build confirmation; no truth and no test runs
   --part: for latency, what to measure: all (the default); checks, the checks alone; main, the checks and
          the test rounds; agents, the multi-agent scenario after the cold checks and body edits
   --failed-rounds: for selection on fixture, three fix-and-rerun rounds with fuse test --failed afterwards
@@ -200,7 +202,7 @@ usage: Fuse.Evals &lt;suite&gt; &lt;repo&gt; [--mutations N] [--seed S] [--solut
   clean: deletes %LOCALAPPDATA%/fuse/evals, which holds every checkout; the generated fixture in
          evals/.work/fixture and the result files in evals/results stay</code></pre>
     <ul>
-      <li><strong><code>&lt;suite&gt; &lt;repo&gt;</code></strong> runs <code>correctness</code>, <code>selection</code>, <code>latency</code>, <code>attribution</code>, <code>analyzers</code>, <code>scale</code>, <code>stale</code>, <code>concurrency</code> or <code>swarm</code>, or <code>all</code>, which runs <code>correctness</code>, <code>selection</code>, <code>latency</code> and <code>swarm</code> in that order, on one repository. <code>&lt;repo&gt;</code> is <code>fixture</code>, <code>analyzer-fixture</code>, <code>scale-fixture</code>, the name of a pinned repository that has been cloned, or a path to any git repository.
+      <li><strong><code>&lt;suite&gt; &lt;repo&gt;</code></strong> runs <code>correctness</code>, <code>selection</code>, <code>latency</code>, <code>attribution</code>, <code>analyzers</code>, <code>scale</code>, <code>stale</code>, <code>concurrency</code>, <code>swarm</code> or <code>refactor</code>, or <code>all</code>, which runs <code>correctness</code>, <code>selection</code>, <code>latency</code> and <code>swarm</code> in that order, on one repository. <code>&lt;repo&gt;</code> is <code>fixture</code>, <code>analyzer-fixture</code>, <code>scale-fixture</code>, the name of a pinned repository that has been cloned, or a path to any git repository.
         <ul>
           <li><code>--mutations N</code>: the number of cases: 30 by default for correctness and 10 for selection. The latency suite has a fixed size.</li>
           <li><code>--seed S</code>: the seed for the random choice of edits, 1 by default. A run with the same seed on the same commit makes the same edits.</li>
@@ -378,8 +380,18 @@ usage: Fuse.Evals &lt;suite&gt; &lt;repo&gt; [--mutations N] [--seed S] [--solut
     <pre data-label="bash"><code>dotnet run --project evals/Fuse.Evals -c Release -- swarm NodaTime</code></pre>
     <p>It builds HEAD, then checks once with a cold engine. It creates 3 secondary git worktrees and checks each cold and after a body edit, without restoring them, reading the engine count and working set with one worktree and with all 4. It runs <code>fuse slim</code>; 5 <code>fuse check --brief</code> rounds over a misspelled member the packet should name; one failing and 3 passing <code>fuse gate --brief --test</code> rounds; 3 <code>fuse judge --combine</code> rounds over 2 clean patches and 3 <code>--race</code> rounds of a clean patch against a breaking one; one <code>fuse batch</code> run of 20 requests over one pipe; 5 <code>fuse graph --json</code> and <code>fuse impact --json</code> rounds; and 3 shadow <code>fuse test</code> rounds after a warmup. It ends with a 50-second idle wait and reads the working set again. The worktrees and patches are removed afterwards, and the tree is clean.</p>
 
+    <h3 id="refactor-suite">Refactor suite <a class="anchor" href="#refactor-suite" aria-label="Link to this section">#</a></h3>
+    <p>The refactor suite measures the navigation and refactoring commands on the fixture and on every chosen repository. It compares no answer with an external tool, so it needs no truth and runs no test of its own; it does run a real <code>dotnet build</code> after each apply to confirm the result.</p>
+    <ul>
+      <li><strong>Outline.</strong> It measures warm latency of <code>fuse outline</code> over a project directory of 30 or more files, in skeleton and <code>--types</code> modes, with the client and engine times per round, the files and types the report holds, the output size, and the compression ratio: the raw source bytes per outline byte.</li>
+      <li><strong>Refs.</strong> It measures warm latency of <code>fuse refs</code> to locate a cross-project symbol on an unsummarized view, with the definitions, implementations, overrides, derived types and references it found and the total reference count.</li>
+      <li><strong>Refactor.</strong> For <code>rename</code> and <code>move</code> it measures preview latency and records the plan's verdict from <code>ForkChecker</code>: whether it is clean, how many files it edits, moves and deletes, its introduced errors, its non-C# mentions and its conflict kinds. A clean plan is applied to the repository, reverted in a <code>finally</code>, and confirmed with <code>dotnet build</code>, whose exit code and first errors are recorded. The result says whether the tree was clean afterwards.</li>
+    </ul>
+    <pre data-label="bash"><code>dotnet run --project evals/Fuse.Evals -c Release -- refactor fixture</code></pre>
+    <p>Each run writes <code>evals/results/refactor-&lt;Repo&gt;-&lt;stamp&gt;.json</code>. As with every suite, quote only files from GitHub Actions runs, never numbers from your own machine (<a href="https://github.com/Litenova-Solutions/Fuse/blob/main/AGENTS.md">AGENTS.md</a>).</p>
+
     <h2 id="on-github-actions">On GitHub Actions <a class="anchor" href="#on-github-actions" aria-label="Link to this section">#</a></h2>
-    <p>Times depend on what else the machine is doing, so the recorded results come from <code>.github/workflows/evals.yml</code>, which runs every job that measures on a fresh <code>windows-latest</code> runner that runs nothing else. Add the <code>evals</code> label to a pull request to run the latency, analyzers and swarm suites on the 4 open-source repositories.</p>
+    <p>Times depend on what else the machine is doing, so the recorded results come from <code>.github/workflows/evals.yml</code>, which runs every job that measures on a fresh <code>windows-latest</code> runner that runs nothing else. Add the <code>evals</code> label to a pull request to run the latency, analyzers, swarm and refactor suites on the 4 open-source repositories.</p>
     <p>Start the workflow from the Actions tab to choose:</p>
     <ul>
       <li>its <code>repos</code> input names the repositories as a JSON array, default <code>["FluentValidation", "NodaTime", "Jellyfin", "Polly"]</code>, and its <code>suites</code> input names the suites as a JSON array, default <code>["correctness", "selection", "latency", "swarm"]</code>.</li>
@@ -399,6 +411,7 @@ usage: Fuse.Evals &lt;suite&gt; &lt;repo&gt; [--mutations N] [--seed S] [--solut
       <li><strong>Scale.</strong> One job generates the scale fixture, changes a quarter of its files, and measures one cold check with the native client, uploading <code>evals-scale-fixture-scale</code>. Like the attribution job, it runs only when the suites input names it.</li>
       <li><strong>Concurrency.</strong> One job per repository runs the concurrency suite with the native client when the suites input names it, uploading <code>evals-&lt;repo&gt;-concurrency</code> with the results, <code>runner.txt</code> and the engine logs. It is not in the labeled-pull-request default.</li>
       <li><strong>Swarm.</strong> One job per repository runs the swarm suite with the native client when the suites input names it, uploading <code>evals-&lt;repo&gt;-swarm</code> with the results, <code>runner.txt</code> and the engine logs. It is in the labeled-pull-request default.</li>
+      <li><strong>Refactor.</strong> One job per repository runs the refactor suite with the native client on the fixture and every chosen repository when the run includes it: a labeled pull request, the release preset, or the suites input. It uploads <code>evals-&lt;repo&gt;-refactor</code> with the results, <code>runner.txt</code> and the engine logs.</li>
       <li><strong>Measure.</strong> One job per suite, repository and SDK merges the shards with the cached truth, measures Fuse on its own runner, writes the result file, and saves the merged truth to the cache. Each suite, repository and SDK is its own call of <code>.github/workflows/evals-suite.yml</code>, so a measure job starts as soon as its own shards finish, not when the slowest repository's do.</li>
     </ul>
     <p>A measure job's artifact <code>evals-&lt;repo&gt;-&lt;suite&gt;</code>, with a <code>-net11</code> suffix when measured on the 11 SDK, holds:</p>
@@ -567,6 +580,14 @@ usage: Fuse.Evals &lt;suite&gt; &lt;repo&gt; [--mutations N] [--seed S] [--solut
       <li><code>graph</code>: the graph and impact statistics and output sizes.</li>
       <li><code>shadow</code>: the target file, the test round statistics, the shadow and MSBuild run counts, and the phase statistics.</li>
     </ul>
+    <p><strong>Refactor files</strong> also hold:</p>
+    <ul>
+      <li><code>dotnetSdk</code>, the SDK the repository was measured with.</li>
+      <li><code>outline</code>: the directory, its file count and raw source bytes, and for the skeleton and types modes the wall and engine latency, the reported file and type counts, the output bytes and the compression ratio.</li>
+      <li><code>refs</code>: the symbol and its kind, the declaring file, the wall and engine latency, and the definitions, implementations, references and total reference count.</li>
+      <li><code>rename</code> and <code>move</code>: the symbol or source and destination, the preview latency, engine time, clean verdict, edits, moves, deletes, introduced errors, non-C# mentions and conflict kinds, then the apply exit code, the build exit code and the first build errors.</li>
+      <li><code>treeCleanAfter</code>: whether reverting every applied change left the tree clean.</li>
+    </ul>
     <p><code>fuseStats</code> and <code>dotnetStats</code> describe how the Fuse command's and the dotnet command's times spread over the cases, in seconds: <code>n</code>, <code>fastest</code>, <code>median</code>, <code>mean</code>, <code>standardDeviation</code> (the sample standard deviation), <code>p95</code>, <code>slowest</code> and <code>total</code>. The chart and <a href="benchmarks">Benchmarks</a> quote them next to each median.</p>
     <p>Medians are over the cases, and the average of the 2 middle values for an even count. Percentiles use the nearest-rank method: P95 of 10 or 15 samples is the slowest one.</p>
 
@@ -580,6 +601,7 @@ usage: Fuse.Evals &lt;suite&gt; &lt;repo&gt; [--mutations N] [--seed S] [--solut
         <tr><td>The engine, the protocol, the client, the build lock, or anything on a request's path</td><td><code>latency</code></td></tr>
         <tr><td>The scheduler, generations, session views, summaries or the memory budget</td><td><code>concurrency</code>, with <code>correctness</code> for summaries and <code>attribution</code> for session views</td></tr>
         <tr><td>Swarm commands, worktree sharing, or test caching: <code>GateOperation</code>, <code>JudgeOperation</code>, <code>GraphOperation</code>, <code>BatchOperation</code>, <code>SlimOperation</code>, <code>SliceTestCache</code>, <code>DynamicTestMap</code></td><td><code>swarm</code> on the fixture and on at least one pinned repository</td></tr>
+        <tr><td>Navigation or refactoring: <code>Fuse.Navigation</code>, <code>Fuse.Refactor</code>, <code>fuse outline</code>, <code>fuse refs</code>, <code>fuse refactor</code></td><td><code>refactor</code> on the fixture and on at least one pinned repository</td></tr>
       </tbody>
     </table>
     </div>

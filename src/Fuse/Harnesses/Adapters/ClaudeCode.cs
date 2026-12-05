@@ -6,8 +6,8 @@ namespace Fuse.Harnesses.Adapters;
 
 /// <summary>
 ///     Claude Code. Its hooks go in <c>.claude/settings.json</c>, in the nested format, where <c>fuse init</c> also gives
-///     <c>fuse build</c> and <c>fuse test</c> the permissions the user already gave <c>dotnet build</c> and
-///     <c>dotnet test</c>.
+///     <c>fuse build</c>, <c>fuse test</c>, <c>fuse outline</c> and <c>fuse refs</c> the permissions the user already
+///     gave <c>dotnet build</c> and <c>dotnet test</c>.
 /// </summary>
 internal sealed class ClaudeCode : Harness
 {
@@ -44,19 +44,33 @@ internal sealed class ClaudeCode : Harness
                     && !rules.Contains($"Bash(fuse {verb}:*)"))
                     allow.Add((JsonNode)$"Bash(fuse {verb}:*)");
             }
+
+            // Outlines and reference lookups never edit files, so a user who already lets the agent run dotnet
+            // commands without asking gets them without asking too. Refactoring stays on normal confirmation
+            // because --apply edits files.
+            if (rules.Any(r => r is "Bash(dotnet:*)" or "Bash(dotnet *)"
+                    || r.StartsWith("Bash(dotnet build", StringComparison.Ordinal)
+                    || r.StartsWith("Bash(dotnet test", StringComparison.Ordinal)))
+            {
+                foreach (var verb in new[] { "outline", "refs" })
+                {
+                    if (!rules.Contains($"Bash(fuse {verb}:*)"))
+                        allow.Add((JsonNode)$"Bash(fuse {verb}:*)");
+                }
+            }
         }
 
         return SettingsFile.Write(root, path, settings);
     }
 
-    /// <summary>Also removes the <c>fuse build</c> and <c>fuse test</c> permissions, which name commands that are gone with Fuse.</summary>
+    /// <summary>Also removes the <c>fuse build</c>, <c>fuse test</c>, <c>fuse outline</c> and <c>fuse refs</c> permissions, which name commands that are gone with Fuse.</summary>
     public override WrittenFile? RemoveHooks(RepoRoot root) =>
         RemoveFromSettings(root, Path.Combine(".claude", "settings.json"), settings =>
         {
             var removed = RemoveNestedHooks(settings);
             if (settings["permissions"]?["allow"] is JsonArray allow)
             {
-                foreach (var rule in allow.Where(r => r is JsonValue value && value.TryGetValue<string>(out var text) && text is "Bash(fuse build:*)" or "Bash(fuse test:*)").ToList())
+                foreach (var rule in allow.Where(r => r is JsonValue value && value.TryGetValue<string>(out var text) && text is "Bash(fuse build:*)" or "Bash(fuse test:*)" or "Bash(fuse outline:*)" or "Bash(fuse refs:*)").ToList())
                 {
                     allow.Remove(rule);
                     removed = true;

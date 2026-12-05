@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Fuse Commands: check, test, build, gate, judge, graph, impact and more | Fuse</title>
-<meta name="description" content="Reference for every fuse command, including fuse check, fuse test, fuse build, fuse gate, fuse judge, fuse graph, fuse impact, fuse batch and fuse slim, with their options, output lines and exit codes.">
+<title>Fuse Commands: check, test, build, outline, refs, refactor and more | Fuse</title>
+<meta name="description" content="Reference for every fuse command, including fuse check, fuse test, fuse build, fuse outline, fuse refs, fuse refactor, fuse gate, fuse judge, fuse graph and fuse impact, with their options, output lines and exit codes.">
 <link rel="canonical" href="https://fuse.codes/docs/commands">
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
 <meta name="author" content="Litenova Solutions">
@@ -13,8 +13,8 @@
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="Fuse">
 <meta property="og:locale" content="en_US">
-<meta property="og:title" content="Fuse Commands: check, test, build, gate, judge, graph, impact and more">
-<meta property="og:description" content="Reference for every fuse command, including fuse check, fuse test, fuse build, fuse gate, fuse judge, fuse graph, fuse impact, fuse batch and fuse slim, with their options, output lines and exit codes.">
+<meta property="og:title" content="Fuse Commands: check, test, build, outline, refs, refactor and more">
+<meta property="og:description" content="Reference for every fuse command, including fuse check, fuse test, fuse build, fuse outline, fuse refs, fuse refactor, fuse gate, fuse judge, fuse graph and fuse impact, with their options, output lines and exit codes.">
 <meta property="og:url" content="https://fuse.codes/docs/commands">
 <meta property="og:image" content="https://fuse.codes/assets/og.png">
 <meta property="og:image:type" content="image/png">
@@ -22,8 +22,8 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="The Fuse icon and name above the text: Faster .NET build and test loop for AI coding agents. Checks each edit 3.4x to 16.9x faster than dotnet build. dotnet tool install -g Fuse.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Fuse Commands: check, test, build, gate, judge, graph, impact and more">
-<meta name="twitter:description" content="Reference for every fuse command, including fuse check, fuse test, fuse build, fuse gate, fuse judge, fuse graph, fuse impact, fuse batch and fuse slim, with their options, output lines and exit codes.">
+<meta name="twitter:title" content="Fuse Commands: check, test, build, outline, refs, refactor and more">
+<meta name="twitter:description" content="Reference for every fuse command, including fuse check, fuse test, fuse build, fuse outline, fuse refs, fuse refactor, fuse gate, fuse judge, fuse graph and fuse impact, with their options, output lines and exit codes.">
 <meta name="twitter:image" content="https://fuse.codes/assets/og.png">
 <meta name="twitter:image:alt" content="The Fuse icon and name above the text: Faster .NET build and test loop for AI coding agents. Checks each edit 3.4x to 16.9x faster than dotnet build. dotnet tool install -g Fuse.">
 <link rel="icon" href="../assets/favicon.png" type="image/png" sizes="48x48">
@@ -40,12 +40,12 @@
     {
       "@type": "TechArticle",
       "@id": "https://fuse.codes/docs/commands#article",
-      "headline": "Fuse Commands: check, test, build, gate, judge, graph, impact and more",
-      "description": "Reference for every fuse command, including fuse check, fuse test, fuse build, fuse gate, fuse judge, fuse graph, fuse impact, fuse batch and fuse slim, with their options, output lines and exit codes.",
+      "headline": "Fuse Commands: check, test, build, outline, refs, refactor and more",
+      "description": "Reference for every fuse command, including fuse check, fuse test, fuse build, fuse outline, fuse refs, fuse refactor, fuse gate, fuse judge, fuse graph and fuse impact, with their options, output lines and exit codes.",
       "url": "https://fuse.codes/docs/commands",
       "mainEntityOfPage": "https://fuse.codes/docs/commands",
       "inLanguage": "en",
-      "dateModified": "2026-11-28",
+      "dateModified": "2026-12-05",
       "image": "https://fuse.codes/assets/og.png",
       "isPartOf": {
         "@type": "WebSite",
@@ -121,7 +121,8 @@
       <p>In short</p>
       <ul>
         <li>Three commands do the work. <code>check</code> reports the errors your changes introduced, <code>test</code> runs the tests your changes affect, and <code>build</code> runs the real build and prints only its errors.</li>
-        <li>Six more commands serve workers that run side by side. <code>gate</code> runs one worker's check and tests as a single gate, <code>judge</code> evaluates patches or worktrees in memory, <code>graph</code> prints the project graph, <code>impact</code> prints what named paths reach, <code>slim</code> frees the engine's memory, and <code>batch</code> runs engine requests from standard input.</li>
+        <li>Three more commands read and change code. <code>outline</code> prints the compact surface of C# files, <code>refs</code> prints where one symbol is defined and used, and <code>refactor</code> previews or applies a compiler-verified refactoring.</li>
+        <li>Six more commands serve workers that run side by side. <code>gate</code> runs one worker's check and tests as a single gate, <code>judge</code> evaluates patches or worktrees in memory, <code>graph</code> prints the project graph, <code>impact</code> prints what named paths reach, <code>slim</code> frees the engine's memory, and <code>batch</code> runs engine requests from standard input. <code>outline</code> prints the compact surface of C# files, <code>refs</code> prints the definitions and references of one symbol, and <code>refactor</code> previews or applies a verified refactoring.</li>
         <li>Every command works on the git repository that holds your current directory, compares the working tree with HEAD, and reads no configuration.</li>
         <li>When Fuse answered and found nothing to fix, the exit code is 0. When it answered and found something to fix, it is 1. When it could not answer, it is 2.</li>
         <li>Hooks and the MCP server give agents the same text the commands print, without the tree stamp. What you see in a terminal is therefore what the agent reads.</li>
@@ -142,6 +143,9 @@
         <li><a href="#fuse-judge">fuse judge</a></li>
         <li><a href="#fuse-graph">fuse graph</a></li>
         <li><a href="#fuse-impact">fuse impact</a></li>
+        <li><a href="#fuse-outline">fuse outline</a></li>
+        <li><a href="#fuse-refs">fuse refs</a></li>
+        <li><a href="#fuse-refactor">fuse refactor</a></li>
         <li><a href="#fuse-slim">fuse slim</a></li>
         <li><a href="#fuse-batch">fuse batch</a></li>
         <li><a href="#fuse-status">fuse status</a></li>
@@ -156,7 +160,7 @@
     </nav>
 
     <h2 id="overview">Overview <a class="anchor" href="#overview" aria-label="Link to this section">#</a></h2>
-    <p><code>fuse</code> is one executable. <code>check</code>, <code>test</code> and <code>build</code> are its three operations. <code>gate</code> runs one worker's check and tests as a single gate, <code>judge</code> evaluates patches or worktrees in memory, <code>graph</code> prints the project graph, <code>impact</code> prints what named paths reach, <code>slim</code> frees the engine's memory, and <code>batch</code> runs engine requests from standard input. <code>init</code> sets a repository up, <code>uninit</code> takes Fuse out of it again, <code>status</code> shows the engine and the changed files, <code>session</code> registers an external writer as a session or freezes contract patterns, <code>watch</code> streams check answers and guard violations as the engine produces them, and <code>stop</code> stops the engine. <code>hook</code> runs the operations for a harness, and <code>mcp</code> serves them to an MCP host. Both give the same text the command line prints, so what you see in a terminal is what the agent reads.</p>
+    <p><code>fuse</code> is one executable. <code>check</code>, <code>test</code> and <code>build</code> are its three operations. <code>gate</code> runs one worker's check and tests as a single gate, <code>judge</code> evaluates patches or worktrees in memory, <code>graph</code> prints the project graph, <code>impact</code> prints what named paths reach, <code>slim</code> frees the engine's memory, and <code>batch</code> runs engine requests from standard input. <code>outline</code> prints the compact surface of C# files, <code>refs</code> prints the definitions and references of one symbol, and <code>refactor</code> previews or applies a verified refactoring. <code>init</code> sets a repository up, <code>uninit</code> takes Fuse out of it again, <code>status</code> shows the engine and the changed files, <code>session</code> registers an external writer as a session or freezes contract patterns, <code>watch</code> streams check answers and guard violations as the engine produces them, and <code>stop</code> stops the engine. <code>hook</code> runs the operations for a harness, and <code>mcp</code> serves them to an MCP host. Both give the same text the command line prints, so what you see in a terminal is what the agent reads.</p>
     <p>Every command works on the git repository that holds your current directory. A hook instead works on the repository of the files its payload names. Each command compares the working tree, the files on disk, with HEAD, the commit you have checked out, and reads no configuration except the optional <code>.fuseignore</code> at the repository root (<a href="#environment">Environment</a>).</p>
     <pre data-label="Output"><code>$ fuse help
 fuse - faster .NET build and test loop for AI coding agents
@@ -178,6 +182,12 @@ fuse - faster .NET build and test loop for AI coding agents
   fuse graph [--json]       print the project DAG, coupling clusters, and test ownership map
   fuse impact &lt;paths...&gt; [--json]
                             print projects, files, and test projects affected by the named paths
+  fuse outline &lt;paths...&gt; [--project &lt;name&gt;] [--types] [--json]
+                            print compact C# symbol outlines with line numbers and XML doc summaries
+  fuse refs (--at &lt;path:line:col&gt; | --symbol &lt;name&gt;) [--implementations] [--max &lt;n&gt;] [--json]
+                            find definitions, implementations, overrides, derived types, and references
+  fuse refactor &lt;rename|move|adjust-namespaces|fix-usings|batch&gt; [options] [--diff] [--apply] [--allow-errors] [--json]
+                            plan compiler-verified C# refactorings (preview by default; --apply writes disk)
   fuse slim [--json]        ask the running engine to shed transient caches and compact memory
   fuse batch                process NDJSON EngineRequest lines on stdin over one persistent pipe
   fuse status [--json]      show the engine, the live sessions and the changed files
@@ -191,7 +201,7 @@ fuse - faster .NET build and test loop for AI coding agents
   fuse watch (--session &lt;name&gt; | --all) [--json]
                             stream check answers and guard violations as the engine produces them
   fuse stop [--all]         stop this repository's engine (--all: every engine); the next command starts one
-  fuse mcp                  stdio MCP server (fuse_check, fuse_test, fuse_build) for MCP hosts that run no hooks
+  fuse mcp                  stdio MCP server (fuse_check, fuse_test, fuse_build, fuse_inspect, fuse_refactor) for MCP hosts that run no hooks
   fuse hook &lt;harness&gt; &lt;event&gt;   the command registered hooks run</code></pre>
 
     <h2 id="exit-codes">Exit codes <a class="anchor" href="#exit-codes" aria-label="Link to this section">#</a></h2>
@@ -513,6 +523,63 @@ fuse: 2 affected project(s), 1 test project(s)
     <p>With <code>--json</code> the command prints the report with <code>inputPaths</code>, <code>owningProjects</code>, <code>affectedProjects</code>, <code>affectedFiles</code>, <code>affectedTestProjects</code>, <code>broadReach</code> and <code>summary</code>.</p>
     <p>With no paths the command prints the usage on standard error and exits with 2. An option other than <code>--json</code> prints <code>fuse: impact takes &lt;paths...&gt; [--json]; '&lt;token&gt;' is not one</code> with the usage and exits with 2. A path that is not a path prints <code>fuse: "&lt;path&gt;" named in the check is not a valid path</code> and exits with 2. Otherwise the exit code is 0.</p>
 
+    <h2 id="fuse-outline">fuse outline <a class="anchor" href="#fuse-outline" aria-label="Link to this section">#</a></h2>
+    <pre data-label="Usage"><code>fuse outline &lt;paths...&gt; [--project &lt;name&gt;] [--types] [--json]</code></pre>
+    <p>This command prints the compact syntax-only surface of C# files: each file with its namespace, and each type and member with its signature, attributes, XML doc summary and 1-based line number. Method, constructor and accessor bodies are stripped. It reads parsed syntax trees, so it answers without a semantic compilation.</p>
+    <ul>
+      <li><strong>Targets</strong> are files, directories or glob patterns, with <code>--project &lt;name&gt;</code>, in space or <code>=</code> form, to outline every C# source file of the named project. When neither paths nor <code>--project</code> is given, the command prints the usage on standard error and exits with 2, so it never outlines the whole repository by accident. After <code>--</code> every token is a path, even one that looks like an option.</li>
+      <li><strong>Modes.</strong> Without flags the command prints the full skeleton: one <code>// path</code> header per file, its <code>namespace</code> line, then each declaration as <code>L&lt;line&gt;:</code> with its signature, indented two spaces per nesting level. With <code>--types</code> it prints one line per declared type: <code>Namespace.Type (kind, path:line)</code> with its base list when it has one.</li>
+    </ul>
+    <pre class="out" data-label="Output"><code>$ fuse outline Lib/Calc.cs
+// Lib/Calc.cs
+namespace Lib;
+L3: public sealed class Calc
+L5:   public int Add(int a, int b)</code></pre>
+    <pre class="out" data-label="Output"><code>$ fuse outline --types Lib
+Lib.Calc (sealed class, Lib/Calc.cs:3)</code></pre>
+    <p>A call covers at most 200 paths, or 1000 with <code>--types</code>. Past that the command prints <code>fuse: the outline names N paths, more than the &lt;limit&gt; a call covers; name a narrower path or a glob</code> and exits with 2. A pattern that matches no C# file refuses the call with the unmatched pattern named, and explicitly naming only a non-C# file refuses it too. With <code>--json</code> the command prints the <code>OutlineReport</code> with one <code>OutlinedFile</code> per file. The exit code is 0 on success and 2 on a refusal or an unanswered engine error.</p>
+
+    <h2 id="fuse-refs">fuse refs <a class="anchor" href="#fuse-refs" aria-label="Link to this section">#</a></h2>
+    <pre data-label="Usage"><code>fuse refs (--at &lt;path:line:col&gt; | --symbol &lt;qualified-name&gt;) [--implementations] [--max &lt;n&gt;] [--json]</code></pre>
+    <p>This command prints where one C# symbol is defined and used: its definitions, its implementations, overrides and derived types, and its semantic references grouped by project. The target is one symbol, named once: <code>--at path/to/File.cs:42:18</code> with a 1-based line and column, or <code>--symbol Namespace.Type.Member</code> with a qualified name. On whitespace or punctuation the lookup steps to the nearest enclosing identifier on the same token boundary.</p>
+    <ul>
+      <li><code>--implementations</code> includes interface implementations, overrides and derived types in the answer.</li>
+      <li><code>--max &lt;n&gt;</code>, in space or <code>=</code> form, shows at most <code>n</code> references, where <code>n</code> counts from 1 to 10000. Without it the command shows the first 100 and prints how many it left out.</li>
+      <li><code>--json</code> prints the <code>SymbolRefsReport</code> with full locations and kinds.</li>
+    </ul>
+    <pre class="out" data-label="Output"><code>$ fuse refs --at Lib/Calc.cs:5:16
+fuse: method Calc.Add (Lib)
+definitions:
+  Lib/Calc.cs:5:16
+references: 2
+  Lib.Tests:
+    Lib.Tests/CalcTests.cs(6,12): [call] var result = calc.Add(2, 3);</code></pre>
+    <p>Each reference line reads <code>path(line,column): [kind] source line</code>, where <code>kind</code> is <code>call</code>, <code>read</code>, <code>write</code>, <code>type</code>, <code>base</code>, <code>attribute</code>, <code>using</code> or <code>cref</code>. Definitions list every declaring location, including every part of a <code>partial</code> type. A symbol the engine resolves to several unrelated declarations refuses the call and lists every candidate with its <code>path:line:col</code> and signature, so the caller can pick one with <code>--at</code>. The exit code is 0 on a found symbol, even with no references, and 2 on a symbol not found, an ambiguous symbol, an invalid location, or an unanswered engine error.</p>
+
+    <h2 id="fuse-refactor">fuse refactor <a class="anchor" href="#fuse-refactor" aria-label="Link to this section">#</a></h2>
+    <pre data-label="Usage"><code>fuse refactor rename (--at &lt;path:line:col&gt; | --symbol &lt;name&gt; | --file &lt;path&gt;) --to &lt;new-name&gt; [--keep-file-name] [--overloads] [--in-comments] [--diff] [--apply] [--allow-errors] [--json]
+fuse refactor move &lt;source-path...&gt; --to &lt;dest-path&gt; [--no-namespace] [--diff] [--apply] [--allow-errors] [--json]
+fuse refactor adjust-namespaces &lt;path...&gt; [--diff] [--apply] [--allow-errors] [--json]
+fuse refactor fix-usings &lt;path...&gt; [--diff] [--apply] [--allow-errors] [--json]
+fuse refactor batch [--file &lt;manifest.json&gt;] [--diff] [--apply] [--allow-errors] [--json]</code></pre>
+    <p>This command plans a semantic C# refactoring in the engine and either previews it or applies it to the working tree. Without <code>--apply</code> it touches nothing on disk. The engine threads the operations through one unsummarized in-memory solution and verifies the result with the compiler and analyzer pipeline, so a preview that is clean applies without new errors.</p>
+    <ul>
+      <li><code>rename</code> renames the symbol at <code>--at</code>, <code>--symbol</code> or <code>--file</code> to <code>--to</code>. <code>--file</code> takes a file that declares exactly one top-level type. The new name must be a valid C# identifier that differs from the old name. Unless <code>--keep-file-name</code> is set, renaming a top-level type also moves its file to <code>NewName.cs</code>. <code>--overloads</code> renames every overload, and <code>--in-comments</code> renames the name in comments too. Strings are never renamed.</li>
+      <li><code>move</code> moves files or folders to <code>--to</code> and rewrites their namespaces and the references that name them. Unless <code>--no-namespace</code> is set, the moved files take the destination's namespace, computed from the target project and <code>.editorconfig</code>. Moving onto an existing file, outside the repository, or into a project with no reference from an existing consumer refuses the plan with a conflict.</li>
+      <li><code>adjust-namespaces</code> rewrites namespace declarations and their references under the named paths to the expected namespaces.</li>
+      <li><code>fix-usings</code> adds the missing <code>using</code> directives that resolve to exactly one namespace and removes the unused ones under the named paths. A missing type with two or more candidate namespaces refuses the plan with a conflict that names them, instead of guessing.</li>
+      <li><code>batch</code> runs an ordered manifest as one transaction. It reads a JSON object (<code>{"operations": [...]}</code>) or one operation JSON object per line from <code>--file</code> or standard input, with at most 250 steps of <code>rename</code>, <code>move</code>, <code>adjust_namespaces</code> or <code>fix_usings</code>. A later step sees the files an earlier step moved or renamed.</li>
+    </ul>
+    <p>Four flags shape every operation. <code>--diff</code> prints the plan as a git-style unified diff with <code>rename from</code> and <code>rename to</code> headers, so it pipes into <code>git apply</code>; a preview with <code>--diff</code> prints the diff alone. <code>--apply</code> writes the verified plan to disk from the client. <code>--allow-errors</code> permits applying a plan with introduced errors when it holds no conflicts; it never bypasses a conflict. <code>--json</code> prints the <code>RefactorPlanReport</code>.</p>
+    <pre class="out" data-label="Output"><code>$ fuse refactor rename --at Lib/Calc.cs:3:20 --to Calculator
+fuse refactor (preview): 1 move(s), 2 edit(s), 0 delete(s), 0 conflict(s), 0 error(s)
+  move: Lib/Calc.cs -&gt; Lib/Calculator.cs
+  edit: Lib/Calc.cs (1 edit(s))
+  edit: Lib.Tests/CalcTests.cs (1 edit(s))
+  plan: clean</code></pre>
+    <p>The preview header reads <code>fuse refactor (preview): &lt;summary&gt;</code>, or <code>(applied)</code> after <code>--apply</code>. Below it come one line per planned move (<code>move: a -&gt; b</code>), edited file (<code>edit: path (N edit(s))</code>) and deleted file (<code>delete: path</code>), then every conflict (<code>conflict: KIND path: message</code>), every introduced error, and every non-C# mention (<code>mention: path</code>), which is advisory and never edited. The last line reads <code>plan: clean</code> or <code>plan: not clean</code>.</p>
+    <p>Applying a plan that is not clean is refused with exit code 1, unless <code>--allow-errors</code> is set and the plan holds no conflicts. Before writing, the client reads every touched file and compares its SHA-256 with the plan; a file that changed since planning stops the apply with no writes. Destinations that already exist, writes that fail, and paths outside the repository stop it too, and a failure past the first write rolls every change back. A plan that edits a file only another live session wrote, or that changes a declaration under a frozen guard pattern, is a conflict no flag bypasses. With <code>FUSE_SESSION=&lt;name&gt;</code> set, a successful apply credits the written files to that session. The exit code is 0 on a clean preview or apply, 1 on conflicts or introduced errors, and 2 on invalid arguments, a symbol not found or ambiguous, a disk mismatch, or an unanswered engine error.</p>
+
     <h2 id="fuse-slim">fuse slim <a class="anchor" href="#fuse-slim" aria-label="Link to this section">#</a></h2>
     <pre data-label="Usage"><code>fuse slim [--json]</code></pre>
     <p>This command asks the running engine to release its transient caches and compact its memory. It never starts an engine: with none running it prints <code>fuse: no engine runs for &lt;root&gt;; nothing to slim</code> and exits with 0.</p>
@@ -644,10 +711,12 @@ fuse: stopped the engine for /home/me/src/my-repo</code></pre>
         <tr><th scope="row"><code>fuse_check</code></th><td><code>files</code>: array of paths, relative to the repository root or absolute; omit to check every change. <code>max_errors</code>: integer from 1 to 100000; omit for the first 20</td><td><code>fuse check</code></td></tr>
         <tr><th scope="row"><code>fuse_test</code></th><td><code>all</code>: <code>true</code> to run every test. <code>failed</code>: <code>true</code> to rerun the tests that failed in the last recorded run</td><td><code>fuse test</code>, <code>fuse test --all</code> or <code>fuse test --failed</code></td></tr>
         <tr><th scope="row"><code>fuse_build</code></th><td><code>target</code>: project or solution; omit to build what <code>dotnet build</code> picks in the repository root</td><td><code>fuse build</code></td></tr>
+        <tr><th scope="row"><code>fuse_inspect</code></th><td><code>mode</code>: <code>outline</code> or <code>refs</code> (required). For <code>outline</code>: <code>paths</code>, optional <code>project</code> and <code>types_only</code>. For <code>refs</code>: <code>at</code> or <code>symbol</code>, optional <code>implementations</code> and <code>max_refs</code></td><td><code>fuse outline</code> or <code>fuse refs</code></td></tr>
+        <tr><th scope="row"><code>fuse_refactor</code></th><td><code>operation</code>: <code>rename</code>, <code>move</code>, <code>adjust_namespaces</code>, <code>fix_usings</code> or <code>batch</code> (required), with its fields. <code>apply</code> writes the plan (default <code>false</code>), <code>diff</code> asks for the unified diff</td><td><code>fuse refactor</code></td></tr>
       </tbody>
     </table>
     </div>
-    <p>Each tool returns one text block with the same text the command prints. The result's <code>isError</code> is <code>true</code> only when Fuse could not answer, including outside a repository and for an unknown tool name. Errors introduced, failed tests and a failed build are answers, so their <code>isError</code> is <code>false</code>.</p>
+    <p>Each tool returns one text block with the same text the command prints. The result's <code>isError</code> is <code>true</code> only when Fuse could not answer, including outside a repository and for an unknown tool name. Errors introduced, failed tests and a failed build are answers, so their <code>isError</code> is <code>false</code>. <code>fuse_inspect</code> is read-only; <code>fuse_refactor</code> previews by default and writes only with <code>apply: true</code> on a clean plan, and it never takes <code>allow_errors</code>.</p>
     <p>With <code>FUSE_SESSION=&lt;name&gt;</code> in the server's environment, <code>fuse_check</code> and <code>fuse_test</code> answer as that session; <code>fuse_build</code> carries no session. When the engine answers Busy and the call carries a progress token, the server first sends a progress notification with the queue position and estimated wait, then the final error.</p>
     <p><code>fuse_check</code> is marked read-only and idempotent. <code>fuse_test</code> and <code>fuse_build</code> are not read-only. <code>fuse_check</code> takes files; the directory and pattern forms live on the command line only. A <code>max_errors</code> that is no count of 1 to 100000 is refused with <code>fuse: max_errors takes a count of 1 to 100000</code>. <code>all</code> with <code>failed</code> is refused with <code>fuse: failed reruns the tests that failed last time and cannot be combined with all; set only one of them</code>. Both are error results.</p>
     <p>This transcript sends one JSON message per line: an <code>initialize</code> request, the <code>initialized</code> notification, <code>tools/list</code>, one <code>fuse_check</code> call, and one call to a tool that does not exist:</p>
@@ -660,7 +729,8 @@ fuse: stopped the engine for /home/me/src/my-repo</code></pre>
     <pre class="out" data-label="Received"><code>{"result":{"protocolVersion":"2025-06-18","capabilities":{"logging":{},"tools":{}},"serverInfo":{"name":"fuse","version":"7.1.0"}},"id":1,"jsonrpc":"2.0"}
 {"result":{"tools":[{"name":"fuse_check","title":"Check C# changes","description":"Compiler and analyzer errors the working tree has and HEAD does not: in the named files, or in every changed file when none are named, and in the files of dependent projects that use a changed declaration. Run after editing C# files. Once Fuse has loaded the repository it answers much faster than dotnet build.","inputSchema":{"type":"object","properties":{"files":{"type":"array","items":{"type":"string"},"description":"Files to check, absolute or relative to the repository root. Omit to check every file that differs from HEAD."},"max_errors":{"type":"integer","description":"Show at most this many errors (default 20)."}}},"annotations":{"idempotentHint":true,"openWorldHint":false,"readOnlyHint":true}},{"name":"fuse_test","title":"Run affected tests","description":"Runs the tests affected by the working-tree changes and reports only failures. Set all=true to run every test, or failed=true to rerun the tests that failed last time.","inputSchema":{"type":"object","properties":{"all":{"type":"boolean","description":"Run every test instead of the affected ones."},"failed":{"type":"boolean","description":"Rerun the tests that failed in the last recorded run instead of the affected ones."}}},"annotations":{"destructiveHint":false,"openWorldHint":false,"readOnlyHint":false}},{"name":"fuse_build","title":"Build","description":"Runs dotnet build and reports its errors.","inputSchema":{"type":"object","properties":{"target":{"type":"string","description":"Project or solution to build. Omit to build what dotnet build picks in the repository root."}}},"annotations":{"destructiveHint":false,"openWorldHint":false,"readOnlyHint":false}}]},"id":2,"jsonrpc":"2.0"}
 {"result":{"content":[{"type":"text","text":"removed: public int Add(int a, int b) (2 error(s))\nApp/Program.cs(3,30): error CS1061: 'Calc' does not contain a definition for 'Add' and no accessible extension method 'Add' accepting a first argument of type 'Calc' could be found (are you missing a using directive or an assembly reference?)\nLib.Tests/CalcTests.cs(6,54): error CS1061: 'Calc' does not contain a definition for 'Add' and no accessible extension method 'Add' accepting a first argument of type 'Calc' could be found (are you missing a using directive or an assembly reference?)\nfuse: 2 error(s) introduced in 2 file(s) (App, Lib.Tests); Lib declarations changed, 2 dependent project(s) checked"}],"isError":false},"id":3,"jsonrpc":"2.0"}
-{"result":{"content":[{"type":"text","text":"fuse: unknown tool fuse_lint; the tools are fuse_check, fuse_test and fuse_build"}],"isError":true},"id":4,"jsonrpc":"2.0"}</code></pre>
+{"result":{"content":[{"type":"text","text":"fuse: unknown tool fuse_lint; the tools are fuse_check, fuse_test, fuse_build, fuse_inspect and fuse_refactor"}],"isError":true},"id":4,"jsonrpc":"2.0"}</code></pre>
+    <p>The transcript above shows the first three tools; <code>tools/list</code> also returns <code>fuse_inspect</code> and <code>fuse_refactor</code> with the arguments the table lists.</p>
     <p>The server reads its input as UTF-8 whatever the console's code page. It exits when the host closes its standard input.</p>
 
     <h2 id="fuse-hook">fuse hook <a class="anchor" href="#fuse-hook" aria-label="Link to this section">#</a></h2>

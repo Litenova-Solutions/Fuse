@@ -45,7 +45,7 @@
       "url": "https://fuse.codes/docs/best-practices",
       "mainEntityOfPage": "https://fuse.codes/docs/best-practices",
       "inLanguage": "en",
-      "dateModified": "2026-11-28",
+      "dateModified": "2026-12-05",
       "image": "https://fuse.codes/assets/og.png",
       "isPartOf": {
         "@type": "WebSite",
@@ -115,7 +115,7 @@
     <p class="intro">Fuse stays fast and exact when the working tree stays small and each agent checks its own paths. This page lists the practices that keep it that way when agents share a repository.</p>
     <div class="audience">
       <p><b>This page is for</b> a developer or an orchestrator who runs agents with Fuse in one repository.</p>
-      <p><b>After reading it</b> you can keep checks fast and answers exact: commit finished work, isolate workers with sessions, write shadow-safe tests, exclude template trees, keep analyzers fast, keep files small, restore after package changes, and act on each fuse note.</p>
+      <p><b>After reading it</b> you can keep checks fast and answers exact: commit finished work, isolate workers with sessions, write shadow-safe tests, exclude template trees, keep analyzers fast, keep files small, restore after package changes, read with outline and refs, refactor once before a wave, and act on each fuse note.</p>
     </div>
     <nav class="toc" aria-label="On this page">
       <p>On this page</p>
@@ -127,6 +127,8 @@
         <li><a href="#keep-analyzers-fast">Keep analyzers fast</a></li>
         <li><a href="#keep-files-small">Keep C# files small</a></li>
         <li><a href="#restore-after-package-changes">Restore after package changes</a></li>
+        <li><a href="#read-with-outline-and-refs">Read with outline and refs</a></li>
+        <li><a href="#refactor-once-before-a-wave">Refactor once before a wave</a></li>
         <li><a href="#notes">Read each fuse note</a></li>
       </ol>
     </nav>
@@ -164,6 +166,23 @@ FUSE_SESSION=worker-3 fuse check</code></pre>
     <h2 id="restore-after-package-changes">Restore after package changes <a class="anchor" href="#restore-after-package-changes" aria-label="Link to this section">#</a></h2>
     <p>After <code>dotnet restore</code>, or a build that restores, updates a project's <code>obj/project.assets.json</code>, the next check reloads that project. When a project file declares a package its assets file lacks, the check reports that a restore is needed instead of checking against stale inputs. Fuse never restores on its own: run <code>dotnet restore</code> and check again. <a href="how-it-works#projects-and-compilations">How it works</a> explains how projects load, and <a href="messages#restoreneeded">Messages and fixes</a> shows the restore report.</p>
     <p>A change to <code>Directory.Packages.props</code>, a project file's package or project references or build properties, or <code>Directory.Build.props</code>, <code>Directory.Build.targets</code> or <code>global.json</code> selects the dependent test projects. Comment-only edits select nothing. <a href="how-it-works#test-selection">How it works</a> explains the selection.</p>
+
+    <h2 id="read-with-outline-and-refs">Read with outline and refs <a class="anchor" href="#read-with-outline-and-refs" aria-label="Link to this section">#</a></h2>
+    <p>Before you read files in bulk, run <code>fuse outline</code> on the folder or project. It prints every type and member with its line number, attributes, base list and accessor shapes, with bodies stripped, so you can open only the lines you need:</p>
+    <pre data-label="Shell"><code>fuse outline src/Lib --types
+fuse outline src/Lib --project Lib</code></pre>
+    <p><code>--types</code> prints one line per type for whole-module orientation, and <code>--project</code> outlines one project. Outlining is syntax only: it reads parsed trees and never compiles, so it answers in milliseconds even before the engine has loaded the project. One call outlines at most 200 files, or 1,000 with <code>--types</code>.</p>
+    <p>When you need a binding rather than a text match, use <code>fuse refs</code> instead of <code>rg</code>. It prints the definition, implementations, overrides, derived types and every semantic reference, grouped by project, with each reference's kind (call, read, write, type, base, attribute, using or cref). <code>rg</code> still fits a literal string, a comment, or a file Fuse cannot load.</p>
+    <pre data-label="Shell"><code>fuse refs --at src/Lib/Calc.cs:42:18
+fuse refs --symbol Lib.Calc.Add --implementations</code></pre>
+    <p>Both commands are read-only and change nothing, so run them freely in any session (<a href="commands#fuse-outline">Commands</a>).</p>
+
+    <h2 id="refactor-once-before-a-wave">Refactor once before a wave <a class="anchor" href="#refactor-once-before-a-wave" aria-label="Link to this section">#</a></h2>
+    <p>A mechanical change that touches many files, such as a rename, a namespace move or using hygiene, is cheaper once than in every worker. Preview it with <code>fuse refactor</code>, read the plan's conflicts and introduced errors, then apply it:</p>
+    <pre data-label="Shell"><code>fuse refactor rename --symbol Lib.Calc.Add --to Sum
+fuse refactor rename --symbol Lib.Calc.Add --to Sum --apply</code></pre>
+    <p>Use <code>batch</code> for several operations: it threads them in order, so a move followed by a rename resolves against the updated tree, and it verifies the final solution once. Set <code>FUSE_SESSION</code> to your session when you apply, so the written files are credited to it immediately. A plan that edits a file only another live session owns is refused, and so is one that changes a declaration under a frozen guard (<a href="parallel-agents#judges-and-workers">Judges and workers</a>).</p>
+    <p>Commit the result before starting workers, so each worker's change cone excludes the refactor. Non-C# mentions are advisories: update those files by hand (<a href="limits#refactoring">Limits</a>).</p>
 
     <h2 id="notes">Read each fuse note <a class="anchor" href="#notes" aria-label="Link to this section">#</a></h2>
     <p>A command line command prints at most one <code>fuse: note:</code> line, naming the decided limit or practice that slows you down. <code>fuse status</code> lists every active note, and <code>fuse gate --json</code> carries them as advisories. Hooks never print notes, and a note never changes an exit code.</p>

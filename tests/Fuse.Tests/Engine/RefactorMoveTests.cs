@@ -306,6 +306,40 @@ public sealed class RefactorMoveTests
     }
 
     [Fact]
+    public async Task Move_allows_caller_with_transitive_project_reference_to_target()
+    {
+        using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string>
+        {
+            ["Lib/Widget.cs"] = "namespace Lib;\npublic sealed class Widget { }\n",
+            ["App/Consumer.cs"] = "using Lib;\nnamespace App;\npublic sealed class Consumer { public Widget? Held; }\n",
+        });
+        using var workspace = new AdhocWorkspace();
+        var solution = AddProject(workspace.CurrentSolution, repo, "Lib/Lib.csproj", [], [("Lib/Widget.cs", "namespace Lib;\npublic sealed class Widget { }\n")]);
+        solution = AddProject(solution, repo, "Store/Store.csproj", [], []);
+        var libId = solution.Projects.Single(p => p.FilePath == repo.Full("Lib/Lib.csproj")).Id;
+        var storeId = solution.Projects.Single(p => p.FilePath == repo.Full("Store/Store.csproj")).Id;
+        solution = AddProject(solution, repo, "Mid/Mid.csproj", [storeId], []);
+        var midId = solution.Projects.Single(p => p.FilePath == repo.Full("Mid/Mid.csproj")).Id;
+        solution = AddProject(solution, repo, "App/App.csproj", [libId, midId, storeId], [("App/Consumer.cs", "using Lib;\nnamespace App;\npublic sealed class Consumer { public Widget? Held; }\n")]);
+        var graph = new RepoGraphBuilder(repo.Root)
+            .WithProject("Lib/Lib.csproj", "Lib", ["Lib/Widget.cs"], [])
+            .WithProject("Store/Store.csproj", "Store", [], [])
+            .WithProject("Mid/Mid.csproj", "Mid", [], ["Store/Store.csproj"])
+            .WithProject("App/App.csproj", "App", ["App/Consumer.cs"], ["Lib/Lib.csproj", "Mid/Mid.csproj"])
+            .Build();
+        var ct = TestContext.Current.CancellationToken;
+
+        var result = await MoveTransform.ApplyAsync(
+            solution, repo.Root, graph, ScopeOf(solution),
+            new RefactorCommand.Move([repo.PathOf("Lib/Widget.cs")], repo.PathOf("Store/Widget.cs"), UpdateNamespace: true), ct);
+
+        Assert.Empty(result.Conflicts);
+        var text = await TextOf(result.Solution, repo, "App/Consumer.cs", ct);
+        Assert.Contains("using Store;", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("using Lib;", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Move_records_conflict_for_ambiguous_using_introduced_by_new_namespace()
     {
         using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string>

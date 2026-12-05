@@ -337,10 +337,9 @@ internal sealed class RefactorPlanner
         {
             if (string.Equals(source.Relative, target.Relative, StringComparison.Ordinal))
                 continue;
-            var originalRaw = await DocumentTextAsync(sourceSolution, source, cancellationToken).ConfigureAwait(false);
-            var updatedRaw = await DocumentTextAsync(finalSolution, target, cancellationToken).ConfigureAwait(false);
-            var originalNorm = NormalizeText(originalRaw ?? string.Empty);
-            var updatedNorm = NormalizeText(updatedRaw ?? originalNorm);
+            var movedMerged = await MergeMovedDocumentChangesAsync(sourceSolution, finalSolution, source, target, cancellationToken).ConfigureAwait(false);
+            var originalNorm = movedMerged.OriginalNorm;
+            var updatedNorm = movedMerged.UpdatedNorm;
             var sha = BaseSha256(originalNorm);
 
             plannedMoves.Add(new PlannedFileMove(source, target, sha));
@@ -351,7 +350,7 @@ internal sealed class RefactorPlanner
 
             if (!string.Equals(originalNorm, updatedNorm, StringComparison.Ordinal))
             {
-                var spanEdits = TextChangeBuilder.ComputeEdits(originalNorm, updatedNorm);
+                var spanEdits = movedMerged.Edits;
                 if (spanEdits.Count > 0)
                     plannedEdits.Add(new PlannedFileEdit(target, sha, spanEdits));
                 fileChanges[target] = (originalNorm, updatedNorm);
@@ -366,7 +365,7 @@ internal sealed class RefactorPlanner
                 fileChanges[deleted] = (NormalizeText(before), null);
         }
 
-        var changedPaths = new HashSet<RepoPath>();
+        var changedByPath = new Dictionary<RepoPath, List<DocumentId>>();
         var changes = finalSolution.GetChanges(sourceSolution);
         foreach (var projectChanges in changes.GetProjectChanges())
         {
@@ -375,27 +374,26 @@ internal sealed class RefactorPlanner
                 var doc = finalSolution.GetDocument(docId);
                 if (doc?.FilePath is null || !_root.Contains(doc.FilePath))
                     continue;
-                changedPaths.Add(_root.PathOf(doc.FilePath));
+                var path = _root.PathOf(doc.FilePath);
+                if (!changedByPath.TryGetValue(path, out var ids))
+                {
+                    ids = [];
+                    changedByPath[path] = ids;
+                }
+
+                ids.Add(docId);
             }
         }
 
-        foreach (var path in changedPaths.OrderBy(p => p.Relative, StringComparer.Ordinal))
+        foreach (var (path, docIds) in changedByPath.OrderBy(pair => pair.Key.Relative, StringComparer.Ordinal))
         {
             if (movedSources.Contains(path) || movedTargets.Contains(path) || deletes.Contains(path))
                 continue;
-            var originalRaw = await DocumentTextAsync(sourceSolution, path, cancellationToken).ConfigureAwait(false);
-            var updatedRaw = await DocumentTextAsync(finalSolution, path, cancellationToken).ConfigureAwait(false);
-            if (originalRaw is null || updatedRaw is null)
-                continue;
-            var originalNorm = NormalizeText(originalRaw);
-            var updatedNorm = NormalizeText(updatedRaw);
-            if (string.Equals(originalNorm, updatedNorm, StringComparison.Ordinal))
+            var merged = await MergeDocumentChangesAsync(sourceSolution, finalSolution, docIds, cancellationToken).ConfigureAwait(false);
+            if (merged is null)
                 continue;
 
-            var spanEdits = TextChangeBuilder.ComputeEdits(originalNorm, updatedNorm);
-            if (spanEdits.Count == 0)
-                continue;
-
+            var (originalNorm, updatedNorm, spanEdits) = merged.Value;
             var sha = BaseSha256(originalNorm);
             plannedEdits.Add(new PlannedFileEdit(path, sha, spanEdits));
             fileChanges[path] = (originalNorm, updatedNorm);
@@ -492,6 +490,111 @@ internal sealed class RefactorPlanner
             if (_ownsIntroduced)
                 _introduced.ReleaseBaseline();
         }
+    }
+
+    /// <summary>
+    /// Merges text changes across all target-framework documents of one file so edits inside conditional
+    /// <c>#if</c> branches are never dropped when another target framework left that branch untouched.
+    /// </summary>
+    private static async Task<(string OriginalNorm, string UpdatedNorm, IReadOnlyList<RefactorSpanEdit> Edits)?> MergeDocumentChangesAsync(
+        Solution sourceSolution,
+        Solution finalSolution,
+        IReadOnlyList<DocumentId> changedIds,
+        CancellationToken cancellationToken)
+    {
+        string? originalNorm = null;
+        var collected = new List<RefactorSpanEdit>();
+        foreach (var id in changedIds)
+        {
+            var beforeDoc = sourceSolution.GetDocument(id);
+            var afterDoc = finalSolution.GetDocument(id);
+            if (beforeDoc is null || afterDoc is null)
+                continue;
+            var beforeNorm = NormalizeText((await beforeDoc.GetTextAsync(cancellationToken).ConfigureAwait(false)).ToString());
+            var afterNorm = NormalizeText((await afterDoc.GetTextAsync(cancellationToken).ConfigureAwait(false)).ToString());
+            if (string.Equals(beforeNorm, afterNorm, StringComparison.Ordinal))
+                continue;
+            originalNorm ??= beforeNorm;
+            collected.AddRange(TextChangeBuilder.ComputeEdits(beforeNorm, afterNorm));
+        }
+
+        if (originalNorm is null || collected.Count == 0)
+            return null;
+
+        var mergedEdits = MergeSpanEdits(collected);
+        var updatedNorm = ApplySpanEdits(originalNorm, mergedEdits);
+        if (string.Equals(originalNorm, updatedNorm, StringComparison.Ordinal))
+            return null;
+
+        var normalizedEdits = TextChangeBuilder.ComputeEdits(originalNorm, updatedNorm);
+        return normalizedEdits.Count == 0 ? null : (originalNorm, updatedNorm, normalizedEdits);
+    }
+
+    /// <summary>Merges text changes across all target-framework documents of a moved file.</summary>
+    private static async Task<(string OriginalNorm, string UpdatedNorm, IReadOnlyList<RefactorSpanEdit> Edits)> MergeMovedDocumentChangesAsync(
+        Solution sourceSolution,
+        Solution finalSolution,
+        RepoPath source,
+        RepoPath target,
+        CancellationToken cancellationToken)
+    {
+        var originalRaw = await DocumentTextAsync(sourceSolution, source, cancellationToken).ConfigureAwait(false);
+        var originalNorm = NormalizeText(originalRaw ?? string.Empty);
+        var collected = new List<RefactorSpanEdit>();
+        foreach (var id in finalSolution.GetDocumentIdsWithFilePath(target.Absolute))
+        {
+            var afterDoc = finalSolution.GetDocument(id);
+            if (afterDoc is null)
+                continue;
+            var afterNorm = NormalizeText((await afterDoc.GetTextAsync(cancellationToken).ConfigureAwait(false)).ToString());
+            if (!string.Equals(originalNorm, afterNorm, StringComparison.Ordinal))
+                collected.AddRange(TextChangeBuilder.ComputeEdits(originalNorm, afterNorm));
+        }
+
+        if (collected.Count == 0)
+            return (originalNorm, originalNorm, []);
+
+        var mergedEdits = MergeSpanEdits(collected);
+        var updatedNorm = ApplySpanEdits(originalNorm, mergedEdits);
+        var normalizedEdits = TextChangeBuilder.ComputeEdits(originalNorm, updatedNorm);
+        return (originalNorm, updatedNorm, normalizedEdits);
+    }
+
+    /// <summary>Deduplicates and sorts span edits across target frameworks, skipping overlapping duplicates.</summary>
+    private static List<RefactorSpanEdit> MergeSpanEdits(List<RefactorSpanEdit> raw)
+    {
+        var ordered = raw
+            .Distinct()
+            .OrderBy(e => e.Start)
+            .ThenBy(e => e.Length)
+            .ThenBy(e => e.NewText, StringComparer.Ordinal)
+            .ToList();
+        var merged = new List<RefactorSpanEdit>(ordered.Count);
+        var lastEnd = -1;
+        foreach (var edit in ordered)
+        {
+            if (edit.Start < lastEnd)
+                continue;
+            merged.Add(edit);
+            lastEnd = edit.Start + edit.Length;
+        }
+
+        return merged;
+    }
+
+    /// <summary>Applies sorted non-overlapping span edits in reverse order to <paramref name="text"/>.</summary>
+    private static string ApplySpanEdits(string text, List<RefactorSpanEdit> edits)
+    {
+        var updated = text;
+        for (var i = edits.Count - 1; i >= 0; i--)
+        {
+            var edit = edits[i];
+            if (edit.Start < 0 || edit.Length < 0 || edit.Start + edit.Length > updated.Length)
+                continue;
+            updated = updated[..edit.Start] + edit.NewText + updated[(edit.Start + edit.Length)..];
+        }
+
+        return updated;
     }
 
     /// <summary>The text of the first document matching <paramref name="path"/> in <paramref name="solution"/>, or null.</summary>

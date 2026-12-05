@@ -863,7 +863,15 @@ internal static class MoveTransform
             return true;
         if (consumer.Path.Equals(target.Path))
             return true;
-        return consumer.References.Contains(target.Path);
+        if (consumer.References.Contains(target.Path))
+            return true;
+        foreach (var dependent in graph.DependentsOf(target))
+        {
+            if (dependent.Path.Equals(consumer.Path))
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>True when the reference at the span uses the type without qualification.</summary>

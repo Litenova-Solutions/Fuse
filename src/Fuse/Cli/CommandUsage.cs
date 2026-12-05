@@ -115,7 +115,7 @@ internal static class CommandUsage
           print compact C# symbol outlines (namespaces, attributes, XML doc summaries, signatures, 1-based line numbers)
           without reading method bodies. Paths may be files, directories, or globs.
           --project <name>  outline every C# source file of the named project
-          --types           list only top-level types and line numbers (up to 500 files)
+          --types           list only top-level types and line numbers (up to 1000 files)
           --json            print the OutlineReport JSON object
         """;
 

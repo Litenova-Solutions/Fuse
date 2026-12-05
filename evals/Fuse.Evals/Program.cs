@@ -18,7 +18,7 @@ internal static class Program
                Fuse.Evals chart
                Fuse.Evals clone <repo>
                Fuse.Evals clean
-          suite: correctness | selection | latency | attribution | analyzers | scale | stale | concurrency | swarm | all
+          suite: correctness | selection | latency | attribution | analyzers | scale | stale | concurrency | swarm | refactor | all
           repo:  fixture (generated under evals/.work/fixture), analyzer-fixture (generated under evals/.work/analyzer-fixture),
                  scale-fixture (generated under evals/.work/scale-fixture), a pinned repository name, or a path to a git repository
           truth: runs shard K of N of the truth side (the real dotnet build or dotnet test) and writes it to a file; the
@@ -38,6 +38,8 @@ internal static class Program
                  Busy answers, cold-start time and the engine's idle and peak working set; no truth
           swarm: shared hypervisor RAM across git worktrees, zero-restore worktree checks, fuse slim, fuse check --brief,
                  fuse gate --brief --test, fuse judge (--combine/--race), fuse batch throughput, fuse graph/impact, and shadow tests
+          refactor: outline skeleton and types with compression, refs of a cross-project symbol, rename and move
+                 preview with apply and build confirmation; no truth and no test runs
           --part: for latency, what to measure: all (the default); checks, the checks alone; main, the checks and
                  the test rounds; agents, the multi-agent scenario after the cold checks and body edits
           --failed-rounds: for selection on fixture, three fix-and-rerun rounds with fuse test --failed afterwards
@@ -142,6 +144,10 @@ internal static class Program
             else if (name == "swarm")
             {
                 result = await SwarmSuite.RunAsync(repo, solution);
+            }
+            else if (name == "refactor")
+            {
+                result = await NavigationRefactorSuite.RunAsync(repo, solution);
             }
             else
             {

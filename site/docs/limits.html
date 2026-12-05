@@ -45,7 +45,7 @@
       "url": "https://fuse.codes/docs/limits",
       "mainEntityOfPage": "https://fuse.codes/docs/limits",
       "inLanguage": "en",
-      "dateModified": "2026-11-28",
+      "dateModified": "2026-12-05",
       "image": "https://fuse.codes/assets/og.png",
       "isPartOf": {
         "@type": "WebSite",
@@ -125,6 +125,7 @@
         <li>Test selection reads the code as written, so when tests reach your change only at run time, you run <code>fuse test --all</code> over a named scope.</li>
         <li>When several agents share one working tree, Fuse tells each agent only its own errors, so you run <code>fuse check</code> once all agents have finished.</li>
       <li>Swarm commands have their own bounds: the judge checks without building or testing, guards watch paths, and a slow watcher drops old events.</li>
+      <li>Refactoring previews by default: <code>--apply</code> writes only a clean plan, and non-C# files are advisory only.</li>
       </ul>
     </div>
     <p>Fuse answers from a Roslyn compilation built from what MSBuild's evaluation describes. It compares the working tree (the files on disk) with HEAD (the commit you have checked out), and it cannot see what lies outside that model. Two commands always give the complete answer: <code>fuse build</code> runs the real build, and <code>fuse test --all</code> over a named scope (<a href="commands#fuse-test">fuse test</a>) runs every test in that scope.</p>
@@ -138,6 +139,7 @@
         <li><a href="#test-runs-without-msbuild">Test runs without MSBuild</a></li>
         <li><a href="#builds-and-the-build-lock">Builds and the build lock</a></li>
         <li><a href="#swarm-commands">Swarm commands</a></li>
+        <li><a href="#refactoring">Refactoring</a></li>
         <li><a href="#the-engine">The engine</a></li>
         <li><a href="#deferred-improvements">Deferred improvements</a></li>
       </ol>
@@ -227,6 +229,19 @@
       <li><strong>The judge checks only.</strong> <code>fuse judge</code> applies each candidate patch to a fork of the current solution in memory and checks the fork for introduced errors. It runs no build and no test, so a patch that compiles but breaks a test still wins its race. One verdict holds at most 200 errors; the count itself is not capped. What to do: run <code>fuse test</code> on the winning patch before you keep it.</li>
       <li><strong>Guards watch paths, not names.</strong> <code>fuse session guard --freeze</code> registers path patterns, and a changed declaration counts as a violation when its file falls under one. The engine publishes the violation after the check that found the edit. What to do: freeze the narrowest patterns that cover the contract, and unfreeze when the contract changes.</li>
       <li><strong>A slow watcher misses events.</strong> Each <code>fuse watch</code> subscription keeps the newest 64 events; past that the oldest is dropped while its reader is behind. With no engine running, the watch reads the session files again every 250 ms instead. What to do: watch one session when the full stream drops events you need.</li>
+    </ul>
+
+    <h2 id="refactoring">Refactoring <a class="anchor" href="#refactoring" aria-label="Link to this section">#</a></h2>
+    <ul>
+      <li><strong>Preview by default.</strong> <code>fuse refactor</code> without <code>--apply</code> touches nothing on disk. It prints the planned moves, edits and deletes, every conflict, every introduced compiler or analyzer error, and the non-C# files that mention a changed name. <code>--diff</code> prints the same plan as a unified diff that pipes into <code>git apply</code>.</li>
+      <li><strong>Only a clean plan applies.</strong> <code>--apply</code> refuses a plan with any conflict or introduced error. <code>--allow-errors</code> applies a plan that introduced compiler errors, but only when it has no conflicts. It never bypasses a conflict: a file exclusively owned by another live session, a declaration change under a frozen surface guard, a destination that already exists, a path outside the repository, an ambiguous using or a missing project reference.</li>
+      <li><strong>Non-C# files are advisory only.</strong> Fuse never edits <code>.yaml</code>, <code>.yml</code>, <code>.json</code>, <code>.md</code>, <code>.csproj</code>, <code>.razor</code>, <code>.cshtml</code>, <code>.svelte</code>, <code>.ts</code> or string literals. It lists up to 50 files that mention an old name, with the first matching line, as <code>OtherFileMentions</code>, and you update them by hand. Files over 512 KB, and paths under <code>.fuseignore</code>, <code>.git</code>, <code>bin</code>, <code>obj</code> or <code>node_modules</code>, are not scanned.</li>
+      <li><strong>Ambiguous usings refuse cleanly.</strong> <code>fix-usings</code> adds a using only when exactly one accessible namespace provides the missing type. With 2 or more candidates it records a conflict naming them instead of guessing, and the plan is not clean.</li>
+      <li><strong>Missing project references refuse cleanly.</strong> <code>move</code> into a project that no existing consumer references is a conflict that names the missing reference, instead of a move that breaks the build.</li>
+      <li><strong>The disk must match the plan.</strong> Before writing, Fuse reads every file the plan edits, moves or deletes and compares its SHA-256 with the text it planned against. One changed file aborts the apply with zero writes. A failed write or move rolls every earlier one back and exits 2.</li>
+      <li><strong>No nest or unnest.</strong> The operations are <code>rename</code>, <code>move</code>, <code>adjust-namespaces</code>, <code>fix-usings</code> and <code>batch</code>. A batch runs at most 250 operations and verifies the final solution once.</li>
+      <li><strong>C# documents only.</strong> Refactoring reads and writes C# files. It does not edit Razor, CSHTML or other languages, and its non-C# mentions are the advisories above.</li>
+      <li><strong>Session ownership and frozen guards.</strong> With <code>FUSE_SESSION</code> set, a plan that edits a file only another live session owns, or that changes a declaration under a frozen guard pattern, is a hard conflict. <a href="parallel-agents#judges-and-workers">Judges and workers</a> explains sessions and guards, and <a href="commands#fuse-refactor">Commands</a> lists every refactor form.</li>
     </ul>
 
     <h2 id="the-engine">The engine <a class="anchor" href="#the-engine" aria-label="Link to this section">#</a></h2>

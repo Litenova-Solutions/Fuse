@@ -29,7 +29,7 @@ Run `fuse init` once. After that, the harness, the program your agent runs in (C
 - **Short output.** A check prints at most 20 errors, and a test run prints at most 10 failures, plus one summary line. When the edit is clean, Fuse prints nothing at all.
 - **Made for subagents.** All agents and git worktrees in a repository share one engine, with a separate working-tree view for each. Builds through Fuse take turns, so parallel builds do not fail on locked files.
 - **Made for judges and workers.** A judge uses `fuse graph --json` and `fuse impact` to split work, `fuse session guard` to freeze declaration changes under contract paths, and `fuse watch --all --json` to follow every session. Workers register their paths as sessions and finish with `fuse gate --session <name>`, which checks only that session's files and never marks the session stopped; the orchestrator runs its final check with `FUSE_SESSION=judge`. The judge evaluates patches or worktrees in memory with `fuse judge --combine` or `--race`.
-- **Safe.** If Fuse cannot answer, the hook stays silent and the agent carries on. Fuse never edits your code, runs locally and has no telemetry.
+- **Safe.** If Fuse cannot answer, the hook stays silent and the agent carries on. Fuse never edits your code except when you explicitly run `fuse refactor --apply`. It runs locally and has no telemetry.
 - **No configuration.** `fuse init` is the only setup.
 
 ## What it costs
@@ -82,7 +82,7 @@ fuse init
 ```text
 wrote .claude/settings.json
 wrote .gitignore
-fuse: hooks registered by Fuse 7.1.0; after each edit your agent gets the compiler errors the edit introduced, `dotnet test` runs the affected tests, and `dotnet build` prints only its errors
+fuse: hooks registered by Fuse 7.2.0; after each edit your agent gets the compiler errors the edit introduced, `dotnet test` runs the affected tests, and `dotnet build` prints only its errors
 ```
 
 That is the whole setup. The agent now hears from Fuse only when an edit introduced an error.
@@ -112,6 +112,9 @@ fuse: 2 error(s) introduced in 2 file(s) (App, Lib.Tests) in <seconds> s; Lib de
 | `fuse judge (--combine \| --race) <patch-or-worktree...> [--json]` | Evaluates candidate patches or worktrees in memory. `--combine` checks them together; `--race` scores each independently and ranks the results |
 | `fuse graph [--json]` | Prints project references, coupling clusters and test ownership |
 | `fuse impact <paths...> [--json]` | Prints the projects, files and test projects the named paths affect |
+| `fuse outline <paths...> [--project <name>] [--types] [--json]` | Prints a compact C# outline of the named files, directories, globs or project: namespaces, types and member signatures with attributes, XML doc summaries and 1-based line numbers, without method bodies. `--types` prints one line per type |
+| `fuse refs (--at <path:line:col> \| --symbol <name>) [--implementations] [--max <n>] [--json]` | Finds a symbol's definitions, implementations, overrides, derived types and references across the solution |
+| `fuse refactor <rename\|move\|adjust-namespaces\|fix-usings\|batch> [--diff] [--apply] [--allow-errors] [--json]` | Plans a compiler-verified refactoring in memory. Preview is the default; `--apply` writes the verified plan, `--diff` prints a unified diff, and `--allow-errors` applies despite compiler errors but never conflicts |
 | `fuse slim [--json]` | Asks a running engine to release transient caches and compact memory without starting one |
 | `fuse batch` | Processes newline-delimited JSON engine requests and responses over one persistent pipe |
 | `fuse status [--json]` | Shows the engine and the changed files |
@@ -122,7 +125,7 @@ fuse: 2 error(s) introduced in 2 file(s) (App, Lib.Tests) in <seconds> s; Lib de
 | `fuse watch (--session <name> \| --all) [--json]` | Streams check answers and guard violations for one session or every session |
 | `fuse session end <name>` | Ends the registration |
 | `fuse stop [--all]` | Stops this repository's engine, or every engine. The next command starts a new one |
-| `fuse mcp` | Serves `fuse_check`, `fuse_test` and `fuse_build` over stdio to an MCP host |
+| `fuse mcp` | Serves `fuse_check`, `fuse_test`, `fuse_build`, `fuse_inspect` and `fuse_refactor` over stdio to an MCP host |
 
 [Getting started](https://fuse.codes/docs/getting-started) shows each command's output and what the hooks send the agent.
 

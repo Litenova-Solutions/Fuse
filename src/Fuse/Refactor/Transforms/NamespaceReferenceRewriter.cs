@@ -69,7 +69,7 @@ internal sealed class NamespaceReferenceRewriter : CSharpSyntaxRewriter
         if (own is not null && _renames.TryGetValue(own, out var full))
         {
             Changed = true;
-            return WithPreservedArguments(SyntaxFactory.ParseName(full), node.Name).WithTriviaFrom(node);
+            return WithPreservedExpressionArguments(SyntaxFactory.ParseExpression(full), node.Name).WithTriviaFrom(node);
         }
 
         if (ReplaceExpressionPrefix(node) is { } prefix)
@@ -191,9 +191,11 @@ internal sealed class NamespaceReferenceRewriter : CSharpSyntaxRewriter
         var dotted = ExpressionDotted(node.Expression);
         if (dotted is null || !_renames.TryGetValue(dotted, out var full))
             return null;
-        ExpressionSyntax replacement = SyntaxFactory.ParseName(full);
+        ExpressionSyntax replacement = SyntaxFactory.ParseExpression(full);
         if (node.Expression is GenericNameSyntax generic)
             replacement = WithPreservedExpressionArguments(replacement, generic);
+        else if (node.Expression is MemberAccessExpressionSyntax innerAccess && innerAccess.Name is GenericNameSyntax innerGeneric)
+            replacement = WithPreservedExpressionArguments(replacement, innerGeneric);
         return node.WithExpression(replacement.WithTriviaFrom(node.Expression));
     }
 
@@ -216,14 +218,16 @@ internal sealed class NamespaceReferenceRewriter : CSharpSyntaxRewriter
     /// <param name="parsed">The parsed new dotted name.</param>
     /// <param name="original">The original generic name carrying the arguments.</param>
     /// <returns>The new expression carrying the original type arguments.</returns>
-    private static ExpressionSyntax WithPreservedExpressionArguments(ExpressionSyntax parsed, GenericNameSyntax original)
+    private static ExpressionSyntax WithPreservedExpressionArguments(ExpressionSyntax parsed, SimpleNameSyntax original)
     {
-        if (original.TypeArgumentList.Arguments.Count == 0)
+        if (original is not GenericNameSyntax generic || generic.TypeArgumentList.Arguments.Count == 0)
             return parsed;
+        if (parsed is MemberAccessExpressionSyntax access && access.Name is IdentifierNameSyntax accessIdentifier)
+            return access.WithName(SyntaxFactory.GenericName(accessIdentifier.Identifier, generic.TypeArgumentList));
         if (parsed is QualifiedNameSyntax qualified && qualified.Right is IdentifierNameSyntax identifier)
-            return qualified.WithRight(SyntaxFactory.GenericName(identifier.Identifier, original.TypeArgumentList));
+            return qualified.WithRight(SyntaxFactory.GenericName(identifier.Identifier, generic.TypeArgumentList));
         if (parsed is IdentifierNameSyntax single)
-            return SyntaxFactory.GenericName(single.Identifier, original.TypeArgumentList);
+            return SyntaxFactory.GenericName(single.Identifier, generic.TypeArgumentList);
         return parsed;
     }
 

@@ -149,8 +149,7 @@ internal static class MoveTransform
         if (targetNamespace.Length == 0)
             return true;
         return string.Equals(documentNamespace, targetNamespace, StringComparison.Ordinal)
-            || documentNamespace.StartsWith(targetNamespace + ".", StringComparison.Ordinal)
-            || targetNamespace.StartsWith(documentNamespace + ".", StringComparison.Ordinal);
+            || documentNamespace.StartsWith(targetNamespace + ".", StringComparison.Ordinal);
     }
 
     /// <summary>The dotted full name of a named type: its namespace plus each nesting type name.</summary>
@@ -790,6 +789,8 @@ internal static class MoveTransform
         var name = root.FindNode(span, getInnermostNodeForTie: true).AncestorsAndSelf()
             .OfType<SimpleNameSyntax>().FirstOrDefault(n => n.Span.IntersectsWith(span));
         if (name is null || name.Ancestors().OfType<UsingDirectiveSyntax>().Any())
+            return false;
+        if (model?.GetAliasInfo(name) is not null)
             return false;
         if (name.Parent is QualifiedNameSyntax qualified && qualified.Right == name)
             return false;

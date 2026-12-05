@@ -45,7 +45,7 @@
       "url": "https://fuse.codes/docs/how-it-works",
       "mainEntityOfPage": "https://fuse.codes/docs/how-it-works",
       "inLanguage": "en",
-      "dateModified": "2026-11-28",
+      "dateModified": "2026-12-05",
       "image": "https://fuse.codes/assets/og.png",
       "isPartOf": {
         "@type": "WebSite",
@@ -139,6 +139,8 @@
         <li><a href="#test-selection">Test selection</a></li>
         <li><a href="#without-msbuild">Test runs without MSBuild</a></li>
         <li><a href="#builds-and-the-build-lock">Builds and the build lock</a></li>
+        <li><a href="#navigation">Navigation</a></li>
+        <li><a href="#refactoring">Refactoring</a></li>
         <li><a href="#failure-handling">Failure handling</a></li>
         <li><a href="#privacy">Privacy and footprint</a></li>
       </ol>
@@ -154,7 +156,7 @@
     <p>Comparing with HEAD is also why Fuse needs no configuration. The difference between the 2 versions already says what the agent is working on.</p>
 
     <h2 id="surfaces">Surfaces <a class="anchor" href="#surfaces" aria-label="Link to this section">#</a></h2>
-    <p>Fuse has 3 surfaces. All 3 run the same 3 operations (check, test and build) and print the same text.</p>
+    <p>Fuse has 3 surfaces. All 3 run the same operations (check, test, build, outline, refs and refactor) and print the same text.</p>
     <ul>
       <li><strong>Hooks.</strong> A harness, the agent host that runs Fuse's hooks, such as Claude Code or Cursor, runs a command when an event happens while the agent works. <code>fuse hook &lt;harness&gt; &lt;event&gt;</code> is that command.
         <ul>
@@ -164,8 +166,8 @@
         </ul>
         <p>The agent never calls a hook itself; the harness runs each one on its event. OpenCode runs JavaScript plugins instead of commands, so <code>fuse init</code> writes a plugin that forwards the same events to <code>fuse hook opencode</code>. Muse Code runs hooks only from a plugin bundle, so <code>fuse init</code> writes one that you install and approve once (<a href="harnesses#muse-code">Muse Code</a>).</p>
       </li>
-      <li><strong>The command line</strong> is <code>fuse check</code>, <code>fuse test</code> and <code>fuse build</code>, for people and for agents that run shell commands.</li>
-      <li><strong>The MCP server</strong> is <code>fuse mcp</code>, which serves the 3 operations as the tools <code>fuse_check</code>, <code>fuse_test</code> and <code>fuse_build</code> to an MCP host (the application that runs an MCP client) that has no hooks, such as VS Code agent mode.</li>
+      <li><strong>The command line</strong> is <code>fuse check</code>, <code>fuse test</code>, <code>fuse build</code>, <code>fuse outline</code>, <code>fuse refs</code> and <code>fuse refactor</code>, for people and for agents that run shell commands.</li>
+      <li><strong>The MCP server</strong> is <code>fuse mcp</code>, which serves check, test and build as the tools <code>fuse_check</code>, <code>fuse_test</code> and <code>fuse_build</code>, navigation as <code>fuse_inspect</code> with <code>outline</code> and <code>refs</code> modes, and refactoring as <code>fuse_refactor</code>, to an MCP host (the application that runs an MCP client) that has no hooks, such as VS Code agent mode.</li>
     </ul>
     <p><code>fuse init</code> registers the hooks with each harness the repository uses. <a href="harnesses">Connect your agent</a> lists what it writes.</p>
 
@@ -400,7 +402,24 @@
       <li>A build of 10 seconds or more ends its summary line with the 3 slowest tasks, their times summed over every project, and the 3 slowest projects. The compiler task, <code>Csc</code>, includes the analyzers and source generators it runs. Projects build in parallel, so a task's sum can exceed the build's own time. <a href="troubleshooting#a-slow-build">A slow build</a> says how to read it.</li>
     </ul>
     <p>When a build fails with CS2001 on a source file that no longer exists, another agent moved or deleted it while MSBuild compiled the file list it had evaluated. <code>fuse build</code> then runs the build once more, which evaluates the file list again, and prints <code>fuse: a source file moved while the build ran, so it ran again</code> above the answer. A build that fails with CS0006 naming a missing output under <code>obj</code> or <code>bin</code> runs once more with <code>--no-incremental</code> and prints <code>fuse: a build output was missing, so the build ran again without incremental state</code>.</p>
-    <p>The engine takes no lock. It writes nothing into the working tree, a check does not build, and it loads the repository's analyzers from copies. A <code>dotnet build</code> that does not go through Fuse takes no lock either. The pre-shell hook rewrites an agent's <code>dotnet build</code> and <code>dotnet test</code> so that they do.</p>
+    <p>The engine takes no lock. It writes nothing into the working tree: a check does not build, and only <code>fuse refactor --apply</code> writes, from the client process, never from the engine. It loads the repository's analyzers from copies. A <code>dotnet build</code> that does not go through Fuse takes no lock either. The pre-shell hook rewrites an agent's <code>dotnet build</code> and <code>dotnet test</code> so that they do.</p>
+
+    <h2 id="navigation">Navigation <a class="anchor" href="#navigation" aria-label="Link to this section">#</a></h2>
+    <p><code>fuse outline</code> and <code>fuse refs</code> answer from syntax and from a source view no summary hides, so they stay fast and never miss a dependent project that summaries stand in for.</p>
+    <ul>
+      <li><strong>Syntax-only outlining.</strong> An outline reads the parsed syntax trees of the matched files from the pinned generation, which holds documents for every loaded project even when summaries stand in for their compilations. For C# files in projects the engine never loaded, it parses the file text from disk instead, without loading MSBuild or a compilation. No step binds a symbol, so a directory of 30 or more files answers in well under a second. The answer holds namespaces, types, members, attributes and condensed doc summaries with 1-based line numbers, which <code>fuse refs</code> and <code>fuse refactor</code> take as targets.</li>
+      <li><strong>Source views without summaries.</strong> A check binds projects outside the change cone through summary images, which is enough for errors but hides dependents from reference search: a dependent that sees its dependency as metadata cannot resolve its source symbols. Navigation therefore derives an unsummarized solution from the generation's source view, which keeps every loaded project as source, and restores the project reference links (dropping the matching summary references) for the target's owning projects and their transitive dependents, while projects outside that scope keep their summaries to bound memory. The check and test selection keep binding the summarized views, so their latency and their proofs do not change.</li>
+      <li><strong>Reference lookup.</strong> <code>fuse refs</code> resolves its target first: at a location from the declared or referenced symbol, stepping to the nearest enclosing identifier on the same token boundary, or by qualified name across loaded projects, including generic arity. It then loads the owning projects and every transitive dependent and searches the unsummarized solution. A syntax token index narrows the unmodified documents while every modified file is always searched, then Roslyn finds the references, implementations, overrides and derived types.</li>
+    </ul>
+
+    <h2 id="refactoring">Refactoring <a class="anchor" href="#refactoring" aria-label="Link to this section">#</a></h2>
+    <p>The engine plans every refactoring in memory and verifies it before anything is written. The client writes only a clean plan, and only when you pass <code>--apply</code>.</p>
+    <ul>
+      <li><strong>One solution per batch.</strong> The planner pins one generation, loads the owning projects and their transitive dependents once, and threads one immutable unsummarized solution from step to step, keeping a map from each file's original path to its current one so a move followed by a rename resolves against the moved file. The net moves, edits and deletes are diffed against the generation, and the unified diff is built only when the request asks for it.</li>
+      <li><strong>Pre-flight gating with ForkChecker.</strong> The final transformed solution is checked with the same compiler and analyzer pipeline a check uses, against the baseline. Any introduced error marks the plan not clean. Session ownership and frozen surface guard conflicts mark it not clean too, and no flag bypasses them. An ambiguous <code>using</code> names its candidate namespaces instead of guessing, and a move into a project with no reference from an existing consumer names the missing project reference instead of silently breaking the build.</li>
+      <li><strong>Preview by default.</strong> Without <code>--apply</code> the command prints the moves, edits, deletes, conflicts, introduced errors and non-C# mentions, and exits 0 when the plan is clean or 1 when it is not. Non-C# files are advisory only: the scanner reports up to 50 paths that mention an old name or namespace and never edits them.</li>
+      <li><strong>Applying from the client.</strong> The engine never writes the working tree. With <code>--apply</code> the client first refuses a plan that is not clean, unless <code>--allow-errors</code> is set and the plan holds no conflicts. It then reads every touched file and compares its SHA-256 with the plan, verifies no destination exists, and writes with the file's original byte order mark and line endings, rolling every change back when a write fails. A successful apply with <code>FUSE_SESSION</code> set credits the written files to that session for the next gate.</li>
+    </ul>
 
     <h2 id="failure-handling">Failure handling <a class="anchor" href="#failure-handling" aria-label="Link to this section">#</a></h2>
     <p>When Fuse cannot answer, the answer carries one of 10 codes and a message that names the fix: not a repository, no projects, loading, restore needed, load failed, timeout, invalid path, no registered session, internal and busy. Commands print the message and exit with code 2. The MCP server marks the result as an error. <a href="messages">Messages and fixes</a> lists every message.</p>
@@ -409,7 +428,7 @@
     <h2 id="privacy">Privacy and footprint <a class="anchor" href="#privacy" aria-label="Link to this section">#</a></h2>
     <ul>
       <li>Everything runs locally. Fuse has no telemetry and makes no network calls of its own.</li>
-      <li>Fuse never edits your code and never runs <code>dotnet restore</code> on its own.</li>
+      <li>Fuse never edits your code except when you explicitly run <code>fuse refactor --apply</code>, and never runs <code>dotnet restore</code> on its own.</li>
       <li>The only files Fuse writes in your repository are the hook settings from <code>fuse init</code>, and with <code>fuse init --instructions</code> its section in <code>AGENTS.md</code> and the other instruction files your agents read. Its logs and other state are stored in your local application data folder.</li>
       <li>In a repository without a <code>.csproj</code> file, hooks return at once and no engine starts.</li>
       <li>Fuse has one optional configuration file, <code>.fuseignore</code> at the repository root, which names paths to leave out of discovery (<a href="#projects-and-compilations">projects and compilations</a>). Its one environment variable is <code>FUSE_SESSION</code>, which names a caller's session, including <code>judge</code> for an orchestrator's integration check after workers finish (<a href="#check">sessions</a>).</li>

@@ -69,4 +69,49 @@ public class McpToolOptionsTests
         Assert.True(result.IsError);
         Assert.Equal("fuse: a file named in the check is empty; name each file by its path", TextOf(result));
     }
+
+    [Theory]
+    [InlineData("""{"operation":"rename","to":"NewName"}""", "fuse: rename takes a target:")]
+    [InlineData("""{"operation":"rename","symbol":"Lib.Calc"}""", "fuse: rename takes --to <new-name>")]
+    [InlineData("""{"operation":"rename","at":"Lib/Calc.cs:1:1","symbol":"Lib.Calc","to":"NewName"}""", "fuse: rename takes one target; give --at, --symbol or --file once")]
+    [InlineData("""{"operation":"rename","at":"nowhere","to":"NewName"}""", "fuse: --at takes <path:line:col> with a 1-based line and column, not 'nowhere'")]
+    [InlineData("""{"operation":"move","to":"Lib/New"}""", "fuse: move takes at least one source path")]
+    [InlineData("""{"operation":"move","paths":["Lib/Old.cs"]}""", "fuse: move takes --to <dest-path>")]
+    [InlineData("""{"operation":"adjust_namespaces"}""", "fuse: adjust-namespaces takes at least one path")]
+    [InlineData("""{"operation":"fix_usings"}""", "fuse: fix-usings takes at least one path")]
+    [InlineData("""{"operation":"move","paths":"Lib/Old.cs","to":"Lib/New"}""", "fuse: paths takes an array of files, directories, or glob patterns")]
+    [InlineData("""{"operation":"fix_usings","paths":[""]}""", "fuse: a path named in the refactor is empty; name each path by its path")]
+    [InlineData("""{"operation":"batch"}""", "fuse: batch takes operations, an array of rename, move, adjust_namespaces and fix_usings steps")]
+    [InlineData("""{"operation":"batch","operations":{}}""", "fuse: operations takes an array of rename, move, adjust_namespaces and fix_usings steps")]
+    public async Task Refactor_with_arguments_the_command_cannot_read_is_refused(string arguments, string prefix)
+    {
+        using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string> { ["Lib/Lib.csproj"] = "<Project />" });
+
+        var result = await McpCommand.CallAsync(Request("fuse_refactor", arguments), repo.Path, TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsError);
+        Assert.StartsWith(prefix, TextOf(result));
+    }
+
+    [Fact]
+    public async Task Refactor_batch_with_a_nested_batch_is_refused()
+    {
+        using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string> { ["Lib/Lib.csproj"] = "<Project />" });
+
+        var result = await McpCommand.CallAsync(Request("fuse_refactor", """{"operation":"batch","operations":[{"op":"Batch","Operations":[]}]}"""), repo.Path, TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsError);
+        Assert.Equal("fuse: manifest operation 1 is a batch; a batch manifest holds only rename, move, adjust_namespaces and fix_usings steps", TextOf(result));
+    }
+
+    [Fact]
+    public async Task Refactor_batch_with_a_step_that_is_no_operation_is_refused()
+    {
+        using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string> { ["Lib/Lib.csproj"] = "<Project />" });
+
+        var result = await McpCommand.CallAsync(Request("fuse_refactor", """{"operation":"batch","operations":[{"op":"Split"}]}"""), repo.Path, TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsError);
+        Assert.StartsWith("fuse: manifest operation 1 is not a refactor operation", TextOf(result));
+    }
 }

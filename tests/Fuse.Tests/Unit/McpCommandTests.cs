@@ -7,10 +7,23 @@ namespace Fuse.Tests.Unit;
 /// <summary>
 ///     A <c>fuse_check</c> call that names a file by an empty string, a string that is not a path, or something that is not
 ///     a string is an argument Fuse cannot check, so it is refused as an error with the message that names it, before any
-///     engine starts.
+///     engine starts. A call that names no known tool is refused with the five tools.
 /// </summary>
 public class McpCommandTests
 {
+    private static CallToolRequestParams Request(string name, string arguments)
+    {
+        using var document = JsonDocument.Parse(arguments);
+        return new CallToolRequestParams
+        {
+            Name = name,
+            Arguments = document.RootElement.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.Clone()),
+        };
+    }
+
+    private static string TextOf(CallToolResult result) =>
+        Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text;
+
     [Theory]
     [InlineData("""[""]""", "fuse: a file named in the check is empty; name each file by its path")]
     [InlineData("""["Lib/Calc.cs", "  "]""", "fuse: a file named in the check is empty; name each file by its path")]
@@ -26,5 +39,42 @@ public class McpCommandTests
 
         Assert.True(result.IsError);
         Assert.Equal(text, Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text);
+    }
+
+    [Fact]
+    public async Task An_unknown_tool_names_the_five_tools()
+    {
+        using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string> { ["Lib/Lib.csproj"] = "<Project />" });
+
+        var result = await McpCommand.CallAsync(Request("fuse_lint", "{}"), repo.Path, TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsError);
+        Assert.Equal("fuse: unknown tool fuse_lint; the tools are fuse_check, fuse_test, fuse_build, fuse_inspect and fuse_refactor", TextOf(result));
+    }
+
+    [Theory]
+    [InlineData("""{}""", "fuse: mode takes \"outline\" or \"refs\"; give one to choose what fuse_inspect reads")]
+    [InlineData("""{"mode":"watch"}""", "fuse: mode takes \"outline\" or \"refs\", not \"watch\"")]
+    public async Task An_inspect_call_without_a_known_mode_is_an_error(string arguments, string text)
+    {
+        using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string> { ["Lib/Lib.csproj"] = "<Project />" });
+
+        var result = await McpCommand.CallAsync(Request("fuse_inspect", arguments), repo.Path, TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsError);
+        Assert.Equal(text, TextOf(result));
+    }
+
+    [Theory]
+    [InlineData("""{}""", "fuse: operation takes \"rename\", \"move\", \"adjust_namespaces\", \"fix_usings\" or \"batch\"; give one to choose what fuse_refactor plans")]
+    [InlineData("""{"operation":"split"}""", "fuse: operation takes \"rename\", \"move\", \"adjust_namespaces\", \"fix_usings\" or \"batch\", not \"split\"")]
+    public async Task A_refactor_call_without_a_known_operation_is_an_error(string arguments, string text)
+    {
+        using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string> { ["Lib/Lib.csproj"] = "<Project />" });
+
+        var result = await McpCommand.CallAsync(Request("fuse_refactor", arguments), repo.Path, TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsError);
+        Assert.Equal(text, TextOf(result));
     }
 }

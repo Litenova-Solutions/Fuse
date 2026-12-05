@@ -45,7 +45,7 @@
       "url": "https://fuse.codes/docs/parallel-agents",
       "mainEntityOfPage": "https://fuse.codes/docs/parallel-agents",
       "inLanguage": "en",
-      "dateModified": "2026-11-28",
+      "dateModified": "2026-12-05",
       "image": "https://fuse.codes/assets/og.png",
       "isPartOf": {
         "@type": "WebSite",
@@ -191,6 +191,7 @@
     <p>When the workers hand their work back as patch files, or leave it in their own worktrees, settle them with <code>fuse judge</code> before anything touches your disk or git. <code>fuse judge --race</code> evaluates each candidate on its own and ranks them on a scorecard; <code>fuse judge --combine</code> applies every patch onto one combined tree and verifies that. Each candidate is a patch file or a worktree directory: from a worktree the judge reads the diff against HEAD plus its untracked files. The judge checks candidates for introduced errors only; to run tests, apply the winner and run <code>fuse gate --test</code> or <code>fuse test</code>. The answer names the winner, each candidate's errors, and the conflicts where patches overlap. It exits 0 when the result is clean, 1 on errors, and 2 when refused. <a href="commands#fuse-judge">Commands</a> lists every judge form.</p>
     <p>Give each worker one verification command to run before it hands its work back: <code>fuse gate --session &lt;name&gt;</code>. It checks only the files that session's registered patterns match, plus what those files' declaration changes reach anywhere in the repository, and it never marks the session stopped. When the tree is clean and <code>--test</code> is set, it runs the affected tests with a fail-fast failure limit. It exits 0 when green, 1 on errors or failures, and 2 when refused. <a href="commands#fuse-gate">Commands</a> lists the gate form.</p>
     <p>When a launcher drives many workers, <code>fuse batch</code> removes the process per request: it reads request lines on standard input and streams the answers on standard output over one pipe connection to the engine. <a href="commands#fuse-batch">Commands</a> lists the batch form.</p>
+    <p>Before a wave, apply the mechanical part of the work once: a rename, a namespace move or using hygiene inside every worker repeats the same edit and the same conflicts. Preview the plan with <code>fuse refactor</code> and apply it with <code>--apply</code>, or run several operations as one transaction with <code>fuse refactor batch --file wave.json --apply</code>. Set <code>FUSE_SESSION=judge</code> (or the judge's own session) first: when an apply succeeds, the written and moved paths are credited to that session at once, so the first <code>fuse gate --session</code> treats them as the judge's edits rather than no session's. A plan that edits a file only another live session owns is refused with a <code>SessionOwnership</code> conflict, and one that changes a frozen declaration is refused with a <code>SurfaceGuard</code> conflict; <code>--allow-errors</code> never bypasses either. Commit the result before the workers start (<a href="best-practices#refactor-once-before-a-wave">Best practices</a>).</p>
 
     <h2 id="watching-workers">Watching workers <a class="anchor" href="#watching-workers" aria-label="Link to this section">#</a></h2>
     <p>The engine stores each session's newest answer as <code>sessions/&lt;name&gt;.json</code> in the state directory, with its errors, generation and tree stamp. <code>fuse watch --session worker-3</code> streams each answer that differs from the one before it:</p>
@@ -200,7 +201,7 @@ fuse: session worker-3: 1 error(s) introduced; generation 12; tree 9f2c41aa07b3<
     <p>With no stored answer yet it prints <code>fuse: watching session worker-3; no stored answer yet</code> and waits. A clean answer reads <code>fuse: session worker-3: no errors introduced; generation 12; tree 9f2c41aa07b3</code>. Ctrl+C ends the stream. An orchestrator can refuse a worker's done file while its session has errors, without any worker calling Fuse. The background check keeps these answers fresh for live sessions; <a href="commands#fuse-watch">Commands</a> lists the form.</p>
 
     <p><code>fuse watch --all</code> streams every session's answers instead of one worker's, and <code>--json</code> prints each event as one JSON object with its type, session, worktree, generation, tree stamp and errors and, on a guard event, the guard name, the violated pattern and the changed declaration. With no stored answer yet the text stream prints <code>fuse: watching all sessions; no stored answer yet</code> and waits. <a href="commands#fuse-watch">Commands</a> lists every watch form.</p>
-    <p>To guard a contract surface while workers run, freeze it: <code>fuse session guard api --freeze "src/Api/**"</code> answers <code>fuse: guard api frozen for 1 path pattern(s); declaration changes will trigger watch alerts</code>, and every declaration change under the frozen patterns raises an alert on the watch stream, <code>fuse: guard api violation on src/Api/**: public int Add(int a, int b)</code> is the form, with the changed declaration last. <code>fuse session guard api --unfreeze</code> answers <code>fuse: guard api unfrozen; frozen contract patterns removed</code>. <a href="commands#fuse-session">Commands</a> lists the guard forms.</p>
+    <p>To guard a contract surface while workers run, freeze it: <code>fuse session guard api --freeze "src/Api/**"</code> answers <code>fuse: guard api frozen for 1 path pattern(s); declaration changes will trigger watch alerts</code>, and every declaration change under the frozen patterns raises an alert on the watch stream, <code>fuse: guard api violation on src/Api/**: public int Add(int a, int b)</code> is the form, with the changed declaration last. <code>fuse session guard api --unfreeze</code> answers <code>fuse: guard api unfrozen; frozen contract patterns removed</code>. A <code>fuse refactor</code> plan that would change a declaration under a frozen pattern is refused with a <code>SurfaceGuard</code> conflict, and <code>--allow-errors</code> never bypasses it. <a href="commands#fuse-session">Commands</a> lists the guard forms.</p>
 
     <h2 id="checking-one-workers-paths">Checking one worker's paths <a class="anchor" href="#checking-one-workers-paths" aria-label="Link to this section">#</a></h2>
     <p>A scoped check is a worker's "my paths, my errors" query. <code>fuse check</code> with a directory or a pattern checks the changed sources under it and what they reach. Any argument that is an existing directory, or that holds <code>*</code> or <code>?</code>, scopes the whole call. Files, directories and patterns can be mixed:</p>
@@ -244,15 +245,41 @@ fuse: 40 changed C# source(s) in a project; 120 of 2000 touched paths before pro
 
 This repository uses [Fuse](https://fuse.codes) to check .NET changes. Its hooks run on their own; these commands are for when you need them.
 
-- After each edit, Fuse tells you the compiler errors that edit introduced. Fix them before you go on.
-- Run `fuse test` to run the tests your changes can break; `fuse test --all --solution <path>` runs every test in that scope. `dotnet test` is rewritten to `fuse test`.
-- `fuse test` skips test projects that need a container runtime when none is running, and says so; start Docker or Podman to run them.
-- Fuse checks C# only; `fuse check` names changed files in other languages, which your repository's own gates cover.
-- Run `fuse build` instead of `dotnet build`: it prints only the errors, and waits for another agent's build instead of colliding with it.
-- When you finish, Fuse checks every change since HEAD (the commit checked out) and sends you back for the errors your edits introduced. `fuse check` runs the same check when you want it sooner.
-- When several agents work in this working tree, each is told the errors its own edits cause, and `fuse test` runs the tests its own edits affect.
-- If you run without hooks as one of several workers, set `FUSE_SESSION` to your worker name before `fuse check`, `fuse test` or `fuse mcp`, so you are told only your own errors; a check that names files credits them to you. Set `FUSE_SESSION=judge` for the orchestrator's final check after the workers finish.
-- If Fuse stops answering, `fuse stop` stops its engine; the next command starts a new one.
+Day to day
+
+- After each edit, the post-edit hook reports the compiler errors that edit introduced. Fix them before you move on.
+- `fuse check` reports the errors the working tree has that HEAD does not, across the files a changed declaration reaches.
+- `fuse check &lt;paths&gt;` checks only the changed files under the named files, directories or patterns and what they reach. `--brief` adds a repair packet to each error.
+- `fuse check` names the changed non-C# files, which the repository's other gates cover.
+- `fuse test` runs the tests your changes affect. `dotnet test` is rewritten to it, and `fuse test --all` runs every test.
+- `fuse test --all --project &lt;path&gt;` and `fuse test --all --solution &lt;path&gt;` run every test in one project or solution.
+- `fuse test` leaves out the test projects that need a container runtime when none answers. Start Docker or Podman to run them.
+- `fuse build` replaces `dotnet build`: it prints only the errors, and waits for another agent's build instead of colliding with it.
+- `fuse build &lt;same arguments&gt; --all-errors` replays every error from the finished build. `fuse build --changed` builds only the projects that own changed files and their dependents.
+- After editing a `.csproj` file or `Directory.Packages.props`, run `dotnet restore` (or `fuse build`). Fuse never restores, and reloads once `obj/project.assets.json` updates.
+
+Navigate and refactor
+
+- `fuse outline &lt;paths...&gt;` prints the declarations in files, directories or patterns. `--types` prints one line per type, `--project &lt;name&gt;` outlines one project.
+- `fuse refs --at &lt;path:line:col&gt;` (or `--symbol &lt;name&gt;`) prints where a symbol is defined, implemented and referenced.
+- `fuse refactor` previews `rename`, `move`, `adjust-namespaces`, `fix-usings` and `batch` without editing anything. Add `--apply` to write the previewed changes.
+
+Several agents
+
+- Subagents with hooks are isolated automatically: each is told only the errors its own edits cause.
+- A worker without hooks registers with `fuse session begin &lt;name&gt; --paths &lt;paths...&gt; --pid &lt;pid&gt;`, which the launcher runs for it.
+- Check a worker with `fuse gate --session &lt;name&gt;`, list sessions with `fuse session list`, and end a worker with `fuse session end &lt;name&gt;`.
+- A worker without hooks sets `FUSE_SESSION=&lt;name&gt;` before `fuse check`, `fuse test` or `fuse mcp`, so it is told only its own errors. A check that names files credits them to it.
+- An orchestrator sets `FUSE_SESSION=judge` for its checks after workers finish.
+
+Keeping it fast
+
+- Read https://fuse.codes/docs/best-practices for keeping checks fast.
+- Commit finished work so uncommitted files stay well under 500. Past 500 a check skips its kept answer.
+- In tests, find the repository root with `[CallerFilePath]`, not by walking up from `AppContext.BaseDirectory`.
+- Keep template and fixture projects out of the tree with `.fuseignore` or `.template.config`.
+- `fuse status` shows the tree size, the sessions and memory.
+- Run `fuse slim` before a heavy external build. Run `fuse stop` when the engine stops answering.
 &lt;!-- fuse:end --&gt;</code></pre>
 
     <h2 id="stopping-the-engine">Stopping the engine <a class="anchor" href="#stopping-the-engine" aria-label="Link to this section">#</a></h2>

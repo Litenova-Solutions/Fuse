@@ -1,7 +1,7 @@
 name: Evals
 
-# Runs the eval suites on GitHub-hosted runners. Adding the evals label to a pull request runs the latency, analyzers
-# and swarm suites; starting the workflow from the Actions tab chooses a preset (custom, quick, release, net11-compare),
+# Runs the eval suites on GitHub-hosted runners. Adding the evals label to a pull request runs the latency, analyzers,
+# swarm and refactor suites; starting the workflow from the Actions tab chooses a preset (custom, quick, release, net11-compare),
 # the repositories, the suites, and the target .NET SDK (10.0.x or 11.0.x).
 #
 # One build job compiles Fuse once, so every job measures the same build. The latency suite runs in two jobs per
@@ -17,6 +17,10 @@ name: Evals
 # The swarm suite measures multi-worktree shared hypervisor RAM, zero-restore worktree check latency, fuse slim,
 # fuse check --brief, fuse gate --brief --test, fuse judge (--combine and --race), fuse batch throughput, fuse graph/impact,
 # and hardlink/MTP shadow test speed, uploading evals-<repo>-swarm.
+#
+# The refactor suite measures outline (skeleton and types) latency with the output compression ratio, refs latency for a
+# cross-project symbol, and rename and move preview latency with the apply and dotnet build confirmation, on the fixture
+# and every chosen repository, uploading evals-<repo>-refactor.
 
 on:
   pull_request:
@@ -37,7 +41,7 @@ on:
         default: '["FluentValidation", "NodaTime", "Jellyfin", "Polly"]'
         required: true
       suites:
-        description: Suites to run, as a JSON array (correctness, selection, latency, attribution, analyzers, scale, concurrency, swarm).
+        description: Suites to run, as a JSON array (correctness, selection, latency, attribution, analyzers, scale, concurrency, swarm, refactor).
         default: '["correctness", "selection", "latency", "swarm"]'
         required: true
       sdk:
@@ -82,6 +86,7 @@ jobs:
       scale: ${{ steps.matrix.outputs.scale }}
       concurrency: ${{ steps.matrix.outputs.concurrency }}
       swarm: ${{ steps.matrix.outputs.swarm }}
+      refactor: ${{ steps.matrix.outputs.refactor }}
       sdks: ${{ steps.matrix.outputs.sdks }}
       measure: ${{ steps.matrix.outputs.measure }}
     steps:
@@ -107,7 +112,7 @@ jobs:
           preset = os.environ["PRESET"]
           if event != "workflow_dispatch":
               repos = ["FluentValidation", "NodaTime", "Jellyfin", "Polly"]
-              suites = ["latency", "analyzers", "swarm"]
+              suites = ["latency", "analyzers", "swarm", "refactor"]
               sdks = [sdk_entry("10.0.x")]
               latency_parts = ["main", "agents"]
           elif preset == "quick":
@@ -117,7 +122,7 @@ jobs:
               latency_parts = ["main"]
           elif preset == "release":
               repos = ["FluentValidation", "NodaTime", "Jellyfin", "Polly"]
-              suites = ["correctness", "selection", "latency", "attribution", "analyzers", "scale", "concurrency", "swarm"]
+              suites = ["correctness", "selection", "latency", "attribution", "analyzers", "scale", "concurrency", "swarm", "refactor"]
               sdks = [sdk_entry(os.environ["SDK"])]
               latency_parts = ["main", "agents"]
           elif preset == "net11-compare":
@@ -145,6 +150,7 @@ jobs:
           scale = "scale" in suites
           concurrency = [r for r in repos] if "concurrency" in suites else []
           swarm = [r for r in repos] if "swarm" in suites else []
+          refactor = ["fixture", *[r for r in repos if r != "fixture"]] if "refactor" in suites else []
 
           order = {"Jellyfin": 0, "NodaTime": 1, "Polly": 2, "FluentValidation": 3, "fixture": 4}
           measure = [
@@ -170,6 +176,7 @@ jobs:
                   ("attribution", attribution),
                   ("concurrency", concurrency),
                   ("swarm", swarm),
+                  ("refactor", refactor),
                   ("sdks", sdks),
                   ("measure", measure),
               ):
@@ -545,6 +552,67 @@ jobs:
         if: always()
         with:
           name: evals-${{ matrix.repo }}-concurrency${{ matrix.sdk.tag }}
+          path: out/
+          if-no-files-found: error
+
+  refactor:
+    name: refactor on ${{ matrix.repo }} (${{ matrix.sdk.version }})
+    needs: [plan, build]
+    if: needs.plan.outputs.refactor != '[]'
+    runs-on: windows-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        repo: ${{ fromJSON(needs.plan.outputs.refactor) }}
+        sdk: ${{ fromJSON(needs.plan.outputs.sdks) }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      FUSE_EVAL_SDK: ${{ matrix.sdk.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          # The pinned repositories test on .NET 8 and 9 as well; global.json adds the SDK that builds Fuse.
+          dotnet-version: |
+            8.0.x
+            9.0.x
+          global-json-file: global.json
+      - name: Install target .NET SDK (${{ matrix.sdk.version }})
+        if: ${{ matrix.sdk.version != '10.0.x' }}
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: ${{ matrix.sdk.version }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: build
+      - *identity
+      - *packages
+      - *clone
+      - name: Run refactor with the native client
+        run: |
+          $EVALS refactor "${{ matrix.repo }}" --fuse "$(cygpath -w "$PWD/artifacts/native/fuse.exe")"
+          mkdir -p out/results
+          git ls-files --others --exclude-standard evals/results | xargs -I{} mv {} out/results/
+      - *runner
+      - name: Keep the engine logs
+        if: always()
+        # The engine log and hook log of every repository the run used, so a failed or slow scenario can be
+        # read without running it again.
+        run: |
+          mkdir -p out/engine-logs
+          for d in "$(cygpath -u "$LOCALAPPDATA")"/fuse/repos/*/; do
+            [ -d "$d" ] || continue
+            n=$(basename "$d"); mkdir -p "out/engine-logs/$n"
+            cp "$d"engine.log "$d"hook.log "$d"root "out/engine-logs/$n/" 2>/dev/null || true
+          done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: evals-${{ matrix.repo }}-refactor${{ matrix.sdk.tag }}
           path: out/
           if-no-files-found: error
 

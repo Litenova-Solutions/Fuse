@@ -662,8 +662,9 @@ internal static class MoveTransform
             return;
         }
 
-        if (!target.Equals(source)
-            && (File.Exists(target.Absolute) || solution.GetDocumentIdsWithFilePath(target.Absolute).Length != 0))
+        if (!string.Equals(target.Absolute, source.Absolute, StringComparison.Ordinal)
+            && (RenameTransform.DestinationExistsOnDisk(source, target)
+                || HasDistinctDocumentAtPath(solution, source, target)))
         {
             conflicts.Add(new RefactorConflict(
                 RefactorConflictKind.DestinationExists,
@@ -674,6 +675,23 @@ internal static class MoveTransform
 
         if (seen.Add((source, target)))
             pairs.Add((source, target));
+    }
+
+    /// <summary>True when <paramref name="solution"/> already holds a document at <paramref name="target"/> other than <paramref name="source"/>.</summary>
+    private static bool HasDistinctDocumentAtPath(Solution solution, RepoPath source, RepoPath target)
+    {
+        var docs = solution.GetDocumentIdsWithFilePath(target.Absolute);
+        if (docs.Length == 0)
+            return false;
+        if (!string.Equals(source.Absolute, target.Absolute, StringComparison.OrdinalIgnoreCase))
+            return true;
+        foreach (var id in docs)
+        {
+            if (string.Equals(solution.GetDocument(id)?.FilePath, target.Absolute, StringComparison.Ordinal))
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>Scans candidate C# documents in scope once in parallel for mentions of any moved old dotted type name.</summary>

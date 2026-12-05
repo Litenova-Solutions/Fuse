@@ -201,12 +201,12 @@ internal static class RenameTransform
         }
 
         var destination = root.PathOf(Path.Combine(directory, command.NewName + ".cs"));
-        if (source == destination)
+        if (string.Equals(source.Absolute, destination.Absolute, StringComparison.Ordinal))
         {
-            return string.Equals(source.Absolute, destination.Absolute, StringComparison.Ordinal) ? null : (source, destination);
+            return null;
         }
 
-        if (File.Exists(destination.Absolute) || Directory.Exists(destination.Absolute))
+        if (DestinationExistsOnDisk(source, destination))
         {
             conflict = new RefactorConflict(
                 RefactorConflictKind.DestinationExists,
@@ -216,6 +216,41 @@ internal static class RenameTransform
         }
 
         return (source, destination);
+    }
+
+    /// <summary>
+    /// True when a file or directory other than <paramref name="source"/> already occupies <paramref name="destination"/>
+    /// on disk. A case-only rename checks the directory entries ordinally so case-insensitive file systems (Windows NTFS
+    /// and macOS APFS) do not treat <paramref name="source"/> itself as an existing destination.
+    /// </summary>
+    internal static bool DestinationExistsOnDisk(RepoPath source, RepoPath destination)
+    {
+        if (!File.Exists(destination.Absolute) && !Directory.Exists(destination.Absolute))
+        {
+            return false;
+        }
+
+        if (!string.Equals(source.Absolute, destination.Absolute, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var directory = Path.GetDirectoryName(destination.Absolute);
+        var expectedName = Path.GetFileName(destination.Absolute);
+        if (directory is null || !Directory.Exists(directory))
+        {
+            return false;
+        }
+
+        foreach (var entry in Directory.EnumerateFileSystemEntries(directory))
+        {
+            if (string.Equals(Path.GetFileName(entry), expectedName, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>True when every declaration of <paramref name="symbol"/> is a top-level type declaration, so renaming it can move its file.</summary>

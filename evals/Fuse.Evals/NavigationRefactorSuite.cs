@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Fuse.Protocol.Navigation;
 using Fuse.Protocol.Refactor;
 using Microsoft.CodeAnalysis;
@@ -20,7 +21,11 @@ internal static class NavigationRefactorSuite
     private const int RefsRounds = 5;
     private const int RefactorRounds = 3;
 
-    private static readonly JsonSerializerOptions CamelCase = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+    private static readonly JsonSerializerOptions CamelCase = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        Converters = { new JsonStringEnumConverter() },
+    };
 
     /// <summary>
     ///     Runs the refactor suite on <paramref name="repo"/>: outline, refs, rename, and move. The
@@ -148,6 +153,8 @@ internal static class NavigationRefactorSuite
                 if (type.Parent is not (BaseNamespaceDeclarationSyntax or CompilationUnitSyntax))
                     continue;
                 if (!type.Modifiers.Any(m => m.IsKind(SyntaxKind.PublicKeyword)))
+                    continue;
+                if (type.Modifiers.Any(m => m.IsKind(SyntaxKind.PartialKeyword)))
                     continue;
                 var name = type.Identifier.Text;
                 var directory = solution.ProjectOf(file);
@@ -322,9 +329,21 @@ internal static class NavigationRefactorSuite
     /// <returns>The preview verdict, and the apply and build outcomes when the plan was clean.</returns>
     private static async Task<NavigationRefactorResult.MoveMeasure> MeasureMoveAsync(EvalRepo repo, OutlineTarget target)
     {
-        var source = target.Files
+        var candidates = target.Files
             .OrderBy(f => new FileInfo(f).Length)
-            .FirstOrDefault(f => CSharpSyntaxTree.ParseText(File.ReadAllText(f)).GetRoot().DescendantNodes().OfType<BaseTypeDeclarationSyntax>().Count() == 1)
+            .Select(f =>
+            {
+                var root = CSharpSyntaxTree.ParseText(File.ReadAllText(f)).GetRoot();
+                var types = root.DescendantNodes().OfType<BaseTypeDeclarationSyntax>().ToList();
+                var hasNamespace = root.DescendantNodes().OfType<BaseNamespaceDeclarationSyntax>().Any();
+                var single = types.Count == 1 ? types[0] : null;
+                var nonPartial = single is not null && !single.Modifiers.Any(m => m.IsKind(SyntaxKind.PartialKeyword));
+                var isInternal = single is not null && single.Modifiers.Any(m => m.IsKind(SyntaxKind.InternalKeyword));
+                return (File: f, HasNamespace: hasNamespace, NonPartialSingle: nonPartial, IsInternal: isInternal);
+            })
+            .ToList();
+        var source = candidates.FirstOrDefault(c => c.HasNamespace && c.NonPartialSingle && c.IsInternal).File
+            ?? candidates.FirstOrDefault(c => c.HasNamespace && c.NonPartialSingle).File
             ?? target.Files.OrderBy(f => f, StringComparer.Ordinal).First();
         var destination = Path.Combine(target.Directory, "EvalMove", Path.GetFileName(source));
         Directory.CreateDirectory(Path.GetDirectoryName(destination) ?? target.Directory);

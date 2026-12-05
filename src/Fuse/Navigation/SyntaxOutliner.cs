@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 using Fuse.Failures;
@@ -17,6 +18,18 @@ namespace Fuse.Navigation;
 /// </summary>
 internal static class SyntaxOutliner
 {
+    private const int MaxCacheEntries = 4000;
+
+    private static readonly ConcurrentDictionary<(DocumentId Id, VersionStamp Version, bool TypesOnly), OutlinedFileResult> LoadedCache = new();
+    private static readonly ConcurrentDictionary<(string Path, long WriteTicksUtc, long Length, bool TypesOnly), OutlinedFileResult> DiskCache = new();
+
+    /// <summary>Drops all cached per-file outlines, called when the engine sheds caches.</summary>
+    internal static void ClearCache()
+    {
+        LoadedCache.Clear();
+        DiskCache.Clear();
+    }
+
     /// <summary>The syntax-only outline of the files <paramref name="scope"/> covers, sorted by repository-relative path.</summary>
     /// <exception cref="FuseException">The scope names nothing, matches no C# file, or matches more than its mode covers.</exception>
     public static async Task<OutlineResult> OutlineAsync(Generation generation, RepoRoot root, OutlineScope scope, CancellationToken cancellationToken)
@@ -34,9 +47,7 @@ internal static class SyntaxOutliner
             for (var i = 0; i < files.Count; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var tree = await SyntaxTreeOfAsync(generation, documentsByPath, files[i], cancellationToken).ConfigureAwait(false);
-                if (tree is not null)
-                    outlinedSlots[i] = OutlineTree(files[i], tree, typesOnly, cancellationToken);
+                outlinedSlots[i] = await OutlineOneAsync(generation, documentsByPath, files[i], typesOnly, cancellationToken).ConfigureAwait(false);
             }
         }
         else
@@ -46,9 +57,7 @@ internal static class SyntaxOutliner
                 new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = cancellationToken },
                 async (i, ct) =>
                 {
-                    var tree = await SyntaxTreeOfAsync(generation, documentsByPath, files[i], ct).ConfigureAwait(false);
-                    if (tree is not null)
-                        outlinedSlots[i] = OutlineTree(files[i], tree, typesOnly, ct);
+                    outlinedSlots[i] = await OutlineOneAsync(generation, documentsByPath, files[i], typesOnly, ct).ConfigureAwait(false);
                 }).ConfigureAwait(false);
         }
 
@@ -63,6 +72,84 @@ internal static class SyntaxOutliner
         }
 
         return new OutlineResult(scope.Mode, outlined.Count, types, timer.ElapsedMilliseconds, outlined);
+    }
+
+    /// <summary>Outlines one file using its loaded document or disk file, reusing the bounded cache when unchanged.</summary>
+    private static async Task<OutlinedFileResult?> OutlineOneAsync(
+        Generation generation,
+        Dictionary<RepoPath, Document>? documentsByPath,
+        RepoPath file,
+        bool typesOnly,
+        CancellationToken cancellationToken)
+    {
+        Document? document = null;
+        if (documentsByPath is not null)
+            documentsByPath.TryGetValue(file, out document);
+        if (document is null)
+        {
+            foreach (var id in generation.Current.GetDocumentIdsWithFilePath(file.Absolute))
+            {
+                document = generation.Current.GetDocument(id);
+                if (document is not null)
+                    break;
+            }
+        }
+
+        if (document is not null)
+        {
+            var version = await document.GetTextVersionAsync(cancellationToken).ConfigureAwait(false);
+            var key = (document.Id, version, typesOnly);
+            if (LoadedCache.TryGetValue(key, out var cachedLoaded))
+                return cachedLoaded;
+            var tree = await document.GetSyntaxTreeAsync(cancellationToken).ConfigureAwait(false);
+            if (tree is null)
+                return null;
+            var outlined = OutlineTree(file, tree, typesOnly, cancellationToken);
+            if (LoadedCache.Count >= MaxCacheEntries)
+                LoadedCache.Clear();
+            LoadedCache[key] = outlined;
+            return outlined;
+        }
+
+        FileInfo info;
+        try
+        {
+            info = new FileInfo(file.Absolute);
+            if (!info.Exists)
+                return null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
+
+        var writeTicks = info.LastWriteTimeUtc.Ticks;
+        var length = info.Length;
+        var cacheable = (DateTime.UtcNow - info.LastWriteTimeUtc) >= TimeSpan.FromSeconds(2);
+        var diskKey = (file.Absolute, writeTicks, length, typesOnly);
+        if (cacheable && DiskCache.TryGetValue(diskKey, out var cachedDisk))
+            return cachedDisk;
+
+        string text;
+        try
+        {
+            text = await File.ReadAllTextAsync(file.Absolute, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
+
+        var parsed = CSharpSyntaxTree.ParseText(text, path: file.Absolute, cancellationToken: cancellationToken);
+        var result = OutlineTree(file, parsed, typesOnly, cancellationToken);
+        if (cacheable)
+        {
+            if (DiskCache.Count >= MaxCacheEntries)
+                DiskCache.Clear();
+            DiskCache[diskKey] = result;
+        }
+
+        return result;
     }
 
     /// <summary>O(1) lookup from repository path to loaded Roslyn document when outlining multiple files.</summary>
@@ -83,43 +170,6 @@ internal static class SyntaxOutliner
         }
 
         return map.Count == 0 ? null : map;
-    }
-
-    /// <summary>The parsed tree of <paramref name="file"/> from the pinned generation, or from disk when its project is not loaded.</summary>
-    private static async Task<SyntaxTree?> SyntaxTreeOfAsync(
-        Generation generation,
-        Dictionary<RepoPath, Document>? documentsByPath,
-        RepoPath file,
-        CancellationToken cancellationToken)
-    {
-        if (documentsByPath is not null && documentsByPath.TryGetValue(file, out var cached))
-        {
-            var tree = await cached.GetSyntaxTreeAsync(cancellationToken).ConfigureAwait(false);
-            if (tree is not null)
-                return tree;
-        }
-
-        foreach (var id in generation.Current.GetDocumentIdsWithFilePath(file.Absolute))
-        {
-            var document = generation.Current.GetDocument(id);
-            if (document is null)
-                continue;
-            var tree = await document.GetSyntaxTreeAsync(cancellationToken).ConfigureAwait(false);
-            if (tree is not null)
-                return tree;
-        }
-
-        string text;
-        try
-        {
-            text = await File.ReadAllTextAsync(file.Absolute, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-        {
-            return null;
-        }
-
-        return CSharpSyntaxTree.ParseText(text, path: file.Absolute, cancellationToken: cancellationToken);
     }
 
     /// <summary>The outline of the one file <paramref name="tree"/> parses.</summary>

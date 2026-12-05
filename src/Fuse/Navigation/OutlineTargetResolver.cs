@@ -207,23 +207,45 @@ internal sealed class OutlineTargetResolver
             ? $"outline matches {count} C# files, more than the {limit} a --types outline covers; name a narrower path"
             : $"outline matches {count} C# files, more than the {limit} one outline covers; name a narrower path or pass --types";
 
-    /// <summary>The C# files under <paramref name="start"/>, outside build output. A folder that cannot be read reads as empty.</summary>
+    /// <summary>Directory names pruned during recursive C# file walks.</summary>
+    private static readonly string[] SkippedDirectories = [".git", "bin", "obj", "node_modules", ".vs"];
+
+    /// <summary>The C# files under <paramref name="start"/>, pruning build output and VCS directories before descending.</summary>
     private List<string> EnumerateCSharp(string start)
     {
-        try
+        var files = new List<string>();
+        if (!Directory.Exists(start))
+            return files;
+        var stack = new Stack<string>();
+        stack.Push(start);
+        while (stack.Count > 0)
         {
-            if (!Directory.Exists(start))
-                return [];
-            return new DirectoryInfo(start)
-                .EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true })
-                .Select(f => f.FullName)
-                .Where(f => f.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) && !PathRules.IsBuildOutput(_root.Path, f))
-                .ToList();
+            var directory = stack.Pop();
+            IEnumerable<string> subdirectories;
+            try
+            {
+                foreach (var file in Directory.EnumerateFiles(directory, "*.cs", SearchOption.TopDirectoryOnly))
+                {
+                    if (!PathRules.IsBuildOutput(_root.Path, file))
+                        files.Add(file);
+                }
+
+                subdirectories = Directory.EnumerateDirectories(directory, "*", SearchOption.TopDirectoryOnly);
+                foreach (var sub in subdirectories)
+                {
+                    var name = Path.GetFileName(sub);
+                    if (SkippedDirectories.Any(skip => string.Equals(skip, name, StringComparison.OrdinalIgnoreCase)))
+                        continue;
+                    if (!PathRules.IsBuildOutput(_root.Path, sub))
+                        stack.Push(sub);
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+            }
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-        {
-            return [];
-        }
+
+        return files;
     }
 
     /// <summary><paramref name="spec"/> as an absolute path, reading a relative one from the root.</summary>

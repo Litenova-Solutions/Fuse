@@ -78,8 +78,8 @@ internal sealed class RequestRouter : IDisposable
         _sessionRoute = new SessionRoute(_sessions, guards, watchHub, root, log);
         _background = new BackgroundCheck(_checkRoute.LiveSessionFiles, _checkRoute.BackgroundKey, _answers, RunBackgroundCheckAsync, log.Write);
         _inspectionRoute = new InspectionRoute(_workspace, scheduler, _requestLog, log, judge, budget, _answers, checker, _background, _preloader, _warmer, _sessions);
-        _navigationRoute = new NavigationRoute(_workspace);
-        _refactorRoute = new RefactorRoute(_workspace, root, _sessions, guards);
+        _navigationRoute = new NavigationRoute(_workspace, checker.TokenIndex);
+        _refactorRoute = new RefactorRoute(_workspace, root, _sessions, guards, checker.TokenIndex, checker.Introduced);
         _watchHub = watchHub;
     }
 

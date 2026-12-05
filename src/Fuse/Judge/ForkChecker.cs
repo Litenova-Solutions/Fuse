@@ -38,16 +38,18 @@ internal static class ForkChecker
         var context = new CheckContext(AnalyzerRun.Full, reuse: false);
         introduced.BeginContext(context);
         var errors = new ConcurrentBag<CompilerError>();
-        await Parallel.ForEachAsync(
+        var bindTargetsTask = Parallel.ForEachAsync(
             targets,
             new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = cancellationToken },
             async (target, ct) =>
             {
                 foreach (var error in await introduced.InFileOfAsync(unsummarized, target, forkGeneration, context, ct).ConfigureAwait(false))
                     errors.Add(error);
-            }).ConfigureAwait(false);
+            });
 
-        var (changed, breaks) = await DeclarationChangesAsync(targets, generation.Baseline, unsummarized, cancellationToken).ConfigureAwait(false);
+        var declarationsTask = DeclarationChangesAsync(targets, generation.Baseline, unsummarized, cancellationToken);
+        await Task.WhenAll(bindTargetsTask, declarationsTask).ConfigureAwait(false);
+        var (changed, breaks) = await declarationsTask.ConfigureAwait(false);
         Reach reach = new Reach.None();
         if (changed.Count > 0)
         {

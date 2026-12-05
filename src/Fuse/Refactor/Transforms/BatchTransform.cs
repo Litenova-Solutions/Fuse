@@ -4,6 +4,7 @@ using Fuse.Graph;
 using Fuse.Navigation.Model;
 using Fuse.Paths;
 using Fuse.Refactor.Model;
+using Fuse.Workspace.Indexing;
 using Microsoft.CodeAnalysis;
 namespace Fuse.Refactor.Transforms;
 
@@ -35,7 +36,8 @@ internal static class BatchTransform
         RepoGraph graph,
         IReadOnlySet<ProjectId> scopeProjectIds,
         RefactorCommand.Batch command,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        SyntaxTokenIndex? tokenIndex = null)
     {
         ArgumentNullException.ThrowIfNull(solution);
         ArgumentNullException.ThrowIfNull(root);
@@ -63,7 +65,7 @@ internal static class BatchTransform
         {
             cancellationToken.ThrowIfCancellationRequested();
             var remapped = RemapCommand(operation, root, currentByOriginal);
-            var step = await RunOneAsync(working, root, graph, scopeProjectIds, remapped, cancellationToken).ConfigureAwait(false);
+            var step = await RunOneAsync(working, root, graph, scopeProjectIds, remapped, tokenIndex, cancellationToken).ConfigureAwait(false);
             working = await RelocateUnmovedDocumentsAsync(step.Solution, step.Moves, cancellationToken).ConfigureAwait(false);
 
             foreach (var (source, target) in step.Moves)
@@ -156,11 +158,12 @@ internal static class BatchTransform
         RepoGraph graph,
         IReadOnlySet<ProjectId> scopeProjectIds,
         RefactorCommand command,
+        SyntaxTokenIndex? tokenIndex,
         CancellationToken cancellationToken) => command switch
         {
             RefactorCommand.Rename rename => RenameTransform.ApplyAsync(working, root, graph, scopeProjectIds, rename, cancellationToken),
-            RefactorCommand.Move move => MoveTransform.ApplyAsync(working, root, graph, scopeProjectIds, move, cancellationToken),
-            RefactorCommand.AdjustNamespaces adjust => AdjustNamespacesTransform.ApplyAsync(working, root, graph, scopeProjectIds, adjust, cancellationToken),
+            RefactorCommand.Move move => MoveTransform.ApplyAsync(working, root, graph, scopeProjectIds, move, cancellationToken, tokenIndex),
+            RefactorCommand.AdjustNamespaces adjust => AdjustNamespacesTransform.ApplyAsync(working, root, graph, scopeProjectIds, adjust, cancellationToken, tokenIndex),
             RefactorCommand.FixUsings fix => FixUsingsTransform.ApplyAsync(working, root, fix.Paths, cancellationToken),
             _ => throw new UnreachableException($"batch leaf command cannot be {command.GetType().Name}"),
         };

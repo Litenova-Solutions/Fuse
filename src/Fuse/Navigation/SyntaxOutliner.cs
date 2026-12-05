@@ -26,15 +26,38 @@ internal static class SyntaxOutliner
         ArgumentNullException.ThrowIfNull(scope);
         var timer = Stopwatch.StartNew();
         var files = new OutlineTargetResolver(root, generation.Graph).Resolve(scope, cancellationToken);
+        var typesOnly = scope.Mode == OutlineMode.TypesOnly;
+        var documentsByPath = BuildDocumentMap(generation.Current, root, files.Count);
+        var outlinedSlots = new OutlinedFileResult?[files.Count];
+        if (files.Count <= 2)
+        {
+            for (var i = 0; i < files.Count; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var tree = await SyntaxTreeOfAsync(generation, documentsByPath, files[i], cancellationToken).ConfigureAwait(false);
+                if (tree is not null)
+                    outlinedSlots[i] = OutlineTree(files[i], tree, typesOnly, cancellationToken);
+            }
+        }
+        else
+        {
+            await Parallel.ForEachAsync(
+                Enumerable.Range(0, files.Count),
+                new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = cancellationToken },
+                async (i, ct) =>
+                {
+                    var tree = await SyntaxTreeOfAsync(generation, documentsByPath, files[i], ct).ConfigureAwait(false);
+                    if (tree is not null)
+                        outlinedSlots[i] = OutlineTree(files[i], tree, typesOnly, ct);
+                }).ConfigureAwait(false);
+        }
+
         var outlined = new List<OutlinedFileResult>(files.Count);
         var types = 0;
-        foreach (var file in files)
+        for (var i = 0; i < outlinedSlots.Length; i++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var tree = await SyntaxTreeOfAsync(generation, file, cancellationToken).ConfigureAwait(false);
-            if (tree is null)
+            if (outlinedSlots[i] is not { } outlinedFile)
                 continue;
-            var outlinedFile = OutlineTree(file, tree, cancellationToken);
             outlined.Add(outlinedFile);
             types += CountTypes(outlinedFile.Declarations);
         }
@@ -42,9 +65,40 @@ internal static class SyntaxOutliner
         return new OutlineResult(scope.Mode, outlined.Count, types, timer.ElapsedMilliseconds, outlined);
     }
 
-    /// <summary>The parsed tree of <paramref name="file"/> from the pinned generation, or from disk when its project is not loaded.</summary>
-    private static async Task<SyntaxTree?> SyntaxTreeOfAsync(Generation generation, RepoPath file, CancellationToken cancellationToken)
+    /// <summary>O(1) lookup from repository path to loaded Roslyn document when outlining multiple files.</summary>
+    private static Dictionary<RepoPath, Document>? BuildDocumentMap(Solution solution, RepoRoot root, int fileCount)
     {
+        if (fileCount <= 4)
+            return null;
+        var map = new Dictionary<RepoPath, Document>();
+        foreach (var project in solution.Projects)
+        {
+            if (project.Language != LanguageNames.CSharp)
+                continue;
+            foreach (var document in project.Documents)
+            {
+                if (document.FilePath is not null)
+                    map.TryAdd(root.PathOf(document.FilePath), document);
+            }
+        }
+
+        return map.Count == 0 ? null : map;
+    }
+
+    /// <summary>The parsed tree of <paramref name="file"/> from the pinned generation, or from disk when its project is not loaded.</summary>
+    private static async Task<SyntaxTree?> SyntaxTreeOfAsync(
+        Generation generation,
+        Dictionary<RepoPath, Document>? documentsByPath,
+        RepoPath file,
+        CancellationToken cancellationToken)
+    {
+        if (documentsByPath is not null && documentsByPath.TryGetValue(file, out var cached))
+        {
+            var tree = await cached.GetSyntaxTreeAsync(cancellationToken).ConfigureAwait(false);
+            if (tree is not null)
+                return tree;
+        }
+
         foreach (var id in generation.Current.GetDocumentIdsWithFilePath(file.Absolute))
         {
             var document = generation.Current.GetDocument(id);
@@ -69,7 +123,7 @@ internal static class SyntaxOutliner
     }
 
     /// <summary>The outline of the one file <paramref name="tree"/> parses.</summary>
-    private static OutlinedFileResult OutlineTree(RepoPath file, SyntaxTree tree, CancellationToken cancellationToken)
+    private static OutlinedFileResult OutlineTree(RepoPath file, SyntaxTree tree, bool typesOnly, CancellationToken cancellationToken)
     {
         var compilationRoot = tree.GetCompilationUnitRoot(cancellationToken);
         string? primary = null;
@@ -80,28 +134,28 @@ internal static class SyntaxOutliner
             {
                 primary ??= Dotted(ns.Name);
                 foreach (var nested in ns.Members)
-                    AddDeclaration(nested, tree, declarations);
+                    AddDeclaration(nested, tree, typesOnly, declarations);
                 continue;
             }
 
-            AddDeclaration(member, tree, declarations);
+            AddDeclaration(member, tree, typesOnly, declarations);
         }
 
         return new OutlinedFileResult(file, primary, declarations);
     }
 
     /// <summary>Adds the outline of a top-level declaration; anything that declares no surface is skipped.</summary>
-    private static void AddDeclaration(MemberDeclarationSyntax member, SyntaxTree tree, List<OutlinedDeclarationResult> into)
+    private static void AddDeclaration(MemberDeclarationSyntax member, SyntaxTree tree, bool typesOnly, List<OutlinedDeclarationResult> into)
     {
         var outlined = member switch
         {
-            BaseTypeDeclarationSyntax type => OutlineType(type, tree),
+            BaseTypeDeclarationSyntax type => OutlineType(type, tree, typesOnly),
             DelegateDeclarationSyntax delegateDeclaration => new OutlinedDeclarationResult(
                 "delegate",
                 Signature(Flat(delegateDeclaration.Modifiers), "delegate", SingleLine(delegateDeclaration.ReturnType.ToString()), delegateDeclaration.Identifier.Text, delegateDeclaration.TypeParameterList, delegateDeclaration.ParameterList, null, delegateDeclaration.ConstraintClauses),
                 LineOf(tree, delegateDeclaration),
-                DocSummaryOf(delegateDeclaration),
-                AttributesOf(delegateDeclaration),
+                typesOnly ? null : DocSummaryOf(delegateDeclaration),
+                typesOnly ? [] : AttributesOf(delegateDeclaration),
                 []),
             _ => null,
         };
@@ -109,11 +163,22 @@ internal static class SyntaxOutliner
             into.Add(outlined);
     }
 
-    /// <summary>The outline of a type and, except for enums, the members declared in its body.</summary>
-    private static OutlinedDeclarationResult OutlineType(BaseTypeDeclarationSyntax type, SyntaxTree tree)
+    /// <summary>The outline of a type and, except in types-only mode, the members declared in its body.</summary>
+    private static OutlinedDeclarationResult OutlineType(BaseTypeDeclarationSyntax type, SyntaxTree tree, bool typesOnly)
     {
         var members = new List<OutlinedDeclarationResult>();
-        if (type is EnumDeclarationSyntax enumDeclaration)
+        if (typesOnly)
+        {
+            if (type is TypeDeclarationSyntax nestedOwner)
+            {
+                foreach (var member in nestedOwner.Members)
+                {
+                    if (member is BaseTypeDeclarationSyntax or DelegateDeclarationSyntax)
+                        AddDeclaration(member, tree, typesOnly: true, members);
+                }
+            }
+        }
+        else if (type is EnumDeclarationSyntax enumDeclaration)
         {
             foreach (var member in enumDeclaration.Members)
                 AddMember(member, tree, members);
@@ -142,8 +207,8 @@ internal static class SyntaxOutliner
             KindOf(type),
             signature,
             LineOf(tree, type),
-            DocSummaryOf(type),
-            AttributesOf(type),
+            typesOnly ? null : DocSummaryOf(type),
+            typesOnly ? [] : AttributesOf(type),
             members);
     }
 
@@ -153,7 +218,7 @@ internal static class SyntaxOutliner
         switch (member)
         {
             case BaseTypeDeclarationSyntax nested:
-                into.Add(OutlineType(nested, tree));
+                into.Add(OutlineType(nested, tree, typesOnly: false));
                 break;
             case DelegateDeclarationSyntax delegateDeclaration:
                 into.Add(new OutlinedDeclarationResult(
@@ -437,6 +502,40 @@ internal static class SyntaxOutliner
     /// <summary><paramref name="text"/> on one line: every whitespace run reads as one space, with no leading or trailing space.</summary>
     private static string SingleLine(string text)
     {
+        if (text.Length == 0)
+            return text;
+        var clean = text[0] != ' ' && text[^1] != ' ';
+        if (clean)
+        {
+            var prevSpace = false;
+            for (var i = 0; i < text.Length; i++)
+            {
+                var c = text[i];
+                if (c is '\t' or '\r' or '\n')
+                {
+                    clean = false;
+                    break;
+                }
+
+                if (c == ' ')
+                {
+                    if (prevSpace)
+                    {
+                        clean = false;
+                        break;
+                    }
+
+                    prevSpace = true;
+                }
+                else
+                {
+                    prevSpace = false;
+                }
+            }
+        }
+
+        if (clean)
+            return text;
         var builder = new StringBuilder(text.Length);
         var pendingSpace = false;
         foreach (var c in text)

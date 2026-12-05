@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using Fuse.Graph;
 using Fuse.Paths;
 using Fuse.Refactor.Model;
+using Fuse.Workspace.Indexing;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace Fuse.Refactor.Transforms;
@@ -33,7 +34,8 @@ internal static class AdjustNamespacesTransform
         RepoGraph graph,
         IReadOnlySet<ProjectId> scopeProjectIds,
         RefactorCommand.AdjustNamespaces command,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        SyntaxTokenIndex? tokenIndex = null)
     {
         ArgumentNullException.ThrowIfNull(solution);
         ArgumentNullException.ThrowIfNull(root);
@@ -108,7 +110,8 @@ internal static class AdjustNamespacesTransform
             scopeProjectIds,
             entries.Distinct().ToList(),
             conflicts,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            tokenIndex).ConfigureAwait(false);
         var advisory = entries.Select(e => e.OldFullName).Concat(entries.Select(e => e.OldNamespace))
             .Where(s => s.Length != 0).Distinct(StringComparer.Ordinal).ToList();
         return new TransformStepResult(working, [], [], conflicts, advisory);

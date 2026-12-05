@@ -1,9 +1,11 @@
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using Fuse.Graph;
 using ReferenceHit = Fuse.Navigation.WorkingReferenceFinder.ReferenceHit;
 using Fuse.Navigation;
 using Fuse.Paths;
 using Fuse.Refactor.Model;
+using Fuse.Workspace.Indexing;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -37,7 +39,8 @@ internal static class MoveTransform
         RepoGraph graph,
         IReadOnlySet<ProjectId> scopeProjectIds,
         RefactorCommand.Move command,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        SyntaxTokenIndex? tokenIndex = null)
     {
         ArgumentNullException.ThrowIfNull(solution);
         ArgumentNullException.ThrowIfNull(root);
@@ -116,7 +119,7 @@ internal static class MoveTransform
             }
         }
 
-        working = await UpdateCallersAsync(solution, working, relocatedIds, root, graph, scopeProjectIds, entries.Distinct().ToList(), conflicts, cancellationToken).ConfigureAwait(false);
+        working = await UpdateCallersAsync(solution, working, relocatedIds, root, graph, scopeProjectIds, entries.Distinct().ToList(), conflicts, cancellationToken, tokenIndex).ConfigureAwait(false);
         var moves = pairs.Where(p => !p.Source.Equals(p.Target)).ToList();
         var advisory = entries.Select(e => e.OldFullName).Concat(entries.Select(e => e.OldNamespace))
             .Where(s => s.Length != 0).Distinct(StringComparer.Ordinal).ToList();
@@ -279,10 +282,8 @@ internal static class MoveTransform
         if (model is null || syntax is not CompilationUnitSyntax root)
             return document;
         var failing = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var diagnostic in model.Compilation.GetDiagnostics(cancellationToken))
+        foreach (var diagnostic in model.GetDiagnostics(cancellationToken: cancellationToken))
         {
-            if (diagnostic.Location.SourceTree != model.SyntaxTree)
-                continue;
             if (!string.Equals(diagnostic.Id, "CS0246", StringComparison.Ordinal)
                 && !string.Equals(diagnostic.Id, "CS0103", StringComparison.Ordinal)
                 && !string.Equals(diagnostic.Id, "CS0234", StringComparison.Ordinal)
@@ -336,6 +337,10 @@ internal static class MoveTransform
         var model = await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false);
         if (model is null)
             return null;
+        var direct = model.Compilation.Assembly.GetTypeByMetadataName(newFullName)
+            ?? model.Compilation.GetTypeByMetadataName(newFullName);
+        if (direct is not null)
+            return direct;
         var dot = newFullName.LastIndexOf('.');
         var ns = dot < 0 ? string.Empty : newFullName[..dot];
         var name = dot < 0 ? newFullName : newFullName[(dot + 1)..];
@@ -375,7 +380,8 @@ internal static class MoveTransform
         IReadOnlySet<ProjectId> scopeProjectIds,
         IReadOnlyList<(string OldFullName, string NewFullName, string OldNamespace, string NewNamespace, RepoPath SourceFile, RepoPath TargetFile, ProjectNode? TargetProject)> moved,
         List<RefactorConflict> conflicts,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        SyntaxTokenIndex? tokenIndex = null)
     {
         ArgumentNullException.ThrowIfNull(originalSolution);
         ArgumentNullException.ThrowIfNull(solution);
@@ -387,6 +393,12 @@ internal static class MoveTransform
         ArgumentNullException.ThrowIfNull(conflicts);
         if (moved.Count == 0)
             return solution;
+        if (tokenIndex is not null)
+        {
+            var scopedProjects = originalSolution.Projects.Where(p => p.Language == LanguageNames.CSharp && (scopeProjectIds.Count == 0 || scopeProjectIds.Contains(p.Id)));
+            await tokenIndex.EnsureIndexedAsync(originalSolution, scopedProjects, cancellationToken).ConfigureAwait(false);
+        }
+
         var renames = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var entry in moved)
         {
@@ -401,6 +413,10 @@ internal static class MoveTransform
                 oldNamespaces.Add(entry.OldNamespace);
         }
 
+        var textualByName = renames.Count > 0
+            ? await TextualReferencingDocumentsByNameAsync(solution, scopeProjectIds, renames.Keys, tokenIndex, cancellationToken).ConfigureAwait(false)
+            : new Dictionary<string, List<DocumentId>>(StringComparer.Ordinal);
+
         var working = solution;
         foreach (var entry in moved)
         {
@@ -413,7 +429,7 @@ internal static class MoveTransform
                 var originalByDoc = new Dictionary<DocumentId, List<ReferenceHit>>();
                 foreach (var target in targets)
                 {
-                    var hits = await WorkingReferenceFinder.FindReferencesAsync(originalSolution, target, scopeProjectIds, null, cancellationToken).ConfigureAwait(false);
+                    var hits = await WorkingReferenceFinder.FindReferencesAsync(originalSolution, target, scopeProjectIds, tokenIndex, cancellationToken).ConfigureAwait(false);
                     foreach (var hit in hits)
                     {
                         if (!originalByDoc.TryGetValue(hit.Document.Id, out var grouped))
@@ -452,14 +468,47 @@ internal static class MoveTransform
                 }
             }
 
-            foreach (var id in await TextualReferencingDocumentsAsync(working, scopeProjectIds, entry.OldFullName, cancellationToken).ConfigureAwait(false))
+            if (textualByName.TryGetValue(entry.OldFullName, out var textualIds))
             {
-                if (!byDocument.ContainsKey(id))
-                    byDocument[id] = (false, false);
+                foreach (var id in textualIds)
+                {
+                    if (!byDocument.ContainsKey(id))
+                        byDocument[id] = (false, false);
+                }
             }
 
-            foreach (var (id, info) in byDocument)
-                working = await UpdateOneCallerAsync(working, root, graph, entry, renames, oldNamespaces, id, info.HasSemanticHit, info.HasUnqualifiedHit, conflicts, cancellationToken).ConfigureAwait(false);
+            // Compute caller updates per project against a single compilation snapshot, then apply in one batch
+            // so editing caller N does not invalidate the compilation for caller N+1 in the same project.
+            var callers = byDocument.ToList();
+            if (callers.Count == 1)
+            {
+                var (id, info) = callers[0];
+                var (updatedRoot, callerConflicts) = await ComputeCallerUpdateAsync(working, root, graph, entry, renames, oldNamespaces, id, info.HasSemanticHit, info.HasUnqualifiedHit, cancellationToken).ConfigureAwait(false);
+                conflicts.AddRange(callerConflicts);
+                if (updatedRoot is not null)
+                    working = working.WithDocumentSyntaxRoot(id, updatedRoot);
+            }
+            else if (callers.Count > 1)
+            {
+                var snapshot = working;
+                var results = new (DocumentId Id, SyntaxNode? UpdatedRoot, List<RefactorConflict> Conflicts)[callers.Count];
+                await Parallel.ForEachAsync(
+                    Enumerable.Range(0, callers.Count),
+                    new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = cancellationToken },
+                    async (i, ct) =>
+                    {
+                        var (id, info) = callers[i];
+                        var (updatedRoot, callerConflicts) = await ComputeCallerUpdateAsync(snapshot, root, graph, entry, renames, oldNamespaces, id, info.HasSemanticHit, info.HasUnqualifiedHit, ct).ConfigureAwait(false);
+                        results[i] = (id, updatedRoot, callerConflicts);
+                    }).ConfigureAwait(false);
+
+                foreach (var (id, updatedRoot, callerConflicts) in results)
+                {
+                    conflicts.AddRange(callerConflicts);
+                    if (updatedRoot is not null)
+                        working = working.WithDocumentSyntaxRoot(id, updatedRoot);
+                }
+            }
         }
 
         return working;
@@ -627,53 +676,88 @@ internal static class MoveTransform
             pairs.Add((source, target));
     }
 
-    /// <summary>Every C# document in scope whose text mentions the old dotted type name.</summary>
-    /// <param name="solution">The solution to scan.</param>
-    /// <param name="scopeProjectIds">The projects to scan, or every C# project when empty.</param>
-    /// <param name="oldFullName">The old dotted type name to find.</param>
-    /// <param name="cancellationToken">Stops waiting for Roslyn.</param>
-    /// <returns>The ids of documents mentioning the name, catching non-binding uses.</returns>
-    private static async Task<IReadOnlyList<DocumentId>> TextualReferencingDocumentsAsync(
+    /// <summary>Scans candidate C# documents in scope once in parallel for mentions of any moved old dotted type name.</summary>
+    private static async Task<Dictionary<string, List<DocumentId>>> TextualReferencingDocumentsByNameAsync(
         Solution solution,
         IReadOnlySet<ProjectId> scopeProjectIds,
-        string oldFullName,
+        IEnumerable<string> oldFullNames,
+        SyntaxTokenIndex? tokenIndex,
         CancellationToken cancellationToken)
     {
-        var ids = new List<DocumentId>();
-        foreach (var project in solution.Projects)
+        var names = oldFullNames.Where(n => n.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
+        var result = new Dictionary<string, List<DocumentId>>(StringComparer.Ordinal);
+        if (names.Length == 0)
+            return result;
+
+        var documents = new List<Document>();
+        if (tokenIndex is not null)
         {
-            if (project.Language != LanguageNames.CSharp)
-                continue;
-            if (scopeProjectIds.Count != 0 && !scopeProjectIds.Contains(project.Id))
-                continue;
-            foreach (var document in project.Documents)
+            var simpleNames = names
+                .Select(n =>
+                {
+                    var dot = n.LastIndexOf('.');
+                    return dot >= 0 ? n[(dot + 1)..] : n;
+                })
+                .Where(s => s.Length > 0)
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
+            var candidates = tokenIndex.CandidateDocumentsSnapshot(
+                solution,
+                simpleNames,
+                [],
+                scopeProjectIds.Count == 0 ? null : scopeProjectIds);
+            foreach (var document in candidates)
             {
-                if (document.FilePath is null || !document.FilePath.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+                if (document.FilePath is not null && document.FilePath.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+                    documents.Add(document);
+            }
+        }
+        else
+        {
+            foreach (var project in solution.Projects)
+            {
+                if (project.Language != LanguageNames.CSharp)
                     continue;
-                cancellationToken.ThrowIfCancellationRequested();
-                var text = (await document.GetTextAsync(cancellationToken).ConfigureAwait(false)).ToString();
-                if (text.Contains(oldFullName, StringComparison.Ordinal))
-                    ids.Add(document.Id);
+                if (scopeProjectIds.Count != 0 && !scopeProjectIds.Contains(project.Id))
+                    continue;
+                foreach (var document in project.Documents)
+                {
+                    if (document.FilePath is not null && document.FilePath.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+                        documents.Add(document);
+                }
             }
         }
 
-        return ids;
+        var hits = new ConcurrentBag<(string Name, DocumentId Id)>();
+        await Parallel.ForEachAsync(
+            documents,
+            new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = cancellationToken },
+            async (document, ct) =>
+            {
+                var text = (await document.GetTextAsync(ct).ConfigureAwait(false)).ToString();
+                foreach (var name in names)
+                {
+                    if (text.Contains(name, StringComparison.Ordinal))
+                        hits.Add((name, document.Id));
+                }
+            }).ConfigureAwait(false);
+
+        foreach (var (name, id) in hits)
+        {
+            if (!result.TryGetValue(name, out var list))
+            {
+                list = [];
+                result[name] = list;
+            }
+
+            list.Add(id);
+        }
+
+        return result;
     }
 
-    /// <summary>The solution with one referencing document rewritten, extended with usings, and pruned.</summary>
-    /// <param name="working">The solution being transformed.</param>
-    /// <param name="root">The repository owning the files, for conflict paths.</param>
-    /// <param name="graph">The project graph used to check consumer project references.</param>
-    /// <param name="entry">Old and new names, source and target files, and target project of the moved type.</param>
-    /// <param name="renames">Old dotted type names to their new dotted type names.</param>
-    /// <param name="oldNamespaces">Old namespaces eligible for pruning when nothing binds to them.</param>
-    /// <param name="id">The id of the referencing document.</param>
-    /// <param name="hasSemanticHit">True when the moved type or its extension methods were bound in the document before the move.</param>
-    /// <param name="hasUnqualifiedHit">True when at least one bound reference was unqualified and needs a using or matching namespace.</param>
-    /// <param name="conflicts">Collects one conflict per missing reference or ambiguity.</param>
-    /// <param name="cancellationToken">Stops waiting for Roslyn.</param>
-    /// <returns>The solution with the document updated, or unchanged when it needs nothing.</returns>
-    private static async Task<Solution> UpdateOneCallerAsync(
+    /// <summary>Computes the updated syntax root and conflicts for one referencing document without mutating the shared solution.</summary>
+    private static async Task<(SyntaxNode? UpdatedRoot, List<RefactorConflict> Conflicts)> ComputeCallerUpdateAsync(
         Solution working,
         RepoRoot root,
         RepoGraph graph,
@@ -683,22 +767,22 @@ internal static class MoveTransform
         DocumentId id,
         bool hasSemanticHit,
         bool hasUnqualifiedHit,
-        List<RefactorConflict> conflicts,
         CancellationToken cancellationToken)
     {
+        var conflicts = new List<RefactorConflict>();
         var document = working.GetDocument(id);
         if (document is null || document.FilePath is null)
-            return working;
+            return (null, conflicts);
         var docRoot = await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false) as CompilationUnitSyntax;
         if (docRoot is null)
-            return working;
+            return (null, conflicts);
         var isIdentity = string.Equals(entry.OldFullName, entry.NewFullName, StringComparison.Ordinal);
         if (!isIdentity)
         {
             var preview = new NamespaceReferenceRewriter(renames);
             preview.Rewrite(docRoot);
             if (!preview.Changed && !hasSemanticHit)
-                return working;
+                return (null, conflicts);
             if (entry.TargetProject is not null && (hasSemanticHit || preview.Changed) && !HasProjectAccess(graph, document.Project, entry.TargetProject, root))
             {
                 conflicts.Add(new RefactorConflict(
@@ -708,7 +792,7 @@ internal static class MoveTransform
                         + "' from project '" + entry.TargetProject.Name + "', but project '" + document.Project.Name
                         + "' has no ProjectReference to '" + entry.TargetProject.Name
                         + "'. Add a ProjectReference from '" + document.Project.Name + "' to '" + entry.TargetProject.Name + "' so the moved type resolves."));
-                return working;
+                return (null, conflicts);
             }
 
             var currentRoot = docRoot;
@@ -729,7 +813,10 @@ internal static class MoveTransform
             var rewritten = final.Rewrite(currentRoot);
             var updated = ReferenceEquals(rewritten, docRoot) ? document : document.WithSyntaxRoot(rewritten);
             updated = await UsingDirectiveManager.RemoveUnusedUsingsAsync(updated, oldNamespaces, cancellationToken).ConfigureAwait(false);
-            return updated.Project.Solution;
+            if (ReferenceEquals(updated, document))
+                return (null, conflicts);
+            var finalRoot = await updated.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
+            return (finalRoot, conflicts);
         }
 
         if (hasSemanticHit && entry.TargetProject is not null && !HasProjectAccess(graph, document.Project, entry.TargetProject, root))
@@ -743,7 +830,7 @@ internal static class MoveTransform
                     + "'. Add a ProjectReference from '" + document.Project.Name + "' to '" + entry.TargetProject.Name + "' so the moved type resolves."));
         }
 
-        return working;
+        return (null, conflicts);
     }
 
     /// <summary>One ambiguity conflict for a caller the new using would break.</summary>
@@ -820,11 +907,11 @@ internal static class MoveTransform
         var model = await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false);
         if (model is null)
             return [];
-        var baseline = ErrorKeys(model.Compilation.GetDiagnostics(cancellationToken), model.SyntaxTree);
+        var baseline = ErrorKeys(model.GetDiagnostics(cancellationToken: cancellationToken));
         var updatedTree = model.SyntaxTree.WithRootAndOptions(updatedRoot, model.SyntaxTree.Options);
         var updated = model.Compilation.ReplaceSyntaxTree(model.SyntaxTree, updatedTree);
         var introduced = new List<string>();
-        foreach (var (key, count) in ErrorKeys(updated.GetDiagnostics(cancellationToken), updatedTree))
+        foreach (var (key, count) in ErrorKeys(updated.GetSemanticModel(updatedTree).GetDiagnostics(cancellationToken: cancellationToken)))
         {
             if (count > (baseline.TryGetValue(key, out var before) ? before : 0))
                 introduced.Add(key);
@@ -833,16 +920,13 @@ internal static class MoveTransform
         return introduced;
     }
 
-    /// <summary>The error counts of one syntax tree, keyed by diagnostic id and message.</summary>
-    /// <param name="diagnostics">The compilation diagnostics to count.</param>
-    /// <param name="tree">The syntax tree whose errors to count.</param>
-    /// <returns>Error keys to their counts on the tree.</returns>
-    private static Dictionary<string, int> ErrorKeys(ImmutableArray<Diagnostic> diagnostics, SyntaxTree tree)
+    /// <summary>The error counts of one syntax tree's diagnostics, keyed by diagnostic id and message.</summary>
+    private static Dictionary<string, int> ErrorKeys(ImmutableArray<Diagnostic> diagnostics)
     {
         var keys = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var diagnostic in diagnostics)
         {
-            if (diagnostic.Severity != DiagnosticSeverity.Error || diagnostic.Location.SourceTree != tree)
+            if (diagnostic.Severity != DiagnosticSeverity.Error)
                 continue;
             var key = diagnostic.Id + "|" + diagnostic.GetMessage();
             keys[key] = keys.TryGetValue(key, out var count) ? count + 1 : 1;

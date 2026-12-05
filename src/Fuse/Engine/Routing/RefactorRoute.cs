@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Fuse.Check.Diagnostics;
 using Fuse.Check.Sessions;
 using Fuse.Engine.Server;
 using Fuse.Failures;
@@ -13,6 +14,7 @@ using Fuse.Refactor.Planning;
 using Fuse.Refactor.Transforms;
 using Fuse.Telemetry;
 using Fuse.Workspace.Generations;
+using Fuse.Workspace.Indexing;
 namespace Fuse.Engine.Routing;
 
 /// <summary>
@@ -25,7 +27,13 @@ internal sealed class RefactorRoute
     private readonly RepoRoot _root;
     private readonly RefactorPlanner _planner;
 
-    internal RefactorRoute(RepoWorkspace workspace, RepoRoot root, SessionEdits sessions, SurfaceGuardStore guards)
+    internal RefactorRoute(
+        RepoWorkspace workspace,
+        RepoRoot root,
+        SessionEdits sessions,
+        SurfaceGuardStore guards,
+        SyntaxTokenIndex? tokenIndex = null,
+        IntroducedErrors? introduced = null)
     {
         ArgumentNullException.ThrowIfNull(workspace);
         ArgumentNullException.ThrowIfNull(root);
@@ -40,7 +48,9 @@ internal sealed class RefactorRoute
                 .Select(v => new RefactorGuardViolation(
                     v.GuardName ?? string.Empty,
                     v.ViolatedPattern ?? string.Empty,
-                    v.Declaration ?? string.Empty))]);
+                    v.Declaration ?? string.Empty))],
+            tokenIndex,
+            introduced);
     }
 
     /// <summary>

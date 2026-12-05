@@ -15,6 +15,7 @@ using Fuse.Paths;
 using Fuse.Refactor.Model;
 using Fuse.Refactor.Transforms;
 using Fuse.Workspace.Generations;
+using Fuse.Workspace.Indexing;
 using Fuse.Workspace.Views;
 using Microsoft.CodeAnalysis;
 namespace Fuse.Refactor.Planning;
@@ -32,16 +33,25 @@ internal sealed class RefactorPlanner
     private readonly RepoRoot _root;
     private readonly SessionEdits _sessions;
     private readonly Func<IReadOnlyList<RepoPath>, IReadOnlyDictionary<RepoPath, IReadOnlyList<string>>, IReadOnlyList<RefactorGuardViolation>> _findGuardViolations;
+    private readonly SyntaxTokenIndex _tokenIndex;
+    private readonly IntroducedErrors _introduced;
+    private readonly ChangeReach _reacher;
+    private readonly CandidateBinding _binding;
+    private readonly bool _ownsIntroduced;
 
     /// <param name="workspace">The repository's warm workspace and views.</param>
     /// <param name="root">The repository owning every file in the plan.</param>
     /// <param name="sessions">Tracks which sessions wrote each file for ownership conflict checks.</param>
     /// <param name="findGuardViolations">Callback querying frozen surface guards for changed declarations.</param>
+    /// <param name="tokenIndex">Optional shared syntax token index warmed across engine requests.</param>
+    /// <param name="introduced">Optional shared introduced-error collector with warm analyzer profiles and baseline store.</param>
     internal RefactorPlanner(
         RepoWorkspace workspace,
         RepoRoot root,
         SessionEdits sessions,
-        Func<IReadOnlyList<RepoPath>, IReadOnlyDictionary<RepoPath, IReadOnlyList<string>>, IReadOnlyList<RefactorGuardViolation>> findGuardViolations)
+        Func<IReadOnlyList<RepoPath>, IReadOnlyDictionary<RepoPath, IReadOnlyList<string>>, IReadOnlyList<RefactorGuardViolation>> findGuardViolations,
+        SyntaxTokenIndex? tokenIndex = null,
+        IntroducedErrors? introduced = null)
     {
         ArgumentNullException.ThrowIfNull(workspace);
         ArgumentNullException.ThrowIfNull(root);
@@ -51,6 +61,11 @@ internal sealed class RefactorPlanner
         _root = root;
         _sessions = sessions;
         _findGuardViolations = findGuardViolations;
+        _tokenIndex = tokenIndex ?? new SyntaxTokenIndex(root, workspace.Log);
+        _ownsIntroduced = introduced is null;
+        _introduced = introduced ?? new IntroducedErrors(workspace);
+        _reacher = new ChangeReach(workspace, _tokenIndex);
+        _binding = new CandidateBinding(workspace, _introduced);
     }
 
     /// <summary>Plans and verifies <paramref name="command"/> against a fresh generation without touching disk.</summary>
@@ -67,15 +82,20 @@ internal sealed class RefactorPlanner
     {
         ArgumentNullException.ThrowIfNull(command);
         var timer = Stopwatch.StartNew();
+        var stage = Stopwatch.StartNew();
         var generation = await _workspace.SyncAndPinAsync([], cancellationToken).ConfigureAwait(false);
         var scope = await LoadScopeAsync(generation, command, cancellationToken).ConfigureAwait(false);
+        var loadMs = stage.ElapsedMilliseconds;
         var pinned = scope.Generation;
         var sourceSolution = scope.SourceSolution;
         var scopeIds = scope.ScopeProjectIds;
 
+        stage.Restart();
         var step = await RunTransformAsync(sourceSolution, pinned.Graph, scopeIds, command, cancellationToken).ConfigureAwait(false);
         var finalSolution = await BatchTransform.RelocateUnmovedDocumentsAsync(step.Solution, step.Moves, cancellationToken).ConfigureAwait(false);
+        var transformMs = stage.ElapsedMilliseconds;
 
+        stage.Restart();
         var (moves, edits, deletes, fileChanges, touchedPaths) = await CollectChangesAsync(
             sourceSolution,
             finalSolution,
@@ -99,29 +119,30 @@ internal sealed class RefactorPlanner
             session,
             touchedPaths,
             changedDeclarations));
+        var collectMs = stage.ElapsedMilliseconds;
 
-        IReadOnlyList<IntroducedError> introducedErrors = [];
-        if (touchedPaths.Count > 0)
-        {
-            introducedErrors = await VerifyForkAsync(
-                pinned,
-                finalSolution,
-                scopeIds,
-                touchedPaths,
-                cancellationToken).ConfigureAwait(false);
-        }
+        stage.Restart();
+        long verifyMs = 0;
+        long mentionsMs = 0;
+        var verifyTask = touchedPaths.Count > 0
+            ? TimeAsync(() => VerifyForkAsync(pinned, finalSolution, scopeIds, touchedPaths, cancellationToken), ms => verifyMs = ms)
+            : Task.FromResult<IReadOnlyList<IntroducedError>>([]);
+        var mentionsTask = step.OldNamesForAdvisoryScan.Count > 0
+            ? TimeAsync(() => NonCSharpMentionScanner.ScanAsync(_root, sourceSolution, step.OldNamesForAdvisoryScan, cancellationToken), ms => mentionsMs = ms)
+            : Task.FromResult<IReadOnlyList<string>>([]);
+        var diffTask = includeDiff && (moves.Count > 0 || fileChanges.Count > 0)
+            ? Task.Run(() => (string?)PlanDiffBuilder.BuildUnifiedDiff(_root, moves, fileChanges), cancellationToken)
+            : Task.FromResult<string?>(null);
 
-        var mentions = step.OldNamesForAdvisoryScan.Count > 0
-            ? await NonCSharpMentionScanner.ScanAsync(_root, sourceSolution, step.OldNamesForAdvisoryScan, cancellationToken).ConfigureAwait(false)
-            : [];
-
-        var diff = includeDiff && (moves.Count > 0 || fileChanges.Count > 0)
-            ? PlanDiffBuilder.BuildUnifiedDiff(_root, moves, fileChanges)
-            : null;
+        await Task.WhenAll(verifyTask, mentionsTask, diffTask).ConfigureAwait(false);
+        var introducedErrors = await verifyTask.ConfigureAwait(false);
+        var mentions = await mentionsTask.ConfigureAwait(false);
+        var diff = await diffTask.ConfigureAwait(false);
 
         var clean = conflicts.Count == 0 && introducedErrors.Count == 0;
         var summary = BuildSummary(clean, moves.Count, edits.Count, deletes.Count, conflicts.Count, introducedErrors.Count);
         timer.Stop();
+        _workspace.Log($"refactor: load={loadMs}ms transform={transformMs}ms collect={collectMs}ms verify={verifyMs}ms mentions={mentionsMs}ms touched={touchedPaths.Count} total={timer.ElapsedMilliseconds}ms");
         return new RefactorResult(
             clean,
             summary,
@@ -133,6 +154,15 @@ internal sealed class RefactorPlanner
             mentions,
             diff,
             timer.ElapsedMilliseconds);
+    }
+
+    /// <summary>Times an async stage and records its elapsed milliseconds.</summary>
+    private static async Task<T> TimeAsync<T>(Func<Task<T>> action, Action<long> record)
+    {
+        var sw = Stopwatch.StartNew();
+        var value = await action().ConfigureAwait(false);
+        record(sw.ElapsedMilliseconds);
+        return value;
     }
 
     /// <summary>Loads every owning project, move destination project, and transitive dependent as an unsummarized source view.</summary>
@@ -272,10 +302,10 @@ internal sealed class RefactorPlanner
         CancellationToken cancellationToken) => command switch
         {
             RefactorCommand.Rename rename => RenameTransform.ApplyAsync(sourceSolution, _root, graph, scopeIds, rename, cancellationToken),
-            RefactorCommand.Move move => MoveTransform.ApplyAsync(sourceSolution, _root, graph, scopeIds, move, cancellationToken),
-            RefactorCommand.AdjustNamespaces adjust => AdjustNamespacesTransform.ApplyAsync(sourceSolution, _root, graph, scopeIds, adjust, cancellationToken),
+            RefactorCommand.Move move => MoveTransform.ApplyAsync(sourceSolution, _root, graph, scopeIds, move, cancellationToken, _tokenIndex),
+            RefactorCommand.AdjustNamespaces adjust => AdjustNamespacesTransform.ApplyAsync(sourceSolution, _root, graph, scopeIds, adjust, cancellationToken, _tokenIndex),
             RefactorCommand.FixUsings fix => FixUsingsTransform.ApplyAsync(sourceSolution, _root, fix.Paths, cancellationToken),
-            RefactorCommand.Batch batch => BatchTransform.ApplyAsync(sourceSolution, _root, graph, scopeIds, batch, cancellationToken),
+            RefactorCommand.Batch batch => BatchTransform.ApplyAsync(sourceSolution, _root, graph, scopeIds, batch, cancellationToken, _tokenIndex),
             _ => throw new UnreachableException($"unsupported refactor command {command.GetType().Name}"),
         };
 
@@ -439,18 +469,15 @@ internal sealed class RefactorPlanner
     {
         var targets = touchedPaths.OrderBy(p => p.Relative, StringComparer.Ordinal).ToList();
         var unsummarizedBaseline = ViewSummaryApplicator.UnsummarizeForProjects(pinned.Baseline, pinned.SourceBaseline, scopeIds);
-        var introduced = new IntroducedErrors(_workspace);
-        var reacher = new ChangeReach(_workspace);
-        var binding = new CandidateBinding(_workspace, introduced);
         try
         {
             var (errors, reach, _) = await ForkChecker.CheckForkAsync(
                 finalSolution,
                 pinned with { Baseline = unsummarizedBaseline },
                 targets,
-                introduced,
-                reacher,
-                binding,
+                _introduced,
+                _reacher,
+                _binding,
                 cancellationToken).ConfigureAwait(false);
             var ordered = errors
                 .Distinct()
@@ -462,7 +489,8 @@ internal sealed class RefactorPlanner
         }
         finally
         {
-            introduced.ReleaseBaseline();
+            if (_ownsIntroduced)
+                _introduced.ReleaseBaseline();
         }
     }
 

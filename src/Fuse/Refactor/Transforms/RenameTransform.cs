@@ -87,8 +87,14 @@ internal static class RenameTransform
             moves.Add(move.Value);
         }
 
-        return new TransformStepResult(renamed, moves, [], [], [found.Symbol.Name]);
+        var advisory = IsExternalMentionCandidate(found.Symbol) ? new[] { found.Symbol.Name } : Array.Empty<string>();
+        return new TransformStepResult(renamed, moves, [], [], advisory);
     }
+
+    /// <summary>False for private members, locals, parameters, and type parameters that non-C# files do not reference.</summary>
+    private static bool IsExternalMentionCandidate(ISymbol symbol) =>
+        symbol.DeclaredAccessibility != Accessibility.Private
+        && symbol.Kind is not (SymbolKind.Local or SymbolKind.Parameter or SymbolKind.RangeVariable or SymbolKind.TypeParameter);
 
     /// <summary>The single resolved symbol, or the refusal as a thrown failure.</summary>
     /// <param name="command">The rename naming the target, for the error kind.</param>

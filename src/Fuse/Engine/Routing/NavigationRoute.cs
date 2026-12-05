@@ -7,6 +7,7 @@ using Fuse.Protocol.Navigation;
 using Fuse.Protocol.Requests;
 using Fuse.Telemetry;
 using Fuse.Workspace.Generations;
+using Fuse.Workspace.Indexing;
 namespace Fuse.Engine.Routing;
 
 /// <summary>
@@ -18,11 +19,13 @@ namespace Fuse.Engine.Routing;
 internal sealed class NavigationRoute
 {
     private readonly RepoWorkspace _workspace;
+    private readonly SyntaxTokenIndex? _tokenIndex;
 
-    internal NavigationRoute(RepoWorkspace workspace)
+    internal NavigationRoute(RepoWorkspace workspace, SyntaxTokenIndex? tokenIndex = null)
     {
         ArgumentNullException.ThrowIfNull(workspace);
         _workspace = workspace;
+        _tokenIndex = tokenIndex;
     }
 
     /// <summary>
@@ -84,7 +87,8 @@ internal sealed class NavigationRoute
             target,
             refs.Spec.IncludeImplementations,
             refs.Spec.MaxReferences,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            _tokenIndex).ConfigureAwait(false);
         return new EngineResponse.SymbolRefsAnswered(ToReport(result));
     }
 

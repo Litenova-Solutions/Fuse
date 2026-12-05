@@ -283,14 +283,15 @@ internal static class UsingDirectiveManager
     /// <param name="candidateNamespaces">Namespaces to restrict the removal to, or null for every using.</param>
     private static List<UsingDirectiveSyntax> EligibleUsings(CompilationUnitSyntax root, IReadOnlySet<string>? candidateNamespaces)
     {
-        var regions = ConditionalRegions(root);
         var eligible = new List<UsingDirectiveSyntax>();
+        List<TextSpan>? regions = null;
         foreach (var directive in AllUsings(root))
         {
             if (directive.GlobalKeyword.IsKind(SyntaxKind.GlobalKeyword))
                 continue;
             if (candidateNamespaces is not null && !candidateNamespaces.Contains(directive.Name?.ToString() ?? string.Empty))
                 continue;
+            regions ??= ConditionalRegions(root);
             if (regions.Any(region => region.Contains(directive.Span)))
                 continue;
             if (directive.Alias is not null && IsAliasReferenced(root, directive))
@@ -391,11 +392,27 @@ internal static class UsingDirectiveManager
     private static HashSet<string> UnnecessaryUsings(Compilation compilation, SyntaxTree tree, IReadOnlyList<UsingDirectiveSyntax> eligible, CancellationToken cancellationToken)
     {
         var unnecessary = new HashSet<string>(StringComparer.Ordinal);
-        var reported = ReportedUsings(compilation, tree, eligible, cancellationToken);
+        var model = compilation.GetSemanticModel(tree);
+        var diagnostics = model.GetDiagnostics(cancellationToken: cancellationToken);
+        var reported = ReportedUsings(diagnostics, eligible);
+        if (reported.Count == 0 && !IsUnusedUsingSuppressed(compilation))
+            return unnecessary;
         var candidates = reported.Count == 0 ? eligible : eligible.Where(reported.Contains).ToList();
-        var baseline = ErrorKeys(compilation.GetDiagnostics(cancellationToken), tree);
+        if (candidates.Count == 0)
+            return unnecessary;
+        var baseline = ErrorKeys(diagnostics);
         if (tree.GetRoot(cancellationToken) is not CompilationUnitSyntax root)
             return unnecessary;
+
+        // Fast path: verify removing every candidate in one single-tree rebind before falling back to one-by-one probing.
+        if (candidates.Count > 1)
+        {
+            var allKeys = new HashSet<string>(candidates.Select(UsingKey), StringComparer.Ordinal);
+            var batchRoot = RemoveDirectives(root, allKeys, eligible);
+            if (!ReferenceEquals(batchRoot, root) && RootIsClean(compilation, tree, batchRoot, baseline, cancellationToken))
+                return allKeys;
+        }
+
         foreach (var directive in candidates)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -406,17 +423,20 @@ internal static class UsingDirectiveManager
         return unnecessary;
     }
 
-    /// <summary>The eligible usings the compiler flags with <c>CS8019</c> on <paramref name="tree"/>.</summary>
-    /// <param name="compilation">The compilation that binds the file.</param>
-    /// <param name="tree">The syntax tree of the file in that compilation.</param>
+    /// <summary>True when compilation options suppress <c>CS8019</c>, requiring a rebind fallback.</summary>
+    private static bool IsUnusedUsingSuppressed(Compilation compilation) =>
+        compilation.Options.SpecificDiagnosticOptions.TryGetValue("CS8019", out var report)
+        && report == ReportDiagnostic.Suppress;
+
+    /// <summary>The eligible usings the compiler flags with <c>CS8019</c> in <paramref name="diagnostics"/>.</summary>
+    /// <param name="diagnostics">Single-tree semantic diagnostics of the file.</param>
     /// <param name="eligible">The usings that may be removed.</param>
-    /// <param name="cancellationToken">Stops waiting for Roslyn.</param>
-    private static HashSet<UsingDirectiveSyntax> ReportedUsings(Compilation compilation, SyntaxTree tree, IReadOnlyList<UsingDirectiveSyntax> eligible, CancellationToken cancellationToken)
+    private static HashSet<UsingDirectiveSyntax> ReportedUsings(ImmutableArray<Diagnostic> diagnostics, IReadOnlyList<UsingDirectiveSyntax> eligible)
     {
         var reported = new HashSet<UsingDirectiveSyntax>();
-        foreach (var diagnostic in compilation.GetDiagnostics(cancellationToken))
+        foreach (var diagnostic in diagnostics)
         {
-            if (!string.Equals(diagnostic.Id, "CS8019", StringComparison.Ordinal) || diagnostic.Location.SourceTree != tree)
+            if (!string.Equals(diagnostic.Id, "CS8019", StringComparison.Ordinal))
                 continue;
             foreach (var directive in eligible)
             {
@@ -429,17 +449,15 @@ internal static class UsingDirectiveManager
     }
 
     /// <summary>True when removing <paramref name="directive"/> reports no error beyond <paramref name="baseline"/>.</summary>
-    /// <param name="compilation">The compilation that binds the file.</param>
-    /// <param name="tree">The syntax tree of the file in that compilation.</param>
-    /// <param name="root">The compilation unit of that tree.</param>
-    /// <param name="directive">The eligible using to remove tentatively.</param>
-    /// <param name="baseline">Error counts of the file before any removal.</param>
-    /// <param name="cancellationToken">Stops waiting for Roslyn.</param>
-    private static bool RemovalIsClean(Compilation compilation, SyntaxTree tree, CompilationUnitSyntax root, UsingDirectiveSyntax directive, Dictionary<string, int> baseline, CancellationToken cancellationToken)
+    private static bool RemovalIsClean(Compilation compilation, SyntaxTree tree, CompilationUnitSyntax root, UsingDirectiveSyntax directive, Dictionary<string, int> baseline, CancellationToken cancellationToken) =>
+        RootIsClean(compilation, tree, RemoveSingle(root, directive), baseline, cancellationToken);
+
+    /// <summary>True when rebinding <paramref name="updatedRoot"/> alone reports no error beyond <paramref name="baseline"/>.</summary>
+    private static bool RootIsClean(Compilation compilation, SyntaxTree tree, CompilationUnitSyntax updatedRoot, Dictionary<string, int> baseline, CancellationToken cancellationToken)
     {
-        var tentativeTree = tree.WithRootAndOptions(RemoveSingle(root, directive), tree.Options);
+        var tentativeTree = tree.WithRootAndOptions(updatedRoot, tree.Options);
         var tentative = compilation.ReplaceSyntaxTree(tree, tentativeTree);
-        var errors = ErrorKeys(tentative.GetDiagnostics(cancellationToken), tentativeTree);
+        var errors = ErrorKeys(tentative.GetSemanticModel(tentativeTree).GetDiagnostics(cancellationToken: cancellationToken));
         foreach (var (key, count) in errors)
         {
             if (count > (baseline.TryGetValue(key, out var before) ? before : 0))
@@ -449,15 +467,14 @@ internal static class UsingDirectiveManager
         return true;
     }
 
-    /// <summary>The error counts of <paramref name="tree"/>, keyed by diagnostic id and message.</summary>
-    /// <param name="diagnostics">The compilation diagnostics to count.</param>
-    /// <param name="tree">The syntax tree whose errors to count.</param>
-    private static Dictionary<string, int> ErrorKeys(ImmutableArray<Diagnostic> diagnostics, SyntaxTree tree)
+    /// <summary>The error counts of one tree's diagnostics, keyed by diagnostic id and message.</summary>
+    /// <param name="diagnostics">Single-tree diagnostics to count.</param>
+    private static Dictionary<string, int> ErrorKeys(ImmutableArray<Diagnostic> diagnostics)
     {
         var keys = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var diagnostic in diagnostics)
         {
-            if (diagnostic.Severity != DiagnosticSeverity.Error || diagnostic.Location.SourceTree != tree)
+            if (diagnostic.Severity != DiagnosticSeverity.Error)
                 continue;
             var key = diagnostic.Id + "|" + diagnostic.GetMessage();
             keys[key] = keys.TryGetValue(key, out var count) ? count + 1 : 1;

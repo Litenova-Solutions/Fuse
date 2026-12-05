@@ -4,6 +4,7 @@ using Fuse.Graph;
 using Fuse.Navigation.Model;
 using Fuse.Paths;
 using Fuse.Workspace.Generations;
+using Fuse.Workspace.Indexing;
 using Fuse.Workspace.Views;
 using Microsoft.CodeAnalysis;
 namespace Fuse.Navigation;
@@ -38,7 +39,8 @@ internal sealed class SymbolInspector
         NavigationTarget target,
         bool includeImplementations,
         int maxReferences,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        SyntaxTokenIndex? tokenIndex = null)
     {
         ArgumentNullException.ThrowIfNull(workspace);
         ArgumentNullException.ThrowIfNull(generation);
@@ -72,12 +74,22 @@ internal sealed class SymbolInspector
 
         var found = RequireSingle(root, target, resolved);
         var scope = ScopeProjectIds(working, preciseNodes);
+        if (tokenIndex is not null)
+        {
+            var scopedProjects = working.Projects.Where(p => p.Language == LanguageNames.CSharp && (scope.Count == 0 || scope.Contains(p.Id)));
+            await tokenIndex.EnsureIndexedAsync(working, scopedProjects, cancellationToken).ConfigureAwait(false);
+        }
 
-        var definitions = await DefinitionResultsAsync(root, working, found.Symbol, found.OwningProject, cancellationToken).ConfigureAwait(false);
-        var implementations = includeImplementations
-            ? await ImplementationResultsAsync(root, working, found.Symbol, scope, cancellationToken).ConfigureAwait(false)
-            : [];
-        var hits = await WorkingReferenceFinder.FindReferencesAsync(working, found.Symbol, scope, tokenIndex: null, cancellationToken).ConfigureAwait(false);
+        var definitionsTask = DefinitionResultsAsync(root, working, found.Symbol, found.OwningProject, cancellationToken);
+        var implementationsTask = includeImplementations
+            ? ImplementationResultsAsync(root, working, found.Symbol, scope, tokenIndex, cancellationToken)
+            : Task.FromResult(new List<SymbolLocationResult>());
+        var hitsTask = WorkingReferenceFinder.FindReferencesAsync(working, found.Symbol, scope, tokenIndex, cancellationToken);
+        await Task.WhenAll(definitionsTask, implementationsTask, hitsTask).ConfigureAwait(false);
+
+        var definitions = await definitionsTask.ConfigureAwait(false);
+        var implementations = await implementationsTask.ConfigureAwait(false);
+        var hits = await hitsTask.ConfigureAwait(false);
         var references = await LocationResultsAsync(root, working, hits, cancellationToken).ConfigureAwait(false);
         var kept = references.Take(take).ToList();
 
@@ -284,18 +296,19 @@ internal sealed class SymbolInspector
         Solution solution,
         ISymbol symbol,
         HashSet<ProjectId> scopeProjectIds,
+        SyntaxTokenIndex? tokenIndex,
         CancellationToken cancellationToken)
     {
         var hits = new List<WorkingReferenceFinder.ReferenceHit>();
         if (symbol is INamedTypeSymbol namedType)
         {
-            hits.AddRange(await WorkingReferenceFinder.FindDerivedTypesAsync(solution, namedType, scopeProjectIds, cancellationToken).ConfigureAwait(false));
+            hits.AddRange(await WorkingReferenceFinder.FindDerivedTypesAsync(solution, namedType, scopeProjectIds, cancellationToken, tokenIndex).ConfigureAwait(false));
             if (namedType.TypeKind == TypeKind.Interface || namedType.IsAbstract)
-                hits.AddRange(await WorkingReferenceFinder.FindImplementationsAsync(solution, namedType, scopeProjectIds, cancellationToken).ConfigureAwait(false));
+                hits.AddRange(await WorkingReferenceFinder.FindImplementationsAsync(solution, namedType, scopeProjectIds, cancellationToken, tokenIndex).ConfigureAwait(false));
         }
         else if (IsOverridable(symbol))
         {
-            hits.AddRange(await WorkingReferenceFinder.FindImplementationsAsync(solution, symbol, scopeProjectIds, cancellationToken).ConfigureAwait(false));
+            hits.AddRange(await WorkingReferenceFinder.FindImplementationsAsync(solution, symbol, scopeProjectIds, cancellationToken, tokenIndex).ConfigureAwait(false));
         }
 
         var seen = new HashSet<string>(StringComparer.Ordinal);

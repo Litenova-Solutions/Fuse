@@ -55,10 +55,21 @@ internal sealed class WorkingReferenceFinder
         var documents = CandidateDocuments(sourceSolution, symbol, scopeProjectIds, tokenIndex);
         var references = await SymbolFinder.FindReferencesAsync(symbol, sourceSolution, documents, cancellationToken).ConfigureAwait(false);
         var hits = new List<ReferenceHit>();
+        var docCache = new Dictionary<DocumentId, (SourceText Text, SyntaxNode? Root)>();
         foreach (var reference in references)
         {
             foreach (var location in reference.Locations)
-                hits.Add(await ToHitAsync(location.Document, location.Location.SourceSpan, cancellationToken).ConfigureAwait(false));
+            {
+                if (!docCache.TryGetValue(location.Document.Id, out var cached))
+                {
+                    var text = await location.Document.GetTextAsync(cancellationToken).ConfigureAwait(false);
+                    var root = await location.Document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
+                    cached = (text, root);
+                    docCache[location.Document.Id] = cached;
+                }
+
+                hits.Add(ToHit(location.Document, cached.Text, cached.Root, location.Location.SourceSpan));
+            }
         }
 
         return Order(hits);
@@ -69,23 +80,34 @@ internal sealed class WorkingReferenceFinder
     /// <param name="symbol">The interface member, virtual member, or type whose implementations are returned.</param>
     /// <param name="scopeProjectIds">The owning projects and their dependents to search.</param>
     /// <param name="cancellationToken">Cancels the search.</param>
+    /// <param name="tokenIndex">Optional syntax token index narrowing candidate projects.</param>
     /// <returns>Every implementation with kind <c>implementation</c> and every override with kind <c>override</c>.</returns>
     internal static async Task<IReadOnlyList<ReferenceHit>> FindImplementationsAsync(
         Solution sourceSolution,
         ISymbol symbol,
         IReadOnlySet<ProjectId> scopeProjectIds,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        SyntaxTokenIndex? tokenIndex = null)
     {
         ArgumentNullException.ThrowIfNull(sourceSolution);
         ArgumentNullException.ThrowIfNull(symbol);
         ArgumentNullException.ThrowIfNull(scopeProjectIds);
 
-        var projects = ScopeProjects(sourceSolution, scopeProjectIds);
+        var scopeProjects = ScopeProjects(sourceSolution, scopeProjectIds);
+        var implProjects = CandidateProjects(sourceSolution, symbol, scopeProjectIds, scopeProjects, tokenIndex, includeBaseTypes: true);
+        var overrideProjects = CandidateProjects(sourceSolution, symbol, scopeProjectIds, scopeProjects, tokenIndex, includeBaseTypes: false);
         var hits = new List<ReferenceHit>();
-        foreach (var implementation in await SymbolFinder.FindImplementationsAsync(symbol, sourceSolution, projects, cancellationToken).ConfigureAwait(false))
-            hits.AddRange(await DeclarationHitsAsync(sourceSolution, implementation, scopeProjectIds, "implementation", cancellationToken).ConfigureAwait(false));
-        foreach (var over in await SymbolFinder.FindOverridesAsync(symbol, sourceSolution, projects, cancellationToken).ConfigureAwait(false))
-            hits.AddRange(await DeclarationHitsAsync(sourceSolution, over, scopeProjectIds, "override", cancellationToken).ConfigureAwait(false));
+        if (implProjects is null || !implProjects.IsEmpty)
+        {
+            foreach (var implementation in await SymbolFinder.FindImplementationsAsync(symbol, sourceSolution, implProjects, cancellationToken).ConfigureAwait(false))
+                hits.AddRange(await DeclarationHitsAsync(sourceSolution, implementation, scopeProjectIds, "implementation", cancellationToken).ConfigureAwait(false));
+        }
+
+        if (overrideProjects is null || !overrideProjects.IsEmpty)
+        {
+            foreach (var over in await SymbolFinder.FindOverridesAsync(symbol, sourceSolution, overrideProjects, cancellationToken).ConfigureAwait(false))
+                hits.AddRange(await DeclarationHitsAsync(sourceSolution, over, scopeProjectIds, "override", cancellationToken).ConfigureAwait(false));
+        }
 
         return Order(hits);
     }
@@ -95,18 +117,23 @@ internal sealed class WorkingReferenceFinder
     /// <param name="type">The class or interface whose derived types are returned.</param>
     /// <param name="scopeProjectIds">The owning projects and their dependents to search.</param>
     /// <param name="cancellationToken">Cancels the search.</param>
+    /// <param name="tokenIndex">Optional syntax token index narrowing candidate projects.</param>
     /// <returns>Every derived class with kind <c>derived</c>, plus implementations for interfaces.</returns>
     internal static async Task<IReadOnlyList<ReferenceHit>> FindDerivedTypesAsync(
         Solution sourceSolution,
         INamedTypeSymbol type,
         IReadOnlySet<ProjectId> scopeProjectIds,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        SyntaxTokenIndex? tokenIndex = null)
     {
         ArgumentNullException.ThrowIfNull(sourceSolution);
         ArgumentNullException.ThrowIfNull(type);
         ArgumentNullException.ThrowIfNull(scopeProjectIds);
 
-        var projects = ScopeProjects(sourceSolution, scopeProjectIds);
+        var scopeProjects = ScopeProjects(sourceSolution, scopeProjectIds);
+        var projects = CandidateProjectsForDerived(sourceSolution, type, scopeProjectIds, scopeProjects, tokenIndex);
+        if (projects is not null && projects.IsEmpty)
+            return [];
         var hits = new List<ReferenceHit>();
         foreach (var derived in await SymbolFinder.FindDerivedClassesAsync(type, sourceSolution, transitive: true, projects, cancellationToken).ConfigureAwait(false))
             hits.AddRange(await DeclarationHitsAsync(sourceSolution, derived, scopeProjectIds, "derived", cancellationToken).ConfigureAwait(false));
@@ -168,19 +195,72 @@ internal sealed class WorkingReferenceFinder
         return [.. solution.Projects.Where(p => scopeProjectIds.Contains(p.Id))];
     }
 
-    /// <summary>One reference location with its 1-based position, kind, and trimmed source line.</summary>
-    /// <param name="document">The document holding the location.</param>
-    /// <param name="span">The source span of the reference.</param>
-    /// <param name="cancellationToken">Cancels reading the document.</param>
-    /// <returns>The ordered hit for the location.</returns>
-    private static async Task<ReferenceHit> ToHitAsync(
-        Document document,
-        TextSpan span,
-        CancellationToken cancellationToken)
+    /// <summary>Projects narrowed by the syntax token index for implementation or override searches.</summary>
+    private static ImmutableHashSet<Project>? CandidateProjects(
+        Solution solution,
+        ISymbol symbol,
+        IReadOnlySet<ProjectId> scopeProjectIds,
+        ImmutableHashSet<Project>? allProjects,
+        SyntaxTokenIndex? tokenIndex,
+        bool includeBaseTypes)
     {
-        var text = await document.GetTextAsync(cancellationToken).ConfigureAwait(false);
+        if (tokenIndex is null || !TryGetSymbolFilterTokens(symbol, out var identifiers, out var baseTypeNames))
+            return allProjects;
+        var docs = tokenIndex.CandidateDocumentsSnapshot(
+            solution,
+            identifiers,
+            includeBaseTypes ? baseTypeNames : [],
+            scopeProjectIds.Count == 0 ? null : scopeProjectIds);
+        return ProjectsFromCandidateDocs(docs, allProjects);
+    }
+
+    /// <summary>Projects narrowed by the syntax token index for derived-type searches.</summary>
+    private static ImmutableHashSet<Project>? CandidateProjectsForDerived(
+        Solution solution,
+        INamedTypeSymbol type,
+        IReadOnlySet<ProjectId> scopeProjectIds,
+        ImmutableHashSet<Project>? allProjects,
+        SyntaxTokenIndex? tokenIndex)
+    {
+        if (tokenIndex is null || type.IsAnonymousType || type.IsTupleType || string.IsNullOrEmpty(type.Name))
+            return allProjects;
+        var docs = tokenIndex.CandidateDocumentsSnapshot(
+            solution,
+            [],
+            [type.Name],
+            scopeProjectIds.Count == 0 ? null : scopeProjectIds);
+        return ProjectsFromCandidateDocs(docs, allProjects);
+    }
+
+    /// <summary>Maps candidate documents back to their owning projects, keeping any project with unsaved documents.</summary>
+    private static ImmutableHashSet<Project> ProjectsFromCandidateDocs(
+        ImmutableHashSet<Document> candidates,
+        ImmutableHashSet<Project>? allProjects)
+    {
+        var builder = ImmutableHashSet.CreateBuilder<Project>();
+        foreach (var doc in candidates)
+            builder.Add(doc.Project);
+        if (allProjects is not null)
+        {
+            foreach (var project in allProjects)
+            {
+                if (project.Documents.Any(d => string.IsNullOrEmpty(d.FilePath)))
+                    builder.Add(project);
+            }
+        }
+
+        return builder.ToImmutable();
+    }
+
+    /// <summary>One reference location with its 1-based position, kind, and trimmed source line.</summary>
+    private static ReferenceHit ToHit(
+        Document document,
+        SourceText text,
+        SyntaxNode? syntaxRoot,
+        TextSpan span)
+    {
         var position = text.Lines.GetLinePosition(span.Start);
-        var kind = await ClassifyAsync(document, span, cancellationToken).ConfigureAwait(false);
+        var kind = syntaxRoot is null ? "read" : ClassifyNode(syntaxRoot, span);
         return new ReferenceHit(document, span, position.Line + 1, position.Character + 1, kind, SnippetOf(text, position.Line));
     }
 
@@ -215,38 +295,53 @@ internal sealed class WorkingReferenceFinder
         return hits;
     }
 
-    /// <summary>The kind of one reference: how the source line uses the symbol.</summary>
-    /// <param name="document">The document holding the reference.</param>
-    /// <param name="span">The source span of the reference.</param>
-    /// <param name="cancellationToken">Cancels reading the syntax tree.</param>
-    /// <returns>One of call, read, write, type, base, attribute, using, or cref.</returns>
-    private static async Task<string> ClassifyAsync(
-        Document document,
-        TextSpan span,
-        CancellationToken cancellationToken)
+    /// <summary>The kind of one reference: single-pass parent walk with zero LINQ or reflection allocations.</summary>
+    private static string ClassifyNode(SyntaxNode syntaxRoot, TextSpan span)
     {
-        var syntaxRoot = await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
-        if (syntaxRoot is null)
-            return "read";
         var node = syntaxRoot.FindNode(span, getInnermostNodeForTie: true);
-        var ancestors = node.AncestorsAndSelf().ToList();
-        if (ancestors.OfType<AttributeSyntax>().Any())
-            return "attribute";
-        if (ancestors.OfType<UsingDirectiveSyntax>().Any())
+        var hasCall = false;
+        var hasType = false;
+        var hasBase = false;
+        var hasCref = false;
+        var hasUsing = false;
+        for (var current = node; current is not null; current = current.Parent)
+        {
+            switch (current)
+            {
+                case AttributeSyntax:
+                    return "attribute";
+                case UsingDirectiveSyntax:
+                    hasUsing = true;
+                    break;
+                case BaseTypeSyntax:
+                    hasBase = true;
+                    break;
+                case CrefSyntax:
+                    hasCref = true;
+                    break;
+                case InvocationExpressionSyntax:
+                case ObjectCreationExpressionSyntax:
+                case ImplicitObjectCreationExpressionSyntax:
+                    hasCall = true;
+                    break;
+                case TypeSyntax:
+                    hasType = true;
+                    break;
+            }
+        }
+
+        if (hasUsing)
             return "using";
-        if (ancestors.OfType<BaseTypeSyntax>().Any())
+        if (hasBase)
             return "base";
-        if (ancestors.Any(a => a.GetType().Name.Contains("Cref", StringComparison.Ordinal)))
+        if (hasCref)
             return "cref";
-        if (ancestors.OfType<InvocationExpressionSyntax>().Any()
-            || ancestors.OfType<ObjectCreationExpressionSyntax>().Any()
-            || ancestors.OfType<ImplicitObjectCreationExpressionSyntax>().Any())
+        if (hasCall)
             return "call";
         if (IsWrittenTarget(node))
             return "write";
-        if (ancestors.OfType<TypeSyntax>().Any())
+        if (hasType)
             return "type";
-
         return "read";
     }
 
@@ -319,8 +414,6 @@ internal sealed class WorkingReferenceFinder
             case IMethodSymbol method:
                 if (method.MethodKind is MethodKind.Constructor or MethodKind.StaticConstructor or MethodKind.SharedConstructor
                     or MethodKind.UserDefinedOperator or MethodKind.Conversion or MethodKind.BuiltinOperator or MethodKind.Destructor)
-                    return false;
-                if (method.IsExtensionMethod)
                     return false;
                 if (method.AssociatedSymbol is IPropertySymbol { IsIndexer: true })
                     return false;

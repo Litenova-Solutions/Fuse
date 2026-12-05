@@ -120,23 +120,28 @@ internal static class FixUsingsTransform
         if (model is null || rootNode is not CompilationUnitSyntax compilationUnit)
             return working;
         var path = root.PathOf(document.FilePath);
-        var wanted = WantedNamespaces(working, model, rootNode, conflicts, path, cancellationToken);
+        var diagnostics = model.GetDiagnostics(cancellationToken: cancellationToken);
+        var wanted = WantedNamespaces(working, model, diagnostics, rootNode, conflicts, path, cancellationToken);
         if (wanted.Count == 0)
             return working;
         var currentRoot = compilationUnit;
         var currentTree = model.SyntaxTree;
         var currentCompilation = model.Compilation;
+        var baselineErrors = ErrorCounts(diagnostics);
+        HashSet<string>? globalUsings = null;
         foreach (var name in wanted)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var updated = UsingDirectiveManager.AddUsing(currentRoot, name);
             if (ReferenceEquals(updated, currentRoot))
                 continue;
-            if (await IsGloballyImportedAsync(currentCompilation, name, cancellationToken).ConfigureAwait(false))
+            globalUsings ??= await GlobalUsingsOfAsync(currentCompilation, cancellationToken).ConfigureAwait(false);
+            if (globalUsings.Contains(name))
                 continue;
             var updatedTree = currentTree.WithRootAndOptions(updated, currentTree.Options);
             var updatedCompilation = currentCompilation.ReplaceSyntaxTree(currentTree, updatedTree);
-            var introduced = IntroducedErrors(currentCompilation, currentTree, updatedCompilation, updatedTree, cancellationToken);
+            var afterDiagnostics = updatedCompilation.GetSemanticModel(updatedTree).GetDiagnostics(cancellationToken: cancellationToken);
+            var introduced = IntroducedErrors(baselineErrors, afterDiagnostics);
             if (introduced.Count != 0)
             {
                 conflicts.Add(new RefactorConflict(
@@ -149,27 +154,29 @@ internal static class FixUsingsTransform
             currentRoot = updated;
             currentTree = updatedTree;
             currentCompilation = updatedCompilation;
+            baselineErrors = ErrorCounts(afterDiagnostics);
         }
 
         return ReferenceEquals(currentRoot, compilationUnit) ? working : working.WithDocumentSyntaxRoot(id, currentRoot);
     }
 
     /// <summary>The namespaces to add to the document, in first-seen order, with conflicts for ambiguous types.</summary>
-    /// <param name="solution">The solution that holds the other projects to search.</param>
-    /// <param name="model">The semantic model of the document.</param>
-    /// <param name="rootNode">The syntax root of the document.</param>
-    /// <param name="conflicts">Collects one conflict per type with two or more candidate namespaces.</param>
-    /// <param name="path">Canonical repository path of the document, for conflicts.</param>
-    /// <param name="cancellationToken">Stops waiting for Roslyn.</param>
-    private static List<string> WantedNamespaces(Solution solution, SemanticModel model, SyntaxNode rootNode, List<RefactorConflict> conflicts, RepoPath path, CancellationToken cancellationToken)
+    private static List<string> WantedNamespaces(
+        Solution solution,
+        SemanticModel model,
+        IReadOnlyList<Diagnostic> diagnostics,
+        SyntaxNode rootNode,
+        List<RefactorConflict> conflicts,
+        RepoPath path,
+        CancellationToken cancellationToken)
     {
         var wanted = new List<string>();
         var wantedSet = new HashSet<string>(StringComparer.Ordinal);
         var reported = new HashSet<string>(StringComparer.Ordinal);
         var compilation = model.Compilation;
-        foreach (var diagnostic in model.Compilation.GetDiagnostics(cancellationToken))
+        foreach (var diagnostic in diagnostics)
         {
-            if (!IsMissingType(diagnostic) || diagnostic.Location.SourceTree != model.SyntaxTree)
+            if (!IsMissingType(diagnostic))
                 continue;
             var token = FindToken(rootNode, diagnostic.Location.SourceSpan.Start);
             var within = EnclosingSymbol(model, token, compilation, cancellationToken);
@@ -216,12 +223,10 @@ internal static class FixUsingsTransform
         return directive.Substring(Prefix.Length, directive.Length - Prefix.Length - 1).Trim();
     }
 
-    /// <summary>True when another file of the compilation already imports the namespace globally.</summary>
-    /// <param name="compilation">The compilation that binds the file.</param>
-    /// <param name="name">Dotted namespace to look for.</param>
-    /// <param name="cancellationToken">Stops waiting for Roslyn.</param>
-    private static async Task<bool> IsGloballyImportedAsync(Compilation compilation, string name, CancellationToken cancellationToken)
+    /// <summary>Every namespace imported globally across the compilation's syntax trees.</summary>
+    private static async Task<HashSet<string>> GlobalUsingsOfAsync(Compilation compilation, CancellationToken cancellationToken)
     {
+        var globals = new HashSet<string>(StringComparer.Ordinal);
         foreach (var tree in compilation.SyntaxTrees)
         {
             var unit = await tree.GetRootAsync(cancellationToken).ConfigureAwait(false) as CompilationUnitSyntax;
@@ -231,25 +236,19 @@ internal static class FixUsingsTransform
             {
                 if (directive.GlobalKeyword.IsKind(SyntaxKind.GlobalKeyword)
                     && directive.Alias is null
-                    && string.Equals(directive.Name?.ToString(), name, StringComparison.Ordinal))
-                    return true;
+                    && directive.Name?.ToString() is { Length: > 0 } imported)
+                    globals.Add(imported);
             }
         }
 
-        return false;
+        return globals;
     }
 
-    /// <summary>The error keys the updated tree reports beyond the errors the original tree reported.</summary>
-    /// <param name="before">The compilation before the tentative edit.</param>
-    /// <param name="beforeTree">The syntax tree before the tentative edit.</param>
-    /// <param name="after">The compilation after the tentative edit.</param>
-    /// <param name="afterTree">The syntax tree after the tentative edit.</param>
-    /// <param name="cancellationToken">Stops waiting for Roslyn.</param>
-    private static List<string> IntroducedErrors(Compilation before, SyntaxTree beforeTree, Compilation after, SyntaxTree afterTree, CancellationToken cancellationToken)
+    /// <summary>The error keys <paramref name="afterDiagnostics"/> reports beyond <paramref name="baseline"/>.</summary>
+    private static List<string> IntroducedErrors(Dictionary<string, int> baseline, IReadOnlyList<Diagnostic> afterDiagnostics)
     {
-        var baseline = ErrorCounts(before.GetDiagnostics(cancellationToken), beforeTree);
         var introduced = new List<string>();
-        foreach (var (key, count) in ErrorCounts(after.GetDiagnostics(cancellationToken), afterTree))
+        foreach (var (key, count) in ErrorCounts(afterDiagnostics))
         {
             if (count > (baseline.TryGetValue(key, out var already) ? already : 0))
                 introduced.Add(key);
@@ -258,15 +257,13 @@ internal static class FixUsingsTransform
         return introduced;
     }
 
-    /// <summary>The error counts of <paramref name="tree"/>, keyed by diagnostic id and message.</summary>
-    /// <param name="diagnostics">The compilation diagnostics to count.</param>
-    /// <param name="tree">The syntax tree whose errors to count.</param>
-    private static Dictionary<string, int> ErrorCounts(IReadOnlyList<Diagnostic> diagnostics, SyntaxTree tree)
+    /// <summary>The error counts of one tree's diagnostics, keyed by diagnostic id and message.</summary>
+    private static Dictionary<string, int> ErrorCounts(IReadOnlyList<Diagnostic> diagnostics)
     {
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var diagnostic in diagnostics)
         {
-            if (diagnostic.Severity != DiagnosticSeverity.Error || diagnostic.Location.SourceTree != tree)
+            if (diagnostic.Severity != DiagnosticSeverity.Error)
                 continue;
             var key = diagnostic.Id + " " + diagnostic.GetMessage();
             counts[key] = counts.TryGetValue(key, out var count) ? count + 1 : 1;

@@ -121,12 +121,14 @@ internal sealed class SymbolLocator
             return new ResolvedSymbol.NotFound("No symbol is named by an empty qualified name.");
 
         var projects = solution.Projects.Where(p => p.Language == LanguageNames.CSharp).ToList();
+        var compilationTasks = projects.Select(p => p.GetCompilationAsync(cancellationToken)).ToArray();
+        var compilations = await Task.WhenAll(compilationTasks).ConfigureAwait(false);
         foreach (var split in TypeMemberSplits(qualified))
         {
             var matches = new List<(ISymbol Symbol, Project Project)>();
-            foreach (var project in projects)
+            for (var i = 0; i < projects.Count; i++)
             {
-                var compilation = await project.GetCompilationAsync(cancellationToken).ConfigureAwait(false);
+                var compilation = compilations[i];
                 if (compilation is null)
                     continue;
                 var type = FindType(compilation, split.TypeName);
@@ -134,11 +136,11 @@ internal sealed class SymbolLocator
                     continue;
                 if (split.MemberPath.Count == 0)
                 {
-                    matches.Add((type, project));
+                    matches.Add((type, projects[i]));
                     continue;
                 }
 
-                matches.AddRange(ResolveMemberPath(type, split.MemberPath).Select(m => (m, project)));
+                matches.AddRange(ResolveMemberPath(type, split.MemberPath).Select(m => (m, projects[i])));
             }
 
             if (matches.Count == 0)
@@ -202,16 +204,26 @@ internal sealed class SymbolLocator
     private static List<Document> DocumentsForPath(Solution solution, RepoRoot root, RepoPath path)
     {
         var documents = new List<Document>();
-        foreach (var project in solution.Projects)
+        var direct = solution.GetDocumentIdsWithFilePath(path.Absolute);
+        if (!direct.IsEmpty)
         {
-            if (project.Language != LanguageNames.CSharp)
-                continue;
-            foreach (var document in project.Documents)
+            foreach (var id in direct)
             {
-                if (document.FilePath is null)
+                if (solution.GetDocument(id) is { } doc && doc.Project.Language == LanguageNames.CSharp)
+                    documents.Add(doc);
+            }
+        }
+        else
+        {
+            foreach (var project in solution.Projects)
+            {
+                if (project.Language != LanguageNames.CSharp)
                     continue;
-                if (root.PathOf(document.FilePath) == path)
-                    documents.Add(document);
+                foreach (var document in project.Documents)
+                {
+                    if (document.FilePath is not null && path.Matches(document.FilePath))
+                        documents.Add(document);
+                }
             }
         }
 

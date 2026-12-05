@@ -16,7 +16,16 @@ internal static class NonCSharpMentionScanner
     private const int MaxMentions = 50;
 
     /// <summary>Directory names the disk walk never descends into, in any casing.</summary>
-    private static readonly string[] SkippedDirectoryNames = ["bin", "obj", ".git", "node_modules"];
+    private static readonly string[] SkippedDirectoryNames = ["bin", "obj", ".git", "node_modules", ".vs", ".agents", "TestResults"];
+
+    /// <summary>Binary file extensions skipped before opening or reading from disk.</summary>
+    private static readonly HashSet<string> BinaryExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".bmp",
+        ".dll", ".exe", ".pdb", ".nupkg", ".zip", ".gz", ".tar", ".7z",
+        ".woff", ".woff2", ".ttf", ".eot", ".pdf", ".mp4", ".mp3", ".wav",
+        ".bin", ".dat", ".snk", ".pfx", ".cache", ".suo", ".sqlite", ".db",
+    };
 
     /// <summary>
     /// Scans additional documents and non-C# text files for exact matches of the search terms. Each advisory reads
@@ -59,32 +68,57 @@ internal static class NonCSharpMentionScanner
         foreach (var absolute in EnumerateFiles(root, cancellationToken))
             candidates.Add((absolute.Relative, absolute.Absolute, null));
         candidates.Sort((left, right) => string.Compare(left.Relative, right.Relative, StringComparison.Ordinal));
-        var mentions = new List<string>(MaxMentions);
-        foreach (var (relative, absolute, document) in candidates)
+        var deduped = new List<(string Relative, string? Absolute, TextDocument? Document)>(candidates.Count);
+        foreach (var item in candidates)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (mentions.Count >= MaxMentions)
-                break;
-            if (document is not null)
+            if (item.Document is not null)
             {
-                var content = (await document.GetTextAsync(cancellationToken).ConfigureAwait(false)).ToString();
-                if (content.Length * 2L > MaxFileBytes || ContainsNull(content))
-                    continue;
-                var line = FirstMatchingLine(content, terms);
-                if (line > 0)
-                    mentions.Add(relative + ":" + line.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                deduped.Add(item);
                 continue;
             }
 
-            if (absolute is null || !scanned.Add(root.PathOf(absolute)))
-                continue;
-            var advisory = await ScanFileAsync(absolute, terms, cancellationToken).ConfigureAwait(false);
-            if (advisory is not null)
-                mentions.Add(relative + ":" + advisory.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            if (item.Absolute is not null && scanned.Add(root.PathOf(item.Absolute)))
+                deduped.Add(item);
         }
 
-        mentions.Sort(StringComparer.Ordinal);
-        return mentions.Count > MaxMentions ? mentions[..MaxMentions] : mentions;
+        const int chunkSize = 64;
+        var mentions = new List<string>(MaxMentions);
+        for (var offset = 0; offset < deduped.Count && mentions.Count < MaxMentions; offset += chunkSize)
+        {
+            var count = Math.Min(chunkSize, deduped.Count - offset);
+            var slots = new string?[count];
+            await Parallel.ForEachAsync(
+                Enumerable.Range(0, count),
+                new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = cancellationToken },
+                async (i, ct) =>
+                {
+                    var item = deduped[offset + i];
+                    if (item.Document is not null)
+                    {
+                        var content = (await item.Document.GetTextAsync(ct).ConfigureAwait(false)).ToString();
+                        if (content.Length * 2L > MaxFileBytes || ContainsNull(content))
+                            return;
+                        var line = FirstMatchingLine(content, terms);
+                        if (line > 0)
+                            slots[i] = item.Relative + ":" + line.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                        return;
+                    }
+
+                    if (item.Absolute is null)
+                        return;
+                    var advisory = await ScanFileAsync(item.Absolute, terms, ct).ConfigureAwait(false);
+                    if (advisory is not null)
+                        slots[i] = item.Relative + ":" + advisory.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                }).ConfigureAwait(false);
+
+            for (var i = 0; i < count && mentions.Count < MaxMentions; i++)
+            {
+                if (slots[i] is { } hit)
+                    mentions.Add(hit);
+            }
+        }
+
+        return mentions;
     }
 
     /// <summary>True when the repository-relative path lies in a skipped directory or is a skipped entry itself.</summary>
@@ -148,7 +182,11 @@ internal static class NonCSharpMentionScanner
                         continue;
                     if (entry.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
                         continue;
-                    if (new FileInfo(entry).Length > MaxFileBytes)
+                    var extension = Path.GetExtension(entry);
+                    if (extension.Length > 0 && BinaryExtensions.Contains(extension))
+                        continue;
+                    var length = new FileInfo(entry).Length;
+                    if (length == 0 || length > MaxFileBytes)
                         continue;
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)

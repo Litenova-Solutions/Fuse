@@ -6,8 +6,12 @@ using Fuse.Dotnet.Build;
 using Fuse.Dotnet.Processes;
 using Fuse.Failures;
 using Fuse.Operations.Build.Admission;
+using Fuse.Operations.Session;
 using Fuse.Operations.Test;
 using Fuse.Paths;
+using Fuse.Protocol.Analysis;
+using Fuse.Protocol.Requests;
+using Fuse.Protocol.Swarm;
 using Fuse.Telemetry;
 using Fuse.Repo.Tracking;
 namespace Fuse.Operations.Build;
@@ -41,6 +45,22 @@ internal static partial class BuildOperation
     /// <summary>At most this many lock files the refresh line names; the rest are only counted.</summary>
     internal const int MaxLockFilesShown = 10;
 
+    /// <summary>The mode in a build verification report when the engine verified the build with warm Roslyn emit and no MSBuild ran.</summary>
+    internal const string ModeRoslynVirtual = "roslyn-virtual";
+
+    /// <summary>The mode in a build verification report when the engine coalesced concurrent builds into one real MSBuild invocation.</summary>
+    internal const string ModeCoalescedMsBuild = "coalesced-msbuild";
+
+    /// <summary>The stamp at the end of the summary when the engine verified the build without MSBuild.</summary>
+    internal const string RoslynVirtualStamp = " (via Roslyn without MSBuild)";
+
+    /// <summary>How long a build verification query waits for the engine, retries included; a coalesced build can take as long as a local one.</summary>
+    internal static readonly TimeSpan VerifyBuildTimeout = TimeSpan.FromMinutes(10);
+
+    /// <summary>Sends one <see cref="EngineRequest.VerifyBuild"/> to the repository's engine; a test replaces it to answer without an engine.</summary>
+    internal static Func<RepoRoot, EngineRequest, TimeSpan, CancellationToken, Task<EngineResponse>> VerifyBuildTransport { get; set; } =
+        (root, request, timeout, cancellationToken) => EngineClient.SendAsync(root, request, timeout, cancellationToken, BusyNotice.For());
+
     public static Task<OperationResult> RunAsync(RepoRoot? root, string workingDirectory, IReadOnlyList<string> arguments, CancellationToken cancellationToken) =>
         RunAsync(root, workingDirectory, arguments, BuildOptions.Default, cancellationToken);
 
@@ -51,11 +71,23 @@ internal static partial class BuildOperation
     {
         var (filteredArgs, hasParallelFlag) = StripParallelArtifactsFlag(arguments);
         parallelArtifacts |= hasParallelFlag;
+        // <c>--msbuild</c> normally arrives on the options from <see cref="BuildArguments.ToOptions"/>; a caller that
+        // hands the raw tokens to this method gets the same reading, and the token never reaches dotnet build.
+        var (buildArgs, hasMsBuildFlag) = StripMsBuildFlag(filteredArgs);
+        var verifyOptions = options with { ForceMsBuild = options.ForceMsBuild || hasMsBuildFlag };
 
         // The arguments are the user's, unchanged, so an implicit restore still happens: an agent that has just added a
         // package reference and then builds needs it. Fuse adds the lock and leaves the command as it is.
         if (root is null)
-            return await BuildAsync(workingDirectory, workingDirectory, Path.GetTempPath(), filteredArgs, options, null, includeTreeStamp: false, filteredArgs, cancellationToken).ConfigureAwait(false);
+            return await BuildAsync(workingDirectory, workingDirectory, Path.GetTempPath(), buildArgs, options, null, includeTreeStamp: false, buildArgs, cancellationToken).ConfigureAwait(false);
+
+        // A worker build the hook rewrote, or an isolated parallel build, over named projects with no custom MSBuild
+        // switches asks the engine to verify it first. An answer it can print returns here, before any local lock or
+        // admission slot; every other answer falls through to the local build below, keeping any fallback report so
+        // an isolated leaf build can seed unchanged upstream outputs.
+        var (verified, verifyReport) = await QueryVerifyBuildAsync(root, workingDirectory, buildArgs, verifyOptions, parallelArtifacts, includeTreeStamp, cancellationToken).ConfigureAwait(false);
+        if (verified is not null)
+            return verified;
 
         using var buildLock = parallelArtifacts
             ? BuildLock.AcquireForProjectsForClient(root, [], parallelArtifacts: true)
@@ -69,11 +101,22 @@ internal static partial class BuildOperation
             return refusal;
         if (admission?.Reason is { } admissionReason)
             Console.Error.WriteLine($"fuse: running without a machine-wide build admission slot: {admissionReason}");
-        var effectiveArgs = WithArtifactsPath(filteredArgs, buildLock.ArtifactsPath);
+        var effectiveArgs = WithArtifactsPath(buildArgs, buildLock.ArtifactsPath);
+        if (buildLock.ArtifactsPath is not null)
+        {
+            var leafTargets = CsprojTargets(buildArgs, workingDirectory);
+            if (leafTargets.Count == 1)
+            {
+                var upstream = ArtifactSeeder.DiscoverUpstreamProjects(leafTargets[0], buildLock.ArtifactsPath, effectiveArgs);
+                var seed = ArtifactSeeder.TrySeedForVerifyReport(buildLock.ArtifactsPath, leafTargets, effectiveArgs, verifyReport, upstream);
+                effectiveArgs = seed.Arguments;
+            }
+        }
+
         if (admission is not null)
             effectiveArgs = BuildAdmissionGate.ApplyNodeArguments(effectiveArgs, admission.Budget);
         var launchOptions = admission is null ? null : BuildAdmissionGate.LaunchOptions(admission.Budget);
-        return await BuildAsync(workingDirectory, root.Path, root.StateDirectory, effectiveArgs, options, root, includeTreeStamp, filteredArgs, cancellationToken, launchOptions).ConfigureAwait(false);
+        return await BuildAsync(workingDirectory, root.Path, root.StateDirectory, effectiveArgs, options, root, includeTreeStamp, buildArgs, cancellationToken, launchOptions).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -221,6 +264,205 @@ internal static partial class BuildOperation
         if (artifactsPath is null || arguments.Any(a => a == "--artifacts-path" || a.StartsWith("--artifacts-path=", StringComparison.Ordinal)))
             return arguments;
         return [.. arguments, "--artifacts-path", artifactsPath];
+    }
+
+    /// <summary><paramref name="arguments"/> without any <c>--msbuild</c> token, which is Fuse's own and never reaches <c>dotnet build</c>, and whether one was named.</summary>
+    internal static (IReadOnlyList<string> Filtered, bool ForceMsBuild) StripMsBuildFlag(IReadOnlyList<string> arguments)
+    {
+        var forced = false;
+        var filtered = new List<string>(arguments.Count);
+        foreach (var arg in arguments)
+        {
+            if (arg == "--msbuild")
+                forced = true;
+            else
+                filtered.Add(arg);
+        }
+
+        return (filtered, forced);
+    }
+
+    /// <summary>
+    ///     The <c>.csproj</c> files <paramref name="arguments"/> names as targets, as absolute paths in first-named
+    ///     order: every token that is not a switch, ends with <c>.csproj</c>, and comes before a <c>--</c> separator.
+    ///     A switch value such as <c>-p:Out=App.csproj</c> is not a target because it starts with a dash.
+    /// </summary>
+    /// <param name="arguments">The arguments for <c>dotnet build</c>, with Fuse's own flags already stripped.</param>
+    /// <param name="workingDirectory">Where relative project paths resolve.</param>
+    internal static IReadOnlyList<string> CsprojTargets(IReadOnlyList<string> arguments, string workingDirectory)
+    {
+        var targets = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var token in arguments)
+        {
+            if (token == "--")
+                break;
+            if (token.StartsWith('-') || !token.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+                continue;
+            string absolute;
+            try
+            {
+                absolute = Path.GetFullPath(token, workingDirectory);
+            }
+            catch (Exception e) when (e is ArgumentException or NotSupportedException or IOException or PathTooLongException)
+            {
+                continue;
+            }
+
+            if (seen.Add(absolute))
+                targets.Add(absolute);
+        }
+
+        return targets;
+    }
+
+    /// <summary>True when <paramref name="arguments"/> holds a switch that pins the build to a configuration, framework, target, property, or a non-incremental run, which warm Roslyn verification cannot honor.</summary>
+    /// <param name="arguments">The arguments for <c>dotnet build</c>, with Fuse's own flags already stripped.</param>
+    internal static bool HasCustomMsBuildSwitch(IReadOnlyList<string> arguments) => arguments.Any(IsCustomMsBuildSwitch);
+
+    /// <summary>
+    ///     True when <paramref name="token"/> is one of those switches: <c>-p</c>, <c>-t</c>, <c>-c</c>, or <c>-f</c> in
+    ///     single-dash form (alone, with a <c>:</c> value, or, for <c>-c</c> and <c>-f</c>, glued to its value), and
+    ///     <c>--property</c>, <c>--target</c>, <c>--configuration</c>, <c>--framework</c>, or <c>--no-incremental</c> in
+    ///     long form, with a value after <c>=</c> or <c>:</c> when it takes one. The logger-parameter switches
+    ///     <c>-clp</c> and <c>-flp</c> are not custom: they only shape console output, which the compact answer replaces
+    ///     anyway.
+    /// </summary>
+    private static bool IsCustomMsBuildSwitch(string token)
+    {
+        if (token.Length < 2 || token[0] != '-')
+            return false;
+        if (token.StartsWith("--", StringComparison.Ordinal))
+        {
+            var name = token[2..];
+            var separator = name.IndexOfAny(['=', ':']);
+            var bare = separator < 0 ? name : name[..separator];
+            return bare.Equals("no-incremental", StringComparison.OrdinalIgnoreCase)
+                || bare.Equals("configuration", StringComparison.OrdinalIgnoreCase)
+                || bare.Equals("framework", StringComparison.OrdinalIgnoreCase)
+                || bare.Equals("property", StringComparison.OrdinalIgnoreCase)
+                || bare.Equals("target", StringComparison.OrdinalIgnoreCase);
+        }
+
+        if (token.StartsWith("-clp", StringComparison.OrdinalIgnoreCase) || token.StartsWith("-flp", StringComparison.OrdinalIgnoreCase))
+            return false;
+        var letter = char.ToLowerInvariant(token[1]);
+        return letter switch
+        {
+            // -p and -t take a ':' value (-p:Version=1, -t:Rebuild) or stand alone before their value; -property and
+            // -target are their single-dash long spellings.
+            'p' or 't' => token.Length == 2
+                || token[2] == ':'
+                || token.StartsWith("-property", StringComparison.OrdinalIgnoreCase)
+                || token.StartsWith("-target", StringComparison.OrdinalIgnoreCase),
+            // -c and -f stand alone before their value (-c Release) or carry it glued or after a ':' (-cRelease).
+            'c' or 'f' => true,
+            _ => false,
+        };
+    }
+
+    /// <summary>
+    ///     True when a build should ask the engine to verify it before any local <c>dotnet build</c>: the hook rewrote
+    ///     the command (<paramref name="fromRewrite"/>) or the build is isolated for parallel workers
+    ///     (<paramref name="parallelArtifacts"/>), <paramref name="arguments"/> names at least one <c>.csproj</c>
+    ///     target, and no custom MSBuild switch pins the build. <c>--msbuild</c> does not change candidacy; it rides
+    ///     on the request so the engine answers with coalesced MSBuild or not at all.
+    /// </summary>
+    /// <param name="arguments">The arguments for <c>dotnet build</c>, with Fuse's own flags already stripped.</param>
+    /// <param name="workingDirectory">Where relative project paths resolve.</param>
+    /// <param name="fromRewrite">True when the pre-shell hook rewrote the command.</param>
+    /// <param name="parallelArtifacts">True to isolate MSBuild output under the state directory.</param>
+    internal static bool IsVerifyBuildCandidate(IReadOnlyList<string> arguments, string workingDirectory, bool fromRewrite, bool parallelArtifacts) =>
+        (fromRewrite || parallelArtifacts) && !HasCustomMsBuildSwitch(arguments) && CsprojTargets(arguments, workingDirectory).Count > 0;
+
+    /// <summary>
+    ///     The engine-verified answer for a candidate build, or null when the build should run locally: not a
+    ///     candidate, the engine did not answer with a build verification, the engine declined in its report, the
+    ///     mode is neither warm Roslyn nor coalesced MSBuild, or <c>--msbuild</c> was forced and the engine answered
+    ///     with Roslyn anyway. A transport that cannot reach the engine also falls through, so an engine outage
+    ///     becomes a local build instead of a refusal.
+    /// </summary>
+    /// <param name="root">The repository whose engine verifies the build.</param>
+    /// <param name="workingDirectory">Where relative project paths resolve.</param>
+    /// <param name="arguments">The arguments for <c>dotnet build</c>, with Fuse's own flags already stripped.</param>
+    /// <param name="options">How many errors to print, in what form, and whether the warnings are listed; the invocation flags ride along.</param>
+    /// <param name="parallelArtifacts">True to isolate MSBuild output under the state directory.</param>
+    /// <param name="includeTreeStamp">True to stamp the summary and the results file with the tree the engine verified.</param>
+    /// <param name="cancellationToken">Cancels the wait for the engine's answer.</param>
+    internal static async Task<OperationResult?> TryVerifyBuildAsync(RepoRoot root, string workingDirectory, IReadOnlyList<string> arguments, BuildOptions options, bool parallelArtifacts, bool includeTreeStamp, CancellationToken cancellationToken) =>
+        (await QueryVerifyBuildAsync(root, workingDirectory, arguments, options, parallelArtifacts, includeTreeStamp, cancellationToken).ConfigureAwait(false)).Result;
+
+    internal static async Task<(OperationResult? Result, BuildVerifyReport? Report)> QueryVerifyBuildAsync(RepoRoot root, string workingDirectory, IReadOnlyList<string> arguments, BuildOptions options, bool parallelArtifacts, bool includeTreeStamp, CancellationToken cancellationToken)
+    {
+        if (!IsVerifyBuildCandidate(arguments, workingDirectory, options.FromRewrite, parallelArtifacts))
+            return (null, null);
+        var projects = CsprojTargets(arguments, workingDirectory);
+        var request = new EngineRequest.VerifyBuild(new BuildVerifyRequest(
+            [.. projects],
+            SessionOperation.EnvironmentSession,
+            IncludeWarnings: options.ListWarnings,
+            ForceMsBuild: options.ForceMsBuild));
+        EngineResponse response;
+        try
+        {
+            response = await VerifyBuildTransport(root, request, VerifyBuildTimeout, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception e) when (e is IOException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            return (null, null);
+        }
+
+        if (response is not EngineResponse.BuildVerified { Report: { } report })
+            return (null, null);
+        if (!report.Eligible)
+            return (null, report);
+        var isRoslynVirtual = string.Equals(report.Mode, ModeRoslynVirtual, StringComparison.Ordinal);
+        var isCoalesced = string.Equals(report.Mode, ModeCoalescedMsBuild, StringComparison.Ordinal);
+        if (!isRoslynVirtual && !isCoalesced)
+            return (null, report);
+        // A forced real build never takes a Roslyn answer: the coalesced answer is still real MSBuild, in the engine.
+        if (isRoslynVirtual && options.ForceMsBuild)
+            return (null, report);
+        return (RenderVerified(root, report, options, includeTreeStamp, arguments), report);
+    }
+
+    /// <summary>
+    ///     The standard compact build answer for a report the engine verified: the errors and listed warnings render
+    ///     through the same core a local build renders through, the results file holds every error, the summary
+    ///     carries the verified tree when the caller stamps, and a Roslyn answer ends with <see cref="RoslynVirtualStamp"/>.
+    /// </summary>
+    /// <param name="root">The repository the errors print relative to.</param>
+    /// <param name="report">The engine's verification report.</param>
+    /// <param name="options">How many errors to print, in what form, and whether the warnings are listed.</param>
+    /// <param name="includeTreeStamp">True to stamp the summary and the results file with the tree the report names.</param>
+    /// <param name="passthrough">The arguments for <c>dotnet build</c>, unchanged, for the <c>--all-errors</c> hint.</param>
+    internal static OperationResult RenderVerified(RepoRoot root, BuildVerifyReport report, BuildOptions options, bool includeTreeStamp, IReadOnlyList<string> passthrough)
+    {
+        var diagnostics = report.Errors
+            .Select(item => new BuildDiagnostic(
+                item.File,
+                item.Line > 0 ? item.Line : null,
+                item.Line > 0 ? item.Column : null,
+                item.Code,
+                item.Message))
+            .ToList();
+        var warnings = report.Warnings
+            .Select(item => new BuildWarning(item.File, item.Line, item.Column, item.Code, item.Message))
+            .ToList();
+        var listed = options.ListWarnings ? BuildRenderer.ListedWarnings(warnings, diagnostics) : [];
+        var warningsCount = Math.Max(report.WarningCount, warnings.Count);
+        var treeStamp = includeTreeStamp && report.TreeHash is { Length: > 0 } hash ? TreeStamp.SummaryPart(hash, report.TreeFiles) : null;
+        var resultsPath = BuildResultsFile.WriteBuild(root, diagnostics, warnings, options.Json, treeStamp);
+        var exitCode = report.Succeeded && diagnostics.Count == 0 ? 0 : 1;
+        var rendered = BuildRenderer.RenderCore(
+            root.Path, diagnostics, [], listed, warningsCount, null, exitCode, "", report.ElapsedMs / 1000.0, "build", options, resultsPath, treeStamp, diagnostics.Count, null, passthrough);
+        return string.Equals(report.Mode, ModeRoslynVirtual, StringComparison.Ordinal)
+            ? rendered with { Text = rendered.Text + RoslynVirtualStamp }
+            : rendered;
     }
 
     /// <summary>

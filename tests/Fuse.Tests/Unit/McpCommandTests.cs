@@ -53,8 +53,8 @@ public class McpCommandTests
     }
 
     [Theory]
-    [InlineData("""{}""", "fuse: mode takes \"outline\" or \"refs\"; give one to choose what fuse_inspect reads")]
-    [InlineData("""{"mode":"watch"}""", "fuse: mode takes \"outline\" or \"refs\", not \"watch\"")]
+    [InlineData("""{}""", "fuse: mode takes \"outline\", \"refs\", \"brief\" or \"partition\"; give one to choose what fuse_inspect reads")]
+    [InlineData("""{"mode":"watch"}""", "fuse: mode takes \"outline\", \"refs\", \"brief\" or \"partition\", not \"watch\"")]
     public async Task An_inspect_call_without_a_known_mode_is_an_error(string arguments, string text)
     {
         using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string> { ["Lib/Lib.csproj"] = "<Project />" });
@@ -66,8 +66,8 @@ public class McpCommandTests
     }
 
     [Theory]
-    [InlineData("""{}""", "fuse: operation takes \"rename\", \"move\", \"adjust_namespaces\", \"fix_usings\" or \"batch\"; give one to choose what fuse_refactor plans")]
-    [InlineData("""{"operation":"split"}""", "fuse: operation takes \"rename\", \"move\", \"adjust_namespaces\", \"fix_usings\" or \"batch\", not \"split\"")]
+    [InlineData("""{}""", "fuse: operation takes \"rename\", \"move\", \"adjust_namespaces\", \"fix_usings\", \"batch\" or \"autofix\"; give one to choose what fuse_refactor plans")]
+    [InlineData("""{"operation":"split"}""", "fuse: operation takes \"rename\", \"move\", \"adjust_namespaces\", \"fix_usings\", \"batch\" or \"autofix\", not \"split\"")]
     public async Task A_refactor_call_without_a_known_operation_is_an_error(string arguments, string text)
     {
         using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string> { ["Lib/Lib.csproj"] = "<Project />" });

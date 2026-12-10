@@ -9,13 +9,14 @@ using Fuse.Protocol.Analysis;
 using Fuse.Protocol.Navigation;
 using Fuse.Protocol.Refactor;
 using Fuse.Protocol.Requests;
+using Fuse.Protocol.Swarm;
 namespace Fuse.Mcp;
 
 /// <summary>
-///     <c>fuse_refactor</c>: the MCP tool that plans a semantic refactoring in the engine and previews it, or applies
-///     it to the working tree when <c>apply</c> is true. It reads the tool's JSON arguments as the command line reads
-///     its tokens, so the text and the refusals are the command's. A plan is applied only when it is clean;
-///     <c>allow_errors</c> is never read over MCP.
+///     <c>fuse_refactor</c>: the MCP tool that plans a semantic refactoring or a deterministic auto-fix in the
+///     engine and previews it, or applies it to the working tree when <c>apply</c> is true. It reads the tool's
+///     JSON arguments as the command line reads its tokens, so the text and the refusals are the command's. A plan
+///     is applied only when it is clean; <c>allow_errors</c> is never read over MCP.
 /// </summary>
 internal static class McpRefactorHandler
 {
@@ -71,10 +72,12 @@ internal static class McpRefactorHandler
                 }
 
                 break;
+            case "autofix":
+                return await AutoFixAsync(arguments, root, diff, apply, cancellationToken).ConfigureAwait(false);
             case null:
-                return Refused("fuse: operation takes \"rename\", \"move\", \"adjust_namespaces\", \"fix_usings\" or \"batch\"; give one to choose what fuse_refactor plans");
+                return Refused("fuse: operation takes \"rename\", \"move\", \"adjust_namespaces\", \"fix_usings\", \"batch\" or \"autofix\"; give one to choose what fuse_refactor plans");
             default:
-                return Refused($"fuse: operation takes \"rename\", \"move\", \"adjust_namespaces\", \"fix_usings\" or \"batch\", not \"{operation}\"");
+                return Refused($"fuse: operation takes \"rename\", \"move\", \"adjust_namespaces\", \"fix_usings\", \"batch\" or \"autofix\", not \"{operation}\"");
         }
 
         // The session in the environment names the caller for conflict checks, and the apply credits its paths
@@ -88,6 +91,54 @@ internal static class McpRefactorHandler
         if (apply)
             return RefactorOperation.Applied(root, planned.Plan, allowErrors: false, json: false, includeDiff: diff);
         return RefactorOperation.Preview(planned.Plan, diff);
+    }
+
+    /// <summary>
+    ///     Answers an <c>autofix</c> call as <c>fuse fix</c> answers: the engine plans deterministic auto-fixes for
+    ///     the named paths, or for the session's files when none are named, and the call previews the plan or
+    ///     applies it when <c>apply</c> is true. The <c>session</c> argument names the session, or the session in
+    ///     the environment names the caller when the call names none.
+    /// </summary>
+    /// <param name="arguments">The tool call's JSON arguments.</param>
+    /// <param name="root">The repository the engine plans in and the apply writes to.</param>
+    /// <param name="diff">True to carry the unified diff after the summary.</param>
+    /// <param name="apply">True to write a clean plan to the working tree instead of previewing it.</param>
+    /// <param name="cancellationToken">Cancels the wait for the plan.</param>
+    /// <returns>The preview, the applied summary, or the refusal that names the arguments it cannot read.</returns>
+    private static async Task<OperationResult> AutoFixAsync(
+        IReadOnlyDictionary<string, JsonElement> arguments,
+        RepoRoot root,
+        bool diff,
+        bool apply,
+        CancellationToken cancellationToken)
+    {
+        string? session;
+        if (arguments.TryGetValue("session", out var named) && named.ValueKind != JsonValueKind.Null)
+        {
+            if (named.ValueKind != JsonValueKind.String)
+                return Refused("fuse: session takes a session name");
+            session = named.GetString();
+        }
+        else
+        {
+            session = SessionOperation.EnvironmentSession;
+        }
+
+        switch (PathsArgument(arguments, root))
+        {
+            case ParseResult<List<string>>.Refused refused:
+                return Refused(refused.Message);
+            case ParseResult<List<string>>.Parsed paths:
+                var request = new EngineRequest.PlanAutoFix(new AutoFixRequest(session, [.. paths.Value], diff));
+                var response = await EngineClient.SendAsync(root, request, PlanTimeout, cancellationToken).ConfigureAwait(false);
+                if (response is not EngineResponse.RefactorPlanned planned)
+                    return OperationResult.Unanswered(response, "auto-fix plan");
+                if (apply)
+                    return RefactorOperation.Applied(root, planned.Plan, allowErrors: false, json: false, includeDiff: diff);
+                return RefactorOperation.Preview(planned.Plan, diff);
+            default:
+                throw new UnreachableException("a paths parse result is parsed or refused");
+        }
     }
 
     /// <summary>

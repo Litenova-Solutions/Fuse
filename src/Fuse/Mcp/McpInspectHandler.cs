@@ -1,14 +1,19 @@
 using System.Diagnostics;
+using System.Text;
 using System.Text.Json;
+using Fuse.Client;
 using Fuse.Operations;
 using Fuse.Operations.Navigation;
 using Fuse.Paths;
+using Fuse.Protocol.Analysis;
+using Fuse.Protocol.Requests;
+using Fuse.Protocol.Swarm;
 namespace Fuse.Mcp;
 
 /// <summary>
-///     <c>fuse_inspect</c>: the MCP tool that answers <c>fuse outline</c> or <c>fuse refs</c> from one call, chosen by
-///     its <c>mode</c>. It reads the tool's JSON arguments as the command line reads its tokens, so the text and the
-///     refusals are the command's.
+///     <c>fuse_inspect</c>: the MCP tool that answers <c>fuse outline</c>, <c>fuse refs</c>, <c>fuse brief</c> or
+///     <c>fuse partition</c> from one call, chosen by its <c>mode</c>. It reads the tool's JSON arguments as the
+///     command line reads its tokens, so the text and the refusals are the command's.
 /// </summary>
 internal static class McpInspectHandler
 {
@@ -17,6 +22,30 @@ internal static class McpInspectHandler
 
     /// <summary>The <c>mode</c> that finds a symbol's definitions, implementations, and references.</summary>
     private const string RefsMode = "refs";
+
+    /// <summary>The <c>mode</c> that builds a context brief for a worker slice.</summary>
+    private const string BriefMode = "brief";
+
+    /// <summary>The <c>mode</c> that partitions files into conflict-free parallel worker slices.</summary>
+    private const string PartitionMode = "partition";
+
+    /// <summary>The smallest byte budget a brief takes, as <c>fuse brief --budget</c> takes it.</summary>
+    private const int MinBudgetBytes = 2048;
+
+    /// <summary>The largest byte budget a brief takes, as <c>fuse brief --budget</c> takes it.</summary>
+    private const int MaxBudgetBytes = 131072;
+
+    /// <summary>The byte budget a brief takes when the call names none.</summary>
+    private const int DefaultBudgetBytes = 16384;
+
+    /// <summary>The largest worker count a partition takes, as <c>fuse partition --workers</c> takes it.</summary>
+    private const int MaxWorkers = 64;
+
+    /// <summary>The worker count a partition takes when the call names none.</summary>
+    private const int DefaultWorkers = 8;
+
+    /// <summary>How long a brief or a partition waits for the engine before the call reports it did not answer.</summary>
+    private static readonly TimeSpan SwarmTimeout = TimeSpan.FromMinutes(5);
 
     /// <summary>Answers one <c>fuse_inspect</c> call for the repository at <paramref name="root"/>.</summary>
     /// <param name="arguments">The tool call's JSON arguments, keyed by name.</param>
@@ -35,8 +64,10 @@ internal static class McpInspectHandler
         {
             OutlineMode => await OutlineAsync(arguments, root, cancellationToken).ConfigureAwait(false),
             RefsMode => await RefsAsync(arguments, root, cancellationToken).ConfigureAwait(false),
-            null => Refused("fuse: mode takes \"outline\" or \"refs\"; give one to choose what fuse_inspect reads"),
-            _ => Refused($"fuse: mode takes \"outline\" or \"refs\", not \"{mode}\""),
+            BriefMode => await BriefAsync(arguments, root, cancellationToken).ConfigureAwait(false),
+            PartitionMode => await PartitionAsync(arguments, root, cancellationToken).ConfigureAwait(false),
+            null => Refused("fuse: mode takes \"outline\", \"refs\", \"brief\" or \"partition\"; give one to choose what fuse_inspect reads"),
+            _ => Refused($"fuse: mode takes \"outline\", \"refs\", \"brief\" or \"partition\", not \"{mode}\""),
         };
     }
 
@@ -124,6 +155,226 @@ internal static class McpInspectHandler
             ParseResult<RefsArguments>.Refused refused => Refused(refused.Message),
             _ => throw new UnreachableException("a refs parse result is parsed or refused"),
         };
+    }
+
+    /// <summary>
+    ///     Maps a brief call to <c>fuse brief</c>: the paths and the optional byte budget become the command's
+    ///     request, and each path is read from the repository root, as the outline tool reads a relative one.
+    /// </summary>
+    /// <param name="arguments">The tool call's JSON arguments.</param>
+    /// <param name="root">The repository whose engine answers.</param>
+    /// <param name="cancellationToken">Cancels the brief.</param>
+    /// <returns>The brief text, or the refusal that names the arguments Fuse cannot read.</returns>
+    private static async Task<OperationResult> BriefAsync(
+        IReadOnlyDictionary<string, JsonElement> arguments,
+        RepoRoot root,
+        CancellationToken cancellationToken)
+    {
+        switch (PathsArgument(arguments, root, BriefMode))
+        {
+            case ParseResult<List<string>>.Refused refused:
+                return Refused(refused.Message);
+            case ParseResult<List<string>>.Parsed paths when paths.Value.Count == 0:
+                return Refused("fuse: brief takes paths, an array of the files, directories, or glob patterns the worker slice owns");
+            case ParseResult<List<string>>.Parsed paths:
+                switch (CountArgument(arguments, "budget", DefaultBudgetBytes))
+                {
+                    case ParseResult<int>.Refused refused:
+                        return Refused(refused.Message);
+                    case ParseResult<int>.Parsed budget when budget.Value < MinBudgetBytes || budget.Value > MaxBudgetBytes:
+                        return Refused($"fuse: budget takes a byte count of {MinBudgetBytes} to {MaxBudgetBytes}");
+                    case ParseResult<int>.Parsed budget:
+                        var request = new EngineRequest.ContextBrief(new BriefRequest([.. paths.Value], budget.Value));
+                        var response = await EngineClient.SendAsync(root, request, SwarmTimeout, cancellationToken).ConfigureAwait(false);
+                        return response is EngineResponse.BriefAnswered answered
+                            ? new OperationResult(Outcome.Clean, RenderBrief(answered.Report))
+                            : OperationResult.Unanswered(response, "brief report");
+                    default:
+                        throw new UnreachableException("a budget parse result is parsed or refused");
+                }
+            default:
+                throw new UnreachableException("a paths parse result is parsed or refused");
+        }
+    }
+
+    /// <summary>
+    ///     Maps a partition call to <c>fuse partition</c>: the optional paths and worker count become the command's
+    ///     request, and each path is read from the repository root, as the outline tool reads a relative one.
+    /// </summary>
+    /// <param name="arguments">The tool call's JSON arguments.</param>
+    /// <param name="root">The repository whose engine answers.</param>
+    /// <param name="cancellationToken">Cancels the partition.</param>
+    /// <returns>The partition text, or the refusal that names the arguments Fuse cannot read.</returns>
+    private static async Task<OperationResult> PartitionAsync(
+        IReadOnlyDictionary<string, JsonElement> arguments,
+        RepoRoot root,
+        CancellationToken cancellationToken)
+    {
+        switch (PathsArgument(arguments, root, PartitionMode))
+        {
+            case ParseResult<List<string>>.Refused refused:
+                return Refused(refused.Message);
+            case ParseResult<List<string>>.Parsed paths:
+                switch (CountArgument(arguments, "workers", DefaultWorkers))
+                {
+                    case ParseResult<int>.Refused refused:
+                        return Refused(refused.Message);
+                    case ParseResult<int>.Parsed workers when workers.Value < 1 || workers.Value > MaxWorkers:
+                        return Refused($"fuse: workers takes a count of 1 to {MaxWorkers}");
+                    case ParseResult<int>.Parsed workers:
+                        var request = new EngineRequest.Partition(new PartitionRequest([.. paths.Value], workers.Value));
+                        var response = await EngineClient.SendAsync(root, request, SwarmTimeout, cancellationToken).ConfigureAwait(false);
+                        return response is EngineResponse.PartitionAnswered answered
+                            ? new OperationResult(Outcome.Clean, RenderPartition(answered.Report))
+                            : OperationResult.Unanswered(response, "partition report");
+                    default:
+                        throw new UnreachableException("a workers parse result is parsed or refused");
+                }
+            default:
+                throw new UnreachableException("a paths parse result is parsed or refused");
+        }
+    }
+
+    /// <summary>Renders a <see cref="BriefReport"/> as the text a worker reads: its budget, its files and projects, its guards, its referenced symbols, and its test fixtures.</summary>
+    /// <param name="report">The brief the engine answered with.</param>
+    /// <returns>The brief text, without a trailing newline.</returns>
+    private static string RenderBrief(BriefReport report)
+    {
+        var text = new StringBuilder();
+        text.Append("brief: ").Append(report.UsedBytes).Append(" of ").Append(report.BudgetBytes).Append(" bytes");
+        if (report.Truncated)
+            text.Append(" (truncated)");
+        AppendList(text, "owned files", report.OwnedFiles);
+        AppendList(text, "owning projects", report.OwningProjects);
+        AppendList(text, "project references", report.ProjectReferences);
+        AppendList(text, "active guards", report.ActiveGuards);
+        if (report.ReferencedSymbols.Length > 0)
+        {
+            text.Append('\n').Append("referenced symbols:");
+            foreach (var symbol in report.ReferencedSymbols)
+            {
+                text.Append('\n').Append("- ").Append(symbol.Symbol);
+                if (symbol.Project.Length > 0)
+                    text.Append(" (").Append(symbol.Project).Append(')');
+                text.Append(", ").Append(symbol.ReferenceCount).Append(" references");
+                foreach (var member in symbol.Members)
+                    text.Append('\n').Append("  ").Append(member);
+            }
+        }
+
+        if (report.TestFixtures.Length > 0)
+        {
+            text.Append('\n').Append("test fixtures:");
+            foreach (var fixture in report.TestFixtures)
+            {
+                text.Append('\n').Append("- ").Append(fixture.TypeName);
+                if (fixture.Project.Length > 0)
+                    text.Append(" (").Append(fixture.Project).Append(')');
+                if (fixture.File.Length > 0)
+                    text.Append(", ").Append(fixture.File);
+                foreach (var member in fixture.Members)
+                    text.Append('\n').Append("  ").Append(member);
+            }
+        }
+
+        return text.ToString();
+    }
+
+    /// <summary>Renders a <see cref="PartitionReport"/> as the text an orchestrator reads: its summary, its shared contracts, its waves and slices, and its session and guard lines.</summary>
+    /// <param name="report">The partition the engine answered with.</param>
+    /// <returns>The partition text, without a trailing newline.</returns>
+    private static string RenderPartition(PartitionReport report)
+    {
+        var text = new StringBuilder();
+        if (report.Summary.Length > 0)
+            text.Append(report.Summary).Append('\n');
+        var slices = report.Waves.Sum(wave => wave.Slices.Length);
+        text.Append("partition: ").Append(report.TotalFiles).Append(" files, ").Append(report.Waves.Length)
+            .Append(" waves, ").Append(slices).Append(" slices, ").Append(report.SharedContracts.Length).Append(" shared contracts");
+        AppendList(text, "shared contracts", report.SharedContracts);
+        foreach (var wave in report.Waves)
+        {
+            text.Append('\n').Append("wave ").Append(wave.Wave);
+            if (wave.Role.Length > 0)
+                text.Append(" (").Append(wave.Role).Append(')');
+            text.Append(':');
+            foreach (var slice in wave.Slices)
+            {
+                text.Append('\n').Append("- ").Append(slice.Name);
+                if (slice.Projects.Length > 0)
+                    text.Append(" (").Append(string.Join(", ", slice.Projects)).Append(')');
+                if (slice.Files.Length > 0)
+                    text.Append(": ").Append(string.Join(", ", slice.Files));
+                else if (slice.Patterns.Length > 0)
+                    text.Append(": ").Append(string.Join(", ", slice.Patterns));
+            }
+        }
+
+        AppendList(text, "sessions", report.SessionsTsv);
+        AppendList(text, "guards", report.GuardsTsv);
+        return text.ToString();
+    }
+
+    /// <summary>Appends one named list section to <paramref name="text"/> when <paramref name="items"/> has entries.</summary>
+    /// <param name="text">The text being built.</param>
+    /// <param name="heading">The section heading.</param>
+    /// <param name="items">The entries to list under it.</param>
+    private static void AppendList(StringBuilder text, string heading, string[] items)
+    {
+        if (items.Length == 0)
+            return;
+        text.Append('\n').Append(heading).Append(':');
+        foreach (var item in items)
+            text.Append('\n').Append("- ").Append(item);
+    }
+
+    /// <summary>
+    ///     The <c>paths</c> argument as absolute paths under <paramref name="root"/>, or the refusal that names the
+    ///     element Fuse cannot read. An absent or null <c>paths</c> reads as no paths.
+    /// </summary>
+    /// <param name="arguments">The tool call's JSON arguments.</param>
+    /// <param name="root">The repository the paths are relative to.</param>
+    /// <param name="mode">The mode the paths belong to, named in the refusal for an empty path.</param>
+    /// <returns>The absolute paths, or the refusal to print.</returns>
+    private static ParseResult<List<string>> PathsArgument(
+        IReadOnlyDictionary<string, JsonElement> arguments,
+        RepoRoot root,
+        string mode)
+    {
+        if (!arguments.TryGetValue("paths", out var paths) || paths.ValueKind == JsonValueKind.Null)
+            return new ParseResult<List<string>>.Parsed([]);
+        if (paths.ValueKind != JsonValueKind.Array)
+            return new ParseResult<List<string>>.Refused("fuse: paths takes an array of files, directories, or glob patterns");
+        var resolved = new List<string>();
+        foreach (var path in paths.EnumerateArray())
+        {
+            var text = path.ValueKind == JsonValueKind.String ? path.GetString() ?? "" : "";
+            if (string.IsNullOrWhiteSpace(text))
+                return new ParseResult<List<string>>.Refused($"fuse: a path named in the {mode} is empty; name each path by its path");
+            resolved.Add(FromRoot(text, root));
+        }
+
+        return new ParseResult<List<string>>.Parsed(resolved);
+    }
+
+    /// <summary>
+    ///     The integer argument <paramref name="name"/>, or <paramref name="defaultValue"/> when it is absent or
+    ///     null. A value that is no integer is refused with the message that names the argument.
+    /// </summary>
+    /// <param name="arguments">The tool call's JSON arguments.</param>
+    /// <param name="name">The argument's name.</param>
+    /// <param name="defaultValue">The value when the call names none.</param>
+    /// <returns>The count, or the refusal to print.</returns>
+    private static ParseResult<int> CountArgument(
+        IReadOnlyDictionary<string, JsonElement> arguments,
+        string name,
+        int defaultValue)
+    {
+        if (!arguments.TryGetValue(name, out var value) || value.ValueKind == JsonValueKind.Null)
+            return new ParseResult<int>.Parsed(defaultValue);
+        return value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var count)
+            ? new ParseResult<int>.Parsed(count)
+            : new ParseResult<int>.Refused($"fuse: {name} takes an integer count");
     }
 
     /// <summary>

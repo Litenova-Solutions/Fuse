@@ -58,6 +58,16 @@ internal static class ChangedBuildRunner
         if (admission?.Reason is { } admissionReason)
             Console.Error.WriteLine($"fuse: running without a machine-wide build admission slot: {admissionReason}");
         var effectiveArgs = BuildOperation.WithArtifactsPath(filteredArgs, buildLock.ArtifactsPath);
+        if (buildLock.ArtifactsPath is not null && plan.BuildProjects.Length == 1)
+        {
+            var leafProject = plan.BuildProjects[0];
+            var (_, verifyReport) = await BuildOperation.QueryVerifyBuildAsync(
+                root, workingDirectory, [leafProject, .. filteredArgs], options with { ForceMsBuild = true }, parallelArtifacts: true, includeTreeStamp: false, cancellationToken).ConfigureAwait(false);
+            var upstream = ArtifactSeeder.DiscoverUpstreamProjects(leafProject, buildLock.ArtifactsPath, effectiveArgs);
+            var seed = ArtifactSeeder.TrySeedForVerifyReport(buildLock.ArtifactsPath, [leafProject], effectiveArgs, verifyReport, upstream);
+            effectiveArgs = seed.Arguments;
+        }
+
         if (admission is not null)
             effectiveArgs = BuildAdmissionGate.ApplyNodeArguments(effectiveArgs, admission.Budget);
         var launchOptions = admission is null ? null : BuildAdmissionGate.LaunchOptions(admission.Budget);

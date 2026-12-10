@@ -45,6 +45,10 @@ internal static class InstructionsFile
         - `fuse outline <paths...>` prints the declarations in files, directories or patterns. `--types` prints one line per type, `--project <name>` outlines one project.
         - `fuse refs --at <path:line:col>` (or `--symbol <name>`) prints where a symbol is defined, implemented and referenced.
         - `fuse refactor` previews `rename`, `move`, `adjust-namespaces`, `fix-usings` and `batch` without editing anything. Add `--apply` to write the previewed changes.
+        - `fuse fix [paths...]` previews deterministic auto-fixes for introduced compiler errors (missing or unused usings, interface stubs, unambiguous member typos, `async` signatures). Add `--apply` to write the verified fixes. `fuse gate --autofix` runs the same fixes for a session, then rechecks.
+        - `fuse brief <paths...>` prints a byte-budgeted context pack for a worker slice: owned files and projects, referenced type outlines, test fixtures, and active frozen guards.
+        - `fuse partition [paths...]` splits files into conflict-free parallel worker slices and execution waves, and can emit session and guard files.
+        - `fuse judge --combine <patch-or-worktree...>` evaluates candidates together in memory. Add `--bisect` to isolate the clean subset when the combination has errors, and `--test` to run affected tests on a clean combination before writing anything.
 
         Several agents
 
@@ -53,6 +57,7 @@ internal static class InstructionsFile
         - Check a worker with `fuse gate --session <name>`, list sessions with `fuse session list`, and end a worker with `fuse session end <name>`.
         - A worker without hooks sets `FUSE_SESSION=<name>` before `fuse check`, `fuse test` or `fuse mcp`, so it is told only its own errors. A check that names files credits them to it.
         - An orchestrator sets `FUSE_SESSION=judge` for its checks after workers finish.
+        - Parallel workers verify with `fuse gate --session <name>` (add `--autofix` for unambiguous fixes and `--test` for affected tests) or `fuse check <paths>`, and use coalesced `fuse build` when a build is needed. Do not loop raw `dotnet build` commands; they collide with other workers and lose Fuse's introduced-error reporting.
 
         Keeping it fast
 

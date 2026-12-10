@@ -40,6 +40,16 @@ internal static class PathRules
             .Any(s => s.Equals("bin", StringComparison.OrdinalIgnoreCase) || s.Equals("obj", StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>Comparer for normalized file-system paths outside a <see cref="RepoPath"/> collection.</summary>
+    public static StringComparer FileSystemComparer { get; } = StringComparer.FromComparison(RepoPath.Comparison);
+
+    /// <summary>True when <paramref name="left"/> and <paramref name="right"/> name the same file-system path.</summary>
+    public static bool SamePath(string left, string right) =>
+        string.Equals(
+            Path.GetFullPath(left).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+            Path.GetFullPath(right).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+            RepoPath.Comparison);
+
     /// <summary>
     ///     The part of <paramref name="location"/> under <paramref name="root"/> with forward slashes, or null when it
     ///     is not under the root. Either separator spells the paths, because output Fuse reads, such as a stack frame,

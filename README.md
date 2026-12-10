@@ -28,8 +28,8 @@ Run `fuse init` once. After that, the harness, the program your agent runs in (C
 - **Only affected tests.** Tests the change cannot reach do not run. When only `.cs` files changed, the tests run without a rebuild.
 - **Short output.** A check prints at most 20 errors, and a test run prints at most 10 failures, plus one summary line. When the edit is clean, Fuse prints nothing at all.
 - **Made for subagents.** All agents and git worktrees in a repository share one engine, with a separate working-tree view for each. Builds through Fuse take turns, so parallel builds do not fail on locked files.
-- **Made for judges and workers.** A judge uses `fuse graph --json` and `fuse impact` to split work, `fuse session guard` to freeze declaration changes under contract paths, and `fuse watch --all --json` to follow every session. Workers register their paths as sessions and finish with `fuse gate --session <name>`, which checks only that session's files and never marks the session stopped; the orchestrator runs its final check with `FUSE_SESSION=judge`. The judge evaluates patches or worktrees in memory with `fuse judge --combine` or `--race`.
-- **Safe.** If Fuse cannot answer, the hook stays silent and the agent carries on. Fuse never edits your code except when you explicitly run `fuse refactor --apply`. It runs locally and has no telemetry.
+- **Made for judges and workers.** A judge uses `fuse partition` to split files into conflict-free waves and `fuse brief` to hand each worker a token-budgeted context pack, `fuse session guard` to freeze declaration changes under contract paths, and `fuse watch --all --json` to follow every session. Workers register their paths as sessions, repair routine compiler errors with `fuse fix --apply` or `fuse gate --autofix`, and finish with `fuse gate --session <name>`; the orchestrator runs its final check with `FUSE_SESSION=judge`. The judge evaluates patches or worktrees in memory with `fuse judge --combine` (with AST 3-way merge, `--bisect`, and `--test`) or `--race`.
+- **Safe.** If Fuse cannot answer, the hook stays silent and the agent carries on. Fuse never edits your code except when you explicitly run `fuse refactor --apply`, `fuse fix --apply`, or `fuse gate --autofix`. It runs locally and has no telemetry.
 - **No configuration.** `fuse init` is the only setup.
 
 ## What it costs
@@ -82,7 +82,7 @@ fuse init
 ```text
 wrote .claude/settings.json
 wrote .gitignore
-fuse: hooks registered by Fuse 7.2.0; after each edit your agent gets the compiler errors the edit introduced, `dotnet test` runs the affected tests, and `dotnet build` prints only its errors
+fuse: hooks registered by Fuse 7.3.0; after each edit your agent gets the compiler errors the edit introduced, `dotnet test` runs the affected tests, and `dotnet build` prints only its errors
 ```
 
 That is the whole setup. The agent now hears from Fuse only when an edit introduced an error.
@@ -107,9 +107,12 @@ fuse: 2 error(s) introduced in 2 file(s) (App, Lib.Tests) in <seconds> s; Lib de
 | `fuse test [args...] [--clean] [--no-cache] [--max-failures <n>]` | Runs the tests affected by your changes. `--clean` clears cached results and runs fresh processes, `--no-cache` bypasses cached results, and `--max-failures` stops after the named number of failures |
 | `fuse test --all --project <path> \| --solution <path> [paths] [-c <configuration>] [-f <framework>] [--no-build]` | Runs every test in the named scope |
 | `fuse test --failed` | Reruns the tests that failed in the last run |
-| `fuse build [args...] [--changed]` | Runs `dotnet build` and prints its errors. `--changed` builds only the changed projects and their dependents |
-| `fuse gate [--session <name>] [--brief] [--test] [--max-failures <n>] [--json]` | Checks the session's files (plus what they reach) when `--session` names one, then affected tests when the check is clean and `--test` is set; it never marks the session stopped |
-| `fuse judge (--combine \| --race) <patch-or-worktree...> [--json]` | Evaluates candidate patches or worktrees in memory. `--combine` checks them together; `--race` scores each independently and ranks the results |
+| `fuse build [args...] [--changed] [--parallel-artifacts] [--msbuild]` | Verifies eligible C#-only leaf builds in the warm Roslyn compilation or coalesces concurrent MSBuild builds; `--changed` builds only changed projects and their dependents, `--parallel-artifacts` isolates build output under machine-wide admission control, and `--msbuild` forces real `dotnet build` |
+| `fuse fix [paths...] [--session <name>] [--diff] [--apply] [--json]` | Plans deterministic compiler-verified auto-fixes in memory (missing/unused usings, interface stubs, distance-1 member typos, async signatures). Preview is the default; `--apply` writes verified edits |
+| `fuse gate [--session <name>] [--brief] [--autofix] [--test] [--max-failures <n>] [--json]` | Checks the session's files (plus what they reach) when `--session` names one, optionally applies deterministic auto-fixes with `--autofix`, then runs affected tests when clean and `--test` is set; it never marks the session stopped |
+| `fuse judge (--combine \| --race) <patch-or-worktree...> [--bisect] [--test] [--json]` | Evaluates candidate patches or worktrees in memory. `--combine` applies them with AST 3-way merge (`--bisect` isolates the maximal green subset on failure, `--test` shadow-tests a clean combined fork); `--race` scores each independently and ranks the results |
+| `fuse brief <paths...> [--budget <bytes>] [--json]` | Prints a deterministic, token-budgeted context pack for a worker slice: owned files, project metadata, active guards, ranked external symbol outlines, and owning test fixtures |
+| `fuse partition [paths...] [--workers <n>] [--emit-sessions <file>] [--emit-guards <file>] [--json]` | Partitions C# files into conflict-free parallel waves and slices, lifting shared contracts to Wave 0 and optionally writing `sessions.tsv` and `guards.tsv` |
 | `fuse graph [--json]` | Prints project references, coupling clusters and test ownership |
 | `fuse impact <paths...> [--json]` | Prints the projects, files and test projects the named paths affect |
 | `fuse outline <paths...> [--project <name>] [--types] [--json]` | Prints a compact C# outline of the named files, directories, globs or project: namespaces, types and member signatures with attributes, XML doc summaries and 1-based line numbers, without method bodies. `--types` prints one line per type |

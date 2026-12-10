@@ -400,7 +400,7 @@ public class BlueprintTests
         var gb = 1024L * 1024 * 1024;
         Assert.Equal(768L * 1024 * 1024, EngineLauncher.ComputeHeapHardLimitBytes(1 * gb));
         Assert.Equal(1 * gb, EngineLauncher.ComputeHeapHardLimitBytes(4 * gb));
-        Assert.Equal(2 * gb, EngineLauncher.ComputeHeapHardLimitBytes(32 * gb));
+        Assert.Equal(8 * gb, EngineLauncher.ComputeHeapHardLimitBytes(32 * gb));
         Assert.Equal(1 * gb, EngineLauncher.ComputeHeapHardLimitBytes(0));
 
         var defaults = EngineLauncher.GcEnvironmentOverrides(_ => null, 8 * gb);
@@ -412,7 +412,7 @@ public class BlueprintTests
             name => name == "DOTNET_GCHeapHardLimit" ? "0x40000000" : null,
             32 * gb);
         Assert.False(custom.ContainsKey("DOTNET_GCHeapHardLimit"));
-        Assert.Equal("9", custom["DOTNET_GCConserveMemory"]);
+        Assert.False(custom.ContainsKey("DOTNET_GCConserveMemory"));
 
         if (OperatingSystem.IsWindows())
         {

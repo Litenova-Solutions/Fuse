@@ -3,6 +3,7 @@ using Fuse.Check.Analyzers;
 using Fuse.Check.Pipeline;
 using Fuse.Check.Sessions;
 using Fuse.Engine.Background;
+using Fuse.Engine.Build;
 using Fuse.Engine.Scheduling;
 using Fuse.Engine.Server;
 using Fuse.Failures;
@@ -13,6 +14,7 @@ using Fuse.Protocol.Analysis;
 using Fuse.Protocol.Requests;
 using Fuse.Telemetry;
 using Fuse.Testing.Planning;
+using Fuse.Workspace.Blueprints;
 using Fuse.Workspace.Generations;
 namespace Fuse.Engine.Routing;
 
@@ -32,6 +34,7 @@ internal sealed class RequestRouter : IDisposable
     private readonly MemoryBudget _budget;
     private readonly Preloader _preloader;
     private readonly BaselineWarmer _warmer;
+    private readonly SpeculativeTestWarmer _speculativeWarmer;
     private readonly RequestLog _requestLog;
     private readonly SessionEdits _sessions;
     private readonly AnswerStore _answers;
@@ -43,6 +46,8 @@ internal sealed class RequestRouter : IDisposable
     private readonly InspectionRoute _inspectionRoute;
     private readonly NavigationRoute _navigationRoute;
     private readonly RefactorRoute _refactorRoute;
+    private readonly VirtualBuildRunner _virtualBuild;
+    private readonly CoalescedBuildCoordinator _coalescedBuild;
 
     /// <summary>Guards the routers that serve the other worktrees of this repository.</summary>
     private readonly Lock _worktreeLock = new();
@@ -52,17 +57,17 @@ internal sealed class RequestRouter : IDisposable
     private CancellationToken _shutdown;
 
     public RequestRouter(RepoRoot root, EngineLog log, WatchHub? watchHub = null)
-        : this(root, log, new Scheduler(Scheduler.DefaultReaderCount), new MemoryBudget(), watchHub)
+        : this(root, log, new Scheduler(Scheduler.DefaultReaderCount), new MemoryBudget(MemoryBudget.ResolveDefaultCeilingBytes()), watchHub)
     {
     }
 
-    internal RequestRouter(RepoRoot root, EngineLog log, Scheduler scheduler, MemoryBudget budget, WatchHub? watchHub = null, bool ownsScheduler = true)
+    internal RequestRouter(RepoRoot root, EngineLog log, Scheduler scheduler, MemoryBudget budget, WatchHub? watchHub = null, bool ownsScheduler = true, BlueprintResourceCache? sharedResources = null)
     {
         _root = root;
         _log = log;
-        _workspace = new RepoWorkspace(root, log.Write);
+        _workspace = new RepoWorkspace(root, log.Write, sharedResources);
         _sessions = new SessionEdits(root, Path.Combine(root.StateDirectory, "sessions.tsv"), Path.Combine(root.StateDirectory, "registered-sessions.tsv"), log: log.Write);
-        var checker = new Checker(_workspace, _sessions);
+        var checker = new Checker(_workspace, _sessions, () => scheduler.InnerParallelism);
         _planner = new TestPlanner(_workspace);
         _preloader = new Preloader(_workspace, _requestLock, log.Write);
         _warmer = new BaselineWarmer(_workspace, checker, _requestLock, scheduler, budget, log.Write);
@@ -76,10 +81,13 @@ internal sealed class RequestRouter : IDisposable
         _checkRoute = new CheckRoute(_workspace, checker, _sessions, guards, watchHub, log, root, _answers, _requestLog);
         _testPlanRoute = new TestPlanRoute(_planner, _workspace, _sessions, log);
         _sessionRoute = new SessionRoute(_sessions, guards, watchHub, root, log);
-        _background = new BackgroundCheck(_checkRoute.LiveSessionFiles, _checkRoute.BackgroundKey, _answers, RunBackgroundCheckAsync, log.Write);
-        _inspectionRoute = new InspectionRoute(_workspace, scheduler, _requestLog, log, judge, budget, _answers, checker, _background, _preloader, _warmer, _sessions);
+        _speculativeWarmer = new SpeculativeTestWarmer(_workspace, _planner, scheduler, budget, log.Write);
+        _background = new BackgroundCheck(_checkRoute.LiveSessionFiles, _checkRoute.BackgroundKey, _answers, RunBackgroundCheckAsync, log.Write, warmer: _speculativeWarmer);
+        _inspectionRoute = new InspectionRoute(_workspace, scheduler, _requestLog, log, judge, budget, _answers, checker, _background, _preloader, _warmer, _sessions, guards, _speculativeWarmer);
         _navigationRoute = new NavigationRoute(_workspace, checker.TokenIndex);
         _refactorRoute = new RefactorRoute(_workspace, root, _sessions, guards, checker.TokenIndex, checker.Introduced);
+        _virtualBuild = new VirtualBuildRunner(_workspace);
+        _coalescedBuild = new CoalescedBuildCoordinator(root, log: log.Write);
         _watchHub = watchHub;
     }
 
@@ -182,6 +190,13 @@ internal sealed class RequestRouter : IDisposable
             // Stored before the answer is shaped for the request, so the store and the published event see
             // the answer's own tree even when the request asked for no stamp.
             _checkRoute.StoreAnswer(key, request, response, keyed);
+            if (response is EngineResponse.CheckAnswered { Report.ErrorCount: 0 } && RequestLog.SessionOf(request) is { } sessionName)
+            {
+                var sessionFiles = _checkRoute.LiveSessionFiles().FirstOrDefault(s => string.Equals(s.Session, sessionName, StringComparison.Ordinal));
+                if (sessionFiles is not null)
+                    _speculativeWarmer.TrySchedule(sessionFiles, 0, _shutdown);
+            }
+
             response = _checkRoute.ForRequest(request, response);
         }
 
@@ -269,6 +284,10 @@ internal sealed class RequestRouter : IDisposable
                 return await _inspectionRoute.GraphAsync(phases, cancellationToken).ConfigureAwait(false);
             if (request is EngineRequest.Impact impact)
                 return await _inspectionRoute.ImpactAsync(impact, phases, cancellationToken).ConfigureAwait(false);
+            if (request is EngineRequest.ContextBrief brief)
+                return await _inspectionRoute.BriefAsync(brief, phases, cancellationToken).ConfigureAwait(false);
+            if (request is EngineRequest.Partition partition)
+                return await _inspectionRoute.PartitionAsync(partition, phases, cancellationToken).ConfigureAwait(false);
             if (request is EngineRequest.Judge judge)
                 return await _inspectionRoute.JudgeAsync(judge, cancellationToken).ConfigureAwait(false);
             if (request is EngineRequest.Outline outline)
@@ -277,6 +296,41 @@ internal sealed class RequestRouter : IDisposable
                 return await _navigationRoute.SymbolRefsAsync(refs, phases, cancellationToken).ConfigureAwait(false);
             if (request is EngineRequest.PlanRefactor plan)
                 return await _refactorRoute.PlanAsync(plan, phases, cancellationToken).ConfigureAwait(false);
+            if (request is EngineRequest.PlanAutoFix autoFix)
+                return await _refactorRoute.PlanAutoFixAsync(autoFix, phases, cancellationToken).ConfigureAwait(false);
+            if (request is EngineRequest.VerifyBuild verify)
+            {
+                bool upstreamUnchanged = false;
+                if (!verify.Spec.ForceMsBuild)
+                {
+                    var virtualResponse = await _virtualBuild.VerifyBuildAsync(verify, cancellationToken).ConfigureAwait(false);
+                    if (virtualResponse is not EngineResponse.BuildVerified { Report: { Eligible: false } fallback })
+                        return virtualResponse;
+                    upstreamUnchanged = fallback.UpstreamDeclarationsUnchanged;
+                }
+
+                // Release the scheduler reader slot before waiting on the coalescing window and MSBuild so
+                // concurrent post-edit hooks are never queued behind a coalesced build.
+                _inspectionRoute.RememberStatus(configurationBefore, phases);
+                held = false;
+                lease.Dispose();
+                _inspectionRoute.ScheduleBackground(_shutdown);
+                if (CoalescedBuildCoordinator.RouteFor(verify.Spec) == BuildRoute.CoalescedMsBuild)
+                {
+                    var coalesced = await _coalescedBuild.VerifyAsync(verify.Spec, cancellationToken).ConfigureAwait(false);
+                    if (!coalesced.Eligible && upstreamUnchanged)
+                        coalesced = coalesced with { UpstreamDeclarationsUnchanged = true };
+                    return new EngineResponse.BuildVerified(coalesced);
+                }
+
+                return new EngineResponse.BuildVerified(new Fuse.Protocol.Swarm.BuildVerifyReport(
+                    Eligible: false,
+                    Mode: VirtualBuildRunner.FallbackMode,
+                    Succeeded: false,
+                    ElapsedMs: 0,
+                    FallbackReason: "no .csproj target was named",
+                    UpstreamDeclarationsUnchanged: upstreamUnchanged));
+            }
             if (request is EngineRequest.PlanFailedTests failed)
             {
                 var pendingFailed = await _testPlanRoute.SelectFailedAsync(failed, phases, cancellationToken).ConfigureAwait(false);
@@ -354,7 +408,7 @@ internal sealed class RequestRouter : IDisposable
         {
             if (!_worktreeRouters.TryGetValue(root.StateDirectory, out var child))
             {
-                child = new RequestRouter(root, _log, _scheduler, _budget, _watchHub, ownsScheduler: false);
+                child = new RequestRouter(root, _log, _scheduler, _budget, _watchHub, ownsScheduler: false, sharedResources: _workspace.ResourceCache);
                 _worktreeRouters[root.StateDirectory] = child;
                 // Started without waiting: the delegated request waits for it the way a primary request waits for this router.
                 _ = child.InitializeAsync(_shutdown);
@@ -440,6 +494,9 @@ internal sealed class RequestRouter : IDisposable
         }
     }
 
+    /// <summary>The workspace backing this router, including its shared HEAD resource cache.</summary>
+    internal RepoWorkspace Workspace => _workspace;
+
     /// <summary>The planner the router answers test plans with, for a test that answers a plan alongside a check.</summary>
     internal TestPlanner Planner => _planner;
 
@@ -454,6 +511,9 @@ internal sealed class RequestRouter : IDisposable
 
     /// <summary>The background re-check of live sessions, for a test that waits for a run to finish.</summary>
     internal BackgroundCheck Background => _background;
+
+    /// <summary>The speculative background test warmer, for tests that inspect or await speculative warming.</summary>
+    internal SpeculativeTestWarmer SpeculativeWarmer => _speculativeWarmer;
 
     /// <summary>The per-engine memory budget, for a test that reads the ceiling and for the engine's idle watch.</summary>
     internal MemoryBudget Budget => _budget;
@@ -488,11 +548,13 @@ internal sealed class RequestRouter : IDisposable
             }
         }
 
-        await Task.WhenAll(_preloader.WaitAsync(), _warmer.WaitAsync(), _background.WaitAsync()).ConfigureAwait(false);
+        await Task.WhenAll(_preloader.WaitAsync(), _warmer.WaitAsync(), _background.WaitAsync(), _speculativeWarmer.WaitAsync()).ConfigureAwait(false);
     }
 
     public void Dispose()
     {
+        _coalescedBuild.Dispose();
+        _speculativeWarmer.Dispose();
         _background.Dispose();
         if (_ownsScheduler)
             _scheduler.Dispose();

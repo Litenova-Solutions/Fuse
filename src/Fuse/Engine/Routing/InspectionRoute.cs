@@ -1,11 +1,16 @@
+using System.Runtime;
 using Fuse.Check.Candidates;
 using Fuse.Check.Pipeline;
 using Fuse.Check.Sessions;
 using Fuse.Engine.Background;
+using Fuse.Engine.Build;
 using Fuse.Engine.Scheduling;
+using Fuse.Engine.Server;
 using Fuse.Failures;
 using Fuse.Identity;
 using Fuse.Inspection;
+using Fuse.Inspection.Brief;
+using Fuse.Inspection.Partition;
 using Fuse.Judge;
 using Fuse.Judge.Model;
 using Fuse.Navigation;
@@ -37,14 +42,22 @@ internal sealed class InspectionRoute
     private readonly BackgroundCheck _background;
     private readonly Preloader _preloader;
     private readonly BaselineWarmer _warmer;
+    private readonly SpeculativeTestWarmer? _speculativeWarmer;
     private readonly SessionEdits? _sessions;
+    private readonly SurfaceGuardStore? _guards;
+
+    /// <summary>Serializes the compacting collection past the ceiling, so at most one runs at a time.</summary>
+    private readonly Lock _compactionLock = new();
+
+    /// <summary>The monotonic tick of the last compacting collection past the ceiling, or 0 when none has run.</summary>
+    private long _lastCompactionTickMs;
 
     /// <summary>Guards the last completed sync's status and the distinct touched paths it counted.</summary>
     private readonly Lock _statusLock = new();
     private readonly HashSet<RepoPath> _touchedPaths = [];
     private int _touchedConfigurationGeneration;
 
-    internal InspectionRoute(RepoWorkspace workspace, Scheduler scheduler, RequestLog requestLog, EngineLog log, CandidateJudge judge, MemoryBudget budget, AnswerStore answers, Checker checker, BackgroundCheck background, Preloader preloader, BaselineWarmer warmer, SessionEdits? sessions = null)
+    internal InspectionRoute(RepoWorkspace workspace, Scheduler scheduler, RequestLog requestLog, EngineLog log, CandidateJudge judge, MemoryBudget budget, AnswerStore answers, Checker checker, BackgroundCheck background, Preloader preloader, BaselineWarmer warmer, SessionEdits? sessions = null, SurfaceGuardStore? guards = null, SpeculativeTestWarmer? speculativeWarmer = null)
     {
         _workspace = workspace;
         _scheduler = scheduler;
@@ -57,7 +70,9 @@ internal sealed class InspectionRoute
         _background = background;
         _preloader = preloader;
         _warmer = warmer;
+        _speculativeWarmer = speculativeWarmer;
         _sessions = sessions;
+        _guards = guards;
     }
 
     /// <summary>
@@ -71,6 +86,7 @@ internal sealed class InspectionRoute
         {
             _background.CancelCurrent();
             _warmer.CancelCurrent();
+            _speculativeWarmer?.CancelCurrent();
             _log.Write("memory: background load and warm shed at this request boundary");
             return;
         }
@@ -206,17 +222,72 @@ internal sealed class InspectionRoute
         return new EngineResponse.ImpactAnswered(FeatureReports.ToImpactReport(report));
     }
 
-    /// <summary>Answers a judge request: the verdicts of its candidate patches, ranked.</summary>
+    /// <summary>Answers a slice context brief request from the warm solution without writing disk.</summary>
+    internal async Task<EngineResponse> BriefAsync(EngineRequest.ContextBrief brief, PhaseTimes phases, CancellationToken cancellationToken)
+    {
+        var syncing = phases.Start();
+        var generation = await _workspace.SyncAndPinAsync([], cancellationToken).ConfigureAwait(false);
+        phases.Add(Phase.Sync, syncing);
+        var selecting = phases.Start();
+        var guardPatterns = _guards?.ActivePatterns();
+        var result = await ContextBriefBuilder.BuildAsync(_workspace, generation, brief.Spec.Paths, brief.Spec.BudgetBytes, guardPatterns, cancellationToken).ConfigureAwait(false);
+        phases.Add(Phase.Selection, selecting);
+        return new EngineResponse.BriefAnswered(FeatureReports.ToBriefReport(result));
+    }
+
+    /// <summary>Answers a semantic wave partition request from the warm solution without writing disk.</summary>
+    internal async Task<EngineResponse> PartitionAsync(EngineRequest.Partition partition, PhaseTimes phases, CancellationToken cancellationToken)
+    {
+        var spec = partition.Spec;
+        if (spec.Workers is < WavePartitioner.MinWorkers or > WavePartitioner.MaxWorkers)
+            return new EngineResponse.Unanswered(ErrorCode.InvalidPath, $"workers must be between {WavePartitioner.MinWorkers} and {WavePartitioner.MaxWorkers}");
+        foreach (var path in spec.Paths)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                return new EngineResponse.Unanswered(ErrorCode.InvalidPath, ErrorMessages.EmptyPath);
+        }
+
+        var syncing = phases.Start();
+        var generation = await _workspace.SyncAndPinAsync([], cancellationToken).ConfigureAwait(false);
+        phases.Add(Phase.Sync, syncing);
+        var selecting = phases.Start();
+        var plan = await WavePartitioner.BuildAsync(generation, spec.Paths, spec.Workers, cancellationToken).ConfigureAwait(false);
+        phases.Add(Phase.Selection, selecting);
+        return new EngineResponse.PartitionAnswered(FeatureReports.ToPartitionReport(plan));
+    }
+
+    /// <summary>
+    ///     Answers a judge request: the verdicts of its candidate patches, ranked. In combine mode the judge
+    ///     also isolates the candidates behind introduced errors when <see cref="JudgeRequest.Bisect"/> asks,
+    ///     and a <see cref="JudgeRequest.RunTests"/> request shadow-tests the combined fork inside the engine
+    ///     before the answer goes back, so the client reports the test summary without touching the tree.
+    /// </summary>
     internal async Task<EngineResponse> JudgeAsync(EngineRequest.Judge judge, CancellationToken cancellationToken)
     {
         var candidates = judge.Spec.Candidates.Select(candidate => new JudgeCandidate(candidate.Name, candidate.Diff)).ToList();
         var budget = new JudgeBudget(JudgeLimits.MaxCandidates, JudgeLimits.MaxDiffBytes, JudgeLimits.MaxTotalDiffBytes);
+        var mode = judge.Spec.Mode == JudgeRequest.JudgeMode.Combine ? JudgeMode.Combine : JudgeMode.Race;
+        // A shadow test reads the fork the judge kept, so a run-test request asks for the same kept fork a
+        // bisect asks for; the judge runs the bisect itself only when combining introduced errors.
         var verdict = await _judge.RunAsync(
             candidates,
-            judge.Spec.Mode == JudgeRequest.JudgeMode.Combine ? JudgeMode.Combine : JudgeMode.Race,
+            mode,
             budget,
+            mode == JudgeMode.Combine && (judge.Spec.Bisect || judge.Spec.RunTests),
             cancellationToken).ConfigureAwait(false);
-        return new EngineResponse.JudgeAnswered(FeatureReports.ToJudgeReport(verdict));
+
+        string? testOutput = null;
+        bool? testsPassed = null;
+        if (judge.Spec.RunTests)
+        {
+            var outcome = await new JudgeShadowTester(_workspace)
+                .RunAsync(verdict, _workspace.PinGeneration(), cancellationToken).ConfigureAwait(false);
+            testOutput = outcome.TestOutput;
+            testsPassed = outcome.TestsPassed;
+            _log.Write($"judge: shadow tests: {outcome.TestOutput.Split('\n')[0]}");
+        }
+
+        return new EngineResponse.JudgeAnswered(FeatureReports.ToJudgeReport(verdict, testOutput, testsPassed));
     }
 
     /// <summary>
@@ -373,11 +444,48 @@ internal sealed class InspectionRoute
             await _workspace.ClearIdleConeProjectsAsync(shutdown).ConfigureAwait(false);
         if (budget.IsPastCeiling)
         {
-            var (position, estimate) = _scheduler.EstimateFor(lane);
-            return new EngineResponse.Busy(Math.Max(1, position), Math.Max(estimate, 1000));
+            CompactOnceIfDue();
+            budget = _budget.Assess();
+            if (budget.IsPastCeiling)
+            {
+                var (position, estimate) = _scheduler.EstimateFor(lane);
+                return new EngineResponse.Busy(Math.Max(1, position), Math.Max(estimate, 1000));
+            }
         }
 
         return null;
+    }
+
+    /// <summary>
+    ///     Runs one bounded compacting collection when at least 5 seconds have passed since the last one, so the
+    ///     objects freed by the shed above return to the operating system instead of holding the working set past
+    ///     the ceiling on every request.
+    /// </summary>
+    private void CompactOnceIfDue()
+    {
+        lock (_compactionLock)
+        {
+            if (!ClaimCompaction(ref _lastCompactionTickMs, Environment.TickCount64))
+                return;
+            GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+            _log.Write("memory: compacted the heap past the ceiling");
+        }
+    }
+
+    /// <summary>
+    ///     Claims a compacting collection at <paramref name="nowTickMs"/> when none has run or at least 5 seconds
+    ///     have passed since <paramref name="lastCompactionTickMs"/>, recording <paramref name="nowTickMs"/> as the
+    ///     last compaction tick when claimed.
+    /// </summary>
+    /// <param name="lastCompactionTickMs">The monotonic tick of the last compacting collection, or 0 when none has run.</param>
+    /// <param name="nowTickMs">The current monotonic tick in milliseconds.</param>
+    internal static bool ClaimCompaction(ref long lastCompactionTickMs, long nowTickMs)
+    {
+        if (lastCompactionTickMs != 0 && nowTickMs - lastCompactionTickMs < 5000)
+            return false;
+        lastCompactionTickMs = nowTickMs;
+        return true;
     }
 
     /// <summary>Sheds this workspace's caches and every worktree's below it, without collecting: the yield collects once after this returns.</summary>

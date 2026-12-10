@@ -2,6 +2,7 @@ using System.Text;
 using Fuse.Client;
 using Fuse.Dotnet.Build;
 using Fuse.Dotnet.Processes;
+using Fuse.Operations.Build.Admission;
 using Fuse.Paths;
 using Fuse.Protocol.Analysis;
 using Fuse.Protocol.Requests;
@@ -47,7 +48,29 @@ internal static class ChangedBuildRunner
         if (plan.UnownedFileCount > 0)
             text.Append($"; {plan.UnownedFileCount} changed file(s) in no project");
         using var buildLock = BuildLock.AcquireForProjectsForClient(root, plan.BuildProjects, parallelArtifacts);
+        // An isolated changed build takes a machine-wide admission slot before it spawns dotnet build, and runs
+        // under the slot's node count, no-node-reuse, and child heap limit; a refusal answers instead of building.
+        using var admission = buildLock.ArtifactsPath is null
+            ? null
+            : await BuildAdmissionGate.AcquireAsync(cancellationToken).ConfigureAwait(false);
+        if (admission?.RefusalResult is { } refusal)
+            return refusal;
+        if (admission?.Reason is { } admissionReason)
+            Console.Error.WriteLine($"fuse: running without a machine-wide build admission slot: {admissionReason}");
         var effectiveArgs = BuildOperation.WithArtifactsPath(filteredArgs, buildLock.ArtifactsPath);
+        if (buildLock.ArtifactsPath is not null && plan.BuildProjects.Length == 1)
+        {
+            var leafProject = plan.BuildProjects[0];
+            var (_, verifyReport) = await BuildOperation.QueryVerifyBuildAsync(
+                root, workingDirectory, [leafProject, .. filteredArgs], options with { ForceMsBuild = true }, parallelArtifacts: true, includeTreeStamp: false, cancellationToken).ConfigureAwait(false);
+            var upstream = ArtifactSeeder.DiscoverUpstreamProjects(leafProject, buildLock.ArtifactsPath, effectiveArgs);
+            var seed = ArtifactSeeder.TrySeedForVerifyReport(buildLock.ArtifactsPath, [leafProject], effectiveArgs, verifyReport, upstream);
+            effectiveArgs = seed.Arguments;
+        }
+
+        if (admission is not null)
+            effectiveArgs = BuildAdmissionGate.ApplyNodeArguments(effectiveArgs, admission.Budget);
+        var launchOptions = admission is null ? null : BuildAdmissionGate.LaunchOptions(admission.Budget);
         var stamp = await BuildResultsFile.StampForReuseAsync(root, cancellationToken).ConfigureAwait(false);
         if (stamp is not null && buildLock.ArtifactsPath is null && BuildOperation.ReusedBuild(root, stamp.Value, BuildResultsFile.ChangedScope, plan.BuildProjects, effectiveArgs, workingDirectory, options) is { } reused)
             return reused;
@@ -57,7 +80,7 @@ internal static class ChangedBuildRunner
         if (plan.BuildProjects.Length > 1)
         {
             var (result, log, seconds, rerunLine) = await BuildOperation.RunTraversalBuildAsync(
-                root, plan.BuildProjects, [.. effectiveArgs, .. BuildOperation.QuietArguments], workingDirectory, root.StateDirectory, continueOnError: false, cancellationToken).ConfigureAwait(false);
+                root, plan.BuildProjects, [.. effectiveArgs, .. BuildOperation.QuietArguments], workingDirectory, root.StateDirectory, continueOnError: false, cancellationToken, launchOptions).ConfigureAwait(false);
 
             var treeStamp = await BuildOperation.StampAsync(root, cancellationToken).ConfigureAwait(false);
             var diagnostics = BuildOutputParser.Diagnostics(result.Output, root.Path);
@@ -76,12 +99,13 @@ internal static class ChangedBuildRunner
                 text.Append(rerunLine).Append('\n');
             var rendered = BuildRenderer.Render(new BuildRenderContext(result, root.Path, seconds, label, options, resultsPath, log, treeStamp, diagnostics.Count, Passthrough: filteredArgs, Changed: true));
             text.Append(rendered.Text);
+            await BuildOperation.ShutdownBuildServerIfMemoryTightAsync(workingDirectory).ConfigureAwait(false);
             return new OperationResult(rendered.Outcome, text.ToString());
         }
 
         var singleRuns = new List<(ProcessResult Result, string Log, double Seconds, string? RerunLine)>(plan.BuildProjects.Length);
         foreach (var project in plan.BuildProjects)
-            singleRuns.Add(await BuildOperation.RunOneAsync(["build", project, .. effectiveArgs, .. BuildOperation.QuietArguments], workingDirectory, root.StateDirectory, cancellationToken).ConfigureAwait(false));
+            singleRuns.Add(await BuildOperation.RunOneAsync(["build", project, .. effectiveArgs, .. BuildOperation.QuietArguments], workingDirectory, root.StateDirectory, cancellationToken, launchOptions).ConfigureAwait(false));
 
         // The results file holds every project at once; each summary names it with the combined count.
         var singleStamp = await BuildOperation.StampAsync(root, cancellationToken).ConfigureAwait(false);
@@ -109,6 +133,7 @@ internal static class ChangedBuildRunner
 
         if (plan.BuildProjects.Length > 1)
             text.Append($"\nfuse: {failed} of {plan.BuildProjects.Length} project(s) failed");
+        await BuildOperation.ShutdownBuildServerIfMemoryTightAsync(workingDirectory).ConfigureAwait(false);
         return new OperationResult(failed > 0 ? Outcome.ProblemsFound : Outcome.Clean, text.ToString());
     }
 

@@ -74,6 +74,7 @@ internal sealed class Checker
     private readonly GeneratedSource _generated;
     private readonly SpanChecker _spanChecker;
     private readonly KeptCheck _kept = new();
+    private readonly Func<int> _innerParallelism;
 
     /// <summary>Drops every kept answer, for the memory budget's shed order; a later check binds again.</summary>
     public void ClearKeptAnswers() => _kept.Clear();
@@ -86,15 +87,17 @@ internal sealed class Checker
 
     /// <param name="workspace">The repository's projects and views.</param>
     /// <param name="sessions">Which sessions wrote each changed file; a check answered to a session reads it.</param>
-    public Checker(RepoWorkspace workspace, SessionEdits sessions)
+    /// <param name="innerParallelism">Optional adaptive degree-of-parallelism provider; defaults to <see cref="Environment.ProcessorCount"/>.</param>
+    public Checker(RepoWorkspace workspace, SessionEdits sessions, Func<int>? innerParallelism = null)
     {
         _workspace = workspace;
+        _innerParallelism = innerParallelism ?? (() => Environment.ProcessorCount);
         _targets = new TargetResolver(workspace);
-        _introduced = new IntroducedErrors(workspace);
+        _introduced = new IntroducedErrors(workspace, _innerParallelism);
         _reach = new ChangeReach(workspace);
         _candidates = new CandidateBinding(workspace, _introduced);
         _sessions = sessions;
-        _attribution = new SessionAttribution(workspace, _introduced, sessions);
+        _attribution = new SessionAttribution(workspace, _introduced, sessions, _innerParallelism);
         _generated = new GeneratedSource(workspace.Root);
         _spanChecker = new SpanChecker(workspace.Root, () => workspace.ConfigurationGeneration, workspace.Log);
     }
@@ -131,14 +134,19 @@ internal sealed class Checker
     /// <param name="options">Optional fast-path and repair-packet controls.</param>
     /// <param name="cancellationToken">Cancels the check.</param>
     /// <param name="maxReported">How many errors the answer holds at most; 0 keeps the default cap.</param>
-    public async Task<CheckResult> CheckAsync(CheckScope scope, string? session, AnalyzerRun analyzers, PhaseTimes phases, CheckOptions options, CancellationToken cancellationToken, int maxReported = 0)
+    /// <param name="pinned">
+    ///     The generation the caller just synced for this request, or null to sync here. The check answers over it
+    ///     instead of syncing a second time. A restart on a newer generation after coverage recovery syncs again
+    ///     instead of answering from it.
+    /// </param>
+    public async Task<CheckResult> CheckAsync(CheckScope scope, string? session, AnalyzerRun analyzers, PhaseTimes phases, CheckOptions options, CancellationToken cancellationToken, int maxReported = 0, Generation? pinned = null)
     {
         var effectiveOptions = options ?? CheckOptions.Default;
         for (var restart = 0; ; restart++)
         {
             try
             {
-                return await CheckOnceAsync(scope, session, analyzers, phases, effectiveOptions, maxReported, cancellationToken).ConfigureAwait(false);
+                return await CheckOnceAsync(scope, session, analyzers, phases, effectiveOptions, maxReported, restart == 0 ? pinned : null, cancellationToken).ConfigureAwait(false);
             }
             catch (CoverageRestartException) when (restart < MaxCoverageRestarts)
             {
@@ -154,15 +162,17 @@ internal sealed class Checker
         }
     }
 
-    private async Task<CheckResult> CheckOnceAsync(CheckScope scope, string? session, AnalyzerRun analyzers, PhaseTimes phases, CheckOptions options, int maxReported, CancellationToken cancellationToken)
+    private async Task<CheckResult> CheckOnceAsync(CheckScope scope, string? session, AnalyzerRun analyzers, PhaseTimes phases, CheckOptions options, int maxReported, Generation? pinned, CancellationToken cancellationToken)
     {
         var context = new CheckContext(analyzers, reuse: scope is CheckScope.AllChanges);
         _introduced.BeginContext(context);
         var syncing = phases.Start();
         IReadOnlyList<RepoPath> known = scope is CheckScope.NamedPaths scoped ? ScopeExpansion.RecentlyWritten(_workspace.Root, scoped.Named) : TargetResolver.NamedPaths(scope);
-        // A check of every change confirms the changed set against git: a write the watcher has not reported yet is
-        // otherwise in no set, and the check answers over files it never saw.
-        var generation = await _workspace.SyncAndPinAsync(known, cancellationToken, confirmWithDisk: scope is CheckScope.AllChanges).ConfigureAwait(false);
+        // The caller may hand the generation it just synced for this request (pinned), and the check then answers
+        // over it instead of syncing again. Without one, a check of every change confirms the changed set against
+        // git here: a write the watcher has not reported yet is otherwise in no set, and the check answers over
+        // files it never saw.
+        var generation = pinned ?? await _workspace.SyncAndPinAsync(known, cancellationToken, confirmWithDisk: scope is CheckScope.AllChanges).ConfigureAwait(false);
         phases.Add(Phase.Sync, syncing);
         // A file that matches HEAD again is no longer credited to the sessions that wrote it, whichever check sees it first.
         _sessions.Forget(generation.Changed);
@@ -246,7 +256,7 @@ internal sealed class Checker
             var fallbackTargets = new ConcurrentBag<RepoPath>();
             await Parallel.ForEachAsync(
                 targets,
-                new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = cancellationToken },
+                new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, _innerParallelism()), CancellationToken = cancellationToken },
                 async (target, ct) =>
                 {
                     if (await _spanChecker.TryCheckFileAsync(target, generation, context, ct).ConfigureAwait(false) is { } fastErrors)
@@ -479,7 +489,7 @@ internal sealed class Checker
         var changed = new ConcurrentBag<RepoPath>();
         await Parallel.ForEachAsync(
             targets,
-            new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = cancellationToken },
+            new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, _innerParallelism()), CancellationToken = cancellationToken },
             async (path, ct) =>
             {
                 if (await _reach.HasDeclarationChangeAsync(path, generation, ct).ConfigureAwait(false))
@@ -521,16 +531,16 @@ internal sealed class Checker
             ? generation.Changed.Where(path => !sessionKeep.Contains(path)).ToHashSet()
             : _sessions.OnlyOtherSessionsWrote(generation.Changed, session);
 
-    private static Task<(List<RepoPath> Stale, int Unreadable)> FindStaleChangedAsync(Generation generation, CancellationToken cancellationToken) =>
+    private Task<(List<RepoPath> Stale, int Unreadable)> FindStaleChangedAsync(Generation generation, CancellationToken cancellationToken) =>
         FindStaleChangedAsync(generation, generation.Changed, cancellationToken);
 
-    private static async Task<(List<RepoPath> Stale, int Unreadable)> FindStaleChangedAsync(Generation generation, IReadOnlyCollection<RepoPath> paths, CancellationToken cancellationToken)
+    private async Task<(List<RepoPath> Stale, int Unreadable)> FindStaleChangedAsync(Generation generation, IReadOnlyCollection<RepoPath> paths, CancellationToken cancellationToken)
     {
         var stale = new ConcurrentBag<RepoPath>();
         var unreadable = 0;
         await Parallel.ForEachAsync(
             paths,
-            new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = cancellationToken },
+            new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, _innerParallelism()), CancellationToken = cancellationToken },
             async (path, ct) =>
             {
                 var status = await CheckFileFreshnessAsync(generation, path, ct).ConfigureAwait(false);

@@ -30,6 +30,8 @@ internal sealed class RequestLog
         EngineRequest.BeginSession begin => begin.Name,
         EngineRequest.EndSession end => end.Name,
         EngineRequest.PlanRefactor plan => plan.Spec.Session,
+        EngineRequest.PlanAutoFix fix => fix.Spec.Session,
+        EngineRequest.VerifyBuild verify => verify.Spec.Session,
         EngineRequest.RecordSessionEdits edits => edits.Session,
         _ => null,
     };

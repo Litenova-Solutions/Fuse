@@ -6,7 +6,9 @@ namespace Fuse.Engine.Background;
 ///     debounced and one session at a time through the router's background lane, for every session whose files
 ///     the newest generation holds since its last background check, and the router stores each answer by its
 ///     content key and as that session's file. A newer generation cancels the run it supersedes, so background
-///     work on a stale generation stops instead of storing an answer the tree has already left.
+///     work on a stale generation stops instead of storing an answer the tree has already left. A re-check whose
+///     kept answer reports no error offers its session to the speculative test warmer, which decides from the
+///     memory budget and the host headroom whether affected tests run in the background.
 /// </summary>
 internal sealed class BackgroundCheck : IDisposable
 {
@@ -20,6 +22,7 @@ internal sealed class BackgroundCheck : IDisposable
     private readonly Func<SessionFiles, string?> _keyFor;
     private readonly AnswerStore _answers;
     private readonly Func<SessionFiles, CancellationToken, Task> _check;
+    private readonly SpeculativeTestWarmer? _warmer;
     private readonly Action<string> _log;
     private readonly TimeSpan _debounce;
     private readonly TimeProvider _timeProvider;
@@ -40,6 +43,7 @@ internal sealed class BackgroundCheck : IDisposable
     /// <param name="log">Where a run that fails is written.</param>
     /// <param name="debounce">How long schedules gather before a run starts; tests name a shorter one.</param>
     /// <param name="timeProvider">What time it is, in UTC; tests move it past the debounce.</param>
+    /// <param name="warmer">The speculative test warmer a clean re-check answer schedules for its session, or null when no warm follows a re-check.</param>
     public BackgroundCheck(
         Func<IReadOnlyList<SessionFiles>> sessions,
         Func<SessionFiles, string?> keyFor,
@@ -47,12 +51,14 @@ internal sealed class BackgroundCheck : IDisposable
         Func<SessionFiles, CancellationToken, Task> check,
         Action<string> log,
         TimeSpan? debounce = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        SpeculativeTestWarmer? warmer = null)
     {
         _sessions = sessions;
         _keyFor = keyFor;
         _answers = results;
         _check = check;
+        _warmer = warmer;
         _log = log;
         _debounce = debounce ?? DefaultDebounce;
         _timeProvider = timeProvider ?? TimeProvider.System;
@@ -93,6 +99,9 @@ internal sealed class BackgroundCheck : IDisposable
         }
 
         cancel?.Cancel();
+        // The warm of the generation this schedule supersedes runs tests for a tree that has already moved.
+        if (cancel is not null)
+            _warmer?.CancelCurrent();
     }
 
     /// <summary>Stops the run that is going and drops the one that is scheduled, when the memory budget sheds background work at a request boundary.</summary>
@@ -106,6 +115,7 @@ internal sealed class BackgroundCheck : IDisposable
         }
 
         cancel?.Cancel();
+        _warmer?.CancelCurrent();
     }
 
     /// <summary>Waits for the scheduled runs to drain, after the shutdown token has been cancelled, so no run checks into a disposed workspace.</summary>
@@ -129,6 +139,7 @@ internal sealed class BackgroundCheck : IDisposable
         }
 
         cancel?.Cancel();
+        _warmer?.CancelCurrent();
     }
 
     private async Task RunAsync()
@@ -196,6 +207,7 @@ internal sealed class BackgroundCheck : IDisposable
 
                     await _check(session, source.Token).ConfigureAwait(false);
                     MarkChecked(session, files);
+                    NotifyWarmer(session);
                 }
             }
             catch (OperationCanceledException) when (source.IsCancellationRequested)
@@ -218,6 +230,28 @@ internal sealed class BackgroundCheck : IDisposable
 
                 source.Dispose();
             }
+        }
+    }
+
+    /// <summary>
+    ///     Offers the session to the speculative test warmer when the answer its re-check just kept reports no
+    ///     error: the kept answer the router stored is the verdict, so a re-check that stored nothing, or one
+    ///     that found errors, warms nothing. The warmer re-reads the memory budget and the host headroom itself.
+    /// </summary>
+    private void NotifyWarmer(SessionFiles session)
+    {
+        if (_warmer is null)
+            return;
+        try
+        {
+            var key = _keyFor(session);
+            if (key is null || !_answers.TryGet(key, out var report) || report.ErrorCount != 0)
+                return;
+            _warmer.TrySchedule(session, report.ErrorCount, _shutdown);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            _log($"speculative test warm skipped: {e.Message}");
         }
     }
 

@@ -45,7 +45,7 @@
       "url": "https://fuse.codes/docs/changelog",
       "mainEntityOfPage": "https://fuse.codes/docs/changelog",
       "inLanguage": "en",
-      "dateModified": "2026-12-05",
+      "dateModified": "2026-12-10",
       "image": "https://fuse.codes/assets/og.png",
       "isPartOf": {
         "@type": "WebSite",
@@ -122,6 +122,7 @@
       <p>On this page</p>
       <ol>
         <li><a href="#supported-versions">Supported versions</a></li>
+        <li><a href="#v7-3-0">7.3.0</a></li>
         <li><a href="#v7-2-0">7.2.0</a></li>
         <li><a href="#v7-1-0">7.1.0</a></li>
         <li><a href="#v7-0-0">7.0.0</a></li>
@@ -148,9 +149,10 @@
     <table>
       <thead><tr><th scope="col">Version</th><th scope="col">Status</th></tr></thead>
       <tbody>
-        <tr><th scope="row">7.2.x</th><td>Supported. This is the latest release.</td></tr>
-        <tr><th scope="row">7.1.x</th><td>No longer fixed. Upgrade to 7.2.0 by following the <a href="#upgrading-to-7-2-0">steps below</a>.</td></tr>
-        <tr><th scope="row">7.0.x</th><td>No longer fixed. Upgrade to 7.2.0 by following the <a href="#upgrading-to-7-1-0">steps for 7.1.0</a> and <a href="#upgrading-to-7-2-0">7.2.0</a>.</td></tr>
+        <tr><th scope="row">7.3.x</th><td>Supported. This is the latest release.</td></tr>
+        <tr><th scope="row">7.2.x</th><td>No longer fixed. Upgrade to 7.3.0 by following the <a href="#upgrading-to-7-3-0">steps below</a>.</td></tr>
+        <tr><th scope="row">7.1.x</th><td>No longer fixed. Upgrade to 7.3.0 by following the <a href="#upgrading-to-7-2-0">steps for 7.2.0</a> and <a href="#upgrading-to-7-3-0">7.3.0</a>.</td></tr>
+        <tr><th scope="row">7.0.x</th><td>No longer fixed. Upgrade to 7.3.0 by following the <a href="#upgrading-to-7-1-0">steps for 7.1.0</a>, <a href="#upgrading-to-7-2-0">7.2.0</a> and <a href="#upgrading-to-7-3-0">7.3.0</a>.</td></tr>
         <tr><th scope="row">6.0.x</th><td>No longer fixed. Upgrade to 7.2.0 by following the steps for <a href="#upgrading-to-7-0-0">7.0.0</a>, <a href="#upgrading-to-7-1-0">7.1.0</a> and <a href="#upgrading-to-7-2-0">7.2.0</a>.</td></tr>
         <tr><th scope="row">5.7.x</th><td>No longer fixed. Upgrade to 7.2.0 by following the steps for <a href="#upgrading-to-6-0-0">6.0.0</a>, <a href="#upgrading-to-7-0-0">7.0.0</a>, <a href="#upgrading-to-7-1-0">7.1.0</a> and <a href="#upgrading-to-7-2-0">7.2.0</a>.</td></tr>
         <tr><th scope="row">5.6.x</th><td>No longer fixed. Upgrade to 7.2.0 by following the steps for <a href="#upgrading-to-5-7-0">5.7.0</a>, <a href="#upgrading-to-6-0-0">6.0.0</a>, <a href="#upgrading-to-7-0-0">7.0.0</a>, <a href="#upgrading-to-7-1-0">7.1.0</a> and <a href="#upgrading-to-7-2-0">7.2.0</a>.</td></tr>
@@ -166,6 +168,52 @@
     </div>
     <p>To upgrade the tool itself to the latest release:</p>
     <pre data-label="Shell"><code>dotnet tool update -g Fuse</code></pre>
+
+    <h2 id="v7-3-0">7.3.0 <a class="anchor" href="#v7-3-0" aria-label="Link to this section">#</a></h2>
+    <p class="intro">Released 2026-12-10. Compared with 7.2.0, this release makes high-concurrency multi-agent swarms OOM-safe and faster with no new configuration knobs. Parallel builds and tests run under machine-wide admission control, dynamic MSBuild node budgets, OS memory containment, virtual Roslyn build verification, coalesced multi-project MSBuild builds, and copy-on-write artifact seeding. The engine scales its memory ceiling to physical RAM (up to 16 GB), shares immutable HEAD resources across git worktrees, and adds deterministic auto-fixing (<code>fuse fix</code>, <code>fuse gate --autofix</code>), token-budgeted context packs (<code>fuse brief</code>), semantic wave partitioning (<code>fuse partition</code>), AST 3-way merge, <code>--bisect</code> and <code>--test</code> in <code>fuse judge --combine</code>, and speculative background shadow-test warming.</p>
+
+    <h3 id="upgrading-to-7-3-0">Upgrading to 7.3.0 <a class="anchor" href="#upgrading-to-7-3-0" aria-label="Link to this section">#</a></h3>
+    <ul>
+      <li><b>No upgrade steps are required.</b> Update with <code>dotnet tool update -g Fuse</code>. A 7.2.0 engine drains its queued and running requests and restarts as 7.3.0 on the next request.</li>
+      <li><b>Agent instructions.</b> Run <code>fuse init --instructions</code> again to refresh the Fuse block in <code>AGENTS.md</code>, <code>CLAUDE.md</code> or <code>GEMINI.md</code> with <code>fuse fix</code>, <code>fuse brief</code>, <code>fuse partition</code>, <code>fuse gate --autofix</code>, <code>fuse judge --combine --bisect --test</code> and <code>fuse build --msbuild</code>.</li>
+      <li><b>Opt-in writes stay explicit.</b> <code>fuse fix</code> previews by default and writes only with <code>--apply</code> (or <code>fuse gate --autofix</code>, or MCP <code>fuse_refactor</code> with <code>operation: "autofix"</code> and <code>apply: true</code>). The engine stays strictly read-only.</li>
+      <li><b>Memory ceiling overrides.</b> No Fuse memory knob was added. If you run inside a container or want a custom cap on the engine heap, set the standard .NET variable <code>DOTNET_GCHeapHardLimit</code>; Fuse reads it automatically.</li>
+    </ul>
+
+    <h3>Added</h3>
+    <ul>
+      <li>Machine-wide build and test admission control: isolated parallel builds (<code>--parallel-artifacts</code>) acquire slots from <code>build-slots</code> and parallel test runs acquire slots from <code>test-slots</code> under Fuse's local state directory, computing per-process MSBuild node counts (<code>-m:&lt;N&gt;</code>, <code>-nr:false</code>, <code>DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER=1</code>) and <code>DOTNET_GCHeapHardLimit</code> from live OS available memory (<code>/proc/meminfo</code> and Linux PSI <code>/proc/pressure/memory</code>) and CPU cores, reserving 10% of RAM clamped between 2 GB and 12 GB (25% on hosts under 8 GB) for the host. See <a href="how-it-works">How it works</a>.</li>
+      <li>OS-level child memory containment for isolated builds: Linux uses <code>systemd-run --user --scope</code> (<code>MemoryHigh</code> / <code>MemoryMax</code>) when available and Windows uses Job Objects (<code>JOB_OBJECT_LIMIT_PROCESS_MEMORY</code> and <code>JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE</code>), falling back cleanly to <code>DOTNET_GCHeapHardLimit</code> when unavailable.</li>
+      <li>Virtual Roslyn build verification and coalesced MSBuild coordinator: <code>fuse build</code> over named <code>.csproj</code> targets with only C# changes verifies the closure in the warm Roslyn compilation (<code>Compilation.Emit(Stream.Null)</code> plus analyzers) with zero MSBuild spawns, printing <code>(via Roslyn without MSBuild)</code>. Requests that need MSBuild (or pass <code>--msbuild</code>) coalesce inside a 400 ms window (up to 32 projects per batch) into one <code>-graph</code> traversal build (<code>-mt</code> on .NET 11+) and demultiplex diagnostics per caller. See <a href="commands#fuse-build">Commands</a>.</li>
+      <li>Copy-on-write artifact seeding: isolated single-leaf <code>--parallel-artifacts</code> builds hardlink warm upstream <code>bin</code>/<code>obj</code> assemblies into the isolated slot (falling back to copy across filesystems) and pass <code>-p:BuildProjectReferences=false</code> only when the engine confirms every upstream project reference declares the same as HEAD.</li>
+      <li><code>fuse fix [paths...] [--session &lt;name&gt;] [--diff] [--apply] [--json]</code> plans deterministic Roslyn auto-fixes in memory (missing usings, unused usings, <code>CS0535</code> interface stubs, unambiguous distance-1 member typos, and <code>CS4032</code>/<code>CS4033</code> async signatures), verifies strict error reduction with <code>ForkChecker</code>, enforces session ownership and frozen surface guards, previews by default, and writes verified edits on the client with <code>--apply</code>. <code>fuse gate --autofix</code> runs one auto-fix pass before re-checking and running <code>--test</code>. See <a href="commands#fuse-fix">Commands</a>.</li>
+      <li><code>fuse brief &lt;paths...&gt; [--budget &lt;bytes&gt;] [--json]</code> builds a deterministic, token-budgeted context pack (2,048 to 131,072 bytes, default 16,384 bytes) listing owned files, project metadata, active guard patterns, ranked external type outlines, and owning test fixtures. See <a href="commands#fuse-brief">Commands</a>.</li>
+      <li><code>fuse partition [paths...] [--workers &lt;n&gt;] [--emit-sessions &lt;file&gt;] [--emit-guards &lt;file&gt;] [--json]</code> builds the Roslyn type-and-file dependency graph, condenses strongly connected components, lifts shared contracts to Wave 0, layers remaining components into conflict-free parallel waves bin-packed across 1 to 64 worker slices, and optionally writes <code>sessions.tsv</code> and <code>guards.tsv</code>. See <a href="commands#fuse-partition">Commands</a>.</li>
+      <li><code>fuse judge --combine</code> adds Roslyn AST 3-way semantic merging (sorted using unions, non-overlapping member additions, and additive statement blocks), <code>--bisect</code> to isolate the maximal green candidate subset and failing candidates in memory, and <code>--test</code> to shadow-test a clean combined fork before modifying disk or git. See <a href="commands#fuse-judge">Commands</a>.</li>
+      <li>Speculative background shadow-test warming: after a clean check for a live session, when the memory budget sheds no background work and live OS memory headroom is roomy (&gt; 2x reserve and PSI &lt; 5%), the engine prepares and runs affected shadow-copy unit tests in the background lane (15 s timeout, cancelled immediately on new edits, memory shed, or foreground queue pressure) to populate the slice test cache.</li>
+      <li>MCP <code>fuse_inspect</code> adds <code>mode: "brief"</code> and <code>mode: "partition"</code>, and <code>fuse_refactor</code> adds <code>operation: "autofix"</code>. See <a href="commands#fuse-mcp">Commands</a>.</li>
+    </ul>
+
+    <h3>Changed</h3>
+    <ul>
+      <li>Engine memory auto-scaling: the engine memory ceiling scales proportionally to physical RAM as <code>clamp(TotalPhysicalRAM / 4, 768 MB, 16 GB)</code> (was fixed at 2 GB) and honors an explicit <code>DOTNET_GCHeapHardLimit</code>. <code>EngineLauncher</code> sets <code>DOTNET_GCConserveMemory</code> to 9 on hosts at or below 16 GB, 5 above 16 GB and below 32 GB, and leaves it unset at 32 GB or above, and <code>ShedAsync</code> runs a bounded compacting GC before refusing requests as <code>Busy</code>.</li>
+      <li>Secondary git worktrees share the primary router's immutable <code>BlueprintResourceCache</code> so metadata references and analyzer copies load once per repository rather than per worktree.</li>
+      <li>Known-path sync requests coalesce across a 20 ms micro-batch window, <code>WorktreeOverlay</code> refreshes changed paths incrementally, <code>CheckRoute</code> passes the already-pinned generation into <code>Checker</code> to skip redundant second syncs, and guard violation checks short-circuit when no guards or watch subscribers exist.</li>
+      <li>Swarm cache bounds scale up for 30+ concurrent workers: <code>KeptCheck</code> (2,048 file hashes, 64 kept checks), <code>SessionViews</code> (up to 64), <code>SessionAttribution</code> (200 files), and <code>JudgeLimits</code> (64 candidates, 32 MB total diff), with adaptive nested parallelism via <code>Scheduler.InnerParallelism</code>.</li>
+      <li>Parallel artifact slots key by <code>FUSE_SESSION</code> when set (with a per-slot owner lock) so a worker reuses warm incremental <code>obj/</code> state across repeated builds while concurrent sessions stay isolated.</li>
+      <li><code>fuse init --instructions</code> refreshes the agent instructions block with the 7.3.0 commands.</li>
+    </ul>
+
+    <h3>Fixed</h3>
+    <ul>
+      <li><code>BuildOperation.MemoryTight()</code> previously read <code>GC.GetGCMemoryInfo().MemoryLoadBytes</code> in the short-lived CLI client (returning 0 before a GC ran). It now reads live OS memory and Linux PSI via <code>OsMemoryReader</code>, and shuts down idle MSBuild servers after a build when memory is tight.</li>
+      <li>Unbounded <code>fuse build --parallel-artifacts</code> runs from dozens of concurrent workers could exhaust host RAM. Machine-wide admission slots, dynamic node budgets, and OS containment now bound aggregate memory and process count automatically.</li>
+    </ul>
+
+    <h3>Documentation</h3>
+    <ul>
+      <li><a href="commands">Commands</a>, <a href="parallel-agents">Subagents and parallel agents</a>, <a href="how-it-works">How it works</a>, <a href="best-practices">Best practices</a>, <a href="limits">Limits</a>, <a href="messages">Messages and fixes</a>, <a href="harnesses">Connect your agent</a>, <a href="troubleshooting">Troubleshooting</a> and <a href="architecture">Architecture</a> describe the 7.3.0 commands, auto-scaling memory model, admission control, and swarm orchestration features. <a href="architecture">Architecture</a> adds <code>Fuse.Judge.Merge</code> and Decisions D21 and D22.</li>
+    </ul>
 
     <h2 id="v7-2-0">7.2.0 <a class="anchor" href="#v7-2-0" aria-label="Link to this section">#</a></h2>
     <p class="intro">Released 2026-12-05. Compared with 7.1.0, this release adds semantic navigation and compiler-verified refactoring. <code>fuse outline</code> reads a C# surface without its bodies, <code>fuse refs</code> finds every definition and reference of a symbol, and <code>fuse refactor</code> renames, moves, adjusts namespaces and fixes usings across projects. Every refactoring is previewed in memory and checked with the compiler and analyzers before anything is written, and only <code>--apply</code> writes it, from the client. The MCP server gains two tools for the same work, for 5 in total. The engine stays read-only.</p>

@@ -38,7 +38,10 @@ internal sealed class MuseCode : Harness
     /// <summary>
     ///     True when <paramref name="toolName"/> is a known read-only or search tool across Muse Code and sibling
     ///     harnesses, allowing the pre-root fast path to exit 0 immediately without touching git or the engine.
-    ///     <c>fuse_inspect</c> only reads, so its direct and MCP-prefixed names fast-path too.
+    ///     <c>fuse_inspect</c> only reads in every mode (<c>outline</c>, <c>refs</c>, <c>brief</c>, and
+    ///     <c>partition</c>), so its direct and MCP-prefixed names fast-path too. <c>fuse_refactor</c> never
+    ///     fast-paths, because its <c>autofix</c> operation, like its refactorings, can write files when
+    ///     <c>apply</c> is true.
     /// </summary>
     internal static bool IsReadOnlyTool(string? toolName) => toolName is
         "read_file" or "Read" or

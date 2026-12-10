@@ -4,6 +4,7 @@ using Fuse.Protocol.Check;
 using Fuse.Protocol.Navigation;
 using Fuse.Protocol.Refactor;
 using Fuse.Protocol.Requests;
+using Fuse.Protocol.Swarm;
 using Fuse.Protocol.Testing;
 namespace Fuse.Protocol.Analysis;
 
@@ -33,6 +34,9 @@ namespace Fuse.Protocol.Analysis;
 [JsonDerivedType(typeof(OutlineAnswered), nameof(OutlineAnswered))]
 [JsonDerivedType(typeof(SymbolRefsAnswered), nameof(SymbolRefsAnswered))]
 [JsonDerivedType(typeof(RefactorPlanned), nameof(RefactorPlanned))]
+[JsonDerivedType(typeof(BuildVerified), nameof(BuildVerified))]
+[JsonDerivedType(typeof(BriefAnswered), nameof(BriefAnswered))]
+[JsonDerivedType(typeof(PartitionAnswered), nameof(PartitionAnswered))]
 internal abstract record EngineResponse
 {
     private EngineResponse()
@@ -90,6 +94,15 @@ internal abstract record EngineResponse
     /// <summary>The answer to <see cref="EngineRequest.SymbolRefs"/>: definitions, implementations, and references.</summary>
     public sealed record SymbolRefsAnswered(SymbolRefsReport Report) : EngineResponse;
 
-    /// <summary>The answer to <see cref="EngineRequest.PlanRefactor"/>: verified refactoring plan.</summary>
+    /// <summary>The answer to <see cref="EngineRequest.PlanRefactor"/> and <see cref="EngineRequest.PlanAutoFix"/>: verified refactoring or auto-fix plan.</summary>
     public sealed record RefactorPlanned(RefactorPlanReport Plan) : EngineResponse;
+
+    /// <summary>The answer to <see cref="EngineRequest.VerifyBuild"/>: virtual Roslyn or coalesced MSBuild verification result.</summary>
+    public sealed record BuildVerified(BuildVerifyReport Report) : EngineResponse;
+
+    /// <summary>The answer to <see cref="EngineRequest.ContextBrief"/>: compiler-distilled context pack for a worker slice.</summary>
+    public sealed record BriefAnswered(BriefReport Report) : EngineResponse;
+
+    /// <summary>The answer to <see cref="EngineRequest.Partition"/>: conflict-free worker slice and wave partition plan.</summary>
+    public sealed record PartitionAnswered(PartitionReport Report) : EngineResponse;
 }

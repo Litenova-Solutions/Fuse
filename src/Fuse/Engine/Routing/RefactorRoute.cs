@@ -9,6 +9,7 @@ using Fuse.Protocol.Analysis;
 using Fuse.Protocol.Navigation;
 using Fuse.Protocol.Refactor;
 using Fuse.Protocol.Requests;
+using Fuse.Refactor.AutoFix;
 using Fuse.Refactor.Model;
 using Fuse.Refactor.Planning;
 using Fuse.Refactor.Transforms;
@@ -26,6 +27,7 @@ internal sealed class RefactorRoute
 {
     private readonly RepoRoot _root;
     private readonly RefactorPlanner _planner;
+    private readonly AutoFixPlanner _autoFixPlanner;
 
     internal RefactorRoute(
         RepoWorkspace workspace,
@@ -40,17 +42,16 @@ internal sealed class RefactorRoute
         ArgumentNullException.ThrowIfNull(sessions);
         ArgumentNullException.ThrowIfNull(guards);
         _root = root;
-        _planner = new RefactorPlanner(
-            workspace,
-            root,
-            sessions,
-            (changedFiles, changedDeclarations) => [.. guards.Violations(changedFiles, changedDeclarations)
+        IReadOnlyList<RefactorGuardViolation> GuardCheck(
+            IReadOnlyList<RepoPath> changedFiles,
+            IReadOnlyDictionary<RepoPath, IReadOnlyList<string>> changedDeclarations) =>
+            [.. guards.Violations(changedFiles, changedDeclarations)
                 .Select(v => new RefactorGuardViolation(
                     v.GuardName ?? string.Empty,
                     v.ViolatedPattern ?? string.Empty,
-                    v.Declaration ?? string.Empty))],
-            tokenIndex,
-            introduced);
+                    v.Declaration ?? string.Empty))];
+        _planner = new RefactorPlanner(workspace, root, sessions, GuardCheck, tokenIndex, introduced);
+        _autoFixPlanner = new AutoFixPlanner(workspace, root, sessions, GuardCheck, tokenIndex, introduced);
     }
 
     /// <summary>
@@ -73,6 +74,30 @@ internal sealed class RefactorRoute
 
         var planning = phases.Start();
         var result = await _planner.PlanAsync(command, request.Spec.Session, request.Spec.IncludeDiff, cancellationToken).ConfigureAwait(false);
+        phases.Add(Phase.BindTargets, planning);
+        return new EngineResponse.RefactorPlanned(ToReport(result));
+    }
+
+    /// <summary>
+    /// Answers a <see cref="EngineRequest.PlanAutoFix"/> request with a verified <see cref="EngineResponse.RefactorPlanned"/>
+    /// report, or an <see cref="EngineResponse.Unanswered"/> refusal when a named path is invalid.
+    /// </summary>
+    internal async Task<EngineResponse> PlanAutoFixAsync(EngineRequest.PlanAutoFix request, PhaseTimes phases, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(phases);
+        List<RepoPath> paths;
+        try
+        {
+            paths = ToPaths(request.Spec.Paths);
+        }
+        catch (FuseException e)
+        {
+            return ResponseMapper.Unanswered(e);
+        }
+
+        var planning = phases.Start();
+        var result = await _autoFixPlanner.PlanAsync(request.Spec.Session, paths, request.Spec.IncludeDiff, cancellationToken).ConfigureAwait(false);
         phases.Add(Phase.BindTargets, planning);
         return new EngineResponse.RefactorPlanned(ToReport(result));
     }

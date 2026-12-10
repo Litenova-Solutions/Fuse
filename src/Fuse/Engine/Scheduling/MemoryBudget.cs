@@ -1,6 +1,5 @@
-using System.Globalization;
-using System.Runtime.InteropServices;
 using Fuse.Paths;
+using Fuse.Telemetry;
 namespace Fuse.Engine.Scheduling;
 
 /// <summary>
@@ -13,8 +12,14 @@ namespace Fuse.Engine.Scheduling;
 /// </summary>
 internal sealed class MemoryBudget
 {
-    /// <summary>The ceiling one engine holds to, in bytes. It is decided here, not a setting.</summary>
-    public const long DefaultCeilingBytes = 2L * 1024 * 1024 * 1024;
+    /// <summary>Minimum ceiling one engine holds to, in bytes: 768 MB.</summary>
+    private const long MinCeilingBytes = 768L * 1024 * 1024;
+
+    /// <summary>Maximum ceiling one engine holds to, in bytes: 16 GB.</summary>
+    private const long MaxCeilingBytes = 16L * 1024 * 1024 * 1024;
+
+    /// <summary>Ceiling one engine holds to when physical RAM cannot be read, in bytes: 2 GB.</summary>
+    private const long FallbackCeilingBytes = 2L * 1024 * 1024 * 1024;
 
     /// <summary>Minimum total memory (64 MB) considered a real machine rather than a synthetic unit-test fixture.</summary>
     private const long RealMachineFloorBytes = 64L * 1024 * 1024;
@@ -22,19 +27,51 @@ internal sealed class MemoryBudget
     private readonly Func<long> _workingSet;
     private readonly Func<long> _memoryLoad;
     private readonly Func<long> _totalAvailable;
+    private readonly Func<OsMemorySnapshot> _osSnapshot;
+    private readonly Func<OsMemoryPressure> _osPressure;
     private readonly TimeProvider _timeProvider;
 
     /// <summary>True when the load and the total come from the OS/GC together, so one snapshot reads both.</summary>
     private readonly bool _sharedMemoryInfo;
 
-    public MemoryBudget(long ceilingBytes = DefaultCeilingBytes, Func<long>? workingSet = null, Func<long>? memoryLoad = null, Func<long>? totalAvailable = null, TimeProvider? timeProvider = null)
+    /// <summary>
+    ///     Creates a budget with <paramref name="ceilingBytes"/>, or the resolved default ceiling when it is not
+    ///     positive. The memory readers default to the operating system; tests pass synthetic ones.
+    /// </summary>
+    /// <param name="ceilingBytes">The ceiling in bytes, or 0 for <see cref="ResolveDefaultCeilingBytes"/>.</param>
+    /// <param name="workingSet">Reads the working set in bytes, or the process working set when null.</param>
+    /// <param name="memoryLoad">Reads the machine memory load in bytes, or the OS snapshot when null.</param>
+    /// <param name="totalAvailable">Reads the machine total in bytes, or the OS snapshot when null.</param>
+    /// <param name="timeProvider">The clock for recorded timestamps, or the system clock when null.</param>
+    /// <param name="osSnapshot">Reads one OS memory snapshot, taken when neither <paramref name="memoryLoad"/> nor <paramref name="totalAvailable"/> is given.</param>
+    /// <param name="memoryPressure">Reads the OS memory pressure, or live kernel pressure on the shared-snapshot path and none pressure for synthetic loads when null.</param>
+    public MemoryBudget(long ceilingBytes = 0, Func<long>? workingSet = null, Func<long>? memoryLoad = null, Func<long>? totalAvailable = null, TimeProvider? timeProvider = null, Func<OsMemorySnapshot>? osSnapshot = null, Func<OsMemoryPressure>? memoryPressure = null)
     {
-        CeilingBytes = Math.Max(1, ceilingBytes);
+        CeilingBytes = ceilingBytes > 0 ? ceilingBytes : ResolveDefaultCeilingBytes();
         _workingSet = workingSet ?? (() => Environment.WorkingSet);
-        _memoryLoad = memoryLoad ?? (() => ReadOsMemory().MemoryLoadBytes);
-        _totalAvailable = totalAvailable ?? (() => ReadOsMemory().TotalAvailableBytes);
         _sharedMemoryInfo = memoryLoad is null && totalAvailable is null;
+        _osSnapshot = osSnapshot ?? OsMemoryReader.Read;
+        _osPressure = memoryPressure ?? (_sharedMemoryInfo ? OsMemoryReader.ReadPressure : static () => OsMemoryPressure.None);
+        _memoryLoad = memoryLoad ?? (() => _osSnapshot().LoadBytes);
+        _totalAvailable = totalAvailable ?? (() => _osSnapshot().TotalBytes);
         _timeProvider = timeProvider ?? TimeProvider.System;
+    }
+
+    /// <summary>
+    ///     The default ceiling in bytes: the explicitly configured GC heap hard limit when the process environment
+    ///     sets one, otherwise 25 percent of physical RAM clamped between 768 MB and 16 GB, falling back to 2 GB
+    ///     when physical RAM cannot be read.
+    /// </summary>
+    /// <param name="getVariable">Reads an environment variable by name, or the process environment when null.</param>
+    /// <param name="totalPhysicalBytes">Total physical memory in bytes, or the live reading when null.</param>
+    public static long ResolveDefaultCeilingBytes(Func<string, string?>? getVariable = null, long? totalPhysicalBytes = null)
+    {
+        if (OsMemoryReader.TryReadConfiguredHeapHardLimitBytes(getVariable, totalPhysicalBytes) is { } configured)
+            return configured;
+        var total = totalPhysicalBytes ?? OsMemoryReader.ReadPhysicalMemoryBytes();
+        if (total <= 0)
+            return FallbackCeilingBytes;
+        return Math.Clamp(total / 4, MinCeilingBytes, MaxCeilingBytes);
     }
 
     /// <summary>The ceiling in bytes, past which a request is answered Busy.</summary>
@@ -48,7 +85,9 @@ internal sealed class MemoryBudget
         long total;
         if (_sharedMemoryInfo)
         {
-            (load, total) = ReadOsMemory();
+            var snapshot = _osSnapshot();
+            load = snapshot.LoadBytes;
+            total = snapshot.TotalBytes;
         }
         else
         {
@@ -56,17 +95,19 @@ internal sealed class MemoryBudget
             total = _totalAvailable();
         }
 
+        var pressure = _osPressure();
         var byCeiling = CeilingBytes == 0 ? 0 : (double)workingSet / CeilingBytes;
         var byMachine = total > 0 ? (double)load / total : 0;
-        // High machine-wide memory load (including non-Fuse processes) triggers progressive shedding of caches,
-        // views and idle cone projects, while IsPastCeiling remains gated on this engine's own ceiling so other
-        // programs never force one engine to refuse its callers with Busy.
+        // High machine-wide memory load (including non-Fuse processes) and kernel memory pressure trigger
+        // progressive shedding of background work, caches, views and idle cone projects, while IsPastCeiling
+        // remains gated on this engine's own ceiling so other programs never force one engine to refuse its
+        // callers with Busy.
         var shed = new List<ShedStep>();
-        if (byCeiling >= 0.70 || byMachine >= 0.90)
+        if (byCeiling >= 0.70 || byMachine >= 0.85 || pressure.SomeAvg10 >= 15.0)
             shed.Add(ShedStep.Background);
-        if (byCeiling >= 0.80 || byMachine >= 0.90)
+        if (byCeiling >= 0.80 || byMachine >= 0.88 || pressure.SomeAvg10 >= 25.0)
             shed.Add(ShedStep.KeptAnswersAndCaches);
-        if (byCeiling >= 0.85 || byMachine >= 0.90)
+        if (byCeiling >= 0.85 || byMachine >= 0.88 || pressure.SomeAvg10 >= 25.0)
             shed.Add(ShedStep.SessionViews);
         if (byCeiling >= 0.90 || byMachine >= 0.92)
             shed.Add(ShedStep.HeadCompilations);
@@ -171,9 +212,9 @@ internal sealed class MemoryBudget
             return false;
         if (totalAvailable >= RealMachineFloorBytes)
         {
-            var (osLoad, osTotal) = ReadOsMemory();
-            var effectiveTotal = osTotal > 0 ? Math.Max(totalAvailable, osTotal) : totalAvailable;
-            return IsMachineShort(engines, effectiveTotal, osLoad);
+            var snapshot = OsMemoryReader.Read();
+            var effectiveTotal = snapshot.TotalBytes > 0 ? Math.Max(totalAvailable, snapshot.TotalBytes) : totalAvailable;
+            return IsMachineShort(engines, effectiveTotal, snapshot.LoadBytes);
         }
 
         return IsMachineShort(engines, totalAvailable, memoryLoadBytes: 0);
@@ -193,9 +234,9 @@ internal sealed class MemoryBudget
             return false;
         if (totalAvailable >= RealMachineFloorBytes)
         {
-            var (osLoad, osTotal) = ReadOsMemory();
-            var effectiveTotal = osTotal > 0 ? Math.Max(totalAvailable, osTotal) : totalAvailable;
-            return MachineNeedsMemory(engines, effectiveTotal, osLoad);
+            var snapshot = OsMemoryReader.Read();
+            var effectiveTotal = snapshot.TotalBytes > 0 ? Math.Max(totalAvailable, snapshot.TotalBytes) : totalAvailable;
+            return MachineNeedsMemory(engines, effectiveTotal, snapshot.LoadBytes);
         }
 
         return MachineNeedsMemory(engines, totalAvailable, memoryLoadBytes: 0);
@@ -207,129 +248,6 @@ internal sealed class MemoryBudget
 
     private static long EffectiveMachineLoad(IReadOnlyList<EngineRecord> engines, long memoryLoadBytes) =>
         Math.Max(engines.Sum(e => e.WorkingSetBytes), Math.Max(0, memoryLoadBytes));
-
-    /// <summary>
-    ///     Reads the current OS memory load and total physical/available memory in bytes, using
-    ///     <c>GlobalMemoryStatusEx</c> on Windows, <c>/proc/meminfo</c> on Linux, and <see cref="GC.GetGCMemoryInfo()"/>
-    ///     as fallback so <c>DOTNET_GCHeapHardLimit</c> never shrinks the denominator or leaves load at zero.
-    /// </summary>
-    internal static (long MemoryLoadBytes, long TotalAvailableBytes) ReadOsMemory()
-    {
-        if (OperatingSystem.IsWindows() && TryReadWindowsMemory(out var winLoad, out var winTotal))
-            return (winLoad, winTotal);
-        if (OperatingSystem.IsLinux() && TryReadProcMemInfo(out var linuxLoad, out var linuxTotal))
-            return (linuxLoad, linuxTotal);
-
-        var info = GC.GetGCMemoryInfo();
-        var total = info.TotalAvailableMemoryBytes;
-        // When DOTNET_GCHeapHardLimit is configured, TotalAvailableMemoryBytes is clamped to the heap cap while
-        // HighMemoryLoadThresholdBytes still reflects 90% of machine memory.
-        if (info.HighMemoryLoadThresholdBytes > total)
-            total = (long)(info.HighMemoryLoadThresholdBytes / 0.9);
-        return (Math.Max(0, info.MemoryLoadBytes), Math.Max(0, total));
-    }
-
-    private static bool TryReadWindowsMemory(out long loadBytes, out long totalBytes)
-    {
-        loadBytes = 0;
-        totalBytes = 0;
-        try
-        {
-            var status = new Native.MemoryStatusEx { dwLength = (uint)Marshal.SizeOf<Native.MemoryStatusEx>() };
-            if (!Native.GlobalMemoryStatusEx(ref status) || status.ullTotalPhys == 0)
-                return false;
-            totalBytes = (long)Math.Min(status.ullTotalPhys, (ulong)long.MaxValue);
-            var avail = (long)Math.Min(status.ullAvailPhys, (ulong)totalBytes);
-            loadBytes = Math.Max(0, totalBytes - avail);
-            return true;
-        }
-        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException)
-        {
-            return false;
-        }
-    }
-
-    private static bool TryReadProcMemInfo(out long loadBytes, out long totalBytes)
-    {
-        loadBytes = 0;
-        totalBytes = 0;
-        try
-        {
-            if (!File.Exists("/proc/meminfo"))
-                return false;
-            long totalKb = -1;
-            long availableKb = -1;
-            long freeKb = -1;
-            foreach (var line in File.ReadLines("/proc/meminfo"))
-            {
-                if (line.StartsWith("MemTotal:", StringComparison.Ordinal))
-                    totalKb = ParseMemInfoKb(line);
-                else if (line.StartsWith("MemAvailable:", StringComparison.Ordinal))
-                    availableKb = ParseMemInfoKb(line);
-                else if (line.StartsWith("MemFree:", StringComparison.Ordinal))
-                    freeKb = ParseMemInfoKb(line);
-                if (totalKb >= 0 && availableKb >= 0)
-                    break;
-            }
-
-            if (totalKb <= 0)
-                return false;
-            var availKb = availableKb >= 0 ? availableKb : Math.Max(0, freeKb);
-            totalBytes = totalKb * 1024;
-            var info = GC.GetGCMemoryInfo();
-            // Honor smaller container cgroup limits when no GCHeapHardLimit clamps TotalAvailableMemoryBytes.
-            if (Environment.GetEnvironmentVariable("DOTNET_GCHeapHardLimit") is null
-                && info.TotalAvailableMemoryBytes > 0
-                && info.TotalAvailableMemoryBytes < totalBytes)
-            {
-                totalBytes = info.TotalAvailableMemoryBytes;
-                if (info.MemoryLoadBytes > 0)
-                {
-                    loadBytes = info.MemoryLoadBytes;
-                    return true;
-                }
-            }
-
-            loadBytes = Math.Max(0, (totalKb - Math.Min(totalKb, availKb)) * 1024);
-            return true;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            return false;
-        }
-    }
-
-    private static long ParseMemInfoKb(string line)
-    {
-        var colon = line.IndexOf(':');
-        if (colon < 0)
-            return -1;
-        var rest = line.AsSpan(colon + 1).Trim();
-        var space = rest.IndexOf(' ');
-        var number = space >= 0 ? rest[..space] : rest;
-        return long.TryParse(number, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : -1;
-    }
-
-    private static class Native
-    {
-        [StructLayout(LayoutKind.Sequential)]
-        public struct MemoryStatusEx
-        {
-            public uint dwLength;
-            public uint dwMemoryLoad;
-            public ulong ullTotalPhys;
-            public ulong ullAvailPhys;
-            public ulong ullTotalPageFile;
-            public ulong ullAvailPageFile;
-            public ulong ullTotalVirtual;
-            public ulong ullAvailVirtual;
-            public ulong ullAvailExtendedVirtual;
-        }
-
-        [DllImport("kernel32.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        public static extern bool GlobalMemoryStatusEx(ref MemoryStatusEx lpBuffer);
-    }
 
     /// <summary>
     ///     True when <paramref name="pid"/> yields first: it has been idle at least as long as every other engine,

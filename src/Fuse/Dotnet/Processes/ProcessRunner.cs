@@ -29,14 +29,36 @@ internal sealed class ProcessRunner : IProcessRunner
     ///     How long the process may write no output before its tree is killed and the result reads timed out, or null
     ///     to wait without a timeout. Every output line renews it.
     /// </param>
-    public static async Task<ProcessResult> RunAsync(
+    public static Task<ProcessResult> RunAsync(
         string fileName,
         IEnumerable<string> arguments,
         string workingDirectory,
         CancellationToken cancellationToken,
-        TimeSpan? inactivityTimeout = null)
+        TimeSpan? inactivityTimeout = null) =>
+        RunAsync(fileName, arguments, workingDirectory, inactivityTimeout, launchOptions: null, cancellationToken);
+
+    /// <summary>Runs a process to completion with optional environment overrides and OS containment hooks, capturing its output.</summary>
+    /// <param name="arguments">Arguments, passed without shell interpretation.</param>
+    /// <param name="inactivityTimeout">
+    ///     How long the process may write no output before its tree is killed and the result reads timed out, or null
+    ///     to wait without a timeout. Every output line renews it.
+    /// </param>
+    /// <param name="launchOptions">Optional environment overrides, command wrapper, and containment attachment hooks.</param>
+    /// <param name="cancellationToken">Kills the process tree when cancelled.</param>
+    public static async Task<ProcessResult> RunAsync(
+        string fileName,
+        IEnumerable<string> arguments,
+        string workingDirectory,
+        TimeSpan? inactivityTimeout,
+        ProcessLaunchOptions? launchOptions,
+        CancellationToken cancellationToken)
     {
-        var psi = new ProcessStartInfo(fileName)
+        var effectiveFile = fileName;
+        IReadOnlyList<string> effectiveArgs = arguments as IReadOnlyList<string> ?? [.. arguments];
+        if (launchOptions?.WrapCommand is { } wrap)
+            (effectiveFile, effectiveArgs) = wrap(effectiveFile, effectiveArgs);
+
+        var psi = new ProcessStartInfo(effectiveFile)
         {
             WorkingDirectory = workingDirectory,
             RedirectStandardOutput = true,
@@ -47,7 +69,7 @@ internal sealed class ProcessRunner : IProcessRunner
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
         };
-        foreach (var argument in arguments)
+        foreach (var argument in effectiveArgs)
             psi.ArgumentList.Add(argument);
         // English output, so BuildOutputParser and TrxReader can parse it, and no telemetry notice or logo in the
         // captured output.
@@ -58,6 +80,11 @@ internal sealed class ProcessRunner : IProcessRunner
         // global.json of the directory it runs in, which can name another SDK, for example in another worktree.
         foreach (var variable in MsBuildLocatorVariables)
             psi.Environment.Remove(variable);
+        if (launchOptions?.EnvironmentOverrides is { } overrides)
+        {
+            foreach (var (key, value) in overrides)
+                psi.Environment[key] = value;
+        }
 
         var output = new StringBuilder();
         // When the last output line arrived, in Environment.TickCount64 milliseconds; every line renews the timeout.
@@ -65,83 +92,93 @@ internal sealed class ProcessRunner : IProcessRunner
         using var process = new Process { StartInfo = psi };
         process.OutputDataReceived += (_, e) => Append(output, e.Data, ref lastOutput);
         process.ErrorDataReceived += (_, e) => Append(output, e.Data, ref lastOutput);
+        IDisposable? containment = null;
         try
         {
             if (!process.Start())
-                return new ProcessResult(-1, $"could not start {fileName}");
+                return new ProcessResult(-1, $"could not start {effectiveFile}");
+            containment = launchOptions?.AttachContainment?.Invoke(process);
         }
         catch (System.ComponentModel.Win32Exception e)
         {
-            return new ProcessResult(-1, $"could not start {fileName}: {e.Message}");
+            containment?.Dispose();
+            return new ProcessResult(-1, $"could not start {effectiveFile}: {e.Message}");
         }
 
-        process.StandardInput.Close();
-        process.BeginOutputReadLine();
-        process.BeginErrorReadLine();
-        var timedOut = false;
-        while (true)
+        try
         {
-            if (inactivityTimeout is null)
+            process.StandardInput.Close();
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+            var timedOut = false;
+            while (true)
             {
+                if (inactivityTimeout is null)
+                {
+                    try
+                    {
+                        await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        KillProcessTree(process);
+                        throw;
+                    }
+
+                    break;
+                }
+
+                var remaining = inactivityTimeout.Value - TimeSpan.FromMilliseconds(Environment.TickCount64 - Volatile.Read(ref lastOutput));
+                if (remaining <= TimeSpan.Zero)
+                {
+                    // The process may have exited between its last line and now; only one that is still running is
+                    // killed and reported as timed out.
+                    if (process.HasExited)
+                        break;
+                    KillProcessTree(process);
+                    timedOut = true;
+                    break;
+                }
+
+                using var slice = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                slice.CancelAfter(remaining);
                 try
                 {
-                    await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+                    await process.WaitForExitAsync(slice.Token).ConfigureAwait(false);
+                    break;
                 }
                 catch (OperationCanceledException)
                 {
-                    KillProcessTree(process);
-                    throw;
+                    if (cancellationToken.IsCancellationRequested)
+                    {
+                        KillProcessTree(process);
+                        throw;
+                    }
+                    // The slice fired; output may have arrived since, so the loop recomputes instead of killing.
                 }
-
-                break;
             }
 
-            var remaining = inactivityTimeout.Value - TimeSpan.FromMilliseconds(Environment.TickCount64 - Volatile.Read(ref lastOutput));
-            if (remaining <= TimeSpan.Zero)
+            if (timedOut)
             {
-                // The process may have exited between its last line and now; only one that is still running is
-                // killed and reported as timed out.
-                if (process.HasExited)
-                    break;
-                KillProcessTree(process);
-                timedOut = true;
-                break;
-            }
-
-            using var slice = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            slice.CancelAfter(remaining);
-            try
-            {
-                await process.WaitForExitAsync(slice.Token).ConfigureAwait(false);
-                break;
-            }
-            catch (OperationCanceledException)
-            {
-                if (cancellationToken.IsCancellationRequested)
+                try
                 {
-                    KillProcessTree(process);
-                    throw;
+                    using var grace = new CancellationTokenSource(KillGrace);
+                    await process.WaitForExitAsync(grace.Token).ConfigureAwait(false);
                 }
-                // The slice fired; output may have arrived since, so the loop recomputes instead of killing.
+                catch (OperationCanceledException)
+                {
+                    // The tree is killed; a process that still lingers is answered without its exit code.
+                }
             }
-        }
 
-        if (timedOut)
+            // WaitForExitAsync returns after the output streams reach end of file, so the buffer is complete.
+            lock (output)
+                return new ProcessResult(process.HasExited ? process.ExitCode : -1, output.ToString()) { TimedOut = timedOut };
+        }
+        finally
         {
-            try
-            {
-                using var grace = new CancellationTokenSource(KillGrace);
-                await process.WaitForExitAsync(grace.Token).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                // The tree is killed; a process that still lingers is answered without its exit code.
-            }
+            containment?.Dispose();
         }
-
-        // WaitForExitAsync returns after the output streams reach end of file, so the buffer is complete.
-        lock (output)
-            return new ProcessResult(process.HasExited ? process.ExitCode : -1, output.ToString()) { TimedOut = timedOut };
     }
 
     /// <summary>

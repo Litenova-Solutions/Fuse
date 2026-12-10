@@ -45,7 +45,7 @@
       "url": "https://fuse.codes/docs/troubleshooting",
       "mainEntityOfPage": "https://fuse.codes/docs/troubleshooting",
       "inLanguage": "en",
-      "dateModified": "2026-11-28",
+      "dateModified": "2026-12-10",
       "image": "https://fuse.codes/assets/og.png",
       "isPartOf": {
         "@type": "WebSite",
@@ -142,6 +142,7 @@
         <li><a href="#a-slow-analyzer">A slow analyzer</a></li>
         <li><a href="#internal-errors">Internal errors</a></li>
         <li><a href="#a-build-waits">A build waits</a></li>
+        <li><a href="#a-build-waits-for-a-slot">A build waits for a slot or free memory</a></li>
         <li><a href="#a-slow-build">A slow build</a></li>
         <li><a href="#a-command-in-the-build-fails">A command in the build fails</a></li>
         <li><a href="#a-locked-file">A locked file</a></li>
@@ -235,6 +236,12 @@
     <p><code>fuse: running without the per-repository build lock: &lt;reason&gt;</code> means the state directory cannot be written. The build then runs without that protection.</p>
     <p>A <code>fuse test</code> whose runs all run without MSBuild holds the lock only while it plans, so a build waits for it only that long. A <code>fuse test</code> that builds with MSBuild holds the lock until its last test run ends.</p>
 
+    <h2 id="a-build-waits-for-a-slot">A build waits for a slot or free memory <a class="anchor" href="#a-build-waits-for-a-slot" aria-label="Link to this section">#</a></h2>
+    <pre class="out" data-label="Message"><code>fuse: waiting for build slot or free memory</code></pre>
+    <p>An isolated <code>fuse build --parallel-artifacts</code>, or a parallel test run, found no free machine-wide admission slot in <code>build-slots</code> or <code>test-slots</code> in the state directory, or free memory below the reserve (one tenth of physical memory, between 2 GB and 12 GB). Slot counts, MSBuild node counts and child heap limits are sized from available memory, memory pressure and processor count, so under pressure fewer builds start at once and each waits with bounded backoff. The line prints once; the command goes on when a slot frees, and a slot held by a killed process frees at once because the operating system releases its lock.</p>
+    <p>When free memory stays below half the reserve for more than 120 seconds, no build starts: the command refuses it with a memory message and exit code 2 (<a href="messages#build-admission">Messages and fixes</a>). Nothing is half-built. Let fewer workers build at once, or free memory on the host, then run the command again. There is no Fuse setting that widens the slots; an explicit <code>DOTNET_GCHeapHardLimit</code> caps a child heap but does not add slots.</p>
+    <p>A build tree that reaches its operating-system memory limit (a systemd user scope on Linux, a job object on Windows) ends with only that tree stopped, and the answer reports the failed build. When that limit cannot be attached, the build ran under its heap limit and slot instead, so a missing limit is not itself a failure. Run <code>fuse status</code> to read the engine budget (<a href="#reading-fuse-status">Reading fuse status</a>).</p>
+
     <h2 id="a-slow-build">A slow build <a class="anchor" href="#a-slow-build" aria-label="Link to this section">#</a></h2>
     <p>A <code>fuse build</code> that takes 10 seconds or more ends its last line with the slowest tasks and projects (<a href="commands#fuse-build">fuse build</a> shows the format). Read that line this way:</p>
     <ul>
@@ -245,6 +252,7 @@
     <p>Task times are summed over every project, and projects build in parallel, so the times can add up to more than the build took.</p>
     <p>When the same build is fast one time and slow the next, compare the last line of both runs.</p>
     <p>Builds that wait for each other print <code>fuse: waiting for another build or test in this repository</code> first (<a href="#a-build-waits">A build waits</a>). The waiting is not part of the times.</p>
+    <p>A named-project build can also answer without MSBuild at all, stamped <code>(via Roslyn without MSBuild)</code>, when only C# sources changed. That answer is the warm solution compiling and emitting once, so it is fast when the check is fast. A build that takes the slow path every time names a reason in its fallback: a custom switch (<code>-p:</code>, <code>-c</code>, <code>-f</code>), a changed project or build file, a needed restore, or <code>--msbuild</code>. Remove the custom switch, restore, or rebuild once with MSBuild, and later C#-only builds verify in the engine again. Concurrent fallbacks coalesce into one traversal build; if its time dominates, the slowest-tasks line above still names the task inside that one build.</p>
 
     <h2 id="a-command-in-the-build-fails">A command in the build fails <a class="anchor" href="#a-command-in-the-build-fails" aria-label="Link to this section">#</a></h2>
     <pre class="out" data-label="Output"><code>Api/Api.csproj(40,5): error MSB3073: The command "dotnet getdocument --assembly Api.dll" exited with code 11.</code></pre>
@@ -271,7 +279,7 @@
       <li><strong>The engine line.</strong>
         <ul>
           <li><code>fuse: engine running for &lt;root&gt; (pid &lt;n&gt;), &lt;m&gt; MB of &lt;ceiling MB&gt; MB budget (GC load &lt;MB&gt; MB); idle exits after 30 min, or 5 min when another engine needs memory</code> names the running engine.</li>
-          <li><code>fuse: no engine runs for &lt;root&gt;; the next check starts one</code> means none runs, which is normal after 30 idle minutes.</li>
+          <li><code>fuse: no engine runs for &lt;root&gt;; the next check starts one</code> means none runs, which is normal after 30 idle minutes. The budget in the running line is the scaled ceiling (one quarter of physical memory, 768 MB to 16 GB, or an explicit <code>DOTNET_GCHeapHardLimit</code>), not a fixed 2 GB.</li>
           <li><code>fuse: engine for &lt;root&gt; did not answer in 2 s</code> means a pipe exists but no answer arrived in time, so the tree below was read from git instead. Run <code>fuse stop</code> and let the next command start a fresh engine.</li>
         </ul>
       </li>
@@ -301,6 +309,7 @@
       <li><code>engine.log</code>: one line per event the engine records, each with a timestamp. The engine moves a log larger than 4 MB to <code>engine.log.1</code> when it starts.</li>
       <li><code>hook.log</code>: the failures of hooks run in this repository.</li>
       <li><code>build.lock</code>: the <a href="how-it-works#builds-and-the-build-lock">build lock</a>.</li>
+      <li><code>build-slots</code> and <code>test-slots</code>: the machine-wide admission slots isolated builds and parallel test hosts take before they start (<a href="#a-build-waits-for-a-slot">A build waits for a slot or free memory</a>).</li>
       <li><code>results</code>, <code>shadow</code>, and <code>analyzers</code>: test results while a run lasts, the copies used for test runs without MSBuild (<code>shadow/&lt;project&gt;/g1</code> and so on, one per simultaneous run), and the copies of the repository's own analyzers.</li>
       <li><code>build-*.log</code>: the <a href="how-it-works#build-log">file log</a> of a build that is running, deleted once the build ends.</li>
       <li><code>sessions.tsv</code> and <code>registered-sessions.tsv</code>: which session wrote each changed file, and the sessions a launcher registered with <code>fuse session begin</code>.</li>
@@ -341,7 +350,7 @@
     <pre class="out" data-label="Format"><code>phases id=&lt;client process id&gt;-&lt;n&gt; kind=&lt;request&gt; [gateHolder=&lt;holder&gt;] &lt;phase&gt;=&lt;ms&gt; ... total=&lt;ms&gt;</code></pre>
     <ul>
       <li><code>id</code> names the client process and its request count, so that you can match a line to the command that sent it.</li>
-      <li><code>kind</code> is the request: <code>CheckChanges</code> (every change), <code>CheckFiles</code> (named files, which is what a post-edit hook sends), <code>CheckPaths</code> (a scoped check over folders or patterns), <code>PlanAffectedTests</code> (<code>fuse test</code>), <code>PlanAllTests</code> (<code>fuse test --all</code>), or <code>PlanFailedTests</code> (<code>fuse test --failed</code>), plus the session, build-plan and status requests, which are short, and the judge, graph, impact, watch and yield-memory requests.</li>
+      <li><code>kind</code> is the request: <code>CheckChanges</code> (every change), <code>CheckFiles</code> (named files, which is what a post-edit hook sends), <code>CheckPaths</code> (a scoped check over folders or patterns), <code>PlanAffectedTests</code> (<code>fuse test</code>), <code>PlanAllTests</code> (<code>fuse test --all</code>), or <code>PlanFailedTests</code> (<code>fuse test --failed</code>), plus the session, build-plan and status requests, which are short, and the judge, graph, impact, watch, yield-memory, build-verify (<code>VerifyBuild</code>), auto-fix (<code>PlanAutoFix</code>), brief (<code>ContextBrief</code>) and partition (<code>Partition</code>) requests.</li>
       <li><code>gate</code> is the queue time before a reader took the request, apart from the total from dequeue. <code>gateHolder</code> on a status answer names what holds a reader while the answer is read. A Busy or unanswered answer logs its own line with the request kind, the code and the session.</li>
       <li>The phases follow in the order they ran, in milliseconds.</li>
     </ul>

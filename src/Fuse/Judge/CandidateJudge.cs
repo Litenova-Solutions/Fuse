@@ -5,6 +5,7 @@ using Fuse.Check.Diagnostics;
 using Fuse.Check.Enrichment;
 using Fuse.Check.Model;
 using Fuse.Failures;
+using Fuse.Judge.Merge;
 using Fuse.Judge.Model;
 using Fuse.Paths;
 using Fuse.Workspace.Generations;
@@ -37,7 +38,15 @@ internal sealed class CandidateJudge
     /// <param name="mode">Whether to race or combine the candidates.</param>
     /// <param name="budget">How many candidates the call scores and how many bytes of diff it holds.</param>
     /// <param name="cancellationToken">Cancels the scoring.</param>
-    public async Task<JudgeVerdict> RunAsync(IReadOnlyList<JudgeCandidate> candidates, JudgeMode mode, JudgeBudget budget, CancellationToken cancellationToken)
+    public Task<JudgeVerdict> RunAsync(IReadOnlyList<JudgeCandidate> candidates, JudgeMode mode, JudgeBudget budget, CancellationToken cancellationToken) =>
+        RunAsync(candidates, mode, budget, bisect: false, cancellationToken);
+
+    /// <param name="candidates">The candidates to score, with the names their verdicts are ranked under.</param>
+    /// <param name="mode">Whether to race or combine the candidates.</param>
+    /// <param name="budget">How many candidates the call scores and how many bytes of diff it holds.</param>
+    /// <param name="bisect">True to split a combine into the maximal green subset and the failing candidates, in memory.</param>
+    /// <param name="cancellationToken">Cancels the scoring.</param>
+    public async Task<JudgeVerdict> RunAsync(IReadOnlyList<JudgeCandidate> candidates, JudgeMode mode, JudgeBudget budget, bool bisect, CancellationToken cancellationToken)
     {
         ThrowWhenPastBounds(candidates, budget);
         var prepared = candidates.Select(Prepare).ToList();
@@ -51,7 +60,7 @@ internal sealed class CandidateJudge
         try
         {
             return mode == JudgeMode.Combine
-                ? await CombineAsync(prepared, generation, bases, introduced, reacher, binding, cancellationToken).ConfigureAwait(false)
+                ? await CombineAsync(prepared, generation, bases, introduced, reacher, binding, bisect, cancellationToken).ConfigureAwait(false)
                 : await RaceAsync(prepared, generation, bases, introduced, reacher, binding, cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -129,7 +138,12 @@ internal sealed class CandidateJudge
             Errors: reported);
     }
 
-    /// <summary>Applies every candidate to one fork in order, reporting overlaps, and checks the fork once.</summary>
+    /// <summary>
+    ///     Applies every candidate to one fork in order, reporting overlaps, and checks the fork once. An overlap
+    ///     the patches cannot apply textually is offered to the Roslyn three-way merger first. A combine that
+    ///     introduces errors over at least two candidates is bisected in memory, as is any combine the caller
+    ///     bisects explicitly, and the checked fork rides on the verdict for shadow testing.
+    /// </summary>
     private async Task<JudgeVerdict> CombineAsync(
         IReadOnlyList<PreparedCandidate> prepared,
         Generation generation,
@@ -137,6 +151,7 @@ internal sealed class CandidateJudge
         IntroducedErrors introduced,
         ChangeReach reacher,
         CandidateBinding binding,
+        bool bisect,
         CancellationToken cancellationToken)
     {
         var timer = Stopwatch.StartNew();
@@ -146,11 +161,11 @@ internal sealed class CandidateJudge
         var conflictByIndex = new Dictionary<int, CandidateScore>();
         for (var i = 0; i < prepared.Count; i++)
         {
-            var conflict = prepared[i].Conflict ?? FindOverlap(prepared[i], claims, creators);
+            var conflict = prepared[i].Conflict;
             if (conflict is null)
             {
                 var trial = new Dictionary<RepoPath, string?>(buffers);
-                conflict = TryApply(prepared[i], trial);
+                conflict = ApplyWithMerge(prepared[i], trial, bases, claims, creators);
                 if (conflict is null)
                 {
                     buffers = trial;
@@ -194,7 +209,74 @@ internal sealed class CandidateJudge
         var conflicts = ranked.Where(v => v.ConflictReason is not null).Select(v => $"{v.Name}: {v.ConflictReason}").ToArray();
         var clean = ordered.Count == 0 && conflicts.Length == 0;
         _workspace.Log($"judge: combine scored {prepared.Count} candidate(s), {conflicts.Length} conflict(s)");
-        return new JudgeVerdict("combine", clean, CombineSummary(prepared.Count, ordered.Count, conflicts.Length), null, [.. ranked], conflicts);
+        BisectOutcome? bisectOutcome = null;
+        if (prepared.Count > 0 && (bisect || (prepared.Count >= 2 && ordered.Count > 0)))
+        {
+            bisectOutcome = await DeltaBisector.BisectAsync(
+                [.. prepared.Select(candidate => candidate.Spec.Name)],
+                (names, ct) => EvaluateSubsetAsync(ResolveSubset(prepared, names), generation, bases, introduced, reacher, binding, ct),
+                cancellationToken).ConfigureAwait(false);
+            _workspace.Log($"judge: combine bisect green {bisectOutcome.GreenSubset.Count} candidate(s), failing {bisectOutcome.FailingCandidates.Count}");
+        }
+
+        return new JudgeVerdict("combine", clean, CombineSummary(prepared.Count, ordered.Count, conflicts.Length), null, [.. ranked], conflicts, bisectOutcome, fork, owned);
+    }
+
+    /// <summary>Checks one subset of the candidates on its own fork for the bisect: clean when it applies and introduces no error, else the first conflict or error.</summary>
+    private static async Task<(bool Clean, string? FirstError)> EvaluateSubsetAsync(
+        IReadOnlyList<PreparedCandidate> subset,
+        Generation generation,
+        IReadOnlyDictionary<RepoPath, string?> bases,
+        IntroducedErrors introduced,
+        ChangeReach reacher,
+        CandidateBinding binding,
+        CancellationToken cancellationToken)
+    {
+        var buffers = new Dictionary<RepoPath, string?>(bases);
+        var claims = new Dictionary<RepoPath, List<ClaimedRange>>();
+        var creators = new Dictionary<RepoPath, string>();
+        foreach (var candidate in subset)
+        {
+            if (candidate.Conflict is not null)
+                return (false, candidate.Conflict);
+            var conflict = ApplyWithMerge(candidate, buffers, bases, claims, creators);
+            if (conflict is not null)
+                return (false, conflict);
+            ClaimRanges(candidate, claims, creators);
+        }
+
+        if (subset.Count == 0)
+            return (true, null);
+        var paths = subset.SelectMany(p => p.Files.SelectMany(f => f.Target is { } target ? new[] { f.Path, target } : new[] { f.Path })).ToList();
+        var ids = AffectedIds(generation, paths);
+        var combinedBase = ViewSummaryApplicator.UnsummarizeForProjects(generation.Current, generation.SourceCurrent, ids);
+        var combinedBaseline = ViewSummaryApplicator.UnsummarizeForProjects(generation.Baseline, generation.SourceBaseline, ids);
+        var (fork, touched) = await ForkChecker.ForkAsync(combinedBase, generation.Graph, buffers, cancellationToken).ConfigureAwait(false);
+        var owned = touched.Where(p => generation.Graph.OwnersOf(p).Count > 0).ToList();
+        var (errors, _, _) = await ForkChecker.CheckForkAsync(fork, generation with { Baseline = combinedBaseline }, owned, introduced, reacher, binding, cancellationToken).ConfigureAwait(false);
+        if (errors.Count == 0)
+            return (true, null);
+        var first = errors.Distinct().OrderBy(e => e.Path, StringComparer.Ordinal).ThenBy(e => e.Line).ThenBy(e => e.Column).First();
+        return (false, first.ToString());
+    }
+
+    /// <summary>The prepared candidates a named subset holds, in candidate order, each name taken as many times as the subset names it.</summary>
+    private static List<PreparedCandidate> ResolveSubset(IReadOnlyList<PreparedCandidate> prepared, IReadOnlyList<string> names)
+    {
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var name in names)
+            counts[name] = counts.GetValueOrDefault(name) + 1;
+        var subset = new List<PreparedCandidate>();
+        foreach (var candidate in prepared)
+        {
+            if (counts.TryGetValue(candidate.Spec.Name, out var remaining) && remaining > 0)
+            {
+                subset.Add(candidate);
+                counts[candidate.Spec.Name] = remaining - 1;
+            }
+        }
+
+        return subset;
     }
 
     /// <summary>Parses one candidate diff into the source files it touches, or the reason it cannot be scored.</summary>
@@ -245,7 +327,7 @@ internal sealed class CandidateJudge
                 throw new FuseException(ErrorCode.InvalidPath, $"the diff of '{candidate.Name}' holds {bytes} bytes, more than the 1 MB a candidate holds; shorten the diff");
             totalBytes += bytes;
             if (totalBytes > budget.MaxTotalDiffBytes)
-                throw new FuseException(ErrorCode.InvalidPath, $"the candidates hold {totalBytes} bytes of diff, more than the 8 MB a judge call scores; name fewer or shorten the diffs");
+                throw new FuseException(ErrorCode.InvalidPath, $"the candidates hold {totalBytes} bytes of diff, more than the {budget.MaxTotalDiffBytes / (1024 * 1024)} MB a judge call scores; name fewer or shorten the diffs");
         }
     }
 
@@ -280,62 +362,25 @@ internal sealed class CandidateJudge
     {
         foreach (var file in prepared.Files)
         {
-            var patch = file.Patch;
-            var current = buffers[file.Path];
-            if (patch.IsNew)
-            {
-                if (current is not null)
-                    return $"{file.Path.Relative} is created by the patch but is already in the tree";
-                var created = UnifiedDiff.ApplyToText("", patch);
-                switch (created)
-                {
-                    case PatchResult.Conflicted conflicted:
-                        return conflicted.Reason;
-                    case PatchResult.Applied applied:
-                        buffers[file.Path] = applied.Text;
-                        break;
-                    default:
-                        throw new UnreachableException($"a patch result is applied or conflicted, not {created.GetType().Name}");
-                }
+            if (ApplyOneFile(file, buffers) is { } conflict)
+                return conflict;
+        }
 
-                continue;
-            }
+        return null;
+    }
 
-            if (current is null)
-            {
-                if (patch.IsDeleted)
-                    continue;
-                return $"{file.Path.Relative} is changed by the patch but is not in the tree";
-            }
-
-            if (file.Target is { } target)
-            {
-                var renamed = UnifiedDiff.ApplyToText(current, patch);
-                switch (renamed)
-                {
-                    case PatchResult.Conflicted conflicted:
-                        return conflicted.Reason;
-                    case PatchResult.Applied applied:
-                        buffers[file.Path] = null;
-                        buffers[target] = applied.Text;
-                        break;
-                    default:
-                        throw new UnreachableException($"a patch result is applied or conflicted, not {renamed.GetType().Name}");
-                }
-
-                continue;
-            }
-
-            if (patch.IsDeleted)
-            {
-                if (UnifiedDiff.ApplyToText(current, patch) is PatchResult.Conflicted deleteConflict)
-                    return deleteConflict.Reason;
-                buffers[file.Path] = null;
-                continue;
-            }
-
-            var appliedText = UnifiedDiff.ApplyToText(current, patch);
-            switch (appliedText)
+    /// <summary>Applies one file patch to the buffers, or names why it does not apply.</summary>
+    /// <returns>The conflict reason, or null when the patch applied.</returns>
+    private static string? ApplyOneFile(PatchedFile file, Dictionary<RepoPath, string?> buffers)
+    {
+        var patch = file.Patch;
+        var current = buffers[file.Path];
+        if (patch.IsNew)
+        {
+            if (current is not null)
+                return $"{file.Path.Relative} is created by the patch but is already in the tree";
+            var created = UnifiedDiff.ApplyToText("", patch);
+            switch (created)
             {
                 case PatchResult.Conflicted conflicted:
                     return conflicted.Reason;
@@ -343,33 +388,152 @@ internal sealed class CandidateJudge
                     buffers[file.Path] = applied.Text;
                     break;
                 default:
-                    throw new UnreachableException($"a patch result is applied or conflicted, not {appliedText.GetType().Name}");
+                    throw new UnreachableException($"a patch result is applied or conflicted, not {created.GetType().Name}");
             }
+
+            return null;
+        }
+
+        if (current is null)
+        {
+            if (patch.IsDeleted)
+                return null;
+            return $"{file.Path.Relative} is changed by the patch but is not in the tree";
+        }
+
+        if (file.Target is { } target)
+        {
+            var renamed = UnifiedDiff.ApplyToText(current, patch);
+            switch (renamed)
+            {
+                case PatchResult.Conflicted conflicted:
+                    return conflicted.Reason;
+                case PatchResult.Applied applied:
+                    buffers[file.Path] = null;
+                    buffers[target] = applied.Text;
+                    break;
+                default:
+                    throw new UnreachableException($"a patch result is applied or conflicted, not {renamed.GetType().Name}");
+            }
+
+            return null;
+        }
+
+        if (patch.IsDeleted)
+        {
+            if (UnifiedDiff.ApplyToText(current, patch) is PatchResult.Conflicted deleteConflict)
+                return deleteConflict.Reason;
+            buffers[file.Path] = null;
+            return null;
+        }
+
+        var appliedText = UnifiedDiff.ApplyToText(current, patch);
+        switch (appliedText)
+        {
+            case PatchResult.Conflicted conflicted:
+                return conflicted.Reason;
+            case PatchResult.Applied applied:
+                buffers[file.Path] = applied.Text;
+                break;
+            default:
+                throw new UnreachableException($"a patch result is applied or conflicted, not {appliedText.GetType().Name}");
         }
 
         return null;
     }
 
-    /// <summary>Names the earlier candidate the candidate's hunks overlap, or null when they touch nothing claimed.</summary>
-    private static string? FindOverlap(PreparedCandidate candidate, IReadOnlyDictionary<RepoPath, List<ClaimedRange>> claims, Dictionary<RepoPath, string> creators)
+    /// <summary>
+    ///     Applies one candidate to the buffers: each file patch textually first, and a file whose hunks overlap an
+    ///     earlier candidate's, or whose patch no longer matches the merged text, through the Roslyn three-way
+    ///     merger of its base, merged and incoming texts.
+    /// </summary>
+    /// <returns>The conflict reason, or null when every file applied or merged.</returns>
+    private static string? ApplyWithMerge(
+        PreparedCandidate prepared,
+        Dictionary<RepoPath, string?> buffers,
+        IReadOnlyDictionary<RepoPath, string?> bases,
+        IReadOnlyDictionary<RepoPath, List<ClaimedRange>> claims,
+        IReadOnlyDictionary<RepoPath, string> creators)
     {
-        foreach (var file in candidate.Files)
+        foreach (var file in prepared.Files)
         {
-            if (creators.TryGetValue(file.Path, out var creator))
-                return $"hunks overlap {creator} in {file.Path.Relative}";
-            if (file.Target is { } target && creators.TryGetValue(target, out var targetCreator))
-                return $"hunks overlap {targetCreator} in {target.Relative}";
-            if (!claims.TryGetValue(file.Path, out var ranges))
+            var overlap = FindFileOverlap(file, claims, creators);
+            var beforePath = buffers[file.Path];
+            var beforeTarget = file.Target is { } target ? buffers[target] : null;
+            var conflict = ApplyOneFile(file, buffers);
+            if (conflict is null && overlap is null)
                 continue;
-            foreach (var hunk in file.Patch.Hunks)
+            buffers[file.Path] = beforePath;
+            if (file.Target is { } restoreTarget)
+                buffers[restoreTarget] = beforeTarget;
+            var merged = TrySemanticMerge(file, buffers, bases, overlap ?? conflict!);
+            if (merged is not null)
+                return merged;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    ///     Merges one file patch the textual apply could not, from the file's base text, the text merged so far and
+    ///     the text the patch makes on its own, or keeps the fallback reason when the merger declines: a created
+    ///     or deleted file, a file that is not C#, a file an earlier candidate brought in, or two patches that
+    ///     change the same member.
+    /// </summary>
+    /// <returns>null when the merged text stands in the buffers, else the conflict reason to report.</returns>
+    private static string? TrySemanticMerge(PatchedFile file, Dictionary<RepoPath, string?> buffers, IReadOnlyDictionary<RepoPath, string?> bases, string fallbackReason)
+    {
+        if (file.Patch.IsNew || file.Patch.IsDeleted)
+            return fallbackReason;
+        if (!file.Path.Absolute.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+            return fallbackReason;
+        if (!bases.TryGetValue(file.Path, out var baseText) || baseText is null)
+            return fallbackReason;
+        var mergedSoFar = buffers[file.Path] ?? (file.Target is { } target ? buffers[target] : null);
+        if (mergedSoFar is null)
+            return fallbackReason;
+        var single = new Dictionary<RepoPath, string?> { [file.Path] = baseText };
+        if (file.Target is { } singleTarget)
+            single[singleTarget] = bases[singleTarget];
+        if (ApplyOneFile(file, single) is not null)
+            return fallbackReason;
+        if (single[file.Target ?? file.Path] is not { } incomingText)
+            return fallbackReason;
+        if (string.Equals(incomingText, mergedSoFar, StringComparison.Ordinal))
+            return null;
+        var result = AstThreeWayMerger.TryMerge(baseText, mergedSoFar, incomingText, file.Path.Relative);
+        if (!result.Merged || result.Text is null)
+            return result.ConflictReason is { Length: > 0 } reason ? $"{fallbackReason}: {reason}" : fallbackReason;
+        if (file.Target is { } mergeTarget)
+        {
+            buffers[file.Path] = null;
+            buffers[mergeTarget] = result.Text;
+        }
+        else
+        {
+            buffers[file.Path] = result.Text;
+        }
+
+        return null;
+    }
+
+    /// <summary>Names the earlier candidate the file patch's hunks overlap, or null when it touches nothing claimed.</summary>
+    private static string? FindFileOverlap(PatchedFile file, IReadOnlyDictionary<RepoPath, List<ClaimedRange>> claims, IReadOnlyDictionary<RepoPath, string> creators)
+    {
+        if (creators.TryGetValue(file.Path, out var creator))
+            return $"hunks overlap {creator} in {file.Path.Relative}";
+        if (file.Target is { } target && creators.TryGetValue(target, out var targetCreator))
+            return $"hunks overlap {targetCreator} in {target.Relative}";
+        if (!claims.TryGetValue(file.Path, out var ranges))
+            return null;
+        foreach (var hunk in file.Patch.Hunks)
+        {
+            var start = hunk.OldStart;
+            var end = hunk.OldStart + Math.Max(hunk.OldCount, 1);
+            foreach (var range in ranges)
             {
-                var start = hunk.OldStart;
-                var end = hunk.OldStart + Math.Max(hunk.OldCount, 1);
-                foreach (var range in ranges)
-                {
-                    if (start < range.End && range.Start < end)
-                        return $"hunks overlap {range.Owner} in {file.Path.Relative}";
-                }
+                if (start < range.End && range.Start < end)
+                    return $"hunks overlap {range.Owner} in {file.Path.Relative}";
             }
         }
 

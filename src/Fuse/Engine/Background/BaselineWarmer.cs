@@ -62,7 +62,7 @@ internal sealed class BaselineWarmer
     ///     always uses the call with a scheduler, so its warm holds a background lane and stops on a newer generation.
     /// </summary>
     public BaselineWarmer(RepoWorkspace workspace, Checker checker, RequestGate gate, Action<string> log)
-        : this(workspace, checker, gate, new Scheduler(Scheduler.DefaultReaderCount), new MemoryBudget(), log)
+        : this(workspace, checker, gate, new Scheduler(Scheduler.DefaultReaderCount), new MemoryBudget(MemoryBudget.ResolveDefaultCeilingBytes()), log)
     {
     }
 

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Best Practices for Fast and Exact Agent Checks | Fuse</title>
-<meta name="description" content="Keep Fuse checks fast and answers exact when agents share a repository: commit finished work, isolate each worker, write shadow-safe tests, exclude template trees, keep analyzers fast and files small, restore after package changes, and read each fuse note.">
+<meta name="description" content="Keep Fuse checks fast and answers exact when agents share a repository: commit finished work, partition and brief each worker, isolate each worker, verify with fuse gate and fuse build under admission slots, write shadow-safe tests, exclude template trees, keep analyzers fast and files small, restore after package changes, and read each fuse note.">
 <link rel="canonical" href="https://fuse.codes/docs/best-practices">
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
 <meta name="author" content="Litenova Solutions">
@@ -14,7 +14,7 @@
 <meta property="og:site_name" content="Fuse">
 <meta property="og:locale" content="en_US">
 <meta property="og:title" content="Best Practices for Fast and Exact Agent Checks">
-<meta property="og:description" content="Keep Fuse checks fast and answers exact when agents share a repository: commit finished work, isolate each worker, write shadow-safe tests, exclude template trees, keep analyzers fast and files small, restore after package changes, and read each fuse note.">
+<meta property="og:description" content="Keep Fuse checks fast and answers exact when agents share a repository: commit finished work, partition and brief each worker, isolate each worker, verify with fuse gate and fuse build under admission slots, write shadow-safe tests, exclude template trees, keep analyzers fast and files small, restore after package changes, and read each fuse note.">
 <meta property="og:url" content="https://fuse.codes/docs/best-practices">
 <meta property="og:image" content="https://fuse.codes/assets/og.png">
 <meta property="og:image:type" content="image/png">
@@ -23,7 +23,7 @@
 <meta property="og:image:alt" content="The Fuse icon and name above the text: Faster .NET build and test loop for AI coding agents. Checks each edit 3.4x to 16.9x faster than dotnet build. dotnet tool install -g Fuse.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Best Practices for Fast and Exact Agent Checks">
-<meta name="twitter:description" content="Keep Fuse checks fast and answers exact when agents share a repository: commit finished work, isolate each worker, write shadow-safe tests, exclude template trees, keep analyzers fast and files small, restore after package changes, and read each fuse note.">
+<meta name="twitter:description" content="Keep Fuse checks fast and answers exact when agents share a repository: commit finished work, partition and brief each worker, isolate each worker, verify with fuse gate and fuse build under admission slots, write shadow-safe tests, exclude template trees, keep analyzers fast and files small, restore after package changes, and read each fuse note.">
 <meta name="twitter:image" content="https://fuse.codes/assets/og.png">
 <meta name="twitter:image:alt" content="The Fuse icon and name above the text: Faster .NET build and test loop for AI coding agents. Checks each edit 3.4x to 16.9x faster than dotnet build. dotnet tool install -g Fuse.">
 <link rel="icon" href="../assets/favicon.png" type="image/png" sizes="48x48">
@@ -41,11 +41,11 @@
       "@type": "TechArticle",
       "@id": "https://fuse.codes/docs/best-practices#article",
       "headline": "Best Practices for Fast and Exact Agent Checks",
-      "description": "Keep Fuse checks fast and answers exact when agents share a repository: commit finished work, isolate each worker, write shadow-safe tests, exclude template trees, keep analyzers fast and files small, restore after package changes, and read each fuse note.",
+      "description": "Keep Fuse checks fast and answers exact when agents share a repository: commit finished work, partition and brief each worker, isolate each worker, verify with fuse gate and fuse build under admission slots, write shadow-safe tests, exclude template trees, keep analyzers fast and files small, restore after package changes, and read each fuse note.",
       "url": "https://fuse.codes/docs/best-practices",
       "mainEntityOfPage": "https://fuse.codes/docs/best-practices",
       "inLanguage": "en",
-      "dateModified": "2026-12-05",
+      "dateModified": "2026-12-10",
       "image": "https://fuse.codes/assets/og.png",
       "isPartOf": {
         "@type": "WebSite",
@@ -115,13 +115,15 @@
     <p class="intro">Fuse stays fast and exact when the working tree stays small and each agent checks its own paths. This page lists the practices that keep it that way when agents share a repository.</p>
     <div class="audience">
       <p><b>This page is for</b> a developer or an orchestrator who runs agents with Fuse in one repository.</p>
-      <p><b>After reading it</b> you can keep checks fast and answers exact: commit finished work, isolate workers with sessions, write shadow-safe tests, exclude template trees, keep analyzers fast, keep files small, restore after package changes, read with outline and refs, refactor once before a wave, and act on each fuse note.</p>
+      <p><b>After reading it</b> you can keep checks fast and answers exact: commit finished work, partition a wave and brief each worker, isolate workers with sessions, verify with fuse gate and fuse build, write shadow-safe tests, exclude template trees, keep analyzers fast, keep files small, restore after package changes, read with outline and refs, refactor once before a wave, and act on each fuse note.</p>
     </div>
     <nav class="toc" aria-label="On this page">
       <p>On this page</p>
       <ol>
         <li><a href="#keep-the-working-tree-small">Keep the working tree small</a></li>
+        <li><a href="#partition-and-brief-each-worker">Partition and brief each worker</a></li>
         <li><a href="#give-each-worker-its-own-paths">Give each worker its own paths</a></li>
+        <li><a href="#verify-with-fuse-commands">Verify with fuse gate, fuse fix and fuse build</a></li>
         <li><a href="#anchor-test-paths">Anchor test paths with CallerFilePath</a></li>
         <li><a href="#exclude-template-and-fixture-projects">Exclude template and fixture projects</a></li>
         <li><a href="#keep-analyzers-fast">Keep analyzers fast</a></li>
@@ -137,12 +139,22 @@
     <p>Commit finished work before you start a large wave of agents, and commit each finished wave before the next one. Keep uncommitted files well under 500. Past 500 changed files a check skips its kept answer, the earlier result it would reuse without checking again, so every check starts from scratch and takes longer. HEAD is the commit checked out, and the working tree is the files on disk: the count that matters is how far the disk has moved from HEAD.</p>
     <p>Run <code>fuse status</code> to read the counts before a large commit: changed files, changed C# sources, and the tree stamp the command line checks carry (<a href="commands#fuse-status">Commands</a>). When the tree is large, run <code>fuse build</code> for the complete answer (<a href="commands#fuse-build">Commands</a>, <a href="limits">Limits</a>).</p>
 
+    <h2 id="partition-and-brief-each-worker">Partition and brief each worker <a class="anchor" href="#partition-and-brief-each-worker" aria-label="Link to this section">#</a></h2>
+    <p>Cut the wave with <code>fuse partition</code> before you start workers, instead of slicing paths by hand. It reads the type-and-file dependency graph, puts shared contract files in wave 0, and packs the rest into disjoint slices that minimize cross-slice coupling:</p>
+    <pre data-label="Shell"><code>fuse partition src --workers 16 --emit-sessions sessions.tsv --emit-guards guards.tsv
+fuse session begin --from sessions.tsv</code></pre>
+    <p>Freeze the wave-0 contracts from the guards file, then start wave 1. Later waves start when the waves they depend on finish. Hand each worker its context pack from <code>fuse brief</code> for its slice (its project, its allowed dependencies, the signatures it references, its test helpers, within the byte budget) instead of letting it discover the repository by reading files. <a href="parallel-agents#partition-and-brief">Subagents and parallel agents</a> shows the flow, and <a href="commands#fuse-partition">Commands</a> lists the forms.</p>
+
     <h2 id="give-each-worker-its-own-paths">Give each worker its own paths <a class="anchor" href="#give-each-worker-its-own-paths" aria-label="Link to this section">#</a></h2>
     <p>A session is one agent's run. Whether a subagent is a session of its own depends on its harness (<a href="parallel-agents#subagents-per-harness">Subagents and parallel agents</a>). A worker that writes from outside any harness, such as a program or a generator, is credited to no session, so register it before it starts:</p>
     <pre data-label="Shell"><code>fuse session begin worker-3 --paths "src/Workers/Third/**" "src/Shared/**"
 FUSE_SESSION=worker-3 fuse check</code></pre>
     <p>List live registrations with <code>fuse session list</code>, have each worker verify with <code>fuse gate --session &lt;name&gt;</code>, and end the registration with <code>fuse session end &lt;name&gt;</code> when the worker stops. The gate checks only the files whose registered patterns match that session, plus what that session's declaration changes reach anywhere in the repository. It never marks the session stopped: only the stop hook does. <a href="parallel-agents#judges-and-workers">Judges and workers</a> explains the flow, and <a href="commands#fuse-session">Commands</a> and <a href="commands#fuse-gate">Commands</a> list the forms.</p>
     <p>A worker that runs Fuse itself sets <code>FUSE_SESSION</code> to its name instead of registering. An orchestrator sets <code>FUSE_SESSION=judge</code> for its own integration checks after the workers finish, so the stop hook and the attribution never credit a worker's errors to the judge. Commit between waves so each wave starts from a small tree (<a href="#keep-the-working-tree-small">Keep the working tree small</a>).</p>
+
+    <h2 id="verify-with-fuse-commands">Verify with fuse gate, fuse fix and fuse build <a class="anchor" href="#verify-with-fuse-commands" aria-label="Link to this section">#</a></h2>
+    <p>Have each worker verify through Fuse, not through its own <code>dotnet build</code> and <code>dotnet test</code> loops. A raw loop starts unbounded MSBuild and test-host trees per worker; through Fuse, builds take the build lock and machine-wide admission slots, test hosts share one admission pool, and a named-project build over C#-only changes can verify in the warm solution with no MSBuild process. When a build waits, it prints <code>fuse: waiting for build slot or free memory</code> once and waits for free memory instead of exhausting the machine (<a href="troubleshooting#a-build-waits-for-a-slot">Troubleshooting</a>).</p>
+    <p>Preview the mechanical repairs before a worker applies them. <code>fuse fix</code> previews deterministic fixes without writing; <code>fuse gate --session &lt;name&gt; --autofix</code> applies the verified ones once, re-checks, and then runs the tests, so the worker spends its turns on the errors that need a decision. Pass <code>fuse build --msbuild</code> only when a build must run the real MSBuild steps (a custom switch, a project-file change, a release configuration). <a href="commands#fuse-fix">Commands</a> lists the fix forms.</p>
 
     <h2 id="anchor-test-paths">Anchor test paths with CallerFilePath <a class="anchor" href="#anchor-test-paths" aria-label="Link to this section">#</a></h2>
     <p>A test that walks parent directories from <code>AppContext.BaseDirectory</code> or <code>Assembly.Location</code> resolves those paths against the shadow copy, the copy of the build output a run without MSBuild works from, and may read the wrong file. Such a project runs from its build output instead of the faster shadow copy.</p>
@@ -175,7 +187,7 @@ fuse outline src/Lib --project Lib</code></pre>
     <p>When you need a binding rather than a text match, use <code>fuse refs</code> instead of <code>rg</code>. It prints the definition, implementations, overrides, derived types and every semantic reference, grouped by project, with each reference's kind (call, read, write, type, base, attribute, using or cref). <code>rg</code> still fits a literal string, a comment, or a file Fuse cannot load.</p>
     <pre data-label="Shell"><code>fuse refs --at src/Lib/Calc.cs:42:18
 fuse refs --symbol Lib.Calc.Add --implementations</code></pre>
-    <p>Both commands are read-only and change nothing, so run them freely in any session (<a href="commands#fuse-outline">Commands</a>).</p>
+    <p>Both commands are read-only and change nothing, so run them freely in any session (<a href="commands#fuse-outline">Commands</a>). To brief a worker on a whole slice, use <code>fuse brief</code> instead: it packs the slice's project, dependencies, referenced signatures and test helpers into one budgeted pack (<a href="#partition-and-brief-each-worker">Partition and brief each worker</a>).</p>
 
     <h2 id="refactor-once-before-a-wave">Refactor once before a wave <a class="anchor" href="#refactor-once-before-a-wave" aria-label="Link to this section">#</a></h2>
     <p>A mechanical change that touches many files, such as a rename, a namespace move or using hygiene, is cheaper once than in every worker. Preview it with <code>fuse refactor</code>, read the plan's conflicts and introduced errors, then apply it:</p>

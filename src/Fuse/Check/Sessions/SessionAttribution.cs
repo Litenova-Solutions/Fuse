@@ -50,20 +50,33 @@ namespace Fuse.Check.Sessions;
 internal sealed class SessionAttribution
 {
     /// <summary>At most this many files are bound in the views per check; the errors in further files are told.</summary>
-    public const int MaxDecidedFiles = 40;
+    public const int MaxDecidedFiles = 200;
 
     private readonly RepoWorkspace _workspace;
     private readonly IntroducedErrors _introduced;
     private readonly SessionEdits _edits;
     private readonly DeclarationFilter _filter;
+    private readonly Func<int>? _innerParallelism;
 
-    public SessionAttribution(RepoWorkspace workspace, IntroducedErrors introduced, SessionEdits edits)
+    /// <param name="workspace">The repository views to bind in.</param>
+    /// <param name="introduced">The errors bound in a view, whose inner parallelism this attribution reuses.</param>
+    /// <param name="edits">Which sessions wrote each changed file.</param>
+    /// <param name="innerParallelism">
+    ///     The degree of parallelism the deciding loop runs at, read again at every loop, or null to reuse
+    ///     <paramref name="introduced"/>'s. The engine passes its scheduler's inner parallelism here, so many
+    ///     concurrent readers never spawn competing tasks.
+    /// </param>
+    public SessionAttribution(RepoWorkspace workspace, IntroducedErrors introduced, SessionEdits edits, Func<int>? innerParallelism = null)
     {
         _workspace = workspace;
         _introduced = introduced;
         _edits = edits;
+        _innerParallelism = innerParallelism;
         _filter = new DeclarationFilter(workspace, edits);
     }
+
+    /// <summary>The degree of parallelism the deciding loop runs at now: the budget this attribution was given, or the one its binding reuses.</summary>
+    public int InnerParallelism => _innerParallelism is null ? _introduced.InnerParallelism : IntroducedErrors.ResolveInnerParallelism(_innerParallelism);
 
     /// <summary>
     ///     The errors of <paramref name="errors"/> that <paramref name="session"/> is told about, in the same order, and how
@@ -143,7 +156,7 @@ internal sealed class SessionAttribution
 
         await Parallel.ForEachAsync(
             decidedFiles,
-            new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = cancellationToken },
+            new ParallelOptions { MaxDegreeOfParallelism = InnerParallelism, CancellationToken = cancellationToken },
             async (entry, ct) =>
             {
                 var remaining = new List<CompilerError>();

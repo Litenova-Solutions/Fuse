@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Fuse.Identity;
+using Fuse.Operations.Fix;
 using Fuse.Operations.Session;
 using Fuse.Operations.Test;
 using Fuse.Paths;
@@ -12,19 +13,22 @@ namespace Fuse.Operations.Check;
 
 /// <summary>
 ///     <c>fuse gate</c>: single deterministic worker verification command. Runs <c>fuse check</c> (with optional
-///     <c>--brief</c> repair packets), and when clean and <c>--test</c> is set, runs affected tests with fail-fast
-///     <c>--max-failures</c>. Exits 0 when green, 1 when errors or test failures remain, 2 when refused.
+///     <c>--brief</c> repair packets); with <c>--autofix</c> and introduced errors present, applies one verified
+///     auto-fix plan for the session's files and checks again, so the answer carries only the errors that remain.
+///     When clean and <c>--test</c> is set, runs affected tests with fail-fast <c>--max-failures</c>. Exits 0 when
+///     green, 1 when errors or test failures remain, 2 when refused.
 /// </summary>
 internal static partial class GateOperation
 {
-    internal const string Usage = "usage: fuse gate [--session <name>] [--brief] [--test] [--max-failures <n>] [--json]";
+    internal const string Usage = "usage: fuse gate [--session <name>] [--brief] [--autofix] [--test] [--max-failures <n>] [--json]";
 
-    internal sealed record GateArguments(string? Session, bool Brief, bool RunTests, int MaxFailures, bool Json);
+    internal sealed record GateArguments(string? Session, bool Brief, bool Autofix, bool RunTests, int MaxFailures, bool Json);
 
     public static ParseResult<GateArguments> Parse(IReadOnlyList<string> args)
     {
         string? session = null;
         var brief = false;
+        var autofix = false;
         var runTests = false;
         var maxFailures = TestOperation.DefaultMaxFailures;
         var json = false;
@@ -37,6 +41,12 @@ internal static partial class GateOperation
             if (token == "--brief")
             {
                 brief = true;
+                continue;
+            }
+
+            if (token == "--autofix")
+            {
+                autofix = true;
                 continue;
             }
 
@@ -76,7 +86,7 @@ internal static partial class GateOperation
             return new ParseResult<GateArguments>.Refused($"fuse: '{token}' is not a fuse gate option\n{Usage}");
         }
 
-        return new ParseResult<GateArguments>.Parsed(new GateArguments(session, brief, runTests, maxFailures, json));
+        return new ParseResult<GateArguments>.Parsed(new GateArguments(session, brief, autofix, runTests, maxFailures, json));
     }
 
     public static async Task<OperationResult> RunAsync(
@@ -93,40 +103,80 @@ internal static partial class GateOperation
         var arguments = ((ParseResult<GateArguments>.Parsed)parsed).Value;
 
         var session = arguments.Session ?? SessionOperation.EnvironmentSession;
-        var (checkResult, checkResponse) = await CheckOperation.RunAsync(
+        var (checkResult, checkResponse) = await RunGateCheckAsync(root, session, arguments.Brief, arguments.Json, cancellationToken).ConfigureAwait(false);
+
+        var checkReport = (checkResponse as EngineResponse.CheckAnswered)?.Report;
+        // The check answer already prints its own note; the gate keeps at most one note over its stages.
+        var checkText = Advisories.WithoutNotes(checkResult.Text);
+
+        if (checkResult.Outcome != Outcome.Clean && arguments.Autofix)
+        {
+            // One verified auto-fix plan for the session's files, then a fresh check: the answer carries only the
+            // errors that remain, never the ones the apply already removed.
+            var fixResult = await FixOperation.ApplyAutoFixAsync(root, session, cancellationToken).ConfigureAwait(false);
+            var fixText = Advisories.WithoutNotes(fixResult.Text);
+            var fixNotes = new List<string>(Advisories.NoteLines(fixResult.Text));
+            if (fixResult.Outcome == Outcome.Unanswered)
+                return GateAnswer(arguments, watch, fixResult, null, fixText, null, null, fixNotes);
+
+            var (recheckResult, recheckResponse) = await RunGateCheckAsync(root, session, arguments.Brief, arguments.Json, cancellationToken).ConfigureAwait(false);
+            var recheckReport = (recheckResponse as EngineResponse.CheckAnswered)?.Report;
+            var recheckText = Advisories.WithoutNotes(recheckResult.Text);
+            fixNotes.AddRange(Advisories.NoteLines(recheckResult.Text));
+            if (recheckResult.Outcome != Outcome.Clean || !arguments.RunTests)
+                return GateAnswer(arguments, watch, recheckResult, recheckReport, recheckText, null, fixText, fixNotes);
+
+            var retestResult = await TestOperation.RunAsync(new TestInvocation(root, workingDirectory, [], false, session, arguments.Json ? null : live, false, false, false, ErrorLimit.FromCount(arguments.MaxFailures)), cancellationToken).ConfigureAwait(false);
+            fixNotes.AddRange(Advisories.NoteLines(retestResult.Text));
+            return GateAnswer(arguments, watch, retestResult, recheckReport, recheckText, Advisories.WithoutNotes(retestResult.Text), fixText, fixNotes);
+        }
+
+        var notes = new List<string>(Advisories.NoteLines(checkResult.Text));
+        if (checkResult.Outcome != Outcome.Clean)
+            return GateAnswer(arguments, watch, checkResult, checkReport, checkText, null, null, notes);
+        if (!arguments.RunTests)
+            return GateAnswer(arguments, watch, checkResult, checkReport, checkText, null, null, notes);
+
+        var testResult = await TestOperation.RunAsync(new TestInvocation(root, workingDirectory, [], false, session, arguments.Json ? null : live, false, false, false, ErrorLimit.FromCount(arguments.MaxFailures)), cancellationToken).ConfigureAwait(false);
+        notes.AddRange(Advisories.NoteLines(testResult.Text));
+        return GateAnswer(arguments, watch, testResult, checkReport, checkText, Advisories.WithoutNotes(testResult.Text), null, notes);
+    }
+
+    /// <summary>One gate check over every changed file, stamped for the command line.</summary>
+    /// <param name="root">The repository the engine checks.</param>
+    /// <param name="session">The session the check answers for, or null for every error.</param>
+    /// <param name="brief">True to attach repair packets to the errors.</param>
+    /// <param name="json">True when the gate answers as JSON, which asks the engine for every error.</param>
+    /// <param name="cancellationToken">Cancels the check.</param>
+    /// <returns>The rendered check and the engine response it came from.</returns>
+    private static async Task<(OperationResult Result, EngineResponse Response)> RunGateCheckAsync(
+        RepoRoot root,
+        string? session,
+        bool brief,
+        bool json,
+        CancellationToken cancellationToken) =>
+        await CheckOperation.RunAsync(
             root,
             new CheckInvocation(
                 Files: null,
                 Session: SessionId.TryParse(session, out var checkSession) ? checkSession : null,
                 WaitForLoad: true,
                 CompilationWideAnalyzers: true,
-                Limit: arguments.Json ? ErrorLimit.All : ErrorLimit.Default,
+                Limit: json ? ErrorLimit.All : ErrorLimit.Default,
                 Json: false,
                 IncludeTreeStamp: true,
                 IncludeNonCSharp: true,
-                Brief: arguments.Brief,
+                Brief: brief,
                 InteractiveFast: false,
                 OnBusy: BusyNotice.For()),
             TimeSpan.FromMinutes(10),
             cancellationToken).ConfigureAwait(false);
 
-        var checkReport = (checkResponse as EngineResponse.CheckAnswered)?.Report;
-        // The check answer already prints its own note; the gate keeps at most one note over both stages.
-        var checkText = Advisories.WithoutNotes(checkResult.Text);
-        var notes = new List<string>(Advisories.NoteLines(checkResult.Text));
-        if (checkResult.Outcome != Outcome.Clean)
-            return GateAnswer(arguments, watch, checkResult, checkReport, checkText, null, notes);
-        if (!arguments.RunTests)
-            return GateAnswer(arguments, watch, checkResult, checkReport, checkText, null, notes);
-
-        var testResult = await TestOperation.RunAsync(new TestInvocation(root, workingDirectory, [], false, session, arguments.Json ? null : live, false, false, false, ErrorLimit.FromCount(arguments.MaxFailures)), cancellationToken).ConfigureAwait(false);
-        notes.AddRange(Advisories.NoteLines(testResult.Text));
-        return GateAnswer(arguments, watch, testResult, checkReport, checkText, Advisories.WithoutNotes(testResult.Text), notes);
-    }
-
     /// <summary>
-    ///     The gate answer over its stages with at most one note: the highest priority note either stage printed,
-    ///     in the text and in the JSON answer. Exit codes stay as the stages answered them.
+    ///     The gate answer over its stages with at most one note: the highest priority note any stage printed,
+    ///     in the text and in the JSON answer. Exit codes stay as the stages answered them. When the auto-fix stage
+    ///     ran, <paramref name="autoFixText"/> leads the text and the JSON answer; <paramref name="checkText"/> is then
+    ///     the re-check after it, so only the errors that remain are printed.
     /// </summary>
     private static OperationResult GateAnswer(
         GateArguments arguments,
@@ -135,6 +185,7 @@ internal static partial class GateOperation
         CheckReport? checkReport,
         string checkText,
         string? testText,
+        string? autoFixText,
         List<string> notes)
     {
         var note = Advisories.TopNote(notes);
@@ -153,11 +204,14 @@ internal static partial class GateOperation
                 ElapsedMs: watch.ElapsedMilliseconds)
             {
                 Advisories = advisories,
+                AutoFixOutput = autoFixText,
             };
             return new OperationResult(result.Outcome, JsonSerializer.Serialize(payload, GateJson.Default.GateJsonReport));
         }
 
         var text = testText is null ? checkText : checkText + "\n" + testText;
+        if (autoFixText is not null)
+            text = autoFixText + "\n" + text;
         if (note is not null)
             text += "\n" + note;
         return result with { Text = text };
@@ -175,6 +229,9 @@ internal static partial class GateOperation
     {
         /// <summary>The notes the gate kept, at most one, in priority order. A line without it reads as none.</summary>
         public string[] Advisories { get; init; } = [];
+
+        /// <summary>The auto-fix stage output, present only when <c>--autofix</c> ran it.</summary>
+        public string? AutoFixOutput { get; init; }
     }
 
     [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, UseStringEnumConverter = true)]

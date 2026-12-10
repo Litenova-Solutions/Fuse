@@ -6,9 +6,13 @@ namespace Fuse.Protocol.Requests;
 /// </summary>
 /// <param name="Mode">Whether to combine all patches into one overlay or race candidates independently.</param>
 /// <param name="Candidates">The candidate patches or worktree diffs to evaluate.</param>
+/// <param name="Bisect">True to run in-memory delta-bisect when combining multiple candidates introduces errors.</param>
+/// <param name="RunTests">True to shadow-test a clean combined fork in memory before writing the working tree.</param>
 internal sealed record JudgeRequest(
     JudgeRequest.JudgeMode Mode,
-    JudgeRequest.Candidate[] Candidates)
+    JudgeRequest.Candidate[] Candidates,
+    bool Bisect = false,
+    bool RunTests = false)
 {
     /// <summary>The candidate patches or worktree diffs. A line without the list reads as empty.</summary>
     public Candidate[] Candidates { get; init; } = Candidates ?? [];

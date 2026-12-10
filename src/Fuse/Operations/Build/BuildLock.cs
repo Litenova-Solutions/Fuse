@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Text;
+using Fuse.Operations.Session;
 using Fuse.Paths;
 namespace Fuse.Operations.Build;
 
@@ -26,6 +27,12 @@ internal sealed class BuildLock : IDisposable
 
     /// <summary>An artifact slot no build holds and nothing wrote within this time is stale and pruned on acquisition.</summary>
     internal static readonly TimeSpan StaleSlotAge = TimeSpan.FromDays(1);
+
+    /// <summary>How old an unused shared slot may be before pruning when the artifacts folders hold more than <see cref="LargeArtifactsThresholdBytes"/> bytes in all.</summary>
+    internal static readonly TimeSpan SharedStaleSlotAge = TimeSpan.FromHours(4);
+
+    /// <summary>Total artifacts size, in bytes, past which shared slots are pruned at <see cref="SharedStaleSlotAge"/> instead of <see cref="StaleSlotAge"/>.</summary>
+    internal const long LargeArtifactsThresholdBytes = 20L * 1024 * 1024 * 1024;
 
     private readonly string _reason;
     private readonly List<FileStream> _handles = [];
@@ -224,7 +231,7 @@ internal sealed class BuildLock : IDisposable
     {
         if (parallelArtifacts)
         {
-            var isolated = AcquireIsolated(root);
+            var isolated = AcquireIsolated(root, DeriveWorkerKey(root));
             if (isolated.Reason is { } isoReason)
                 Console.Error.WriteLine($"fuse: running without isolated build lock: {isoReason}");
             return isolated;
@@ -234,7 +241,7 @@ internal sealed class BuildLock : IDisposable
         {
             if (TryAcquireForProjects(root, closureProjects, out var immediate) && immediate is not null)
                 return immediate;
-            var isolated = AcquireIsolated(root);
+            var isolated = AcquireIsolated(root, DeriveWorkerKey(root));
             Console.Error.WriteLine($"fuse: another build holds the project lock; isolating output to {isolated.ArtifactsPath}");
             return isolated;
         }
@@ -257,6 +264,56 @@ internal sealed class BuildLock : IDisposable
         if (buildLock.Reason is { } reason)
             Console.Error.WriteLine($"fuse: running without the per-repository build lock: {reason}");
         return buildLock;
+    }
+
+    /// <summary>
+    ///     The worker key <see cref="AcquireForProjectsForClient"/> isolates by: the calling worker's session when its
+    ///     environment names one, else the worktree path when <paramref name="root"/> is a secondary worktree, else null
+    ///     for a unique slot deleted on release. The same worker's repeated isolated builds then reuse one artifact
+    ///     slot incrementally instead of building cold each time.
+    /// </summary>
+    /// <param name="root">The repository whose isolated slot is being taken.</param>
+    public static string? DeriveWorkerKey(RepoRoot root) => DeriveWorkerKey(root, SessionOperation.EnvironmentSession);
+
+    /// <summary>The worker key for <paramref name="environmentSession"/>, or for the worktree when it names no session.</summary>
+    /// <param name="root">The repository whose isolated slot is being taken.</param>
+    /// <param name="environmentSession">The session the caller's environment names, or null when it names none.</param>
+    internal static string? DeriveWorkerKey(RepoRoot root, string? environmentSession)
+    {
+        if (SessionOperation.SessionFromValue(environmentSession) is { } session)
+            return "session:" + session;
+        if (IsSecondaryWorktree(root.Path, root.GitCommonDirectory))
+            return "worktree:" + NormalizedPath(root.Path);
+        return null;
+    }
+
+    /// <summary>
+    ///     True when <paramref name="rootPath"/> is a secondary worktree of the repository whose common directory is
+    ///     <paramref name="gitCommonDirectory"/>: the common directory's parent is another worktree, not
+    ///     <paramref name="rootPath"/> itself. A primary worktree's common directory is its own <c>.git</c> folder.
+    /// </summary>
+    /// <param name="rootPath">The worktree root path.</param>
+    /// <param name="gitCommonDirectory">The repository common directory, or null when it cannot be read.</param>
+    internal static bool IsSecondaryWorktree(string rootPath, string? gitCommonDirectory)
+    {
+        if (gitCommonDirectory is null)
+            return false;
+        var commonFull = Path.GetFullPath(gitCommonDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var commonParent = Directory.GetParent(commonFull)?.FullName;
+        if (commonParent is null)
+            return false;
+        return !string.Equals(
+            NormalizedPath(commonParent),
+            NormalizedPath(rootPath),
+            StringComparison.Ordinal);
+    }
+
+    /// <summary><paramref name="path"/> as a worker key holds it: full, with forward slashes, uppercased where paths ignore case.</summary>
+    /// <param name="path">The path to normalize.</param>
+    private static string NormalizedPath(string path)
+    {
+        var normalized = Path.GetFullPath(path).Replace('\\', '/').TrimEnd('/');
+        return OperatingSystem.IsWindows() ? normalized.ToUpperInvariant() : normalized;
     }
 
     private static bool TryAcquireProjectsCore(RepoRoot root, List<string> canonical, [NotNullWhen(true)] out BuildLock? held, out string? nonRetryableReason)
@@ -359,6 +416,7 @@ internal sealed class BuildLock : IDisposable
             return;
         }
 
+        var staleAge = ArtifactsSizeExceeds(parent, LargeArtifactsThresholdBytes) ? SharedStaleSlotAge : StaleSlotAge;
         var pruned = 0;
         foreach (var entry in entries)
         {
@@ -366,7 +424,7 @@ internal sealed class BuildLock : IDisposable
                 return;
             try
             {
-                if (DateTime.UtcNow - Directory.GetLastWriteTimeUtc(entry) < StaleSlotAge || SlotHeld(entry))
+                if (DateTime.UtcNow - Directory.GetLastWriteTimeUtc(entry) < staleAge || SlotHeld(entry))
                     continue;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -377,6 +435,41 @@ internal sealed class BuildLock : IDisposable
             if (TryDeleteDirectory(entry))
                 pruned++;
         }
+    }
+
+    /// <summary>
+    ///     True when the files under <paramref name="parent"/> hold more than <paramref name="thresholdBytes"/> bytes
+    ///     in all. The scan stops as soon as the threshold is crossed and skips files it cannot read, so it never
+    ///     breaks the acquisition that prunes beside it.
+    /// </summary>
+    /// <param name="parent">The artifacts folder holding every slot.</param>
+    /// <param name="thresholdBytes">The total size, in bytes, that counts as large.</param>
+    internal static bool ArtifactsSizeExceeds(string parent, long thresholdBytes)
+    {
+        long total = 0;
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(parent, "*", SearchOption.AllDirectories))
+            {
+                try
+                {
+                    total += new FileInfo(file).Length;
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    // A file another build writes or deletes meanwhile contributes nothing.
+                }
+
+                if (total > thresholdBytes)
+                    return true;
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+
+        return total > thresholdBytes;
     }
 
     /// <summary>True while a build holds the artifact slot <paramref name="slot"/>: its lock file then opens for nothing else.</summary>

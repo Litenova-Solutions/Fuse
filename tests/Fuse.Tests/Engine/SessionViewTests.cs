@@ -1,6 +1,5 @@
 using Fuse.Check.Model;
 using Fuse.Tests.Fixtures;
-using Fuse.Workspace.Views;
 using Microsoft.CodeAnalysis;
 namespace Fuse.Tests.Engine;
 
@@ -59,10 +58,22 @@ public class SessionViewTests
         foreach (var file in files)
             engine.Repo.Write(file, engine.Repo.Read(file) + "\n// changed in the tree\n");
         await engine.SyncAsync(files);
-        var sets = files.Select(f => new[] { engine.Repo.PathOf(f) })
-            .Concat([new[] { engine.Repo.PathOf(files[0]), engine.Repo.PathOf(files[1]) }, new[] { engine.Repo.PathOf(files[0]), engine.Repo.PathOf(files[2]) }])
-            .ToList();
-        Assert.Equal(SolutionViews.MaxSessionViews + 1, sets.Count);
+        var limit = engine.Workspace.PrimaryOverlay.Views.SessionViewLimit;
+        var sets = new List<Fuse.Paths.RepoPath[]>(limit + 1);
+        var repoPaths = files.Select(engine.Repo.PathOf).ToArray();
+        for (var mask = 1; sets.Count < limit + 1 && mask < (1 << repoPaths.Length); mask++)
+        {
+            var subset = new List<Fuse.Paths.RepoPath>();
+            for (var bit = 0; bit < repoPaths.Length; bit++)
+            {
+                if ((mask & (1 << bit)) != 0)
+                    subset.Add(repoPaths[bit]);
+            }
+
+            sets.Add([.. subset]);
+        }
+
+        Assert.Equal(limit + 1, sets.Count);
 
         var views = new List<Solution>();
         foreach (var set in sets)

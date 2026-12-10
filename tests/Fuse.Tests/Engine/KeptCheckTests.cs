@@ -102,11 +102,12 @@ public class KeptCheckTests
     public void The_answer_unused_the_longest_goes_past_the_cap()
     {
         var kept = new KeptCheck();
-        for (var i = 0; i < 9; i++)
+        var count = KeptCheck.MaxEntries + 1;
+        for (var i = 0; i < count; i++)
             kept.Keep($"kept-{i}", Empty);
 
         Assert.False(kept.TryGet("kept-0", out _));
-        for (var i = 1; i < 9; i++)
+        for (var i = 1; i < count; i++)
             Assert.True(kept.TryGet($"kept-{i}", out _));
     }
 

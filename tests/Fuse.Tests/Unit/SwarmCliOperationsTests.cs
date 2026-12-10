@@ -176,7 +176,6 @@ public class SwarmCliOperationsTests
     }
 
     [Theory]
-    [InlineData("--test")]
     [InlineData("--max-failures")]
     public void Judge_refuses_removed_test_options_as_unknown(string option)
     {

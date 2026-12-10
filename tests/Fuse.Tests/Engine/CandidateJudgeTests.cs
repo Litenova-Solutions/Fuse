@@ -147,14 +147,14 @@ public class CandidateJudgeTests
         var service = new CandidateJudge(engine.Workspace, engine.Repo.Root);
         var tiny = "diff --git a/f.cs b/f.cs\n--- a/f.cs\n+++ b/f.cs\n@@ -1 +1 @@\n-a\n+b\n";
 
-        var many = Enumerable.Range(0, 17).Select(i => new JudgeCandidate($"c{i}", tiny)).ToArray();
+        var many = Enumerable.Range(0, JudgeLimits.MaxCandidates + 1).Select(i => new JudgeCandidate($"c{i}", tiny)).ToArray();
         var countError = await Assert.ThrowsAsync<FuseException>(() => service.RunAsync(
             many,
             JudgeMode.Race,
             TestBudget,
             TestContext.Current.CancellationToken));
         Assert.Equal(ErrorCode.InvalidPath, countError.Code);
-        Assert.Contains("more than the 16", countError.Message, StringComparison.Ordinal);
+        Assert.Contains($"more than the {JudgeLimits.MaxCandidates}", countError.Message, StringComparison.Ordinal);
 
         var big = new string('x', 1024 * 1024 + 1);
         var sizeError = await Assert.ThrowsAsync<FuseException>(() => service.RunAsync(
@@ -166,14 +166,15 @@ public class CandidateJudgeTests
         Assert.Contains("more than the 1 MB", sizeError.Message, StringComparison.Ordinal);
 
         var chunk = new string('y', 900 * 1024);
-        var heavy = Enumerable.Range(0, 10).Select(i => new JudgeCandidate($"t{i}", chunk)).ToArray();
+        var heavyCount = (int)(JudgeLimits.MaxTotalDiffBytes / (900 * 1024)) + 2;
+        var heavy = Enumerable.Range(0, heavyCount).Select(i => new JudgeCandidate($"t{i}", chunk)).ToArray();
         var totalError = await Assert.ThrowsAsync<FuseException>(() => service.RunAsync(
             heavy,
             JudgeMode.Race,
             TestBudget,
             TestContext.Current.CancellationToken));
         Assert.Equal(ErrorCode.InvalidPath, totalError.Code);
-        Assert.Contains("more than the 8 MB", totalError.Message, StringComparison.Ordinal);
+        Assert.Contains($"more than the {JudgeLimits.MaxTotalDiffBytes / (1024 * 1024)} MB", totalError.Message, StringComparison.Ordinal);
     }
 
     [Fact]

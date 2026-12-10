@@ -1,8 +1,11 @@
 using Fuse.Check.Model;
 using Fuse.Inspection;
+using Fuse.Inspection.Brief;
+using Fuse.Inspection.Partition;
 using Fuse.Judge.Model;
 using Fuse.Protocol.Analysis;
 using Fuse.Protocol.Check;
+using Fuse.Protocol.Swarm;
 using Fuse.Protocol.Testing;
 namespace Fuse.Engine.Routing;
 
@@ -13,13 +16,29 @@ namespace Fuse.Engine.Routing;
 internal static class FeatureReports
 {
     /// <summary>A judge verdict as the client receives it, each error carrying the cause to print under it.</summary>
-    public static JudgeReport ToJudgeReport(JudgeVerdict verdict) => new(
+    public static JudgeReport ToJudgeReport(JudgeVerdict verdict) => ToJudgeReport(verdict, testOutput: null, testsPassed: null);
+
+    /// <summary>
+    ///     A judge verdict as the client receives it, with the delta-bisect outcome it carries and the shadow
+    ///     test summary over its combined fork: <paramref name="testOutput"/> holds the passed, failed and
+    ///     skipped counts, the duration and the named failures, and <paramref name="testsPassed"/> is null
+    ///     when no shadow test ran.
+    /// </summary>
+    public static JudgeReport ToJudgeReport(JudgeVerdict verdict, string? testOutput, bool? testsPassed) => new(
         verdict.Mode,
         verdict.Clean,
         verdict.Summary,
         verdict.Winner,
         [.. verdict.Verdicts.Select(ToVerdict)],
-        [.. verdict.Conflicts]);
+        [.. verdict.Conflicts],
+        verdict.Bisect is { } bisect
+            ? new JudgeBisectReport(
+                [.. bisect.GreenSubset],
+                [.. bisect.FailingCandidates],
+                new Dictionary<string, string>(bisect.FailureReasons))
+            : null,
+        testOutput,
+        testsPassed);
 
     /// <summary>A project graph as the client receives it.</summary>
     public static GraphReport ToGraphReport(ProjectGraph graph) => new(
@@ -58,6 +77,43 @@ internal static class FeatureReports
         build.TreeHash,
         build.FallbackReason,
         build.UnownedFileCount);
+
+    /// <summary>A slice context brief as the client receives it.</summary>
+    public static BriefReport ToBriefReport(SliceContextBrief brief) => new(
+        brief.BudgetBytes,
+        brief.UsedBytes,
+        brief.Truncated,
+        [.. brief.OwnedFiles],
+        [.. brief.OwningProjects],
+        [.. brief.ProjectReferences],
+        [.. brief.ActiveGuards],
+        [.. brief.ReferencedSymbols.Select(symbol => new BriefReport.SymbolEntry(
+            symbol.Symbol,
+            symbol.Project,
+            symbol.File,
+            symbol.ReferenceCount,
+            [.. symbol.Members]))],
+        [.. brief.TestFixtures.Select(fixture => new BriefReport.TestFixtureEntry(
+            fixture.TypeName,
+            fixture.Project,
+            fixture.File,
+            [.. fixture.Members]))]);
+
+    /// <summary>A semantic wave partition plan as the client receives it.</summary>
+    public static PartitionReport ToPartitionReport(PartitionPlan plan) => new(
+        plan.Summary,
+        plan.TotalFiles,
+        [.. plan.SharedContracts],
+        [.. plan.Waves.Select(wave => new PartitionReport.WaveEntry(
+            wave.Wave,
+            wave.Role,
+            [.. wave.Partitions.Select(slice => new PartitionReport.SliceEntry(
+                slice.Name,
+                [.. slice.Projects],
+                [.. slice.Files],
+                [.. slice.Patterns]))]))],
+        [.. plan.SessionsTsv],
+        [.. plan.GuardsTsv]);
 
     /// <summary>One candidate's score as the client receives it.</summary>
     private static JudgeReport.CandidateVerdict ToVerdict(CandidateScore score) => new(

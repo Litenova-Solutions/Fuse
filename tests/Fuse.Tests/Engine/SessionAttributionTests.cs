@@ -215,9 +215,8 @@ public class SessionAttributionTests
     public async Task Errors_in_files_past_the_ones_attribution_decides_are_told_and_counted()
     {
         await using var engine = await InProcessEngine.StartAsync();
-        // 42 files no session is credited with call Add, which B renames: with App/Program.cs and Lib.Tests/CalcTests.cs,
-        // 44 files have an error that B's edit causes on its own.
-        var callers = Enumerable.Range(0, 42).Select(i => $"App/Use{i}.cs").ToArray();
+        var extraCount = SessionAttribution.MaxDecidedFiles + 2;
+        var callers = Enumerable.Range(0, extraCount).Select(i => $"App/Use{i}.cs").ToArray();
         foreach (var (caller, i) in callers.Select((c, i) => (c, i)))
             engine.Repo.Write(caller, $"public static class Use{i} {{ public static int Run() => new Lib.Calc().Add(1, 2); }}\n");
         engine.Repo.Replace("Lib/Calc.cs", "public int Add(", "public int Plus(");
@@ -227,9 +226,10 @@ public class SessionAttributionTests
 
         var a = await engine.CheckAllAsSessionAsync("A");
 
+        var totalFiles = extraCount + 2;
         Assert.Equal(SessionAttribution.MaxDecidedFiles, a.LeftToOtherSessions);
-        Assert.Equal(44 - SessionAttribution.MaxDecidedFiles, a.FilesNotAttributed);
-        Assert.Equal(44 - SessionAttribution.MaxDecidedFiles, Paths(a, AddMissing).Length);
+        Assert.Equal(totalFiles - SessionAttribution.MaxDecidedFiles, a.FilesNotAttributed);
+        Assert.Equal(totalFiles - SessionAttribution.MaxDecidedFiles, Paths(a, AddMissing).Length);
     }
 
     /// <summary>

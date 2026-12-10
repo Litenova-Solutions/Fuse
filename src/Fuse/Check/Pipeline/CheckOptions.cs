@@ -1,7 +1,7 @@
 using Fuse.Check.Analyzers;
 namespace Fuse.Check.Pipeline;
 
-/// <summary>Optional controls for <see cref="Checker.CheckAsync(Model.CheckScope, string?, AnalyzerRun, Telemetry.PhaseTimes, CheckOptions, CancellationToken, int)"/>.</summary>
+/// <summary>Optional controls for <see cref="Checker.CheckAsync(Model.CheckScope, string?, AnalyzerRun, Telemetry.PhaseTimes, CheckOptions, CancellationToken, int, Workspace.Generations.Generation?)"/>.</summary>
 /// <param name="InteractiveFast">
 ///     True to bind only edited member body spans when a target has body-only edits, running the per-file analyzers
 ///     on those spans. Compilation-wide analyzers cannot run on spans: when the check runs them the file falls back

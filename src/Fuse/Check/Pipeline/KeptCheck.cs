@@ -17,7 +17,7 @@ namespace Fuse.Check.Pipeline;
 internal sealed class KeptCheck
 {
     /// <summary>The most answers kept; past it the answer unused the longest goes.</summary>
-    private const int MaxEntries = 8;
+    internal const int MaxEntries = 64;
 
     /// <summary>
     ///     The most changed files a kept answer is keyed by. Past it the kept answer costs more hashing than it saves,
@@ -25,8 +25,11 @@ internal sealed class KeptCheck
     /// </summary>
     internal const int MaxChangedFiles = 500;
 
-    /// <summary>The most file hashes kept; past it the hash unused the longest goes.</summary>
-    internal const int MaxFileHashEntries = 128;
+    /// <summary>
+    ///     The most file hashes kept; past it the hash unused the longest goes. Four times
+    ///     <see cref="MaxChangedFiles"/>, so a swarm editing 150 to 500 files never thrashes the hash cache.
+    /// </summary>
+    internal const int MaxFileHashEntries = 2048;
 
     /// <summary>What a changed file that no longer exists on disk contributes to a key in place of its content hash.</summary>
     internal const string DeletedHash = "<deleted>";

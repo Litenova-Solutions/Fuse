@@ -36,6 +36,9 @@ internal readonly struct RepoPath : IEquatable<RepoPath>
     /// </summary>
     internal static StringComparison Comparison => OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
+    /// <summary>The repository root that produced this path.</summary>
+    internal RepoRoot Root => _root;
+
     /// <summary>The absolute path, in the spelling the root gave it. File system, Roslyn and MSBuild calls take this.</summary>
     public string Absolute { get; }
 

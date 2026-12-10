@@ -15,12 +15,18 @@ internal static class CommandUsage
                                     run the tests affected by your changes (with args: the tests those dotnet test arguments name)
           fuse test --all           run every test
           fuse test --failed        rerun the tests that failed in the last recorded run
-          fuse build [args...] [--max-errors <n>|--all-errors] [--json] [--warnings] [--changed] [--parallel-artifacts]
-                                    dotnet build, printing its errors
-          fuse gate [--session <name>] [--brief] [--test] [--max-failures <n>] [--json]
-                                    run check (and optionally affected tests) as one deterministic worker gate
-          fuse judge (--combine | --race) <patch-or-worktree...> [--json]
+          fuse build [args...] [--max-errors <n>|--all-errors] [--json] [--warnings] [--changed] [--parallel-artifacts] [--msbuild]
+                                    dotnet build (or warm Roslyn verification for C#-only worker builds), printing its errors
+          fuse fix [paths...] [--session <name>] [--diff] [--apply] [--json]
+                                    plan and optionally apply deterministic compiler-verified auto-fixes in memory
+          fuse gate [--session <name>] [--brief] [--autofix] [--test] [--max-failures <n>] [--json]
+                                    run check (optional auto-fix and affected tests) as one deterministic worker gate
+          fuse judge (--combine | --race) <patch-or-worktree...> [--bisect] [--test] [--json]
                                     evaluate candidate patches or worktrees in memory
+          fuse brief <paths...> [--budget <bytes>] [--json]
+                                    print a token-budgeted, compiler-distilled context pack for a worker slice
+          fuse partition [paths...] [--workers <n>] [--emit-sessions <file>] [--emit-guards <file>] [--json]
+                                    partition files into conflict-free parallel worker slices and topological waves
           fuse graph [--json]       print the project DAG, coupling clusters, and test ownership map
           fuse impact <paths...> [--json]
                                     print projects, files, and test projects affected by the named paths
@@ -71,7 +77,7 @@ internal static class CommandUsage
         """;
 
     internal const string Build = """
-        fuse build [dotnet build arguments] [--max-errors <n>|--all-errors] [--json] [--warnings] [--changed] [--parallel-artifacts]
+        fuse build [dotnet build arguments] [--max-errors <n>|--all-errors] [--json] [--warnings] [--changed] [--parallel-artifacts] [--msbuild]
           dotnet build, printing its errors. Fuse adds -nologo -tl:off -v:q and a file log.
           Fuse options (not passed to dotnet build):
             --max-errors <n>      show at most n errors (default 20)
@@ -80,22 +86,52 @@ internal static class CommandUsage
             --warnings            list the warnings after the errors (default: count only)
             --changed             build only the projects owning files changed since HEAD and their dependents
             --parallel-artifacts  isolate build output under Fuse's state directory so overlapping builds run concurrently
+            --msbuild             force real dotnet build instead of warm Roslyn verification
           Every other argument goes to dotnet build unchanged.
         """;
 
+    internal const string Fix = """
+        fuse fix [paths...] [--session <name>] [--diff] [--apply] [--json]
+          plan deterministic compiler-verified auto-fixes in memory (missing/unused usings, interface stubs,
+          unambiguous member typos, and async signatures). Preview is the default; --apply writes verified edits.
+          --session <name>  restrict fixes to the named session's files and ownership checks
+          --diff            emit a git-style unified diff
+          --apply           write the verified fixes to disk (refuses on conflicts or introduced errors)
+          --json            print the RefactorPlanReport JSON object
+        """;
+
     internal const string Gate = """
-        fuse gate [--session <name>] [--brief] [--test] [--max-failures <n>] [--json]
-          run a single deterministic verification pass for a worker: checks introduced errors first, and when clean
-          and --test is set, runs affected tests with fail-fast --max-failures. Exits 0 green, 1 errors/failures,
-          2 refusal.
+        fuse gate [--session <name>] [--brief] [--autofix] [--test] [--max-failures <n>] [--json]
+          run a single deterministic verification pass for a worker: checks introduced errors first, optionally
+          auto-fixes unambiguous compiler errors when --autofix is set, and when clean and --test is set, runs
+          affected tests with fail-fast --max-failures. Exits 0 green, 1 errors/failures, 2 refusal.
         """;
 
     internal const string Judge = """
-        fuse judge (--combine | --race) <patch-or-worktree...> [--json]
+        fuse judge (--combine | --race) <patch-or-worktree...> [--bisect] [--test] [--json]
           evaluate unified diff patches or git worktrees in memory before modifying disk or git.
-          --combine           apply all patches onto one combined overlay and check it for introduced errors
+          --combine           apply all patches onto one combined overlay (with AST 3-way merge) and check it
           --race              evaluate each candidate independently and return a ranked scorecard
+          --bisect            isolate the maximal green candidate subset and failing candidates when combine fails
+          --test              shadow-test a clean combined fork in memory before writing the working tree
           --json              print the JudgeReport JSON object
+        """;
+
+    internal const string Brief = """
+        fuse brief <paths...> [--budget <bytes>] [--json]
+          print a token-budgeted, compiler-distilled context pack for a worker slice: referenced external type
+          outlines, owning test fixtures, project references, and active frozen contract guards.
+          --budget <bytes>  maximum output size in bytes (2048 to 131072; default 16384)
+          --json            print the BriefReport JSON object
+        """;
+
+    internal const string Partition = """
+        fuse partition [paths...] [--workers <n>] [--emit-sessions <file>] [--emit-guards <file>] [--json]
+          partition C# files into conflict-free parallel worker slices and topological execution waves.
+          --workers <n>           maximum parallel worker slices per wave (1 to 64; default 8)
+          --emit-sessions <file>  write name<TAB>pattern lines for fuse session begin --from
+          --emit-guards <file>    write guard<TAB>pattern lines for shared contract files
+          --json                  print the PartitionReport JSON object
         """;
 
     internal const string Graph = """

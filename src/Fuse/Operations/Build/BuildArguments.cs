@@ -9,13 +9,14 @@ namespace Fuse.Operations.Build;
 /// <param name="ListWarnings">True to list the warnings after the errors.</param>
 /// <param name="FromRewrite">True when the pre-shell hook rewrote the command, which prints a notice line first.</param>
 /// <param name="Changed">True to build only the projects owning files changed since HEAD and their dependents.</param>
-internal sealed record BuildArguments(IReadOnlyList<string> Passthrough, ErrorLimit MaxErrors, bool Json, bool ListWarnings, bool FromRewrite, bool Changed)
+/// <param name="ForceMsBuild">True to force a real <c>dotnet build</c> instead of warm Roslyn verification (<c>--msbuild</c>).</param>
+internal sealed record BuildArguments(IReadOnlyList<string> Passthrough, ErrorLimit MaxErrors, bool Json, bool ListWarnings, bool FromRewrite, bool Changed, bool ForceMsBuild = false)
 {
     /// <summary>The most errors <c>--max-errors</c> takes; past it the count is a typo, and <c>--all-errors</c> shows every error.</summary>
     internal const int MaxErrorsLimit = 100000;
 
-    /// <summary>Fuse's own options: every other token goes to <c>dotnet build</c>, except a near miss of one of these, which is refused.</summary>
-    private static readonly string[] FuseOptions = ["--max-errors", "--all-errors", "--json", "--warnings", "--changed", "--help"];
+    /// <summary>Fuse's own options: every other token goes to <c>dotnet build</c>, except a near miss of one of these, which is refused. <c>--parallel-artifacts</c> is named here only so its near misses are refused; the token itself stays in the passthrough for <see cref="BuildOperation"/> to strip.</summary>
+    private static readonly string[] FuseOptions = ["--max-errors", "--all-errors", "--json", "--warnings", "--changed", "--parallel-artifacts", "--msbuild", "--help"];
 
     /// <summary>
     ///     Parses <paramref name="args"/>. Help tokens are dropped: the command prints help before parsing, so one here
@@ -32,6 +33,7 @@ internal sealed record BuildArguments(IReadOnlyList<string> Passthrough, ErrorLi
         var warnings = false;
         var fromRewrite = false;
         var changed = false;
+        var forceMsBuild = false;
         var options = true;
         for (var i = 0; i < args.Count; i++)
         {
@@ -79,6 +81,12 @@ internal sealed record BuildArguments(IReadOnlyList<string> Passthrough, ErrorLi
                 continue;
             }
 
+            if (token == "--msbuild")
+            {
+                forceMsBuild = true;
+                continue;
+            }
+
             if (token == "--max-errors" || token.StartsWith("--max-errors=", StringComparison.Ordinal))
             {
                 var refusal = TakeCount(token, args, ref i, out var count);
@@ -96,14 +104,14 @@ internal sealed record BuildArguments(IReadOnlyList<string> Passthrough, ErrorLi
         if (allErrors && maxErrors > 0)
             return new ParseResult<BuildArguments>.Refused("fuse: --all-errors and --max-errors cannot be combined; choose one");
         ErrorLimit limit = allErrors ? ErrorLimit.All : maxErrors > 0 ? new ErrorLimit.UpTo(maxErrors) : ErrorLimit.Default;
-        return new ParseResult<BuildArguments>.Parsed(new BuildArguments(passthrough, limit, json, warnings, fromRewrite, changed));
+        return new ParseResult<BuildArguments>.Parsed(new BuildArguments(passthrough, limit, json, warnings, fromRewrite, changed, forceMsBuild));
     }
 
-    /// <summary>The options the build runs with: JSON and every error uncap the errors shown.</summary>
+    /// <summary>The options the build runs with: JSON and every error uncap the errors shown, and the invocation flags ride along so <see cref="BuildOperation"/> can route the build without parsing twice.</summary>
     public BuildOptions ToOptions()
     {
         var count = MaxErrors.ToCount();
-        return new BuildOptions(Json || count == int.MaxValue ? int.MaxValue : count > 0 ? count : BuildOptions.Default.MaxShown, Json, ListWarnings);
+        return new BuildOptions(Json || count == int.MaxValue ? int.MaxValue : count > 0 ? count : BuildOptions.Default.MaxShown, Json, ListWarnings, ForceMsBuild, FromRewrite);
     }
 
     /// <summary>The count <c>--max-errors</c> takes, from the token after it or after <c>=</c>, or the refusal to print when it takes none.</summary>

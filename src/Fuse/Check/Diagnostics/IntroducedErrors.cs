@@ -18,6 +18,7 @@ internal sealed class IntroducedErrors
 {
     private readonly RepoWorkspace _workspace;
     private readonly DiagnosticCollector _collector;
+    private readonly Func<int>? _innerParallelism;
     private readonly Lock _baselineKeyLock = new();
     private readonly Lock _renamesLock = new();
     private Generation? _renamesGeneration;
@@ -26,11 +27,40 @@ internal sealed class IntroducedErrors
     private string? _baselineKeyHead;
     private string? _baselineKey;
 
-    public IntroducedErrors(RepoWorkspace workspace)
+    /// <param name="workspace">The repository views to bind in.</param>
+    /// <param name="innerParallelism">
+    ///     The degree of parallelism one binding loop runs at, read again at every loop so it follows how many
+    ///     readers the engine runs now, or null to bind at one loop per logical core. The engine passes its
+    ///     scheduler's inner parallelism here, so many concurrent readers never spawn competing tasks.
+    /// </param>
+    public IntroducedErrors(RepoWorkspace workspace, Func<int>? innerParallelism = null)
     {
         _workspace = workspace;
+        _innerParallelism = innerParallelism;
         _collector = new DiagnosticCollector(workspace.Root, () => workspace.ConfigurationGeneration, workspace.Log);
     }
+
+    /// <summary>The degree of parallelism one binding loop runs at now: the budget this collector was given, or one loop per logical core when none was given.</summary>
+    public int InnerParallelism => ResolveInnerParallelism(_innerParallelism);
+
+    /// <summary>
+    ///     The inner degree of parallelism <paramref name="innerParallelism"/> asks for now, clamped between 1 and
+    ///     the logical core count, or one loop per logical core when no budget is given.
+    /// </summary>
+    /// <param name="innerParallelism">The budget to read, or null for one loop per logical core.</param>
+    internal static int ResolveInnerParallelism(Func<int>? innerParallelism) =>
+        innerParallelism is null
+            ? Environment.ProcessorCount
+            : Math.Clamp(innerParallelism(), 1, Math.Max(1, Environment.ProcessorCount));
+
+    /// <summary>
+    ///     The inner degree of parallelism for <paramref name="activeReaders"/> readers running at once: the logical
+    ///     cores divided across them, at least 1. This is the budget the scheduler reads as its inner parallelism;
+    ///     a caller with no scheduler reads it from how many readers it runs itself.
+    /// </summary>
+    /// <param name="activeReaders">How many readers run at once now.</param>
+    internal static int AdaptiveInnerParallelism(int activeReaders) =>
+        Math.Max(1, Environment.ProcessorCount / Math.Max(1, activeReaders));
 
     /// <summary>Time spent binding and running analyzers since the last call, summed over files, for the engine log.</summary>
     public (long CompilerMs, long AnalyzerMs) TakeTimings() => _collector.TakeTimings();
@@ -131,7 +161,7 @@ internal sealed class IntroducedErrors
         var renames = await RenamesOfAsync(generation, cancellationToken).ConfigureAwait(false);
         await Parallel.ForEachAsync(
             paths,
-            new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = cancellationToken },
+            new ParallelOptions { MaxDegreeOfParallelism = InnerParallelism, CancellationToken = cancellationToken },
             async (path, ct) =>
             {
                 foreach (var error in await InFileAsync(generation, path, renames, context, ct).ConfigureAwait(false))

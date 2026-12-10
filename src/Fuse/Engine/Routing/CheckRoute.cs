@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using Fuse.Changes;
 using Fuse.Changes.Model;
 using Fuse.Check.Analyzers;
@@ -39,6 +40,12 @@ internal sealed class CheckRoute
     private readonly AnswerStore _answers;
     private readonly RequestLog _requestLog;
 
+    /// <summary>
+    ///     The generation a check's key sync published, by the request it was for: the check answers over it instead
+    ///     of syncing again. Weak, so a kept or coalesced answer that never reaches its check leaves nothing behind.
+    /// </summary>
+    private readonly ConditionalWeakTable<EngineRequest, Generation> _pinnedByRequest = new();
+
     internal CheckRoute(RepoWorkspace workspace, Checker checker, SessionEdits sessions, SurfaceGuardStore guards, WatchHub? watchHub, EngineLog log, RepoRoot root, AnswerStore answers, RequestLog requestLog)
     {
         _workspace = workspace;
@@ -55,9 +62,10 @@ internal sealed class CheckRoute
     /// <summary>Checks every change, answered to the session the request names, with a tree stamp.</summary>
     internal async Task<EngineResponse> CheckChangesAsync(EngineRequest.CheckChanges changes, AnalyzerRun analyzers, PhaseTimes phases, CancellationToken cancellationToken)
     {
+        var pinned = TakePinned(changes);
         var session = SessionId.IsValid(changes.Session) ? changes.Session : null;
         var options = new CheckOptions(IncludeRepairBrief: changes.Brief);
-        var report = ResponseMapper.Answered(await _checker.CheckAsync(new CheckScope.AllChanges(), session, analyzers, phases, options, cancellationToken, maxReported: changes.MaxErrors).ConfigureAwait(false));
+        var report = ResponseMapper.Answered(await _checker.CheckAsync(new CheckScope.AllChanges(), session, analyzers, phases, options, cancellationToken, maxReported: changes.MaxErrors, pinned: pinned).ConfigureAwait(false));
         var answered = Stamped(await WithAdvisoriesAsync(report, session, cancellationToken).ConfigureAwait(false), stamp: true);
         await PublishGuardViolationsAsync(cancellationToken).ConfigureAwait(false);
         return answered;
@@ -71,6 +79,7 @@ internal sealed class CheckRoute
     /// </summary>
     internal async Task<EngineResponse> CheckFilesAsync(EngineRequest.CheckFiles check, AnalyzerRun analyzers, PhaseTimes phases, CancellationToken cancellationToken)
     {
+        var pinned = TakePinned(check);
         var paths = new List<RepoPath>(check.Files.Count);
         foreach (var file in check.Files)
         {
@@ -88,7 +97,7 @@ internal sealed class CheckRoute
 
         var session = SessionId.IsValid(check.Session) ? check.Session : null;
         var options = new CheckOptions(check.InteractiveFast, check.Brief);
-        var report = ResponseMapper.Answered(await _checker.CheckAsync(new CheckScope.Files(paths), session, analyzers, phases, options, cancellationToken, maxReported: check.MaxErrors).ConfigureAwait(false));
+        var report = ResponseMapper.Answered(await _checker.CheckAsync(new CheckScope.Files(paths), session, analyzers, phases, options, cancellationToken, maxReported: check.MaxErrors, pinned: pinned).ConfigureAwait(false));
         var answered = Stamped(await WithAdvisoriesAsync(report, session, cancellationToken).ConfigureAwait(false), stamp: true);
         await PublishGuardViolationsAsync(cancellationToken).ConfigureAwait(false);
         return answered;
@@ -100,6 +109,7 @@ internal sealed class CheckRoute
     /// </summary>
     internal async Task<EngineResponse> CheckPathsAsync(EngineRequest.CheckPaths check, AnalyzerRun analyzers, PhaseTimes phases, CancellationToken cancellationToken)
     {
+        var pinned = TakePinned(check);
         foreach (var spec in check.Paths)
         {
             if (string.IsNullOrWhiteSpace(spec))
@@ -108,7 +118,7 @@ internal sealed class CheckRoute
 
         var session = SessionId.IsValid(check.Session) ? check.Session : null;
         var options = new CheckOptions(IncludeRepairBrief: check.Brief);
-        var report = ResponseMapper.Answered(await _checker.CheckAsync(new CheckScope.NamedPaths(check.Paths), session, analyzers, phases, options, cancellationToken, maxReported: check.MaxErrors).ConfigureAwait(false));
+        var report = ResponseMapper.Answered(await _checker.CheckAsync(new CheckScope.NamedPaths(check.Paths), session, analyzers, phases, options, cancellationToken, maxReported: check.MaxErrors, pinned: pinned).ConfigureAwait(false));
         var answered = Stamped(await WithAdvisoriesAsync(report, session, cancellationToken).ConfigureAwait(false), stamp: true);
         await PublishGuardViolationsAsync(cancellationToken).ConfigureAwait(false);
         return answered;
@@ -440,22 +450,33 @@ internal sealed class CheckRoute
         return false;
     }
 
+    /// <summary>True when publishing guard violations can reach a watcher: a frozen guard is registered and a watch stream is subscribed.</summary>
+    internal static bool GuardPublicationNeeded(SurfaceGuardStore guards, WatchHub? watchHub) =>
+        guards.HasGuards && watchHub is { HasSubscribers: true };
+
+    /// <summary>The changed files under at least one frozen guard pattern, in the order <paramref name="changed"/> holds them.</summary>
+    internal static List<RepoPath> GuardedChangedFiles(SurfaceGuardStore guards, IReadOnlyList<RepoPath> changed) =>
+        [.. changed.Where(path => guards.MatchesAnyGuard(path.Relative))];
+
     /// <summary>
     ///     Publishes a watch event for every frozen declaration the tree changed: after each check, so a watcher learns
-    ///     of a violation with the answer that found the edit. Never fails the check it follows.
+    ///     of a violation with the answer that found the edit. Never fails the check it follows. With no frozen guard
+    ///     or no subscriber it returns before pinning a generation, and with both it diffs only the changed files a
+    ///     frozen pattern names.
     /// </summary>
     private async Task PublishGuardViolationsAsync(CancellationToken cancellationToken)
     {
-        if (_watchHub is null)
+        if (_watchHub is not { } watchHub || !GuardPublicationNeeded(_guards, watchHub))
             return;
         try
         {
             var generation = _workspace.PinGeneration();
-            if (generation.Changed.Count == 0)
+            var guarded = GuardedChangedFiles(_guards, generation.Changed);
+            if (guarded.Count == 0)
                 return;
-            var declarations = await ChangedDeclarationsAsync(generation, cancellationToken).ConfigureAwait(false);
-            foreach (var violation in _guards.Violations(generation.Changed, declarations))
-                _watchHub.Publish(violation);
+            var declarations = await ChangedDeclarationsAsync(guarded, generation, cancellationToken).ConfigureAwait(false);
+            foreach (var violation in _guards.Violations(guarded, declarations))
+                watchHub.Publish(violation);
         }
         catch (Exception e)
         {
@@ -466,15 +487,15 @@ internal sealed class CheckRoute
     }
 
     /// <summary>
-    ///     The changed declaration headers of each changed C# file in <paramref name="generation"/>: the working-tree
+    ///     The changed declaration headers of each changed C# file in <paramref name="files"/>: the working-tree
     ///     header of an added or changed declaration, the HEAD header of a removed one, across every project that
     ///     compiles the file. A file that cannot be read reports no declarations.
     /// </summary>
-    private async Task<Dictionary<RepoPath, IReadOnlyList<string>>> ChangedDeclarationsAsync(Generation generation, CancellationToken cancellationToken)
+    private async Task<Dictionary<RepoPath, IReadOnlyList<string>>> ChangedDeclarationsAsync(IReadOnlyList<RepoPath> files, Generation generation, CancellationToken cancellationToken)
     {
         var declarations = new ConcurrentDictionary<RepoPath, IReadOnlyList<string>>();
         await Parallel.ForEachAsync(
-            generation.Changed.Where(path => path.Absolute.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)),
+            files.Where(path => path.Absolute.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)),
             new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = cancellationToken },
             async (path, ct) =>
             {
@@ -569,8 +590,14 @@ internal sealed class CheckRoute
             // milliseconds on a large repository.
             try
             {
-                await _workspace.SyncAndPinAsync(KnownPathsOf(request), cancellationToken, confirmWithDisk: OperatingSystem.IsMacOS()).ConfigureAwait(false);
-                return CoalesceKey(request);
+                var synced = await _workspace.SyncAndPinAsync(KnownPathsOf(request), cancellationToken, confirmWithDisk: OperatingSystem.IsMacOS()).ConfigureAwait(false);
+                var keyed = CoalesceKey(request);
+                // The check this request reaches answers over the generation this sync published, or the newer
+                // one the key pinned, instead of syncing again. A kept or coalesced answer never reaches its
+                // check; its entry is weak and goes with the request.
+                _pinnedByRequest.Remove(request);
+                _pinnedByRequest.Add(request, keyed.Pinned ?? synced);
+                return keyed;
             }
             catch (FuseException)
             {
@@ -584,6 +611,19 @@ internal sealed class CheckRoute
         // its sync above, from the generation that sync published, and no request reads and hashes
         // every changed file twice before its phase timer starts.
         return CoalesceKey(request);
+    }
+
+    /// <summary>
+    ///     The generation <see cref="PinKeyAsync"/> synced for <paramref name="request"/>, taken so no check answers
+    ///     from it twice, or null when it synced none: a background re-check and a check taken while the engine
+    ///     loads sync in the checker instead.
+    /// </summary>
+    private Generation? TakePinned(EngineRequest request)
+    {
+        if (!_pinnedByRequest.TryGetValue(request, out var pinned))
+            return null;
+        _pinnedByRequest.Remove(request);
+        return pinned;
     }
 
     /// <summary>Records that <paramref name="session"/> wrote <paramref name="files"/>. A name that is not a valid path is left to the check to refuse.</summary>

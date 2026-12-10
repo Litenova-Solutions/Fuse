@@ -126,7 +126,7 @@ internal static class JudgeOperation
                 return new OperationResult(Outcome.Unanswered, $"fuse: the diff of '{candidate.Name}' holds {bytes} bytes, more than the 1 MB a candidate holds; shorten the diff");
             totalBytes += bytes;
             if (totalBytes > JudgeLimits.MaxTotalDiffBytes)
-                return new OperationResult(Outcome.Unanswered, $"fuse: the candidates hold {totalBytes} bytes of diff, more than the 8 MB a judge call scores; name fewer or shorten the diffs");
+                return new OperationResult(Outcome.Unanswered, $"fuse: the candidates hold {totalBytes} bytes of diff, more than the {JudgeLimits.MaxTotalDiffBytes / (1024 * 1024)} MB a judge call scores; name fewer or shorten the diffs");
             candidates.Add(candidate);
         }
 

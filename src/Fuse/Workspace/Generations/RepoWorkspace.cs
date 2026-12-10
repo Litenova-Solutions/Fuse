@@ -35,12 +35,15 @@ internal sealed class RepoWorkspace : IDisposable
     /// <summary>Cancelled when the workspace is disposed, which stops a shared sync no waiter can cancel on its own.</summary>
     private readonly CancellationTokenSource _lifetime = new();
 
-    /// <summary>Guards the pathless coalescing slots below; it is never held while the writer gate is awaited.</summary>
+    /// <summary>Guards the coalescing slots below; it is never held while the writer gate is awaited.</summary>
     private readonly Lock _coalesceLock = new();
 
     private readonly PathlessCoalescer _pathlessPlain = new();
     private readonly PathlessCoalescer _pathlessConfirming = new();
+    private readonly KnownCoalescer _knownPlain = new();
+    private readonly KnownCoalescer _knownConfirming = new();
     private long _pathlessRounds;
+    private long _knownRounds;
 
     public RepoWorkspace(RepoRoot root, Action<string> log, BlueprintResourceCache? sharedResources = null)
     {
@@ -179,6 +182,9 @@ internal sealed class RepoWorkspace : IDisposable
     /// <summary>How many pathless sync rounds ran, for a test that sends concurrent pathless syncs.</summary>
     internal long PathlessSyncRounds => Interlocked.Read(ref _pathlessRounds);
 
+    /// <summary>How many known-path sync rounds ran, for a test that sends concurrent known-path syncs.</summary>
+    internal long KnownSyncRounds => Interlocked.Read(ref _knownRounds);
+
     /// <summary>
     ///     Holds the writer gate until the returned value is disposed, for a test that answers status while the
     ///     writer is held. The overlay writer itself stays free; every writer round takes this gate first, so holding
@@ -225,7 +231,9 @@ internal sealed class RepoWorkspace : IDisposable
     /// <remarks>
     ///     A pathless sync (no known paths) coalesces with the pathless sync that runs now: a caller that arrives
     ///     while one runs waits for that sync, or for one queued next sync, instead of running its own. A sync with
-    ///     known paths still runs its own round and confirms its files on disk.
+    ///     known paths coalesces by confirmation kind the same way: while one such sync runs, a caller adds its
+    ///     paths to the one queued sync and waits for that sync, so the queued round confirms every accumulated
+    ///     file on disk.
     /// </remarks>
     public Task<Generation> SyncAndPinAsync(IEnumerable<RepoPath> knownPaths, CancellationToken cancellationToken, bool confirmWithDisk = false)
     {
@@ -255,16 +263,143 @@ internal sealed class RepoWorkspace : IDisposable
         }
     }
 
-    private async Task<Generation> SyncKnownAndPinAsync(IReadOnlyCollection<RepoPath> known, bool confirmWithDisk, CancellationToken cancellationToken)
+    /// <summary>
+    ///     Syncs with known paths through the coalescer of its confirmation kind. The first caller runs its paths
+    ///     as the active round. A caller that arrives while a round of its kind is active adds its paths to the
+    ///     one queued round under <see cref="_coalesceLock"/> and awaits that round, instead of running its own
+    ///     serial writer round. Registration is synchronous, so a batch of callers launched together registers
+    ///     before any round runs and runs at most two rounds.
+    /// </summary>
+    private Task<Generation> SyncKnownAndPinAsync(IReadOnlyCollection<RepoPath> known, bool confirmWithDisk, CancellationToken cancellationToken)
     {
-        await _writerGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var slot = confirmWithDisk ? _knownConfirming : _knownPlain;
+        Task<Generation> shared;
+        lock (_coalesceLock)
+        {
+            if (slot.Active is { IsCompleted: false } active)
+            {
+                if (slot.Next is { IsCompleted: false } next && slot.NextPaths is { } accumulated)
+                {
+                    accumulated.UnionWith(known);
+                    shared = next;
+                }
+                else
+                {
+                    var queued = new TaskCompletionSource<Generation>(TaskCreationOptions.RunContinuationsAsynchronously);
+                    var paths = new HashSet<RepoPath>(known);
+                    slot.Next = queued.Task;
+                    slot.NextPaths = paths;
+                    shared = queued.Task;
+                    _ = RunQueuedKnownAsync(active, queued, paths, confirmWithDisk);
+                }
+            }
+            else if (slot.Next is { IsCompleted: false } running)
+            {
+                // The active round finished while the queued round still runs: the queued round becomes the
+                // active one, and this caller queues behind it with its own paths instead of joining a round
+                // that may already have read the disk without them.
+                slot.Active = running;
+                var queued = new TaskCompletionSource<Generation>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var paths = new HashSet<RepoPath>(known);
+                slot.Next = queued.Task;
+                slot.NextPaths = paths;
+                shared = queued.Task;
+                _ = RunQueuedKnownAsync(running, queued, paths, confirmWithDisk);
+            }
+            else
+            {
+                var current = new TaskCompletionSource<Generation>(TaskCreationOptions.RunContinuationsAsynchronously);
+                slot.Active = current.Task;
+                slot.Next = null;
+                slot.NextPaths = null;
+                shared = current.Task;
+                _ = RunKnownAndCompleteAsync(current, slot, [.. known], confirmWithDisk);
+            }
+        }
+
+        return WaitSharedAsync(shared, cancellationToken);
+    }
+
+    private async Task RunKnownAndCompleteAsync(TaskCompletionSource<Generation> completion, KnownCoalescer slot, IReadOnlyCollection<RepoPath> known, bool confirmWithDisk)
+    {
+        // The active round starts on the thread pool instead of running with the caller, so every caller that
+        // arrives while it runs accumulates into the queued round. The round runs on the workspace lifetime, not
+        // any waiter's token: one waiter giving up does not cancel the sync the others wait for, and disposing
+        // the workspace stops it.
+        await Task.Yield();
         try
         {
-            return await PrimaryOverlay.SyncAndPinAsync(known, cancellationToken, confirmWithDisk).ConfigureAwait(false);
+            await _writerGate.WaitAsync(_lifetime.Token).ConfigureAwait(false);
+            try
+            {
+                Interlocked.Increment(ref _knownRounds);
+                var generation = await PrimaryOverlay.SyncAndPinAsync(known, _lifetime.Token, confirmWithDisk).ConfigureAwait(false);
+                lock (_coalesceLock)
+                {
+                    if (ReferenceEquals(slot.Active, completion.Task))
+                    {
+                        slot.Active = slot.Next;
+                        slot.Next = null;
+                        slot.NextPaths = null;
+                    }
+
+                    completion.SetResult(generation);
+                }
+            }
+            finally
+            {
+                _writerGate.Release();
+            }
         }
-        finally
+        catch (Exception e)
         {
-            _writerGate.Release();
+            lock (_coalesceLock)
+            {
+                if (ReferenceEquals(slot.Active, completion.Task))
+                {
+                    slot.Active = slot.Next;
+                    slot.Next = null;
+                    slot.NextPaths = null;
+                }
+
+                completion.TrySetException(e);
+            }
+        }
+    }
+
+    private async Task RunQueuedKnownAsync(Task<Generation> previous, TaskCompletionSource<Generation> completion, HashSet<RepoPath> accumulated, bool confirmWithDisk)
+    {
+        try
+        {
+            try
+            {
+                await previous.ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                // The active sync failed; the queued sync still runs so its waiters see the tree.
+            }
+
+            await _writerGate.WaitAsync(_lifetime.Token).ConfigureAwait(false);
+            try
+            {
+                // The active round promoted this round before its waiters woke, so no caller adds to the
+                // accumulated paths any more. Snapshot them under the lock for the round that runs them.
+                HashSet<RepoPath> known;
+                lock (_coalesceLock)
+                    known = [.. accumulated];
+                Interlocked.Increment(ref _knownRounds);
+                var generation = await PrimaryOverlay.SyncAndPinAsync(known, _lifetime.Token, confirmWithDisk).ConfigureAwait(false);
+                completion.SetResult(generation);
+            }
+            finally
+            {
+                _writerGate.Release();
+            }
+        }
+        catch (Exception e)
+        {
+            completion.TrySetException(e);
         }
     }
 
@@ -669,6 +804,20 @@ internal sealed class RepoWorkspace : IDisposable
         public Task<Generation>? Active;
 
         public Task<Generation>? Next;
+    }
+
+    /// <summary>
+    ///     The running and the queued known-path sync of one confirmation kind, with the paths callers accumulate
+    ///     into the queued round. Either task is null when no round of its kind runs, and the paths are null
+    ///     exactly when the queued task is.
+    /// </summary>
+    private sealed class KnownCoalescer
+    {
+        public Task<Generation>? Active;
+
+        public Task<Generation>? Next;
+
+        public HashSet<RepoPath>? NextPaths;
     }
 
     private sealed class WriterHold : IDisposable

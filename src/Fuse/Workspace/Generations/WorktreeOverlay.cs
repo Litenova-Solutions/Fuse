@@ -16,6 +16,9 @@ namespace Fuse.Workspace.Generations;
 /// </summary>
 internal sealed class WorktreeOverlay : IDisposable
 {
+    /// <summary>The most known paths a sync may carry for its deltas to refresh only those paths.</summary>
+    private const int MaxIncrementalDeltaPaths = 32;
+
     private readonly Action<string> _log;
     private readonly SemaphoreSlim _writer = new(1, 1);
     private readonly Lock _deltaLock = new();
@@ -23,6 +26,7 @@ internal sealed class WorktreeOverlay : IDisposable
     private HashSet<RepoPath> _dirtySet = [];
     private Generation? _generation;
     private long _generationNumber;
+    private long _incrementalDeltaRefreshes;
 
     public WorktreeOverlay(
         RepoRoot root,
@@ -92,6 +96,9 @@ internal sealed class WorktreeOverlay : IDisposable
         }
     }
 
+    /// <summary>How many syncs refreshed only their known paths, for a test that syncs a small known set.</summary>
+    internal long IncrementalDeltaRefreshes => Interlocked.Read(ref _incrementalDeltaRefreshes);
+
     /// <summary>How many source deltas against HEAD this worktree overlay currently holds.</summary>
     public int DeltaCount
     {
@@ -136,6 +143,11 @@ internal sealed class WorktreeOverlay : IDisposable
     }
 
     /// <summary>Syncs the overlay under the writer lock and pins the generation that sync published.</summary>
+    /// <remarks>
+    ///     A sync whose known paths are the only paths that entered or left the changed set, with HEAD and the
+    ///     project configuration held through the sync, refreshes only those paths. Any other sync rereads every
+    ///     changed file, as a moved HEAD or a project reload can change any delta.
+    /// </remarks>
     public async Task<Generation> SyncAndPinAsync(IEnumerable<RepoPath> knownPaths, CancellationToken cancellationToken, bool confirmWithDisk = false)
     {
         var known = knownPaths as IReadOnlyCollection<RepoPath> ?? [.. knownPaths];
@@ -143,8 +155,22 @@ internal sealed class WorktreeOverlay : IDisposable
         try
         {
             NoteRestoredProjects();
+            var headBefore = Tracker.Head;
+            var configurationBefore = Projects.ConfigurationGeneration;
+            HashSet<RepoPath> dirtyBefore;
+            lock (_deltaLock)
+                dirtyBefore = new HashSet<RepoPath>(_dirtySet);
             await Sync.SyncAsync(known, cancellationToken, confirmWithDisk).ConfigureAwait(false);
-            RefreshAllDeltas();
+            if (IncrementalDeltaRefreshPaths(known, dirtyBefore, headBefore, configurationBefore) is { } incremental)
+            {
+                RefreshDeltaPaths(incremental);
+                Interlocked.Increment(ref _incrementalDeltaRefreshes);
+            }
+            else
+            {
+                RefreshAllDeltas();
+            }
+
             return PublishLocked();
         }
         finally
@@ -365,6 +391,36 @@ internal sealed class WorktreeOverlay : IDisposable
                 _deltas[path] = ReadWorkingTreeText(path);
             _dirtySet = changedSet;
         }
+    }
+
+    /// <summary>
+    ///     The known paths whose deltas a refresh of only those paths reaches, or null when any delta needs the
+    ///     full refresh. Only a small known set qualifies, only when HEAD and the project configuration held
+    ///     through the sync, and only when every path that entered or left the changed set is one the caller
+    ///     named. A named path outside both sets refreshed nothing before and refreshes nothing now, so it is
+    ///     left out; a named path that left the changed set stays in, so its stale delta is removed.
+    /// </summary>
+    private IReadOnlyCollection<RepoPath>? IncrementalDeltaRefreshPaths(
+        IReadOnlyCollection<RepoPath> known,
+        HashSet<RepoPath> dirtyBefore,
+        string? headBefore,
+        int configurationBefore)
+    {
+        if (known.Count == 0 || known.Count > MaxIncrementalDeltaPaths)
+            return null;
+        if (!string.Equals(Tracker.Head, headBefore, StringComparison.Ordinal))
+            return null;
+        if (Projects.ConfigurationGeneration != configurationBefore)
+            return null;
+        var knownSet = new HashSet<RepoPath>(known);
+        var changedSet = new HashSet<RepoPath>(Tracker.Changed);
+        foreach (var path in changedSet)
+            if (!dirtyBefore.Contains(path) && !knownSet.Contains(path))
+                return null;
+        foreach (var path in dirtyBefore)
+            if (!changedSet.Contains(path) && !knownSet.Contains(path))
+                return null;
+        return [.. known.Where(path => changedSet.Contains(path) || dirtyBefore.Contains(path))];
     }
 
     private void RefreshDeltaPaths(IReadOnlyCollection<RepoPath> paths)

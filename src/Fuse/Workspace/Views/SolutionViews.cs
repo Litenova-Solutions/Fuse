@@ -42,10 +42,13 @@ internal sealed class SolutionViews
     ///     them, a rebuild derives each of them again, and <see cref="ClearSessionViews"/> sheds them, so a view a
     ///     session's check reads is the view the last sync left, with its compilations carried forward.
     /// </summary>
-    private readonly SessionViews _sessionViews = new();
+    private readonly SessionViews _sessionViews = new(SessionViews.ResolveDefaultCeilingBytes());
 
-    /// <summary>The most session views kept; past it the view used least recently goes, and a later session derives it again from the current view, which answers the same.</summary>
+    /// <summary>The default most session views kept when no memory ceiling is specified.</summary>
     internal const int MaxSessionViews = SessionViews.MaxKept;
+
+    /// <summary>How many session views this views instance keeps at most, scaled from the engine memory ceiling.</summary>
+    internal int SessionViewLimit => _sessionViews.KeptLimit;
 
     /// <summary>The working tree and the baseline before summaries, set together.</summary>
     private sealed record SourcePair(Solution Current, Solution Baseline);

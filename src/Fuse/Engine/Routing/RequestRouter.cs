@@ -63,7 +63,7 @@ internal sealed class RequestRouter : IDisposable
         _log = log;
         _workspace = new RepoWorkspace(root, log.Write, sharedResources);
         _sessions = new SessionEdits(root, Path.Combine(root.StateDirectory, "sessions.tsv"), Path.Combine(root.StateDirectory, "registered-sessions.tsv"), log: log.Write);
-        var checker = new Checker(_workspace, _sessions);
+        var checker = new Checker(_workspace, _sessions, () => scheduler.InnerParallelism);
         _planner = new TestPlanner(_workspace);
         _preloader = new Preloader(_workspace, _requestLock, log.Write);
         _warmer = new BaselineWarmer(_workspace, checker, _requestLock, scheduler, budget, log.Write);

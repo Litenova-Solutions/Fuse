@@ -1,11 +1,12 @@
 using System.Diagnostics.CodeAnalysis;
 using Fuse.Paths;
+using Fuse.Telemetry;
 using Microsoft.CodeAnalysis;
 namespace Fuse.Workspace.Views;
 
 /// <summary>
 ///     The views with some files at HEAD content that are kept for sessions, least recently used first. Past
-///     <see cref="MaxKept"/> the view used least recently goes, and a later session derives it again from the
+///     <see cref="KeptLimit"/> the view used least recently goes, and a later session derives it again from the
 ///     current view, which answers the same. It is locked because checks that run at the same time derive and
 ///     shed views.
 /// </summary>
@@ -17,8 +18,80 @@ internal sealed class SessionViews
     /// <summary>Guards <see cref="_entries"/>, which checks that run at the same time derive and shed.</summary>
     private readonly Lock _lock = new();
 
-    /// <summary>The most session views kept. Past it the view used least recently goes, and a later session derives it again from the current view, which answers the same.</summary>
-    internal const int MaxKept = 8;
+    /// <summary>How many views this store keeps at most, scaled from its memory ceiling at construction.</summary>
+    private readonly int _maxKept;
+
+    /// <summary>The most session views kept when no memory ceiling is specified; past it the view used least recently goes.</summary>
+    internal const int DefaultMaxKept = 32;
+
+    /// <summary>The least session views an instance keeps, whatever its memory ceiling.</summary>
+    internal const int MinMaxKept = 8;
+
+    /// <summary>The most session views an instance keeps, whatever its memory ceiling.</summary>
+    internal const int MaxMaxKept = 64;
+
+    /// <summary>
+    ///     The default most session views kept, when no memory ceiling is specified. An instance built with a
+    ///     ceiling keeps <see cref="KeptLimit"/> instead, scaled from that ceiling between <see cref="MinMaxKept"/>
+    ///     and <see cref="MaxMaxKept"/>.
+    /// </summary>
+    internal const int MaxKept = DefaultMaxKept;
+
+    /// <summary>Bytes of memory ceiling per kept session view when the limit is scaled from a ceiling.</summary>
+    private const long CeilingBytesPerKeptView = 256L * 1024 * 1024;
+
+    /// <summary>Minimum ceiling one engine holds to in bytes, as the memory budget resolves it: 768 MB.</summary>
+    private const long MinCeilingBytes = 768L * 1024 * 1024;
+
+    /// <summary>Maximum ceiling one engine holds to in bytes, as the memory budget resolves it: 16 GB.</summary>
+    private const long MaxCeilingBytes = 16L * 1024 * 1024 * 1024;
+
+    /// <summary>Ceiling in bytes when physical RAM cannot be read, as the memory budget resolves it: 2 GB.</summary>
+    private const long FallbackCeilingBytes = 2L * 1024 * 1024 * 1024;
+
+    /// <summary>Creates a store keeping <see cref="DefaultMaxKept"/> views, as when no memory ceiling is specified.</summary>
+    public SessionViews()
+        : this(0)
+    {
+    }
+
+    /// <summary>Creates a store keeping the views <paramref name="ceilingBytes"/> affords; 0 or less keeps <see cref="DefaultMaxKept"/>.</summary>
+    /// <param name="ceilingBytes">The engine memory ceiling in bytes, or 0 when unspecified.</param>
+    public SessionViews(long ceilingBytes)
+    {
+        _maxKept = MaxKeptForCeilingBytes(ceilingBytes);
+    }
+
+    /// <summary>How many views this store keeps at most, scaled from its memory ceiling.</summary>
+    public int KeptLimit => _maxKept;
+
+    /// <summary>
+    ///     How many session views a memory ceiling of <paramref name="ceilingBytes"/> bytes affords: one per 256 MB
+    ///     of ceiling, clamped between <see cref="MinMaxKept"/> and <see cref="MaxMaxKept"/>. A ceiling of 0 or less
+    ///     is unspecified and keeps <see cref="DefaultMaxKept"/>.
+    /// </summary>
+    /// <param name="ceilingBytes">The engine memory ceiling in bytes, or 0 when unspecified.</param>
+    internal static int MaxKeptForCeilingBytes(long ceilingBytes)
+    {
+        if (ceilingBytes <= 0)
+            return DefaultMaxKept;
+        var scaled = ceilingBytes / CeilingBytesPerKeptView;
+        return scaled >= MaxMaxKept ? MaxMaxKept : Math.Clamp((int)scaled, MinMaxKept, MaxMaxKept);
+    }
+
+    /// <summary>
+    ///     The default engine memory ceiling in bytes, resolved as the memory budget resolves it without naming the
+    ///     engine layer: the configured GC heap hard limit when one is set, else a quarter of physical RAM clamped
+    ///     between 768 MB and 16 GB, else 2 GB when physical RAM cannot be read. Pass it to
+    ///     <see cref="SessionViews(long)"/> so the store scales with the ceiling the engine holds to.
+    /// </summary>
+    internal static long ResolveDefaultCeilingBytes()
+    {
+        if (OsMemoryReader.TryReadConfiguredHeapHardLimitBytes() is { } configured)
+            return configured;
+        var total = OsMemoryReader.ReadPhysicalMemoryBytes();
+        return total <= 0 ? FallbackCeilingBytes : Math.Clamp(total / 4, MinCeilingBytes, MaxCeilingBytes);
+    }
 
     /// <summary>How many views are kept now.</summary>
     public int Count
@@ -61,7 +134,7 @@ internal sealed class SessionViews
         return false;
     }
 
-    /// <summary>Keeps <paramref name="view"/> for <paramref name="source"/> and <paramref name="paths"/>, unless one is already kept for them, and drops the view used least recently past <see cref="MaxKept"/>.</summary>
+    /// <summary>Keeps <paramref name="view"/> for <paramref name="source"/> and <paramref name="paths"/>, unless one is already kept for them, and drops the view used least recently past <see cref="KeptLimit"/>.</summary>
     /// <param name="source">The current view the kept view is in step with.</param>
     /// <param name="paths">The files the view holds at HEAD, as one key in the order their relative paths sort.</param>
     /// <param name="headPaths">The files the view holds at HEAD.</param>
@@ -73,7 +146,7 @@ internal sealed class SessionViews
             if (!_entries.Any(v => ReferenceEquals(v.Source, source) && v.Paths == paths))
             {
                 _entries.Add(new Entry(source, paths, headPaths, view));
-                while (_entries.Count > MaxKept)
+                while (_entries.Count > _maxKept)
                     _entries.RemoveAt(0);
             }
         }

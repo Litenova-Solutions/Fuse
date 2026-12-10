@@ -5,6 +5,7 @@ using Fuse.Protocol.Check;
 using Fuse.Protocol.Navigation;
 using Fuse.Protocol.Refactor;
 using Fuse.Protocol.Requests;
+using Fuse.Protocol.Swarm;
 namespace Fuse.Protocol.Transport;
 
 /// <summary>Source-generated serialization for the engine pipe protocol.</summary>
@@ -54,6 +55,19 @@ namespace Fuse.Protocol.Transport;
 [JsonSerializable(typeof(PlannedMove))]
 [JsonSerializable(typeof(TextSpanEdit))]
 [JsonSerializable(typeof(ReportedRefactorConflict))]
+[JsonSerializable(typeof(BuildVerifyRequest))]
+[JsonSerializable(typeof(BuildVerifyReport))]
+[JsonSerializable(typeof(BuildVerifyReport.DiagnosticItem))]
+[JsonSerializable(typeof(AutoFixRequest))]
+[JsonSerializable(typeof(BriefRequest))]
+[JsonSerializable(typeof(BriefReport))]
+[JsonSerializable(typeof(BriefReport.SymbolEntry))]
+[JsonSerializable(typeof(BriefReport.TestFixtureEntry))]
+[JsonSerializable(typeof(PartitionRequest))]
+[JsonSerializable(typeof(PartitionReport))]
+[JsonSerializable(typeof(PartitionReport.WaveEntry))]
+[JsonSerializable(typeof(PartitionReport.SliceEntry))]
+[JsonSerializable(typeof(JudgeBisectReport))]
 internal sealed partial class ProtocolJson : JsonSerializerContext
 {
     private static readonly string BuildIdProperty = JsonNamingPolicy.CamelCase.ConvertName(nameof(Fuse.Protocol.Requests.EngineRequest.BuildId));

@@ -1,6 +1,7 @@
 using Fuse.Protocol.Analysis;
 using Fuse.Protocol.Navigation;
 using Fuse.Protocol.Refactor;
+using Fuse.Protocol.Swarm;
 namespace Fuse.Protocol.Requests;
 
 internal abstract partial record EngineRequest
@@ -49,4 +50,16 @@ internal abstract partial record EngineRequest
         /// <summary>Repository-relative or absolute paths written by the session.</summary>
         public string[] Paths { get; init; } = Paths ?? [];
     }
+
+    /// <summary>Verifies target project builds via warm Roslyn emit or a coalesced MSBuild traversal (<c>fuse build</c>).</summary>
+    public sealed record VerifyBuild(BuildVerifyRequest Spec) : EngineRequest;
+
+    /// <summary>Plans deterministic compiler-verified auto-fixes in memory (<c>fuse fix</c> and <c>fuse gate --autofix</c>).</summary>
+    public sealed record PlanAutoFix(AutoFixRequest Spec) : EngineRequest;
+
+    /// <summary>Builds a compiler-distilled context pack for a worker slice (<c>fuse brief</c>).</summary>
+    public sealed record ContextBrief(BriefRequest Spec) : EngineRequest;
+
+    /// <summary>Computes conflict-free worker slices and topological waves (<c>fuse partition</c>).</summary>
+    public sealed record Partition(PartitionRequest Spec) : EngineRequest;
 }

@@ -1,4 +1,5 @@
 using Fuse.Protocol.Check;
+using Fuse.Protocol.Swarm;
 namespace Fuse.Protocol.Analysis;
 
 /// <summary>Result of <c>fuse judge --combine</c> or <c>fuse judge --race</c>.</summary>
@@ -8,13 +9,19 @@ namespace Fuse.Protocol.Analysis;
 /// <param name="Winner">Name of the winning candidate in race mode, or null.</param>
 /// <param name="Verdicts">Ranked per-candidate evaluation results.</param>
 /// <param name="Conflicts">Merge conflicts detected when combining overlapping patches.</param>
+/// <param name="Bisect">Optional delta-bisect outcome separating the maximal green subset from failing candidates.</param>
+/// <param name="TestOutput">Optional shadow test run summary when <c>--test</c> ran on a clean combined fork.</param>
+/// <param name="TestsPassed">True when combined shadow tests passed, false when they failed, or null when not run.</param>
 internal sealed record JudgeReport(
     string Mode,
     bool Clean,
     string Summary,
     string? Winner = null,
     JudgeReport.CandidateVerdict[]? Verdicts = null,
-    string[]? Conflicts = null)
+    string[]? Conflicts = null,
+    JudgeBisectReport? Bisect = null,
+    string? TestOutput = null,
+    bool? TestsPassed = null)
 {
     /// <summary>Ranked per-candidate evaluation results. Empty when none were evaluated.</summary>
     public CandidateVerdict[] Verdicts { get; init; } = Verdicts ?? [];

@@ -18,6 +18,16 @@ internal sealed class WatchHub
     private readonly Lock _lock = new();
     private readonly List<Subscription> _subscriptions = [];
 
+    /// <summary>True when at least one live watch stream is subscribed to events.</summary>
+    public bool HasSubscribers
+    {
+        get
+        {
+            lock (_lock)
+                return _subscriptions.Count > 0;
+        }
+    }
+
     /// <summary>Hands <paramref name="watchEvent"/> to every matching subscription. Never blocks: a full subscription drops its oldest event.</summary>
     public void Publish(WatchEvent watchEvent)
     {

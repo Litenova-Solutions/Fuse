@@ -42,11 +42,11 @@ internal sealed class RepoWorkspace : IDisposable
     private readonly PathlessCoalescer _pathlessConfirming = new();
     private long _pathlessRounds;
 
-    public RepoWorkspace(RepoRoot root, Action<string> log)
+    public RepoWorkspace(RepoRoot root, Action<string> log, BlueprintResourceCache? sharedResources = null)
     {
         Root = root;
         _log = log;
-        PrimaryOverlay = new WorktreeOverlay(root, log);
+        PrimaryOverlay = new WorktreeOverlay(root, log, sharedResources);
         lock (_liveLock)
         {
             for (var i = _live.Count - 1; i >= 0; i--)

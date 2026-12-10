@@ -24,6 +24,34 @@ internal sealed class SurfaceGuardStore
         Read();
     }
 
+    /// <summary>True when at least one frozen declaration guard is registered.</summary>
+    public bool HasGuards
+    {
+        get
+        {
+            lock (_lock)
+                return _guards.Count > 0;
+        }
+    }
+
+    /// <summary>True when <paramref name="relativePath"/> matches at least one registered frozen guard pattern.</summary>
+    public bool MatchesAnyGuard(string relativePath)
+    {
+        lock (_lock)
+        {
+            foreach (var patterns in _guards.Values)
+            {
+                foreach (var pattern in patterns)
+                {
+                    if (PathPattern.Matches(pattern, relativePath))
+                        return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
     /// <summary>
     ///     Replaces the frozen patterns of <paramref name="guard"/>'s session, or removes the session when the
     ///     request unfreezes it, then writes the record to disk.

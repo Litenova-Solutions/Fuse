@@ -66,6 +66,12 @@ internal sealed class Scheduler : IDisposable
         }
     }
 
+    /// <summary>
+    ///     Adaptive inner degree of parallelism for a running reader: divides logical cores across active readers so
+    ///     many concurrent checks do not oversubscribe the thread pool with nested <c>Parallel.ForEachAsync</c> loops.
+    /// </summary>
+    public int InnerParallelism => Math.Max(1, Environment.ProcessorCount / Math.Max(1, RunningCount));
+
     /// <summary>What holds a reader, or null when no reader runs. A status answer names it without waiting for it.</summary>
     public string? CurrentHolder
     {

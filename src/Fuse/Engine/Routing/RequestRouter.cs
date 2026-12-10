@@ -13,6 +13,7 @@ using Fuse.Protocol.Analysis;
 using Fuse.Protocol.Requests;
 using Fuse.Telemetry;
 using Fuse.Testing.Planning;
+using Fuse.Workspace.Blueprints;
 using Fuse.Workspace.Generations;
 namespace Fuse.Engine.Routing;
 
@@ -56,11 +57,11 @@ internal sealed class RequestRouter : IDisposable
     {
     }
 
-    internal RequestRouter(RepoRoot root, EngineLog log, Scheduler scheduler, MemoryBudget budget, WatchHub? watchHub = null, bool ownsScheduler = true)
+    internal RequestRouter(RepoRoot root, EngineLog log, Scheduler scheduler, MemoryBudget budget, WatchHub? watchHub = null, bool ownsScheduler = true, BlueprintResourceCache? sharedResources = null)
     {
         _root = root;
         _log = log;
-        _workspace = new RepoWorkspace(root, log.Write);
+        _workspace = new RepoWorkspace(root, log.Write, sharedResources);
         _sessions = new SessionEdits(root, Path.Combine(root.StateDirectory, "sessions.tsv"), Path.Combine(root.StateDirectory, "registered-sessions.tsv"), log: log.Write);
         var checker = new Checker(_workspace, _sessions);
         _planner = new TestPlanner(_workspace);
@@ -354,7 +355,7 @@ internal sealed class RequestRouter : IDisposable
         {
             if (!_worktreeRouters.TryGetValue(root.StateDirectory, out var child))
             {
-                child = new RequestRouter(root, _log, _scheduler, _budget, _watchHub, ownsScheduler: false);
+                child = new RequestRouter(root, _log, _scheduler, _budget, _watchHub, ownsScheduler: false, sharedResources: _workspace.ResourceCache);
                 _worktreeRouters[root.StateDirectory] = child;
                 // Started without waiting: the delegated request waits for it the way a primary request waits for this router.
                 _ = child.InitializeAsync(_shutdown);
@@ -439,6 +440,9 @@ internal sealed class RequestRouter : IDisposable
                 return _worktreeRouters.Values.Any(child => child.IsLoading);
         }
     }
+
+    /// <summary>The workspace backing this router, including its shared HEAD resource cache.</summary>
+    internal RepoWorkspace Workspace => _workspace;
 
     /// <summary>The planner the router answers test plans with, for a test that answers a plan alongside a check.</summary>
     internal TestPlanner Planner => _planner;

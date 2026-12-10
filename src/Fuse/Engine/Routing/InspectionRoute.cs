@@ -3,6 +3,7 @@ using Fuse.Check.Candidates;
 using Fuse.Check.Pipeline;
 using Fuse.Check.Sessions;
 using Fuse.Engine.Background;
+using Fuse.Engine.Build;
 using Fuse.Engine.Scheduling;
 using Fuse.Engine.Server;
 using Fuse.Failures;
@@ -41,6 +42,7 @@ internal sealed class InspectionRoute
     private readonly BackgroundCheck _background;
     private readonly Preloader _preloader;
     private readonly BaselineWarmer _warmer;
+    private readonly SpeculativeTestWarmer? _speculativeWarmer;
     private readonly SessionEdits? _sessions;
     private readonly SurfaceGuardStore? _guards;
 
@@ -55,7 +57,7 @@ internal sealed class InspectionRoute
     private readonly HashSet<RepoPath> _touchedPaths = [];
     private int _touchedConfigurationGeneration;
 
-    internal InspectionRoute(RepoWorkspace workspace, Scheduler scheduler, RequestLog requestLog, EngineLog log, CandidateJudge judge, MemoryBudget budget, AnswerStore answers, Checker checker, BackgroundCheck background, Preloader preloader, BaselineWarmer warmer, SessionEdits? sessions = null, SurfaceGuardStore? guards = null)
+    internal InspectionRoute(RepoWorkspace workspace, Scheduler scheduler, RequestLog requestLog, EngineLog log, CandidateJudge judge, MemoryBudget budget, AnswerStore answers, Checker checker, BackgroundCheck background, Preloader preloader, BaselineWarmer warmer, SessionEdits? sessions = null, SurfaceGuardStore? guards = null, SpeculativeTestWarmer? speculativeWarmer = null)
     {
         _workspace = workspace;
         _scheduler = scheduler;
@@ -68,6 +70,7 @@ internal sealed class InspectionRoute
         _background = background;
         _preloader = preloader;
         _warmer = warmer;
+        _speculativeWarmer = speculativeWarmer;
         _sessions = sessions;
         _guards = guards;
     }
@@ -83,6 +86,7 @@ internal sealed class InspectionRoute
         {
             _background.CancelCurrent();
             _warmer.CancelCurrent();
+            _speculativeWarmer?.CancelCurrent();
             _log.Write("memory: background load and warm shed at this request boundary");
             return;
         }
@@ -252,17 +256,38 @@ internal sealed class InspectionRoute
         return new EngineResponse.PartitionAnswered(FeatureReports.ToPartitionReport(plan));
     }
 
-    /// <summary>Answers a judge request: the verdicts of its candidate patches, ranked.</summary>
+    /// <summary>
+    ///     Answers a judge request: the verdicts of its candidate patches, ranked. In combine mode the judge
+    ///     also isolates the candidates behind introduced errors when <see cref="JudgeRequest.Bisect"/> asks,
+    ///     and a <see cref="JudgeRequest.RunTests"/> request shadow-tests the combined fork inside the engine
+    ///     before the answer goes back, so the client reports the test summary without touching the tree.
+    /// </summary>
     internal async Task<EngineResponse> JudgeAsync(EngineRequest.Judge judge, CancellationToken cancellationToken)
     {
         var candidates = judge.Spec.Candidates.Select(candidate => new JudgeCandidate(candidate.Name, candidate.Diff)).ToList();
         var budget = new JudgeBudget(JudgeLimits.MaxCandidates, JudgeLimits.MaxDiffBytes, JudgeLimits.MaxTotalDiffBytes);
+        var mode = judge.Spec.Mode == JudgeRequest.JudgeMode.Combine ? JudgeMode.Combine : JudgeMode.Race;
+        // A shadow test reads the fork the judge kept, so a run-test request asks for the same kept fork a
+        // bisect asks for; the judge runs the bisect itself only when combining introduced errors.
         var verdict = await _judge.RunAsync(
             candidates,
-            judge.Spec.Mode == JudgeRequest.JudgeMode.Combine ? JudgeMode.Combine : JudgeMode.Race,
+            mode,
             budget,
+            mode == JudgeMode.Combine && (judge.Spec.Bisect || judge.Spec.RunTests),
             cancellationToken).ConfigureAwait(false);
-        return new EngineResponse.JudgeAnswered(FeatureReports.ToJudgeReport(verdict));
+
+        string? testOutput = null;
+        bool? testsPassed = null;
+        if (judge.Spec.RunTests)
+        {
+            var outcome = await new JudgeShadowTester(_workspace)
+                .RunAsync(verdict, _workspace.PinGeneration(), cancellationToken).ConfigureAwait(false);
+            testOutput = outcome.TestOutput;
+            testsPassed = outcome.TestsPassed;
+            _log.Write($"judge: shadow tests: {outcome.TestOutput.Split('\n')[0]}");
+        }
+
+        return new EngineResponse.JudgeAnswered(FeatureReports.ToJudgeReport(verdict, testOutput, testsPassed));
     }
 
     /// <summary>

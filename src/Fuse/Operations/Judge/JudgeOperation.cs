@@ -11,21 +11,27 @@ namespace Fuse.Operations.Judge;
 /// <summary>
 ///     <c>fuse judge --combine</c> and <c>fuse judge --race</c>: reads unified diff patches or git worktree diffs
 ///     on the client side, sends them to the engine's in-memory speculative evaluation endpoint, and renders the
-///     combined verdict or ranked candidate scorecard.
+///     combined verdict or ranked candidate scorecard. With <c>--combine</c>, <c>--bisect</c> asks the engine to
+///     isolate the candidates behind introduced errors and <c>--test</c> asks it to run the affected tests over
+///     the combined fork before anything is written.
 /// </summary>
 internal static class JudgeOperation
 {
     internal const string Usage =
-        "usage: fuse judge (--combine | --race) <patch-or-worktree...> [--json]";
+        "usage: fuse judge (--combine | --race) <patch-or-worktree...> [--bisect] [--test] [--json]";
 
     internal sealed record JudgeArguments(
         JudgeRequest.JudgeMode Mode,
         IReadOnlyList<string> Targets,
+        bool Bisect,
+        bool RunTests,
         bool Json);
 
     public static ParseResult<JudgeArguments> Parse(IReadOnlyList<string> args)
     {
         JudgeRequest.JudgeMode? mode = null;
+        var bisect = false;
+        var runTests = false;
         var json = false;
         var targets = new List<string>();
         var options = true;
@@ -63,6 +69,18 @@ internal static class JudgeOperation
                 continue;
             }
 
+            if (token == "--bisect")
+            {
+                bisect = true;
+                continue;
+            }
+
+            if (token == "--test")
+            {
+                runTests = true;
+                continue;
+            }
+
             if (token == "--json")
             {
                 json = true;
@@ -76,10 +94,14 @@ internal static class JudgeOperation
 
         if (mode is null)
             return new ParseResult<JudgeArguments>.Refused($"fuse: specify --combine or --race\n{Usage}");
+        if (mode == JudgeRequest.JudgeMode.Race && bisect)
+            return new ParseResult<JudgeArguments>.Refused($"fuse: --bisect applies to --combine, not --race\n{Usage}");
+        if (mode == JudgeRequest.JudgeMode.Race && runTests)
+            return new ParseResult<JudgeArguments>.Refused($"fuse: --test applies to --combine, not --race\n{Usage}");
         if (targets.Count == 0)
             return new ParseResult<JudgeArguments>.Refused($"fuse: name at least one patch file or worktree directory\n{Usage}");
 
-        return new ParseResult<JudgeArguments>.Parsed(new JudgeArguments(mode.Value, targets, json));
+        return new ParseResult<JudgeArguments>.Parsed(new JudgeArguments(mode.Value, targets, bisect, runTests, json));
     }
 
     public static async Task<OperationResult> RunAsync(
@@ -130,7 +152,11 @@ internal static class JudgeOperation
             candidates.Add(candidate);
         }
 
-        var request = new EngineRequest.Judge(new JudgeRequest(arguments.Mode, [.. candidates]));
+        // A JSON answer carries the bisect outcome when combining candidates introduces errors, so a JSON
+        // combine of two or more candidates asks for it without --bisect; the engine runs it only then.
+        var bisect = arguments.Bisect
+            || (arguments.Json && arguments.Mode == JudgeRequest.JudgeMode.Combine && arguments.Targets.Count >= 2);
+        var request = new EngineRequest.Judge(new JudgeRequest(arguments.Mode, [.. candidates], Bisect: bisect, RunTests: arguments.RunTests));
         var response = await EngineClient.SendAsync(root, request, TimeSpan.FromMinutes(10), cancellationToken).ConfigureAwait(false);
         if (response is not EngineResponse.JudgeAnswered answered)
             return OperationResult.Unanswered(response, "judge report");
@@ -151,7 +177,8 @@ internal static class JudgeOperation
 
     internal static OperationResult Render(JudgeReport report, bool json)
     {
-        var outcome = report.Clean ? Outcome.Clean : Outcome.ProblemsFound;
+        // A shadow test that failed is a problem even when the combined fork compiles cleanly.
+        var outcome = report.Clean && report.TestsPassed != false ? Outcome.Clean : Outcome.ProblemsFound;
         if (json)
             return new OperationResult(outcome, JsonSerializer.Serialize(report, ProtocolJson.Default.JudgeReport));
 
@@ -170,9 +197,23 @@ internal static class JudgeOperation
                 sb.Append("\n    ").Append(error.Error);
         }
 
+        if (report.Bisect is { } bisect)
+        {
+            sb.Append($"\nbisect: green subset {JoinNames(bisect.GreenSubset)}; failing {JoinNames(bisect.FailingCandidates)}");
+            foreach (var (name, reason) in bisect.FailureReasons.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+                sb.Append($"\n  failing: {name}: {reason}");
+        }
+
+        if (report.TestOutput is { Length: > 0 } testOutput)
+            sb.Append("\ntests: ").Append(testOutput);
+
         if (report.Winner is { Length: > 0 } winner)
             sb.Append($"\nwinner: {winner}");
 
         return new OperationResult(outcome, sb.ToString());
     }
+
+    /// <summary>The candidate names one bisect list holds, or <c>none</c> when it holds none.</summary>
+    private static string JoinNames(string[] names) =>
+        names.Length == 0 ? "none" : string.Join(", ", names);
 }

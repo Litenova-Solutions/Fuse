@@ -34,6 +34,7 @@ internal sealed class RequestRouter : IDisposable
     private readonly MemoryBudget _budget;
     private readonly Preloader _preloader;
     private readonly BaselineWarmer _warmer;
+    private readonly SpeculativeTestWarmer _speculativeWarmer;
     private readonly RequestLog _requestLog;
     private readonly SessionEdits _sessions;
     private readonly AnswerStore _answers;
@@ -80,8 +81,9 @@ internal sealed class RequestRouter : IDisposable
         _checkRoute = new CheckRoute(_workspace, checker, _sessions, guards, watchHub, log, root, _answers, _requestLog);
         _testPlanRoute = new TestPlanRoute(_planner, _workspace, _sessions, log);
         _sessionRoute = new SessionRoute(_sessions, guards, watchHub, root, log);
-        _background = new BackgroundCheck(_checkRoute.LiveSessionFiles, _checkRoute.BackgroundKey, _answers, RunBackgroundCheckAsync, log.Write);
-        _inspectionRoute = new InspectionRoute(_workspace, scheduler, _requestLog, log, judge, budget, _answers, checker, _background, _preloader, _warmer, _sessions, guards);
+        _speculativeWarmer = new SpeculativeTestWarmer(_workspace, _planner, scheduler, budget, log.Write);
+        _background = new BackgroundCheck(_checkRoute.LiveSessionFiles, _checkRoute.BackgroundKey, _answers, RunBackgroundCheckAsync, log.Write, warmer: _speculativeWarmer);
+        _inspectionRoute = new InspectionRoute(_workspace, scheduler, _requestLog, log, judge, budget, _answers, checker, _background, _preloader, _warmer, _sessions, guards, _speculativeWarmer);
         _navigationRoute = new NavigationRoute(_workspace, checker.TokenIndex);
         _refactorRoute = new RefactorRoute(_workspace, root, _sessions, guards, checker.TokenIndex, checker.Introduced);
         _virtualBuild = new VirtualBuildRunner(_workspace);
@@ -188,6 +190,13 @@ internal sealed class RequestRouter : IDisposable
             // Stored before the answer is shaped for the request, so the store and the published event see
             // the answer's own tree even when the request asked for no stamp.
             _checkRoute.StoreAnswer(key, request, response, keyed);
+            if (response is EngineResponse.CheckAnswered { Report.ErrorCount: 0 } && RequestLog.SessionOf(request) is { } sessionName)
+            {
+                var sessionFiles = _checkRoute.LiveSessionFiles().FirstOrDefault(s => string.Equals(s.Session, sessionName, StringComparison.Ordinal));
+                if (sessionFiles is not null)
+                    _speculativeWarmer.TrySchedule(sessionFiles, 0, _shutdown);
+            }
+
             response = _checkRoute.ForRequest(request, response);
         }
 
@@ -503,6 +512,9 @@ internal sealed class RequestRouter : IDisposable
     /// <summary>The background re-check of live sessions, for a test that waits for a run to finish.</summary>
     internal BackgroundCheck Background => _background;
 
+    /// <summary>The speculative background test warmer, for tests that inspect or await speculative warming.</summary>
+    internal SpeculativeTestWarmer SpeculativeWarmer => _speculativeWarmer;
+
     /// <summary>The per-engine memory budget, for a test that reads the ceiling and for the engine's idle watch.</summary>
     internal MemoryBudget Budget => _budget;
 
@@ -536,12 +548,13 @@ internal sealed class RequestRouter : IDisposable
             }
         }
 
-        await Task.WhenAll(_preloader.WaitAsync(), _warmer.WaitAsync(), _background.WaitAsync()).ConfigureAwait(false);
+        await Task.WhenAll(_preloader.WaitAsync(), _warmer.WaitAsync(), _background.WaitAsync(), _speculativeWarmer.WaitAsync()).ConfigureAwait(false);
     }
 
     public void Dispose()
     {
         _coalescedBuild.Dispose();
+        _speculativeWarmer.Dispose();
         _background.Dispose();
         if (_ownsScheduler)
             _scheduler.Dispose();

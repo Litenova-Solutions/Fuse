@@ -16,13 +16,29 @@ namespace Fuse.Engine.Routing;
 internal static class FeatureReports
 {
     /// <summary>A judge verdict as the client receives it, each error carrying the cause to print under it.</summary>
-    public static JudgeReport ToJudgeReport(JudgeVerdict verdict) => new(
+    public static JudgeReport ToJudgeReport(JudgeVerdict verdict) => ToJudgeReport(verdict, testOutput: null, testsPassed: null);
+
+    /// <summary>
+    ///     A judge verdict as the client receives it, with the delta-bisect outcome it carries and the shadow
+    ///     test summary over its combined fork: <paramref name="testOutput"/> holds the passed, failed and
+    ///     skipped counts, the duration and the named failures, and <paramref name="testsPassed"/> is null
+    ///     when no shadow test ran.
+    /// </summary>
+    public static JudgeReport ToJudgeReport(JudgeVerdict verdict, string? testOutput, bool? testsPassed) => new(
         verdict.Mode,
         verdict.Clean,
         verdict.Summary,
         verdict.Winner,
         [.. verdict.Verdicts.Select(ToVerdict)],
-        [.. verdict.Conflicts]);
+        [.. verdict.Conflicts],
+        verdict.Bisect is { } bisect
+            ? new JudgeBisectReport(
+                [.. bisect.GreenSubset],
+                [.. bisect.FailingCandidates],
+                new Dictionary<string, string>(bisect.FailureReasons))
+            : null,
+        testOutput,
+        testsPassed);
 
     /// <summary>A project graph as the client receives it.</summary>
     public static GraphReport ToGraphReport(ProjectGraph graph) => new(

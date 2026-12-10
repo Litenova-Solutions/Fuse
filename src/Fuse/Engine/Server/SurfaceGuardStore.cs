@@ -34,6 +34,18 @@ internal sealed class SurfaceGuardStore
         }
     }
 
+    /// <summary>Distinct registered frozen guard patterns, sorted ordinally.</summary>
+    public IReadOnlyList<string> ActivePatterns()
+    {
+        lock (_lock)
+        {
+            return [.. _guards.Values
+                .SelectMany(patterns => patterns)
+                .Distinct(StringComparer.Ordinal)
+                .OrderBy(pattern => pattern, StringComparer.Ordinal)];
+        }
+    }
+
     /// <summary>True when <paramref name="relativePath"/> matches at least one registered frozen guard pattern.</summary>
     public bool MatchesAnyGuard(string relativePath)
     {

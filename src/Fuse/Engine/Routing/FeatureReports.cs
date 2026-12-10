@@ -1,8 +1,11 @@
 using Fuse.Check.Model;
 using Fuse.Inspection;
+using Fuse.Inspection.Brief;
+using Fuse.Inspection.Partition;
 using Fuse.Judge.Model;
 using Fuse.Protocol.Analysis;
 using Fuse.Protocol.Check;
+using Fuse.Protocol.Swarm;
 using Fuse.Protocol.Testing;
 namespace Fuse.Engine.Routing;
 
@@ -58,6 +61,43 @@ internal static class FeatureReports
         build.TreeHash,
         build.FallbackReason,
         build.UnownedFileCount);
+
+    /// <summary>A slice context brief as the client receives it.</summary>
+    public static BriefReport ToBriefReport(SliceContextBrief brief) => new(
+        brief.BudgetBytes,
+        brief.UsedBytes,
+        brief.Truncated,
+        [.. brief.OwnedFiles],
+        [.. brief.OwningProjects],
+        [.. brief.ProjectReferences],
+        [.. brief.ActiveGuards],
+        [.. brief.ReferencedSymbols.Select(symbol => new BriefReport.SymbolEntry(
+            symbol.Symbol,
+            symbol.Project,
+            symbol.File,
+            symbol.ReferenceCount,
+            [.. symbol.Members]))],
+        [.. brief.TestFixtures.Select(fixture => new BriefReport.TestFixtureEntry(
+            fixture.TypeName,
+            fixture.Project,
+            fixture.File,
+            [.. fixture.Members]))]);
+
+    /// <summary>A semantic wave partition plan as the client receives it.</summary>
+    public static PartitionReport ToPartitionReport(PartitionPlan plan) => new(
+        plan.Summary,
+        plan.TotalFiles,
+        [.. plan.SharedContracts],
+        [.. plan.Waves.Select(wave => new PartitionReport.WaveEntry(
+            wave.Wave,
+            wave.Role,
+            [.. wave.Partitions.Select(slice => new PartitionReport.SliceEntry(
+                slice.Name,
+                [.. slice.Projects],
+                [.. slice.Files],
+                [.. slice.Patterns]))]))],
+        [.. plan.SessionsTsv],
+        [.. plan.GuardsTsv]);
 
     /// <summary>One candidate's score as the client receives it.</summary>
     private static JudgeReport.CandidateVerdict ToVerdict(CandidateScore score) => new(

@@ -3,6 +3,7 @@ using Fuse.Check.Analyzers;
 using Fuse.Check.Pipeline;
 using Fuse.Check.Sessions;
 using Fuse.Engine.Background;
+using Fuse.Engine.Build;
 using Fuse.Engine.Scheduling;
 using Fuse.Engine.Server;
 using Fuse.Failures;
@@ -44,6 +45,8 @@ internal sealed class RequestRouter : IDisposable
     private readonly InspectionRoute _inspectionRoute;
     private readonly NavigationRoute _navigationRoute;
     private readonly RefactorRoute _refactorRoute;
+    private readonly VirtualBuildRunner _virtualBuild;
+    private readonly CoalescedBuildCoordinator _coalescedBuild;
 
     /// <summary>Guards the routers that serve the other worktrees of this repository.</summary>
     private readonly Lock _worktreeLock = new();
@@ -78,9 +81,11 @@ internal sealed class RequestRouter : IDisposable
         _testPlanRoute = new TestPlanRoute(_planner, _workspace, _sessions, log);
         _sessionRoute = new SessionRoute(_sessions, guards, watchHub, root, log);
         _background = new BackgroundCheck(_checkRoute.LiveSessionFiles, _checkRoute.BackgroundKey, _answers, RunBackgroundCheckAsync, log.Write);
-        _inspectionRoute = new InspectionRoute(_workspace, scheduler, _requestLog, log, judge, budget, _answers, checker, _background, _preloader, _warmer, _sessions);
+        _inspectionRoute = new InspectionRoute(_workspace, scheduler, _requestLog, log, judge, budget, _answers, checker, _background, _preloader, _warmer, _sessions, guards);
         _navigationRoute = new NavigationRoute(_workspace, checker.TokenIndex);
         _refactorRoute = new RefactorRoute(_workspace, root, _sessions, guards, checker.TokenIndex, checker.Introduced);
+        _virtualBuild = new VirtualBuildRunner(_workspace);
+        _coalescedBuild = new CoalescedBuildCoordinator(root, log: log.Write);
         _watchHub = watchHub;
     }
 
@@ -270,6 +275,10 @@ internal sealed class RequestRouter : IDisposable
                 return await _inspectionRoute.GraphAsync(phases, cancellationToken).ConfigureAwait(false);
             if (request is EngineRequest.Impact impact)
                 return await _inspectionRoute.ImpactAsync(impact, phases, cancellationToken).ConfigureAwait(false);
+            if (request is EngineRequest.ContextBrief brief)
+                return await _inspectionRoute.BriefAsync(brief, phases, cancellationToken).ConfigureAwait(false);
+            if (request is EngineRequest.Partition partition)
+                return await _inspectionRoute.PartitionAsync(partition, phases, cancellationToken).ConfigureAwait(false);
             if (request is EngineRequest.Judge judge)
                 return await _inspectionRoute.JudgeAsync(judge, cancellationToken).ConfigureAwait(false);
             if (request is EngineRequest.Outline outline)
@@ -278,6 +287,41 @@ internal sealed class RequestRouter : IDisposable
                 return await _navigationRoute.SymbolRefsAsync(refs, phases, cancellationToken).ConfigureAwait(false);
             if (request is EngineRequest.PlanRefactor plan)
                 return await _refactorRoute.PlanAsync(plan, phases, cancellationToken).ConfigureAwait(false);
+            if (request is EngineRequest.PlanAutoFix autoFix)
+                return await _refactorRoute.PlanAutoFixAsync(autoFix, phases, cancellationToken).ConfigureAwait(false);
+            if (request is EngineRequest.VerifyBuild verify)
+            {
+                bool upstreamUnchanged = false;
+                if (!verify.Spec.ForceMsBuild)
+                {
+                    var virtualResponse = await _virtualBuild.VerifyBuildAsync(verify, cancellationToken).ConfigureAwait(false);
+                    if (virtualResponse is not EngineResponse.BuildVerified { Report: { Eligible: false } fallback })
+                        return virtualResponse;
+                    upstreamUnchanged = fallback.UpstreamDeclarationsUnchanged;
+                }
+
+                // Release the scheduler reader slot before waiting on the coalescing window and MSBuild so
+                // concurrent post-edit hooks are never queued behind a coalesced build.
+                _inspectionRoute.RememberStatus(configurationBefore, phases);
+                held = false;
+                lease.Dispose();
+                _inspectionRoute.ScheduleBackground(_shutdown);
+                if (CoalescedBuildCoordinator.RouteFor(verify.Spec) == BuildRoute.CoalescedMsBuild)
+                {
+                    var coalesced = await _coalescedBuild.VerifyAsync(verify.Spec, cancellationToken).ConfigureAwait(false);
+                    if (!coalesced.Eligible && upstreamUnchanged)
+                        coalesced = coalesced with { UpstreamDeclarationsUnchanged = true };
+                    return new EngineResponse.BuildVerified(coalesced);
+                }
+
+                return new EngineResponse.BuildVerified(new Fuse.Protocol.Swarm.BuildVerifyReport(
+                    Eligible: false,
+                    Mode: VirtualBuildRunner.FallbackMode,
+                    Succeeded: false,
+                    ElapsedMs: 0,
+                    FallbackReason: "no .csproj target was named",
+                    UpstreamDeclarationsUnchanged: upstreamUnchanged));
+            }
             if (request is EngineRequest.PlanFailedTests failed)
             {
                 var pendingFailed = await _testPlanRoute.SelectFailedAsync(failed, phases, cancellationToken).ConfigureAwait(false);
@@ -497,6 +541,7 @@ internal sealed class RequestRouter : IDisposable
 
     public void Dispose()
     {
+        _coalescedBuild.Dispose();
         _background.Dispose();
         if (_ownsScheduler)
             _scheduler.Dispose();

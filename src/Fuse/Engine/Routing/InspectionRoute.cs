@@ -4,9 +4,12 @@ using Fuse.Check.Pipeline;
 using Fuse.Check.Sessions;
 using Fuse.Engine.Background;
 using Fuse.Engine.Scheduling;
+using Fuse.Engine.Server;
 using Fuse.Failures;
 using Fuse.Identity;
 using Fuse.Inspection;
+using Fuse.Inspection.Brief;
+using Fuse.Inspection.Partition;
 using Fuse.Judge;
 using Fuse.Judge.Model;
 using Fuse.Navigation;
@@ -39,6 +42,7 @@ internal sealed class InspectionRoute
     private readonly Preloader _preloader;
     private readonly BaselineWarmer _warmer;
     private readonly SessionEdits? _sessions;
+    private readonly SurfaceGuardStore? _guards;
 
     /// <summary>Serializes the compacting collection past the ceiling, so at most one runs at a time.</summary>
     private readonly Lock _compactionLock = new();
@@ -51,7 +55,7 @@ internal sealed class InspectionRoute
     private readonly HashSet<RepoPath> _touchedPaths = [];
     private int _touchedConfigurationGeneration;
 
-    internal InspectionRoute(RepoWorkspace workspace, Scheduler scheduler, RequestLog requestLog, EngineLog log, CandidateJudge judge, MemoryBudget budget, AnswerStore answers, Checker checker, BackgroundCheck background, Preloader preloader, BaselineWarmer warmer, SessionEdits? sessions = null)
+    internal InspectionRoute(RepoWorkspace workspace, Scheduler scheduler, RequestLog requestLog, EngineLog log, CandidateJudge judge, MemoryBudget budget, AnswerStore answers, Checker checker, BackgroundCheck background, Preloader preloader, BaselineWarmer warmer, SessionEdits? sessions = null, SurfaceGuardStore? guards = null)
     {
         _workspace = workspace;
         _scheduler = scheduler;
@@ -65,6 +69,7 @@ internal sealed class InspectionRoute
         _preloader = preloader;
         _warmer = warmer;
         _sessions = sessions;
+        _guards = guards;
     }
 
     /// <summary>
@@ -211,6 +216,40 @@ internal sealed class InspectionRoute
         var report = await ChangeImpact.BuildAsync(_workspace, generation, impact.Paths, cancellationToken).ConfigureAwait(false);
         phases.Add(Phase.Selection, selecting);
         return new EngineResponse.ImpactAnswered(FeatureReports.ToImpactReport(report));
+    }
+
+    /// <summary>Answers a slice context brief request from the warm solution without writing disk.</summary>
+    internal async Task<EngineResponse> BriefAsync(EngineRequest.ContextBrief brief, PhaseTimes phases, CancellationToken cancellationToken)
+    {
+        var syncing = phases.Start();
+        var generation = await _workspace.SyncAndPinAsync([], cancellationToken).ConfigureAwait(false);
+        phases.Add(Phase.Sync, syncing);
+        var selecting = phases.Start();
+        var guardPatterns = _guards?.ActivePatterns();
+        var result = await ContextBriefBuilder.BuildAsync(_workspace, generation, brief.Spec.Paths, brief.Spec.BudgetBytes, guardPatterns, cancellationToken).ConfigureAwait(false);
+        phases.Add(Phase.Selection, selecting);
+        return new EngineResponse.BriefAnswered(FeatureReports.ToBriefReport(result));
+    }
+
+    /// <summary>Answers a semantic wave partition request from the warm solution without writing disk.</summary>
+    internal async Task<EngineResponse> PartitionAsync(EngineRequest.Partition partition, PhaseTimes phases, CancellationToken cancellationToken)
+    {
+        var spec = partition.Spec;
+        if (spec.Workers is < WavePartitioner.MinWorkers or > WavePartitioner.MaxWorkers)
+            return new EngineResponse.Unanswered(ErrorCode.InvalidPath, $"workers must be between {WavePartitioner.MinWorkers} and {WavePartitioner.MaxWorkers}");
+        foreach (var path in spec.Paths)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                return new EngineResponse.Unanswered(ErrorCode.InvalidPath, ErrorMessages.EmptyPath);
+        }
+
+        var syncing = phases.Start();
+        var generation = await _workspace.SyncAndPinAsync([], cancellationToken).ConfigureAwait(false);
+        phases.Add(Phase.Sync, syncing);
+        var selecting = phases.Start();
+        var plan = await WavePartitioner.BuildAsync(generation, spec.Paths, spec.Workers, cancellationToken).ConfigureAwait(false);
+        phases.Add(Phase.Selection, selecting);
+        return new EngineResponse.PartitionAnswered(FeatureReports.ToPartitionReport(plan));
     }
 
     /// <summary>Answers a judge request: the verdicts of its candidate patches, ranked.</summary>

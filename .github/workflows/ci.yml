@@ -48,11 +48,11 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
         shard:
           - name: e2e-locks
-            filter: --filter-class Fuse.Tests.EndToEnd.BuildLockTests --filter-class Fuse.Tests.Unit.DagBuildLockTests --filter-class Fuse.Tests.Unit.SwarmCliOperationsTests
+            filter: --filter-class Fuse.Tests.EndToEnd.BuildLockTests --filter-class Fuse.Tests.Unit.DagBuildLockTests --filter-class Fuse.Tests.Unit.SwarmCliOperationsTests --filter-class Fuse.Tests.EndToEnd.SwarmConcurrencyTests --filter-class Fuse.Tests.EndToEnd.SwarmFeaturesEndToEndTests
           - name: e2e-builds
-            filter: --filter-class Fuse.Tests.EndToEnd.PlanRunTests --filter-class Fuse.Tests.EndToEnd.AnalyzerLockTests --filter-class Fuse.Tests.EndToEnd.BuildOutputTests --filter-class Fuse.Tests.Engine.TestAccelerationTests --filter-class Fuse.Tests.Unit.SliceTestCacheTests --filter-class Fuse.Tests.Engine.RefactorRenameTests --filter-class Fuse.Tests.Engine.RefactorMoveTests --filter-class Fuse.Tests.Engine.RefactorAdjustNamespacesTests --filter-class Fuse.Tests.Engine.RefactorFixUsingsTests --filter-class Fuse.Tests.Engine.RefactorBatchTests --filter-class Fuse.Tests.Engine.RefactorGuardTests
+            filter: --filter-class Fuse.Tests.EndToEnd.PlanRunTests --filter-class Fuse.Tests.EndToEnd.AnalyzerLockTests --filter-class Fuse.Tests.EndToEnd.BuildOutputTests --filter-class Fuse.Tests.Engine.TestAccelerationTests --filter-class Fuse.Tests.Unit.SliceTestCacheTests --filter-class Fuse.Tests.Engine.RefactorRenameTests --filter-class Fuse.Tests.Engine.RefactorMoveTests --filter-class Fuse.Tests.Engine.RefactorAdjustNamespacesTests --filter-class Fuse.Tests.Engine.RefactorFixUsingsTests --filter-class Fuse.Tests.Engine.RefactorBatchTests --filter-class Fuse.Tests.Engine.RefactorGuardTests --filter-class Fuse.Tests.Engine.VirtualBuildRunnerTests --filter-class Fuse.Tests.Engine.CoalescedBuildCoordinatorTests --filter-class Fuse.Tests.Engine.AutoFixPlannerTests --filter-class Fuse.Tests.Engine.ContextBriefBuilderTests --filter-class Fuse.Tests.Engine.WavePartitionerTests
           - name: e2e-checks
-            filter: --filter-class Fuse.Tests.EndToEnd.EngineProcessTests --filter-class Fuse.Tests.EndToEnd.NonAsciiPathTests --filter-class Fuse.Tests.Engine.HypervisorMemoryTests --filter-class Fuse.Tests.Unit.BlueprintTests --filter-class Fuse.Tests.Engine.OutlineTests --filter-class Fuse.Tests.Engine.SymbolRefsTests --filter-class Fuse.Tests.EndToEnd.OutlineProcessTests --filter-class Fuse.Tests.EndToEnd.RefsProcessTests --filter-class Fuse.Tests.EndToEnd.RefactorProcessTests --filter-class Fuse.Tests.EndToEnd.RefactorMoveProcessTests
+            filter: --filter-class Fuse.Tests.EndToEnd.EngineProcessTests --filter-class Fuse.Tests.EndToEnd.NonAsciiPathTests --filter-class Fuse.Tests.Engine.HypervisorMemoryTests --filter-class Fuse.Tests.Unit.BlueprintTests --filter-class Fuse.Tests.Engine.OutlineTests --filter-class Fuse.Tests.Engine.SymbolRefsTests --filter-class Fuse.Tests.EndToEnd.OutlineProcessTests --filter-class Fuse.Tests.EndToEnd.RefsProcessTests --filter-class Fuse.Tests.EndToEnd.RefactorProcessTests --filter-class Fuse.Tests.EndToEnd.RefactorMoveProcessTests --filter-class Fuse.Tests.Engine.DeltaBisectorTests --filter-class Fuse.Tests.Engine.JudgeCombinedShadowTests --filter-class Fuse.Tests.Engine.SpeculativeTestWarmerTests --filter-class Fuse.Tests.Engine.WorktreeResourceSharingTests --filter-class Fuse.Tests.Engine.SyncCoalescingTests --filter-class Fuse.Tests.Engine.GuardShortCircuitTests
           - name: engine-heavy
             filter: --filter-class Fuse.Tests.Engine.CheckerTests --filter-class Fuse.Tests.Engine.RequestRouterTests --filter-class Fuse.Tests.Engine.RepairPacketTests
           - name: engine-selection
@@ -60,16 +60,21 @@ jobs:
           - name: rest
             filter: >-
               --filter-not-class Fuse.Tests.EndToEnd.BuildLockTests --filter-not-class Fuse.Tests.Unit.DagBuildLockTests --filter-not-class Fuse.Tests.Unit.SwarmCliOperationsTests
+              --filter-not-class Fuse.Tests.EndToEnd.SwarmConcurrencyTests --filter-not-class Fuse.Tests.EndToEnd.SwarmFeaturesEndToEndTests
               --filter-not-class Fuse.Tests.EndToEnd.PlanRunTests --filter-not-class Fuse.Tests.EndToEnd.AnalyzerLockTests
               --filter-not-class Fuse.Tests.EndToEnd.BuildOutputTests --filter-not-class Fuse.Tests.Engine.TestAccelerationTests --filter-not-class Fuse.Tests.Unit.SliceTestCacheTests
               --filter-not-class Fuse.Tests.Engine.RefactorRenameTests --filter-not-class Fuse.Tests.Engine.RefactorMoveTests
               --filter-not-class Fuse.Tests.Engine.RefactorAdjustNamespacesTests --filter-not-class Fuse.Tests.Engine.RefactorFixUsingsTests
               --filter-not-class Fuse.Tests.Engine.RefactorBatchTests --filter-not-class Fuse.Tests.Engine.RefactorGuardTests
+              --filter-not-class Fuse.Tests.Engine.VirtualBuildRunnerTests --filter-not-class Fuse.Tests.Engine.CoalescedBuildCoordinatorTests
+              --filter-not-class Fuse.Tests.Engine.AutoFixPlannerTests --filter-not-class Fuse.Tests.Engine.ContextBriefBuilderTests --filter-not-class Fuse.Tests.Engine.WavePartitionerTests
               --filter-not-class Fuse.Tests.EndToEnd.EngineProcessTests --filter-not-class Fuse.Tests.EndToEnd.NonAsciiPathTests
               --filter-not-class Fuse.Tests.Engine.HypervisorMemoryTests --filter-not-class Fuse.Tests.Unit.BlueprintTests
               --filter-not-class Fuse.Tests.Engine.OutlineTests --filter-not-class Fuse.Tests.Engine.SymbolRefsTests
               --filter-not-class Fuse.Tests.EndToEnd.OutlineProcessTests --filter-not-class Fuse.Tests.EndToEnd.RefsProcessTests
               --filter-not-class Fuse.Tests.EndToEnd.RefactorProcessTests --filter-not-class Fuse.Tests.EndToEnd.RefactorMoveProcessTests
+              --filter-not-class Fuse.Tests.Engine.DeltaBisectorTests --filter-not-class Fuse.Tests.Engine.JudgeCombinedShadowTests --filter-not-class Fuse.Tests.Engine.SpeculativeTestWarmerTests
+              --filter-not-class Fuse.Tests.Engine.WorktreeResourceSharingTests --filter-not-class Fuse.Tests.Engine.SyncCoalescingTests --filter-not-class Fuse.Tests.Engine.GuardShortCircuitTests
               --filter-not-class Fuse.Tests.Engine.CheckerTests --filter-not-class Fuse.Tests.Engine.RequestRouterTests --filter-not-class Fuse.Tests.Engine.RepairPacketTests
               --filter-not-class Fuse.Tests.Engine.TestSelectionTests --filter-not-class Fuse.Tests.Engine.SessionAttributionTests
               --filter-not-class Fuse.Tests.Engine.CauseLinesTests --filter-not-class Fuse.Tests.Engine.ShadowPreparationTests

@@ -135,41 +135,43 @@ public class VirtualBuildClientTests : IDisposable
         Assert.Equal(custom, BuildOperation.HasCustomMsBuildSwitch([token]));
     }
 
+    private static readonly string SampleRepoDir = Path.GetFullPath("sample-repo");
+
     [Fact]
     public void Csproj_targets_are_absolute_deduplicated_and_in_named_order()
     {
         var targets = BuildOperation.CsprojTargets(
             ["App/App.csproj", "-v:q", "./App/App.csproj", "App.slnx", "Lib/Lib.csproj", "-p:Out=Other.csproj"],
-            "/repo");
+            SampleRepoDir);
 
-        Assert.Equal([Path.GetFullPath("App/App.csproj", "/repo"), Path.GetFullPath("Lib/Lib.csproj", "/repo")], targets);
+        Assert.Equal([Path.GetFullPath("App/App.csproj", SampleRepoDir), Path.GetFullPath("Lib/Lib.csproj", SampleRepoDir)], targets);
     }
 
     [Fact]
     public void No_csproj_token_names_no_target()
     {
-        Assert.Empty(BuildOperation.CsprojTargets(["Fuse.slnx", "-c", "Release"], "/repo"));
-        Assert.Empty(BuildOperation.CsprojTargets(["--", "App/App.csproj"], "/repo"));
+        Assert.Empty(BuildOperation.CsprojTargets(["Fuse.slnx", "-c", "Release"], SampleRepoDir));
+        Assert.Empty(BuildOperation.CsprojTargets(["--", "App/App.csproj"], SampleRepoDir));
     }
 
     [Fact]
     public void A_rewritten_or_parallel_project_build_without_custom_switches_is_a_candidate()
     {
-        Assert.True(BuildOperation.IsVerifyBuildCandidate(["App/App.csproj"], "/repo", fromRewrite: true, parallelArtifacts: false));
-        Assert.True(BuildOperation.IsVerifyBuildCandidate(["App/App.csproj"], "/repo", fromRewrite: false, parallelArtifacts: true));
+        Assert.True(BuildOperation.IsVerifyBuildCandidate(["App/App.csproj"], SampleRepoDir, fromRewrite: true, parallelArtifacts: false));
+        Assert.True(BuildOperation.IsVerifyBuildCandidate(["App/App.csproj"], SampleRepoDir, fromRewrite: false, parallelArtifacts: true));
     }
 
     [Fact]
     public void A_plain_project_build_is_not_a_candidate()
     {
-        Assert.False(BuildOperation.IsVerifyBuildCandidate(["App/App.csproj"], "/repo", fromRewrite: false, parallelArtifacts: false));
+        Assert.False(BuildOperation.IsVerifyBuildCandidate(["App/App.csproj"], SampleRepoDir, fromRewrite: false, parallelArtifacts: false));
     }
 
     [Fact]
     public void A_custom_switch_or_a_solution_target_disqualifies_the_build()
     {
-        Assert.False(BuildOperation.IsVerifyBuildCandidate(["App/App.csproj", "-c", "Release"], "/repo", fromRewrite: true, parallelArtifacts: true));
-        Assert.False(BuildOperation.IsVerifyBuildCandidate(["Fuse.slnx"], "/repo", fromRewrite: true, parallelArtifacts: true));
+        Assert.False(BuildOperation.IsVerifyBuildCandidate(["App/App.csproj", "-c", "Release"], SampleRepoDir, fromRewrite: true, parallelArtifacts: true));
+        Assert.False(BuildOperation.IsVerifyBuildCandidate(["Fuse.slnx"], SampleRepoDir, fromRewrite: true, parallelArtifacts: true));
     }
 
     // ----- engine routing -----

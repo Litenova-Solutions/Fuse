@@ -5,8 +5,10 @@ using Fuse.Client;
 using Fuse.Dotnet.Build;
 using Fuse.Dotnet.Processes;
 using Fuse.Failures;
+using Fuse.Operations.Build.Admission;
 using Fuse.Operations.Test;
 using Fuse.Paths;
+using Fuse.Telemetry;
 using Fuse.Repo.Tracking;
 namespace Fuse.Operations.Build;
 
@@ -58,8 +60,20 @@ internal static partial class BuildOperation
         using var buildLock = parallelArtifacts
             ? BuildLock.AcquireForProjectsForClient(root, [], parallelArtifacts: true)
             : BuildLock.AcquireForClient(root);
+        // An isolated build takes a machine-wide admission slot before it spawns dotnet build, and runs under the
+        // slot's node count, no-node-reuse, and child heap limit; a refusal answers instead of building.
+        using var admission = buildLock.ArtifactsPath is null
+            ? null
+            : await BuildAdmissionGate.AcquireAsync(cancellationToken).ConfigureAwait(false);
+        if (admission?.RefusalResult is { } refusal)
+            return refusal;
+        if (admission?.Reason is { } admissionReason)
+            Console.Error.WriteLine($"fuse: running without a machine-wide build admission slot: {admissionReason}");
         var effectiveArgs = WithArtifactsPath(filteredArgs, buildLock.ArtifactsPath);
-        return await BuildAsync(workingDirectory, root.Path, root.StateDirectory, effectiveArgs, options, root, includeTreeStamp, filteredArgs, cancellationToken).ConfigureAwait(false);
+        if (admission is not null)
+            effectiveArgs = BuildAdmissionGate.ApplyNodeArguments(effectiveArgs, admission.Budget);
+        var launchOptions = admission is null ? null : BuildAdmissionGate.LaunchOptions(admission.Budget);
+        return await BuildAsync(workingDirectory, root.Path, root.StateDirectory, effectiveArgs, options, root, includeTreeStamp, filteredArgs, cancellationToken, launchOptions).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -87,14 +101,15 @@ internal static partial class BuildOperation
         string workingDirectory,
         string logDirectory,
         bool continueOnError,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        ProcessLaunchOptions? launchOptions = null)
     {
         Directory.CreateDirectory(logDirectory);
         var traversalPath = Path.Combine(logDirectory, $"traversal-{Guid.NewGuid():N}.proj");
         try
         {
             await File.WriteAllTextAsync(traversalPath, BuildTraversalProjectXml(projects, continueOnError), cancellationToken).ConfigureAwait(false);
-            return await RunOneAsync(["build", traversalPath, .. buildArguments], workingDirectory, logDirectory, cancellationToken).ConfigureAwait(false);
+            return await RunOneAsync(["build", traversalPath, .. buildArguments], workingDirectory, logDirectory, cancellationToken, launchOptions).ConfigureAwait(false);
         }
         finally
         {
@@ -141,12 +156,20 @@ internal static partial class BuildOperation
         return capabilities.SupportsMultithreadedBuild;
     }
 
-    /// <summary>True when OS memory load is past <see cref="HighMemoryLoadRatio"/>; unknown memory counts as roomy.</summary>
-    internal static bool MemoryTight()
-    {
-        var info = GC.GetGCMemoryInfo();
-        return MemoryTight(info.MemoryLoadBytes, info.TotalAvailableMemoryBytes);
-    }
+    /// <summary>
+    ///     True when live OS memory is tight: load is at or past <see cref="HighMemoryLoadRatio"/>, free memory is
+    ///     under the reserve no build may consume, or tasks already stall on memory. Read from the operating system,
+    ///     so a short-lived client process never trusts an uninitialized GC snapshot.
+    /// </summary>
+    internal static bool MemoryTight() => MemoryTight(OsMemoryReader.Read(), OsMemoryReader.ReadPressure());
+
+    /// <summary>True when <paramref name="mem"/>'s load ratio is at or past <see cref="HighMemoryLoadRatio"/>, its available memory is under the reserve for its total, or <paramref name="pressure"/> shows elevated stalls.</summary>
+    /// <param name="mem">An OS memory snapshot.</param>
+    /// <param name="pressure">Kernel memory pressure.</param>
+    internal static bool MemoryTight(OsMemorySnapshot mem, OsMemoryPressure pressure) =>
+        mem.LoadRatio >= HighMemoryLoadRatio
+        || mem.AvailableBytes < OsMemoryReader.ComputeReserveBytes(mem.TotalBytes)
+        || pressure.SomeAvg10 >= 15.0;
 
     /// <summary>True when <paramref name="memoryLoadBytes"/> of <paramref name="totalAvailableMemoryBytes"/> is past <see cref="HighMemoryLoadRatio"/>.</summary>
     internal static bool MemoryTight(long memoryLoadBytes, long totalAvailableMemoryBytes) =>
@@ -163,7 +186,7 @@ internal static partial class BuildOperation
         await EngineClient.TryYieldMemoryAsync(root, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Shuts down idle MSBuild build servers when OS memory load exceeds <see cref="HighMemoryLoadRatio"/>.</summary>
+    /// <summary>Shuts down idle MSBuild build servers when <see cref="MemoryTight()"/> reports tight memory.</summary>
     internal static async Task ShutdownBuildServerIfMemoryTightAsync(string workingDirectory)
     {
         if (!MemoryTight())
@@ -232,14 +255,18 @@ internal static partial class BuildOperation
         }
     }
 
-    private static async Task<OperationResult> BuildAsync(string workingDirectory, string root, string logDirectory, IReadOnlyList<string> arguments, BuildOptions options, RepoRoot? resultsRoot, bool includeTreeStamp, IReadOnlyList<string> hintArguments, CancellationToken cancellationToken)
+    private static async Task<OperationResult> BuildAsync(string workingDirectory, string root, string logDirectory, IReadOnlyList<string> arguments, BuildOptions options, RepoRoot? resultsRoot, bool includeTreeStamp, IReadOnlyList<string> hintArguments, CancellationToken cancellationToken, ProcessLaunchOptions? launchOptions = null)
     {
         var stamp = resultsRoot is null ? null : await BuildResultsFile.StampForReuseAsync(resultsRoot, cancellationToken).ConfigureAwait(false);
         if (resultsRoot is not null && stamp is not null && !arguments.Contains("--artifacts-path") && ReusedBuild(resultsRoot, stamp.Value, BuildResultsFile.WholeScope, [], arguments, workingDirectory, options) is { } reused)
+        {
+            await ShutdownBuildServerIfMemoryTightAsync(workingDirectory).ConfigureAwait(false);
             return reused;
+        }
+
         if (resultsRoot is not null)
             await YieldMemoryIfTightAsync(resultsRoot, cancellationToken).ConfigureAwait(false);
-        var (result, log, seconds, rerunLine) = await RunOneAsync(["build", .. arguments, .. QuietArguments], workingDirectory, logDirectory, cancellationToken).ConfigureAwait(false);
+        var (result, log, seconds, rerunLine) = await RunOneAsync(["build", .. arguments, .. QuietArguments], workingDirectory, logDirectory, cancellationToken, launchOptions).ConfigureAwait(false);
         var treeStamp = includeTreeStamp && resultsRoot is not null ? await StampAsync(resultsRoot, cancellationToken).ConfigureAwait(false) : null;
         var diagnostics = BuildOutputParser.Diagnostics(result.Output, root);
         // A build server holding a locked file is shut down so the next build can copy; any other outcome leaves it running.
@@ -251,6 +278,7 @@ internal static partial class BuildOperation
         if (stamp is not null && resultsRoot is not null && !arguments.Contains("--artifacts-path") && ShouldRecord(diagnostics))
             BuildResultsFile.WriteReuse(resultsRoot, stamp.Value, BuildResultsFile.WholeScope, [], arguments, RelativeWorkingDirectory(resultsRoot, workingDirectory), DateTime.UtcNow, [BuildRun("build", result, log, seconds, diagnostics, warnings, restoreTarget)], treeStamp, null);
         var rendered = Render(result, root, seconds, "build", options, resultsPath, log, treeStamp, restoreTarget: restoreTarget, passthrough: hintArguments);
+        await ShutdownBuildServerIfMemoryTightAsync(workingDirectory).ConfigureAwait(false);
         return rerunLine is not null ? rendered with { Text = rerunLine + "\n" + rendered.Text } : rendered;
     }
 
@@ -394,15 +422,15 @@ internal static partial class BuildOperation
 
     /// <summary>Runs one <c>dotnet</c> build with the file log, running again when a source file moved mid-build or a build output is missing.</summary>
     /// <returns>The process, the log's text, the seconds it took, and the line printed above the answer when it ran again, or null.</returns>
-    internal static async Task<(ProcessResult Result, string Log, double Seconds, string? RerunLine)> RunOneAsync(string[] executableArguments, string workingDirectory, string logDirectory, CancellationToken cancellationToken)
+    internal static async Task<(ProcessResult Result, string Log, double Seconds, string? RerunLine)> RunOneAsync(string[] executableArguments, string workingDirectory, string logDirectory, CancellationToken cancellationToken, ProcessLaunchOptions? launchOptions = null)
     {
         var started = Environment.TickCount64;
-        var (result, log, _) = await RunLoggedAsync(executableArguments, workingDirectory, logDirectory, cancellationToken).ConfigureAwait(false);
+        var (result, log, _) = await RunLoggedAsync(executableArguments, workingDirectory, logDirectory, cancellationToken, launchOptions: launchOptions).ConfigureAwait(false);
         // A source file that another agent moved while MSBuild compiled is missing from the file list it evaluated.
         // Evaluated again, the list is right, so the build runs once more.
         if (result.ExitCode != 0 && MovedSources(result.Output).Any(path => !File.Exists(path)))
         {
-            (result, log, _) = await RunLoggedAsync(executableArguments, workingDirectory, logDirectory, cancellationToken).ConfigureAwait(false);
+            (result, log, _) = await RunLoggedAsync(executableArguments, workingDirectory, logDirectory, cancellationToken, launchOptions: launchOptions).ConfigureAwait(false);
             return (result, log, (Environment.TickCount64 - started) / 1000.0, RanAgainLine);
         }
 
@@ -410,7 +438,7 @@ internal static partial class BuildOperation
         // rewrote it. Without incremental state the project builds again and the output is there.
         if (result.ExitCode != 0 && !executableArguments.Contains("--no-incremental") && MissingOutputs(result.Output).Any(path => !File.Exists(path)))
         {
-            (result, log, _) = await RunLoggedAsync([.. executableArguments, "--no-incremental"], workingDirectory, logDirectory, cancellationToken).ConfigureAwait(false);
+            (result, log, _) = await RunLoggedAsync([.. executableArguments, "--no-incremental"], workingDirectory, logDirectory, cancellationToken, launchOptions: launchOptions).ConfigureAwait(false);
             return (result, log, (Environment.TickCount64 - started) / 1000.0, RebuiltLine);
         }
 
@@ -423,7 +451,7 @@ internal static partial class BuildOperation
     /// </summary>
     /// <param name="logDirectory">Where the log is written; it is deleted once read.</param>
     /// <param name="maxFailures">Maximum test failures before stopping early; 0 runs to the end. A build passes 0.</param>
-    internal static async Task<(ProcessResult Result, string Log, List<string> EarlyFailures)> RunLoggedAsync(string[] arguments, string workingDirectory, string logDirectory, CancellationToken cancellationToken, int maxFailures = 0)
+    internal static async Task<(ProcessResult Result, string Log, List<string> EarlyFailures)> RunLoggedAsync(string[] arguments, string workingDirectory, string logDirectory, CancellationToken cancellationToken, int maxFailures = 0, ProcessLaunchOptions? launchOptions = null)
     {
         var path = Path.Combine(logDirectory, $"build-{Guid.NewGuid():N}.log");
         try
@@ -435,8 +463,18 @@ internal static partial class BuildOperation
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 // Without a place for the log, the build runs as it did before the log existed.
+                if (launchOptions is not null && maxFailures <= 0)
+                    return (await ProcessRunner.RunAsync("dotnet", arguments, workingDirectory, null, launchOptions, cancellationToken).ConfigureAwait(false), "", []);
                 var (unlogged, unloggedFailures) = await TestOperation.RunWithEarlyStopAsync("dotnet", arguments, workingDirectory, maxFailures, cancellationToken).ConfigureAwait(false);
                 return (unlogged, "", unloggedFailures);
+            }
+
+            if (launchOptions is not null && maxFailures <= 0)
+            {
+                // An admitted build runs uncapped by early-stop failure watching, so it goes through the launcher
+                // that honors its environment overrides and heap limit.
+                var launched = await ProcessRunner.RunAsync("dotnet", [.. arguments, .. BuildLog.Arguments(path)], workingDirectory, null, launchOptions, cancellationToken).ConfigureAwait(false);
+                return (launched, ReadLog(path), []);
             }
 
             var (result, failures) = await TestOperation.RunWithEarlyStopAsync("dotnet", [.. arguments, .. BuildLog.Arguments(path)], workingDirectory, maxFailures, cancellationToken).ConfigureAwait(false);

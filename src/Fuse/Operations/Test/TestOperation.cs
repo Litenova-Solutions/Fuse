@@ -79,6 +79,13 @@ internal static class TestOperation
                 normalized = [.. normalized, "--maximum-failed-tests", maxFailures.ToString(CultureInfo.InvariantCulture)];
             }
 
+            // One machine-wide test slot for the caller's test hosts, taken after the build lock and released
+            // when the run ends, so the arguments path counts against the same cap as a planned run.
+            var slot = await TestAdmissionGate.AcquireAsync(cancellationToken).ConfigureAwait(false);
+            if (slot is null)
+                return new OperationResult(Outcome.Unanswered, TestAdmissionGate.MemoryRefusalLine);
+
+            using var heldSlot = slot;
             var (outcome, process, log, resultsDirectory, timedOutFramework) = await DotnetTestRunner.RunDotnetTestAsync(root, workingDirectory, normalized, cancellationToken, testingPlatform, maxFailures: maxFailures).ConfigureAwait(false);
             await BuildOperation.ShutdownBuildServerIfMemoryTightAsync(workingDirectory).ConfigureAwait(false);
             const string summary = "ran the tests your dotnet test arguments name";

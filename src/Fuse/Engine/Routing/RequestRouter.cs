@@ -52,7 +52,7 @@ internal sealed class RequestRouter : IDisposable
     private CancellationToken _shutdown;
 
     public RequestRouter(RepoRoot root, EngineLog log, WatchHub? watchHub = null)
-        : this(root, log, new Scheduler(Scheduler.DefaultReaderCount), new MemoryBudget(), watchHub)
+        : this(root, log, new Scheduler(Scheduler.DefaultReaderCount), new MemoryBudget(MemoryBudget.ResolveDefaultCeilingBytes()), watchHub)
     {
     }
 

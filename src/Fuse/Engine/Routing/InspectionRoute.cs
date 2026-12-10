@@ -1,3 +1,4 @@
+using System.Runtime;
 using Fuse.Check.Candidates;
 using Fuse.Check.Pipeline;
 using Fuse.Check.Sessions;
@@ -38,6 +39,12 @@ internal sealed class InspectionRoute
     private readonly Preloader _preloader;
     private readonly BaselineWarmer _warmer;
     private readonly SessionEdits? _sessions;
+
+    /// <summary>Serializes the compacting collection past the ceiling, so at most one runs at a time.</summary>
+    private readonly Lock _compactionLock = new();
+
+    /// <summary>The monotonic tick of the last compacting collection past the ceiling, or 0 when none has run.</summary>
+    private long _lastCompactionTickMs;
 
     /// <summary>Guards the last completed sync's status and the distinct touched paths it counted.</summary>
     private readonly Lock _statusLock = new();
@@ -373,11 +380,48 @@ internal sealed class InspectionRoute
             await _workspace.ClearIdleConeProjectsAsync(shutdown).ConfigureAwait(false);
         if (budget.IsPastCeiling)
         {
-            var (position, estimate) = _scheduler.EstimateFor(lane);
-            return new EngineResponse.Busy(Math.Max(1, position), Math.Max(estimate, 1000));
+            CompactOnceIfDue();
+            budget = _budget.Assess();
+            if (budget.IsPastCeiling)
+            {
+                var (position, estimate) = _scheduler.EstimateFor(lane);
+                return new EngineResponse.Busy(Math.Max(1, position), Math.Max(estimate, 1000));
+            }
         }
 
         return null;
+    }
+
+    /// <summary>
+    ///     Runs one bounded compacting collection when at least 5 seconds have passed since the last one, so the
+    ///     objects freed by the shed above return to the operating system instead of holding the working set past
+    ///     the ceiling on every request.
+    /// </summary>
+    private void CompactOnceIfDue()
+    {
+        lock (_compactionLock)
+        {
+            if (!ClaimCompaction(ref _lastCompactionTickMs, Environment.TickCount64))
+                return;
+            GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+            _log.Write("memory: compacted the heap past the ceiling");
+        }
+    }
+
+    /// <summary>
+    ///     Claims a compacting collection at <paramref name="nowTickMs"/> when none has run or at least 5 seconds
+    ///     have passed since <paramref name="lastCompactionTickMs"/>, recording <paramref name="nowTickMs"/> as the
+    ///     last compaction tick when claimed.
+    /// </summary>
+    /// <param name="lastCompactionTickMs">The monotonic tick of the last compacting collection, or 0 when none has run.</param>
+    /// <param name="nowTickMs">The current monotonic tick in milliseconds.</param>
+    internal static bool ClaimCompaction(ref long lastCompactionTickMs, long nowTickMs)
+    {
+        if (lastCompactionTickMs != 0 && nowTickMs - lastCompactionTickMs < 5000)
+            return false;
+        lastCompactionTickMs = nowTickMs;
+        return true;
     }
 
     /// <summary>Sheds this workspace's caches and every worktree's below it, without collecting: the yield collects once after this returns.</summary>

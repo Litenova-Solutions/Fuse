@@ -61,10 +61,13 @@ public class MemoryBudgetTests
     [Fact]
     public void Machine_memory_pressure_sheds_progressively_by_load_ratio()
     {
-        Assert.Empty(new MemoryBudget(ceilingBytes: 100_000_000, workingSet: () => 1024, memoryLoad: () => 890, totalAvailable: () => 1000).Assess().Shed);
+        Assert.Empty(new MemoryBudget(ceilingBytes: 100_000_000, workingSet: () => 1024, memoryLoad: () => 840, totalAvailable: () => 1000).Assess().Shed);
+        Assert.Equal(
+            [MemoryBudget.ShedStep.Background],
+            new MemoryBudget(ceilingBytes: 100_000_000, workingSet: () => 1024, memoryLoad: () => 850, totalAvailable: () => 1000).Assess().Shed);
         Assert.Equal(
             [MemoryBudget.ShedStep.Background, MemoryBudget.ShedStep.KeptAnswersAndCaches, MemoryBudget.ShedStep.SessionViews],
-            new MemoryBudget(ceilingBytes: 100_000_000, workingSet: () => 1024, memoryLoad: () => 900, totalAvailable: () => 1000).Assess().Shed);
+            new MemoryBudget(ceilingBytes: 100_000_000, workingSet: () => 1024, memoryLoad: () => 890, totalAvailable: () => 1000).Assess().Shed);
         Assert.Equal(
             [MemoryBudget.ShedStep.Background, MemoryBudget.ShedStep.KeptAnswersAndCaches, MemoryBudget.ShedStep.SessionViews, MemoryBudget.ShedStep.HeadCompilations],
             new MemoryBudget(ceilingBytes: 100_000_000, workingSet: () => 1024, memoryLoad: () => 920, totalAvailable: () => 1000).Assess().Shed);

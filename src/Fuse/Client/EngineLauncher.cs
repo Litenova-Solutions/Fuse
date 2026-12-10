@@ -159,7 +159,7 @@ internal static class EngineLauncher
     }
 
     private const long MinHeapHardLimitBytes = 768L * 1024 * 1024;
-    private const long MaxHeapHardLimitBytes = 2L * 1024 * 1024 * 1024;
+    private const long MaxHeapHardLimitBytes = 16L * 1024 * 1024 * 1024;
     private const long FallbackHeapHardLimitBytes = 1024L * 1024 * 1024;
 
     private static void StartUnix(string fileName, List<string> arguments, string root)
@@ -223,7 +223,7 @@ internal static class EngineLauncher
     }
 
     /// <summary>
-    ///     Computes the engine heap hard limit in bytes: 25 percent of physical RAM clamped between 768 MB and 2 GB,
+    ///     Computes the engine heap hard limit in bytes: 25 percent of physical RAM clamped between 768 MB and 16 GB,
     ///     falling back to 1 GB when physical RAM cannot be read.
     /// </summary>
     internal static long ComputeHeapHardLimitBytes(long totalPhysicalBytes)
@@ -235,13 +235,20 @@ internal static class EngineLauncher
 
     /// <summary>
     ///     The GC tuning variables to apply to the launched engine when not already set in the caller's environment:
-    ///     aggressive memory conservation, DATAS dynamic adaptation, and a bounded heap hard limit.
+    ///     memory conservation adapted to physical RAM, DATAS dynamic adaptation, and a bounded heap hard limit.
+    ///     <c>DOTNET_GCConserveMemory</c> is <c>9</c> on hosts with at most 16 GB of physical RAM, <c>5</c> on hosts with
+    ///     more than 16 GB and less than 32 GB, and left unset at 32 GB and above, where the runtime default applies.
     /// </summary>
     internal static IReadOnlyDictionary<string, string> GcEnvironmentOverrides(Func<string, string?> getVariable, long totalPhysicalBytes)
     {
         var overrides = new Dictionary<string, string>(StringComparer.Ordinal);
         if (IsUnset(getVariable, "DOTNET_GCConserveMemory", "COMPlus_GCConserveMemory"))
-            overrides["DOTNET_GCConserveMemory"] = "9";
+        {
+            if (totalPhysicalBytes <= 16L * 1024 * 1024 * 1024)
+                overrides["DOTNET_GCConserveMemory"] = "9";
+            else if (totalPhysicalBytes < 32L * 1024 * 1024 * 1024)
+                overrides["DOTNET_GCConserveMemory"] = "5";
+        }
         if (IsUnset(getVariable, "DOTNET_GCDynamicAdaptationMode", "COMPlus_GCDynamicAdaptationMode"))
             overrides["DOTNET_GCDynamicAdaptationMode"] = "1";
         if (IsUnset(getVariable, "DOTNET_GCHeapHardLimit", "COMPlus_GCHeapHardLimit"))

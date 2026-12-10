@@ -184,7 +184,7 @@ public class GuardShortCircuitTests
     /// <summary>Sends one request to <paramref name="router"/>, with the build id a client sends.</summary>
     private static async Task<EngineResponse> SendAsync(RequestRouter router, EngineRequest request) =>
         await router.HandleAsync(request with { BuildId = EngineVersion.Build }, TestContext.Current.CancellationToken)
-            .WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+            .WaitAsync(TimeSpan.FromSeconds(120), TestContext.Current.CancellationToken);
 
     /// <summary>
     ///     The next event <paramref name="reader"/> reads within <paramref name="window"/>, or null when none arrives

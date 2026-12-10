@@ -9,6 +9,7 @@ namespace Fuse.Tests.EndToEnd;
 ///     clients that collided. These cases run the real executable, because the lock is a file the operating system
 ///     arbitrates between processes, which an in-process test could not show.
 /// </summary>
+[Collection("BuildLocks")]
 public class BuildLockTests
 {
     private static readonly string[] Collisions = ["MSB3021", "MSB3026", "MSB3027", "CS2012"];

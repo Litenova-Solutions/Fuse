@@ -1,5 +1,5 @@
 using Fuse.Telemetry;
-namespace Fuse.Operations.Build.Admission;
+namespace Fuse.Dotnet.Processes;
 
 /// <summary>
 ///     The per-build limits one admitted <c>dotnet build</c> runs under, computed from a point-in-time OS memory
@@ -24,13 +24,18 @@ internal readonly record struct BuildProcessBudget(
 
     private const long MinChildHeapBytes = 1L * 1024 * 1024 * 1024;
     private const long MaxChildHeapBytes = 8L * 1024 * 1024 * 1024;
+    private const long MaxHardContainmentBytes = 16L * 1024 * 1024 * 1024;
     private const int MaxConcurrentBuildsCap = 8;
+
+    /// <summary>Hard OS containment ceiling in bytes for one admitted build tree (twice the child GC heap limit, capped at 16 GB).</summary>
+    public long HardContainmentBytes => Math.Min(MaxHardContainmentBytes, Math.Max(ChildHeapHardLimitBytes, ChildHeapHardLimitBytes * 2));
 
     /// <summary>
     ///     Computes the budget for one more build on a machine whose <paramref name="mem"/> and
     ///     <paramref name="pressure"/> were just read, with <paramref name="processorCount"/> logical processors and
     ///     <paramref name="activeSlots"/> build slots already held. Concurrency drops to one build when free memory is
-    ///     at or under the reserve, or when memory pressure stalls are already elevated.
+    ///     at or under the reserve, or when memory pressure stalls are already elevated, and never exceeds the count
+    ///     whose combined hard ceilings fit inside <c>TotalBytes - ReserveBytes</c>.
     /// </summary>
     /// <param name="mem">The current OS memory usage, total, and available memory.</param>
     /// <param name="pressure">The current kernel memory pressure.</param>
@@ -40,7 +45,8 @@ internal readonly record struct BuildProcessBudget(
     {
         var processors = Math.Max(1, processorCount);
         var slots = Math.Max(0, activeSlots);
-        var reserveBytes = OsMemoryReader.ComputeReserveBytes(mem.TotalBytes);
+        var reserveBytes = MachineMemoryBudget.ComputeReserveBytes(mem.TotalBytes);
+        var usableBytes = Math.Max(0, mem.TotalBytes - reserveBytes);
 
         var concurrencyClampedToOne = mem.AvailableBytes <= reserveBytes
             || pressure.SomeAvg10 >= 15.0
@@ -50,9 +56,15 @@ internal readonly record struct BuildProcessBudget(
             ? 1
             : (int)Math.Clamp(Math.Max(0, mem.AvailableBytes - reserveBytes) / EstimatedBuildBytesDefault + slots, 1, concurrentCap);
 
+        // Enforce HardContainmentBytes * MaxConcurrentBuilds <= max(HardContainmentBytes, TotalBytes - ReserveBytes)
+        // by reducing concurrency before allowing the 1 GB child heap floor to oversubscribe host RAM.
+        var minHardBytes = MinChildHeapBytes * 2;
+        var maxByUsable = Math.Max(1, (int)(usableBytes / minHardBytes));
+        maxConcurrentBuilds = Math.Min(maxConcurrentBuilds, maxByUsable);
+
         var nodesPerBuild = Math.Max(1, processors / Math.Max(1, Math.Max(slots, maxConcurrentBuilds)));
         var childHeapHardLimitBytes = Math.Clamp(
-            Math.Max(0, mem.TotalBytes - reserveBytes) / Math.Max(2, maxConcurrentBuilds * 2),
+            usableBytes / Math.Max(2, maxConcurrentBuilds * 2),
             MinChildHeapBytes,
             MaxChildHeapBytes);
 
@@ -66,7 +78,7 @@ internal readonly record struct BuildProcessBudget(
     /// <param name="mem">The current OS memory usage, total, and available memory.</param>
     /// <param name="pressure">The current kernel memory pressure.</param>
     internal static bool IsMemoryExhausted(OsMemorySnapshot mem, OsMemoryPressure pressure) =>
-        mem.AvailableBytes <= OsMemoryReader.ComputeReserveBytes(mem.TotalBytes)
+        mem.AvailableBytes <= MachineMemoryBudget.ComputeReserveBytes(mem.TotalBytes)
         || pressure.SomeAvg10 >= 15.0
         || pressure.FullAvg10 >= 5.0;
 }

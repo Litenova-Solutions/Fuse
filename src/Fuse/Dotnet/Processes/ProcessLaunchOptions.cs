@@ -12,9 +12,13 @@ namespace Fuse.Dotnet.Processes;
 /// <param name="MemoryMaxBytes">Optional hard memory ceiling in bytes.</param>
 /// <param name="WrapCommand">Optional wrapper transforming the executable and argument list before launch (for example, <c>systemd-run --user --scope</c>).</param>
 /// <param name="AttachContainment">Optional callback invoked immediately after <see cref="Process.Start()"/> to attach OS containment (for example, a Windows Job Object), returning a handle disposed when the process exits.</param>
+/// <param name="ScrubNodeVariables">When true, strips inherited <c>NODE_OPTIONS</c> and <c>NODE_PATH</c> before applying <paramref name="EnvironmentOverrides"/>.</param>
+/// <param name="MaxCapturedOutputBytes">Optional captured output limit in UTF-8 bytes; defaults to 16 MB.</param>
 internal sealed record ProcessLaunchOptions(
     IReadOnlyDictionary<string, string>? EnvironmentOverrides = null,
     long? MemoryHighBytes = null,
     long? MemoryMaxBytes = null,
     Func<string, IReadOnlyList<string>, (string FileName, IReadOnlyList<string> Arguments)>? WrapCommand = null,
-    Func<Process, IDisposable?>? AttachContainment = null);
+    Func<Process, IDisposable?>? AttachContainment = null,
+    bool ScrubNodeVariables = false,
+    int? MaxCapturedOutputBytes = null);

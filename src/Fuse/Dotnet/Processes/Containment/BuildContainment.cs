@@ -1,8 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
-using Fuse.Dotnet.Processes;
-namespace Fuse.Operations.Build.Admission;
+namespace Fuse.Dotnet.Processes;
 
 /// <summary>
 ///     Builds the <see cref="ProcessLaunchOptions"/> that bound a child build or test tree to a soft memory

@@ -227,7 +227,7 @@ internal sealed class BuildAdmissionGate : IDisposable
     /// <param name="budget">The admitted build's budget.</param>
     internal static ProcessLaunchOptions LaunchOptions(BuildProcessBudget budget)
     {
-        var hardBytes = Math.Min(16L * 1024 * 1024 * 1024, Math.Max(budget.ChildHeapHardLimitBytes, budget.ChildHeapHardLimitBytes * 2));
+        var hardBytes = budget.HardContainmentBytes;
         var softBytes = (long)(hardBytes * 0.85);
         return BuildContainment.CreateLaunchOptions(softBytes, hardBytes, EnvironmentOverrides(budget));
     }

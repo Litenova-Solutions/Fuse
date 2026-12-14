@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Fuse.Paths;
 using Fuse.Protocol.Transport;
+using Fuse.Telemetry;
 namespace Fuse.Client;
 
 /// <summary>
@@ -158,10 +159,6 @@ internal static class EngineLauncher
         }
     }
 
-    private const long MinHeapHardLimitBytes = 768L * 1024 * 1024;
-    private const long MaxHeapHardLimitBytes = 16L * 1024 * 1024 * 1024;
-    private const long FallbackHeapHardLimitBytes = 1024L * 1024 * 1024;
-
     private static void StartUnix(string fileName, List<string> arguments, string root)
     {
         // Redirecting all three streams gives the child fresh pipes instead of the caller's descriptors; .NET opens
@@ -174,7 +171,7 @@ internal static class EngineLauncher
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
-        foreach (var (key, value) in GcEnvironmentOverrides(Environment.GetEnvironmentVariable, ReadPhysicalMemoryBytes()))
+        foreach (var (key, value) in GcEnvironmentOverrides(Environment.GetEnvironmentVariable, OsMemoryReader.ReadPhysicalMemoryBytes()))
             psi.Environment[key] = value;
         foreach (var argument in arguments)
             psi.ArgumentList.Add(argument);
@@ -223,15 +220,11 @@ internal static class EngineLauncher
     }
 
     /// <summary>
-    ///     Computes the engine heap hard limit in bytes: 25 percent of physical RAM clamped between 768 MB and 16 GB,
-    ///     falling back to 1 GB when physical RAM cannot be read.
+    ///     Computes the engine heap hard limit in bytes through <see cref="MachineMemoryBudget.ResolveEngineCeilingBytes"/>:
+    ///     25 percent of physical RAM clamped between 768 MB and 16 GB, falling back to 1 GB when physical RAM cannot be read.
     /// </summary>
-    internal static long ComputeHeapHardLimitBytes(long totalPhysicalBytes)
-    {
-        if (totalPhysicalBytes <= 0)
-            return FallbackHeapHardLimitBytes;
-        return Math.Clamp(totalPhysicalBytes / 4, MinHeapHardLimitBytes, MaxHeapHardLimitBytes);
-    }
+    internal static long ComputeHeapHardLimitBytes(long totalPhysicalBytes) =>
+        MachineMemoryBudget.ResolveEngineCeilingBytes(totalPhysicalBytes);
 
     /// <summary>
     ///     The GC tuning variables to apply to the launched engine when not already set in the caller's environment:
@@ -268,7 +261,7 @@ internal static class EngineLauncher
                 entries[key] = value;
         }
 
-        foreach (var (key, value) in GcEnvironmentOverrides(k => entries.GetValueOrDefault(k), ReadPhysicalMemoryBytes()))
+        foreach (var (key, value) in GcEnvironmentOverrides(k => entries.GetValueOrDefault(k), OsMemoryReader.ReadPhysicalMemoryBytes()))
             entries[key] = value;
 
         return BuildWindowsEnvironmentBlock(entries);
@@ -293,63 +286,6 @@ internal static class EngineLauncher
         var chars = new char[builder.Length];
         builder.CopyTo(0, chars, 0, builder.Length);
         return chars;
-    }
-
-    internal static long ReadPhysicalMemoryBytes()
-    {
-        if (OperatingSystem.IsWindows() && ReadWindowsPhysicalMemoryBytes() is var winBytes && winBytes > 0)
-            return winBytes;
-        if (OperatingSystem.IsLinux() && ReadLinuxPhysicalMemoryBytes() is var linuxBytes && linuxBytes > 0)
-            return linuxBytes;
-
-        var info = GC.GetGCMemoryInfo();
-        if (info.HighMemoryLoadThresholdBytes > info.TotalAvailableMemoryBytes)
-            return (long)(info.HighMemoryLoadThresholdBytes / 0.9);
-        return Math.Max(0, info.TotalAvailableMemoryBytes);
-    }
-
-    private static long ReadWindowsPhysicalMemoryBytes()
-    {
-        try
-        {
-            var status = new Native.PhysicalMemoryStatus { dwLength = (uint)Marshal.SizeOf<Native.PhysicalMemoryStatus>() };
-            if (Native.GlobalMemoryStatusEx(ref status) && status.ullTotalPhys > 0)
-                return (long)Math.Min(status.ullTotalPhys, (ulong)long.MaxValue);
-        }
-        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException)
-        {
-        }
-
-        return 0;
-    }
-
-    private static long ReadLinuxPhysicalMemoryBytes()
-    {
-        try
-        {
-            if (File.Exists("/proc/meminfo"))
-            {
-                foreach (var line in File.ReadLines("/proc/meminfo"))
-                {
-                    if (!line.StartsWith("MemTotal:", StringComparison.Ordinal))
-                        continue;
-                    var colon = line.IndexOf(':');
-                    if (colon >= 0)
-                    {
-                        var rest = line.AsSpan(colon + 1).Trim();
-                        var space = rest.IndexOf(' ');
-                        var number = space >= 0 ? rest[..space] : rest;
-                        if (long.TryParse(number, NumberStyles.Integer, CultureInfo.InvariantCulture, out var kb) && kb > 0)
-                            return kb * 1024;
-                    }
-                }
-            }
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-        }
-
-        return 0;
     }
 
     /// <summary>Quotes one argument by the rules <c>CommandLineToArgvW</c> and the C runtime use.</summary>
@@ -397,20 +333,6 @@ internal static class EngineLauncher
             public int dwProcessId, dwThreadId;
         }
 
-        [StructLayout(LayoutKind.Sequential)]
-        public struct PhysicalMemoryStatus
-        {
-            public uint dwLength;
-            public uint dwMemoryLoad;
-            public ulong ullTotalPhys;
-            public ulong ullAvailPhys;
-            public ulong ullTotalPageFile;
-            public ulong ullAvailPageFile;
-            public ulong ullTotalVirtual;
-            public ulong ullAvailVirtual;
-            public ulong ullAvailExtendedVirtual;
-        }
-
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         public static extern bool CreateProcessW(
@@ -421,9 +343,5 @@ internal static class EngineLauncher
         [DllImport("kernel32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         public static extern bool CloseHandle(nint handle);
-
-        [DllImport("kernel32.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        public static extern bool GlobalMemoryStatusEx(ref PhysicalMemoryStatus lpBuffer);
     }
 }

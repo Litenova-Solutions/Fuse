@@ -14,5 +14,7 @@
     <PackageVersion Include="ModelContextProtocol.Core" Version="2.2.0" />
     <PackageVersion Include="xunit.v3" Version="4.0.1" />
     <PackageVersion Include="Microsoft.Testing.Extensions.HangDump" Version="2.4.0" />
+    <!-- CodeCoverage 18.11.0 depends on Microsoft.Testing.Platform 2.4.0, the platform xunit.v3 4.0.1 and HangDump 2.4.0 run on. -->
+    <PackageVersion Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.11.0" />
   </ItemGroup>
 </Project>

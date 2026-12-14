@@ -17,12 +17,13 @@ namespace Fuse.Check.Sessions;
 /// <remarks>
 ///     <para>
 ///         S's own edits are its own and those of its subagents that have stopped (<see cref="SessionEdits.IsOwnEdit"/>);
-///         a subagent that is still running counts as another session. A session that has stopped is settled: its edits
-///         stay in every view, as the edits of a session that has finished do, so an error they cause is everyone's. The
-///         files that differ from HEAD fall into three groups for session S: files only S wrote, files only other live
-///         sessions wrote, and the rest, which are files several sessions wrote, files a settled session wrote and files
-///         no session is credited with because a shell command, a generator or a tool Fuse never saw changed them. The
-///         rest stay in every view, so an error they cause is everyone's.
+///         a subagent that is still running counts as another session. No session is settled by its stop (D15): a stopped
+///         top-level session other than S is still another session, so files only it wrote are put back at HEAD in S's
+///         view and the errors they cause stay hidden from S. The files that differ from HEAD fall into three groups for
+///         session S: files only S wrote, including files its stopped subagents wrote; files only other sessions wrote,
+///         whatever state those sessions are in; and the rest, which are files several sessions wrote and files no
+///         session is credited with because a shell command, a generator or a tool Fuse never saw changed them. The rest
+///         stay in every view, so an error they cause is everyone's.
 ///     </para>
 ///     <para>
 ///         A declaration filter runs first (<see cref="DeclarationFilter"/>): an error whose bound symbol, and every
@@ -31,7 +32,7 @@ namespace Fuse.Check.Sessions;
 ///     </para>
 ///     <list type="number">
 ///         <item>
-///             It is bound again in S's session view: the working tree with the files only other live sessions wrote put
+///             It is bound again in S's session view: the working tree with the files only other sessions wrote put
 ///             back at HEAD. If it is still there, S's edits cause it on their own, and S is told.
 ///         </item>
 ///         <item>
@@ -81,7 +82,7 @@ internal sealed class SessionAttribution
     /// <summary>
     ///     The errors of <paramref name="errors"/> that <paramref name="session"/> is told about, in the same order, and how
     ///     many files with errors to decide were past <see cref="MaxDecidedFiles"/>, whose errors are told undecided; or
-    ///     null when no file that differs from HEAD was written only by other live sessions, so every error is told and
+    ///     null when no file that differs from HEAD was written only by other sessions, so every error is told and
     ///     nothing was bound again.
     /// </summary>
     /// <param name="errors">Every error the check found, before the cap on reported errors.</param>
@@ -95,7 +96,7 @@ internal sealed class SessionAttribution
     {
         var writers = _edits.WritersOf(generation.Changed);
         var onlyOthers = writers.Where(w => IsOnlyLiveOthers(w.Value, session)).Select(w => w.Key).ToList();
-        // With no file that only other live sessions wrote, every error is this session's or everyone's.
+        // With no file that only other sessions wrote, every error is this session's or everyone's.
         if (errors.Count == 0 || onlyOthers.Count == 0)
             return null;
         var onlyThis = writers.Where(w => w.Value.All(s => _edits.IsOwnEdit(s, session))).Select(w => w.Key).ToList();

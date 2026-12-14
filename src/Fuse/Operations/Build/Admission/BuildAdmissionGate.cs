@@ -36,8 +36,11 @@ internal sealed class BuildAdmissionGate : IDisposable
         Reason = reason;
     }
 
+    /// <summary>Optional test override for <see cref="SlotsDirectory"/> so parallel tests never lock real machine build slots.</summary>
+    internal static string? SlotsDirectoryOverride { get; set; }
+
     /// <summary>The folder holding every machine-wide build slot lock file.</summary>
-    public static string SlotsDirectory => Path.Combine(LocalState.BaseDirectory, "build-slots");
+    public static string SlotsDirectory => SlotsDirectoryOverride ?? Path.Combine(LocalState.BaseDirectory, "build-slots");
 
     /// <summary>The budget the build runs under, computed when the slot was taken.</summary>
     public BuildProcessBudget Budget { get; }

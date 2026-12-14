@@ -38,7 +38,8 @@ internal sealed class FixtureRepo : IDisposable
         CopyDirectory(template, target);
         // project.assets.json and the generated nuget props hold absolute paths, so the copy is restored in place.
         // Every package is already in the local cache, so this is an offline no-op restore of a few seconds.
-        Run(target, "dotnet", "restore", FixtureTemplate.SolutionFile, "-nologo", "-v:q");
+        // Single-node restore without node reuse keeps parallel test runs from spawning dozens of orphaned MSBuild nodes.
+        Run(target, "dotnet", "restore", FixtureTemplate.SolutionFile, "-nologo", "-v:q", "-m:1", "-nr:false");
         return new FixtureRepo(target);
     }
 
@@ -120,10 +121,13 @@ internal sealed class FixtureRepo : IDisposable
         return path;
     }
 
-    /// <summary>The <c>fuse-tests</c> folder every fixture lives under, with a global.json that selects the SDK for all of them.</summary>
+    /// <summary>The folder every fixture of this test process lives under, named for the process so parallel test processes never share machine-global fixture state.</summary>
+    internal static string TestRootDirectory => TestsRoot.Value;
+
+    /// <summary>The per-process <c>fuse-tests</c> folder, with a global.json that selects the SDK for all of them.</summary>
     private static string CreateTestsRoot()
     {
-        var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "fuse-tests");
+        var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "fuse-tests-" + Environment.ProcessId);
         Directory.CreateDirectory(root);
         var globalJson = System.IO.Path.Combine(root, "global.json");
         var content = "{ " + SdkSelection + " }\n";

@@ -20,8 +20,8 @@ namespace Fuse.Check.Pipeline;
 ///     Reports the errors the working tree has that HEAD does not, in the targets and in every file a declaration change
 ///     can reach, including files in dependent projects. It composes the steps below in order and records each as a
 ///     <see cref="Phase"/>. It is safe to call concurrently: each call pins a <see cref="Generation"/> and holds a
-///     <see cref="CheckContext"/> of its own, and the engine still calls it one request at a time behind its request
-///     lock in this wave.
+///     <see cref="CheckContext"/> of its own, and the engine calls it from its scheduler reader pool, so several
+///     checks run at once.
 /// </summary>
 /// <remarks>
 ///     The check grows only as far as the change requires:

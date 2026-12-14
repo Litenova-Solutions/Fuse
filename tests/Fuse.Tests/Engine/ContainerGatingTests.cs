@@ -87,14 +87,4 @@ public class ContainerGatingTests
         await planner.PlanAsync(new TestScope.Affected(), PhaseTimes.None, TestContext.Current.CancellationToken);
         Assert.Equal(2, probes);
     }
-
-    /// <summary>A clock the test moves past the probe's expiry.</summary>
-    private sealed class FakeTimeProvider : TimeProvider
-    {
-        private DateTimeOffset _now = new(2026, 10, 29, 0, 0, 0, TimeSpan.Zero);
-
-        public override DateTimeOffset GetUtcNow() => _now;
-
-        public void Advance(TimeSpan span) => _now += span;
-    }
 }

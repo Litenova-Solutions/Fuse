@@ -1,6 +1,6 @@
 # Fuse: contributor and agent guide
 
-Fuse is one .NET tool (`fuse`) that keeps a warm Roslyn compilation of a repository and gives coding agents the errors their edits introduced, affected-test runs, and compact build output, through agent hooks and a three-tool MCP server. [README.md](README.md) describes the product, [site/docs/index.html](site/docs/index.html) indexes the documentation, and [site/docs/how-it-works.html](site/docs/how-it-works.html) describes how it works.
+Fuse is one .NET tool (`fuse`) that keeps a warm Roslyn compilation of a repository and gives coding agents the errors their edits introduced, affected-test runs, and compact build output, through agent hooks and a twelve-tool MCP server. [README.md](README.md) describes the product, [site/docs/index.html](site/docs/index.html) indexes the documentation, and [site/docs/how-it-works.html](site/docs/how-it-works.html) describes how it works.
 
 ## Layout
 
@@ -11,7 +11,7 @@ Fuse is one .NET tool (`fuse`) that keeps a warm Roslyn compilation of a reposit
   - `Client/`: finds, starts and calls the engine (`IEngineTransport`).
   - `Protocol/`: the pipe's request and response records.
   - `Engine/`: the engine process: pipe server, request routing, scheduling, background work, mapping results to `Protocol`.
-  - `Check/`, `Testing/`, `Judge/`, `Inspection/`: the check algorithm, test selection, candidate judging, and graph and impact reports, in stage folders, with a `Model/` folder read first where there is one.
+  - `Check/`, `Testing/`, `Judge/`, `Inspection/`, `Navigation/`, `Refactor/`: the check algorithm, test selection, candidate judging, graph and impact reports, syntax-only outlining and reference lookup, and verified refactoring and auto-fix plans, in stage folders, with a `Model/` folder read first where there is one.
   - `Changes/`: which declarations differ between HEAD and the working tree.
   - `Workspace/`: the current and baseline Roslyn solutions.
   - `Repo/`, `Graph/`, `Dotnet/`: git and the working tree, MSBuild evaluation, child processes (`IProcessRunner`) and their output parsers.

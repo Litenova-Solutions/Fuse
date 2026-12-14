@@ -10,7 +10,14 @@ public class NonCSharpCheckTests
         await using var engine = await InProcessEngine.StartAsync();
         engine.Repo.Replace("Lib/Calc.cs", "a * b;", "a * b + 1;");
         engine.Repo.Write("notes/app.tsx", "export const x = 1;\n");
-        await Task.Delay(400, TestContext.Current.CancellationToken);
+
+        // Wait until a confirming sync folds the new file in as a non-source, instead of sleeping on trust
+        // that the watcher has reported it.
+        await WaitFor.WaitForAsync(async () =>
+        {
+            var generation = await engine.Workspace.SyncAndPinAsync([], TestContext.Current.CancellationToken, confirmWithDisk: true);
+            return generation.NonSources.Any(path => path.Relative == "notes/app.tsx");
+        }, TestContext.Current.CancellationToken);
 
         var report = await engine.CheckAllAsync();
 
@@ -24,7 +31,12 @@ public class NonCSharpCheckTests
     {
         await using var engine = await InProcessEngine.StartAsync();
         engine.Repo.Write("notes/app.tsx", "export const x = 1;\n");
-        await Task.Delay(400, TestContext.Current.CancellationToken);
+
+        await WaitFor.WaitForAsync(async () =>
+        {
+            var generation = await engine.Workspace.SyncAndPinAsync([], TestContext.Current.CancellationToken, confirmWithDisk: true);
+            return generation.NonSources.Any(path => path.Relative == "notes/app.tsx");
+        }, TestContext.Current.CancellationToken);
 
         var report = await engine.CheckAllAsync();
 
@@ -39,7 +51,14 @@ public class NonCSharpCheckTests
     {
         await using var engine = await InProcessEngine.StartAsync();
         engine.Repo.Write("Lib/obj/gen.ts", "export const x = 1;\n");
-        await Task.Delay(400, TestContext.Current.CancellationToken);
+
+        // A confirming sync folds the disk state in; the ignored path enters neither changed set it publishes.
+        await WaitFor.WaitForAsync(async () =>
+        {
+            var generation = await engine.Workspace.SyncAndPinAsync([], TestContext.Current.CancellationToken, confirmWithDisk: true);
+            return generation.NonSources.All(path => path.Relative != "Lib/obj/gen.ts")
+                && generation.Changed.All(path => path.Relative != "Lib/obj/gen.ts");
+        }, TestContext.Current.CancellationToken);
 
         var report = await engine.CheckAllAsync();
 

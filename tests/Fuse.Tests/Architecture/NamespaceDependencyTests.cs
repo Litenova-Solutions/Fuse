@@ -181,6 +181,57 @@ public class NamespaceDependencyTests
         Assert.True(cycles.Count == 0, string.Join('\n', cycles));
     }
 
+    [Fact]
+    public void Every_folder_holds_at_most_ten_source_files()
+    {
+        var code = Code.Value;
+        var overCap = code.Files
+            .GroupBy(f => f.Path.Contains('/') ? f.Path[..f.Path.LastIndexOf('/')] : "", StringComparer.Ordinal)
+            .Select(g => (Folder: g.Key, Count: g.Count()))
+            .Where(x => x.Count > 10)
+            .OrderBy(x => x.Folder, StringComparer.Ordinal)
+            .Select(x => $"{x.Folder}: has {x.Count} .cs files (limit is 10; split into stage subfolders)")
+            .ToList();
+        Assert.True(overCap.Count == 0, string.Join('\n', overCap));
+    }
+
+    [Fact]
+    public void Every_source_file_declares_one_top_level_type()
+    {
+        var code = Code.Value;
+        var bad = code.Files
+            .Where(f => f.TopLevelTypeCount != 1)
+            .OrderBy(f => f.Path, StringComparer.Ordinal)
+            .Select(f => $"{f.Path}: declares {f.TopLevelTypeCount} top-level type(s) (rule is 1 top-level type per file plus private helpers)")
+            .ToList();
+        Assert.True(bad.Count == 0, string.Join('\n', bad));
+    }
+
+    [Fact]
+    public void No_client_namespace_loads_engine_assemblies_or_spawns_unapproved_processes()
+    {
+        var code = Code.Value;
+        var violations = new List<string>();
+        foreach (var file in code.Files.OrderBy(f => f.Path, StringComparer.Ordinal))
+        {
+            if (RowOf(file.Namespace) is not { } row || !ClientSide.Contains(row))
+                continue;
+            foreach (var call in file.ForbiddenClientCalls)
+            {
+                if (call == "Process.Start"
+                    && (row is "Fuse.Dotnet" or "Fuse.Client"
+                        || string.Equals(file.Path, "src/Fuse/Repo/Git/GitBlobReader.cs", StringComparison.Ordinal)))
+                {
+                    continue;
+                }
+
+                violations.Add($"{file.Path} ({file.Namespace}): forbidden client call '{call}'");
+            }
+        }
+
+        Assert.True(violations.Count == 0, string.Join('\n', violations));
+    }
+
     /// <summary>The row a namespace belongs to: the longest row that equals it or encloses it, or null when none does.</summary>
     private static string? RowOf(string name)
     {
@@ -228,10 +279,12 @@ public class NamespaceDependencyTests
         return seen;
     }
 
-    /// <summary>One source file: its repository-relative path, the namespace it declares, and what it uses.</summary>
+    /// <summary>One source file: its repository-relative path, the namespace it declares, what it uses, its top-level type count, and any guarded client calls.</summary>
     /// <param name="Namespace">The namespace on the file's <c>namespace</c> line.</param>
     /// <param name="Uses">The Fuse namespaces it uses, plus <c>Microsoft.CodeAnalysis</c> and <c>Microsoft.Build</c>.</param>
-    private sealed record SourceFile(string Path, string Namespace, IReadOnlySet<string> Uses);
+    /// <param name="TopLevelTypeCount">Number of top-level type or delegate declarations in the file.</param>
+    /// <param name="ForbiddenClientCalls">Sensitive reflection or process-launch calls observed syntactically.</param>
+    private sealed record SourceFile(string Path, string Namespace, IReadOnlySet<string> Uses, int TopLevelTypeCount, IReadOnlyList<string> ForbiddenClientCalls);
 
     /// <summary>Every source file under <c>src/Fuse</c>, and every use between namespaces with the first file that makes it.</summary>
     private sealed class Scan
@@ -276,7 +329,9 @@ public class NamespaceDependencyTests
                 var uses = QualifiedNames(root).Select(n => Owner(n, known)).OfType<string>()
                     .Concat(EnclosingNamespaceUses(root, name, declared))
                     .ToHashSet(StringComparer.Ordinal);
-                files.Add(new SourceFile(path, name, uses));
+                var typeCount = TopLevelTypes(root).Count();
+                var sensitiveCalls = SensitiveClientCalls(root);
+                files.Add(new SourceFile(path, name, uses, typeCount, sensitiveCalls));
             }
 
             return new Scan(files);
@@ -359,9 +414,41 @@ public class NamespaceDependencyTests
             }
         }
 
+        private static IReadOnlyList<string> SensitiveClientCalls(CompilationUnitSyntax root)
+        {
+            var found = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var invocation in root.DescendantNodes().OfType<InvocationExpressionSyntax>())
+            {
+                if (invocation.Expression is not MemberAccessExpressionSyntax access)
+                    continue;
+                var receiver = access.Expression.ToString();
+                var method = access.Name.Identifier.ValueText;
+                if ((receiver == "Assembly" || receiver.EndsWith(".Assembly", StringComparison.Ordinal))
+                    && method.StartsWith("Load", StringComparison.Ordinal))
+                {
+                    found.Add($"Assembly.{method}");
+                }
+                else if ((receiver == "Type" || receiver.EndsWith(".Type", StringComparison.Ordinal))
+                    && method == "GetType"
+                    && (invocation.ArgumentList.ToString().Contains(Roslyn, StringComparison.Ordinal)
+                        || invocation.ArgumentList.ToString().Contains(MsBuild, StringComparison.Ordinal)))
+                {
+                    found.Add("Type.GetType(Roslyn/MSBuild)");
+                }
+                else if ((receiver == "Process" || receiver.EndsWith(".Process", StringComparison.Ordinal))
+                    && method == "Start")
+                {
+                    found.Add("Process.Start");
+                }
+            }
+
+            return [.. found.Order(StringComparer.Ordinal)];
+        }
+
         /// <summary>
         ///     The namespace a dotted name belongs to: the longest known Fuse namespace it starts with, or Roslyn or MSBuild.
-        ///     Null for any other name.
+        ///     For an unknown dotted <c>Fuse.*</c> name, returns its two-segment prefix so the uses test fails instead of
+        ///     falling back silently to the unrestricted <c>Fuse</c> row. Null for any other name.
         /// </summary>
         private static string? Owner(string dotted, HashSet<string> known)
         {
@@ -371,13 +458,18 @@ public class NamespaceDependencyTests
                     return library;
             }
 
-            if (dotted != "Fuse" && !dotted.StartsWith("Fuse.", StringComparison.Ordinal))
+            if (dotted == "Fuse")
+                return "Fuse";
+            if (!dotted.StartsWith("Fuse.", StringComparison.Ordinal))
                 return null;
-            for (var candidate = dotted; ; candidate = candidate[..candidate.LastIndexOf('.')])
+            for (var candidate = dotted; candidate.Contains('.'); candidate = candidate[..candidate.LastIndexOf('.')])
             {
-                if (known.Contains(candidate) || !candidate.Contains('.'))
+                if (known.Contains(candidate))
                     return candidate;
             }
+
+            var secondDot = dotted.IndexOf('.', "Fuse.".Length);
+            return secondDot > 0 ? dotted[..secondDot] : dotted;
         }
 
         private static bool IsRightOfDot(SimpleNameSyntax name) =>

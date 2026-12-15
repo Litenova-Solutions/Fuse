@@ -20,12 +20,12 @@
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="The Fuse icon and name above the text: Faster .NET build and test loop for AI coding agents. Checks each edit 3.4x to 16.9x faster than dotnet build. dotnet tool install -g Fuse.">
+<meta property="og:image:alt" content="The Fuse icon and name above the text: Faster full-stack build and test loop for AI coding agents. Checks .NET edits 2.9x to 25.6x faster than dotnet build, plus TypeScript, Svelte and API contracts. dotnet tool install -g Fuse.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Fuse FAQ: .NET Build and Test for AI Coding Agents">
 <meta name="twitter:description" content="Answers to common questions about Fuse: what it costs, how it differs from dotnet build, dotnet watch and language servers, and which AI agents it supports.">
 <meta name="twitter:image" content="https://fuse.codes/assets/og.png">
-<meta name="twitter:image:alt" content="The Fuse icon and name above the text: Faster .NET build and test loop for AI coding agents. Checks each edit 3.4x to 16.9x faster than dotnet build. dotnet tool install -g Fuse.">
+<meta name="twitter:image:alt" content="The Fuse icon and name above the text: Faster full-stack build and test loop for AI coding agents. Checks .NET edits 2.9x to 25.6x faster than dotnet build, plus TypeScript, Svelte and API contracts. dotnet tool install -g Fuse.">
 <link rel="icon" href="../assets/favicon.png" type="image/png" sizes="48x48">
 <link rel="icon" href="../assets/fuse-icon.svg" type="image/svg+xml" sizes="any">
 <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
@@ -100,7 +100,7 @@
           "name": "What is Fuse?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Fuse is a .NET tool that makes dotnet build and dotnet test faster for AI coding agents. It keeps your solution loaded in the background, reports only the compiler errors an edit introduced, runs only the tests the edit affects, and prints only the errors of a build."
+            "text": "Fuse is a full-stack verification and swarm tool for AI coding agents across .NET, TypeScript and Svelte repositories. It keeps your C# solution and frontend packages warm in the background, reports only the errors an edit introduced, checks cross-stack API contracts, runs only the affected tests, and plans, verifies and lands parallel agent waves."
           }
         },
         {
@@ -108,7 +108,7 @@
           "name": "Why does Fuse exist?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Agents check their work by running dotnet build and dotnet test, often dozens of times in one task. Each run is slow, lists errors the edit introduced next to errors that were already there, and prints far more than the agent needs. When several subagents build at once, the builds also use a lot of memory and fail on files another build has locked. Fuse removes that wait. On the benchmark repositories, a check took 0.25 to 5.32 seconds at the median, where dotnet build took 2.28 to 37.4 seconds. fuse test was 1.2x to 2.4x faster than dotnet test on 3 of the 4 repositories, and about tied on NodaTime (59.9 s against 61.5 s) (Benchmarks). All agents in a repository share one Fuse process, so their builds take turns."
+            "text": "Agents check their work by running full builds, type-checks, linters and test suites, often dozens of times in one task. Each run is slow, lists errors the edit introduced next to errors that were already there, and prints far more than the agent needs. When several subagents build at once, the builds also use a lot of memory and fail on files another build has locked. Fuse removes that wait. On the .NET benchmark repositories, a check took 0.20 to 4.27 seconds at the median, where dotnet build took 2.13 to 29.6 seconds. fuse test was 1.4x to 2.4x faster than dotnet test on 3 of the 4 repositories, and 1.2x slower on NodaTime (59.4 s against 48.5 s) (Benchmarks). All agents in a repository share one Fuse process, so their builds take turns."
           }
         },
         {
@@ -124,7 +124,7 @@
           "name": "What does Fuse cost?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "It costs mainly memory. Fuse keeps the loaded projects in memory until it has been idle for 30 minutes. That took 338 MB to 698 MB once idle in the benchmarks, and up to 1,074 MB while it checked. A machine with more memory uses more. All git worktrees of a repository share one engine. The first edit that affects other projects has to load them, which took up to 84.8 s on Jellyfin. Agents in one repository have their checks answered at the same time. What Fuse costs lists every cost."
+            "text": "It costs mainly memory. Fuse keeps the loaded projects in memory until it has been idle for 30 minutes. That took 333 MB to 613 MB once idle in the benchmarks, and up to 991 MB while it checked. A machine with more memory uses more. All git worktrees of a repository share one engine. The first edit that affects other projects has to load them, which took up to 60.6 s on Jellyfin. Agents in one repository have their checks answered at the same time. What Fuse costs lists every cost."
           }
         },
         {
@@ -148,7 +148,7 @@
           "name": "Does Fuse send my code or data anywhere?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "No. Everything runs locally: Fuse has no telemetry and makes no network calls of its own. It never edits your code except when you explicitly run fuse refactor --apply. The only files it writes in your repository are the hook settings and the .gitignore line from fuse init, plus, with fuse init --instructions, its section in AGENTS.md and the other instruction files your agents read. Commands Fuse runs for you, such as dotnet build, act as they normally would."
+            "text": "No. Everything runs locally: Fuse has no telemetry and makes no network calls of its own. It never edits your working tree except when you explicitly run fuse refactor --apply, fuse fix --apply, fuse gate --autofix or fuse swarm land --apply. The only files it writes in your repository are the hook settings and the .gitignore line from fuse init, plus, with fuse init --instructions, its section in AGENTS.md and the other instruction files your agents read. Commands Fuse runs for you, such as dotnet build, act as they normally would."
           }
         },
         {
@@ -293,17 +293,17 @@
     <h2 id="about-fuse">About Fuse <a class="anchor" href="#about-fuse" aria-label="Link to this section">#</a></h2>
 
     <h3 id="what-is-fuse">What is Fuse? <a class="anchor" href="#what-is-fuse" aria-label="Link to this section">#</a></h3>
-    <p>Fuse is a .NET tool that makes <code>dotnet build</code> and <code>dotnet test</code> faster for AI coding agents. It keeps your solution loaded in the background, reports only the compiler errors an edit introduced, runs only the tests the edit affects, and prints only the errors of a build.</p>
+    <p>Fuse is a full-stack verification and swarm tool for AI coding agents across .NET, TypeScript and Svelte repositories. It keeps your C# solution and frontend packages warm in the background, reports only the errors an edit introduced, checks cross-stack API contracts, runs only the affected tests, and plans, verifies and lands parallel agent waves.</p>
 
     <h3 id="why-does-fuse-exist">Why does Fuse exist? <a class="anchor" href="#why-does-fuse-exist" aria-label="Link to this section">#</a></h3>
-    <p>Agents check their work by running <code>dotnet build</code> and <code>dotnet test</code>, often dozens of times in one task. Each run is slow, lists errors the edit introduced next to errors that were already there, and prints far more than the agent needs. When several subagents build at once, the builds also use a lot of memory and fail on files another build has locked.</p>
-    <p>Fuse removes that wait. On the benchmark repositories, a check took 0.25 to 5.32 seconds at the median, where <code>dotnet build</code> took 2.28 to 37.4 seconds. <code>fuse test</code> was 1.2x to 2.4x faster than <code>dotnet test</code> on 3 of the 4 repositories, and about tied on NodaTime (59.9 s against 61.5 s) (<a href="benchmarks">Benchmarks</a>). All agents in a repository share one Fuse process, so their builds take turns.</p>
+    <p>Agents check their work by running full builds, type-checks, linters and test suites, often dozens of times in one task. Each run is slow, lists errors the edit introduced next to errors that were already there, and prints far more than the agent needs. When several subagents build at once, the builds also use a lot of memory and fail on files another build has locked.</p>
+    <p>Fuse removes that wait. On the .NET benchmark repositories, a check took 0.20 to 4.27 seconds at the median, where <code>dotnet build</code> took 2.13 to 29.6 seconds. <code>fuse test</code> was 1.4x to 2.4x faster than <code>dotnet test</code> on 3 of the 4 repositories, and 1.2x slower on NodaTime (59.4 s against 48.5 s) (<a href="benchmarks">Benchmarks</a>). All agents in a repository share one Fuse process, so their builds take turns.</p>
 
     <h3 id="is-fuse-for-people-or-for-agents">Is Fuse for people or for agents? <a class="anchor" href="#is-fuse-for-people-or-for-agents" aria-label="Link to this section">#</a></h3>
     <p>Fuse is for agents. The hooks run Fuse without the agent asking for it, and the output holds only what an agent needs to act on. You run <code>fuse init</code> once, and you can use the commands to try Fuse or to see what the agent gets. For your own editing, your IDE is the better tool.</p>
 
     <h3 id="what-does-fuse-cost">What does Fuse cost? <a class="anchor" href="#what-does-fuse-cost" aria-label="Link to this section">#</a></h3>
-    <p>It costs mainly memory. Fuse keeps the loaded projects in memory until it has been idle for 30 minutes. That took 338 MB to 698 MB once idle in the <a href="benchmarks">benchmarks</a>, and up to 1,074 MB while it checked. A machine with more memory uses more. All git worktrees of a repository share one engine. The first edit that affects other projects has to load them, which took up to 84.8 s on Jellyfin. Agents in one repository have their checks answered at the same time. <a href="./#what-fuse-costs">What Fuse costs</a> lists every cost.</p>
+    <p>It costs mainly memory. Fuse keeps the loaded projects in memory until it has been idle for 30 minutes. That took 333 MB to 613 MB once idle in the <a href="benchmarks">benchmarks</a>, and up to 991 MB while it checked. A machine with more memory uses more. All git worktrees of a repository share one engine. The first edit that affects other projects has to load them, which took up to 60.6 s on Jellyfin. Agents in one repository have their checks answered at the same time. <a href="./#what-fuse-costs">What Fuse costs</a> lists every cost.</p>
 
     <h3 id="which-harnesses-does-fuse-support">Which harnesses does Fuse support? <a class="anchor" href="#which-harnesses-does-fuse-support" aria-label="Link to this section">#</a></h3>
     <p>Fuse supports Claude Code, Cursor, Gemini CLI, Codex, GitHub Copilot CLI, OpenCode and Muse Code through hooks. VS Code agent mode and any other MCP host reach it through <code>fuse mcp</code>. Claude Code, OpenCode and Muse Code are tested end to end. Each of the others follows its harness's documented hook format and is covered by payload tests. <a href="harnesses">Connect your agent</a> lists what <code>fuse init</code> writes for each one.</p>
@@ -312,7 +312,7 @@
     <p>No. Run <code>fuse init</code> once in the repository, and it writes the hook settings for each harness it finds. <code>fuse init</code> is the only required setup; a repository-root <code>.fuseignore</code> file is optional and only excludes paths. <code>FUSE_SESSION</code> names a caller's session, and an orchestrator sets <code>FUSE_SESSION=judge</code> for its final check after the workers finish. It needs the .NET 10 SDK and restored projects. If a restore is missing, it says so and names the <code>dotnet restore</code> command to run.</p>
 
     <h3 id="does-fuse-send-my-code-or-data-anywhere">Does Fuse send my code or data anywhere? <a class="anchor" href="#does-fuse-send-my-code-or-data-anywhere" aria-label="Link to this section">#</a></h3>
-    <p>No. Everything runs locally: Fuse has no telemetry and makes no network calls of its own. It never edits your code except when you explicitly run <code>fuse refactor --apply</code>. The only files it writes in your repository are the hook settings and the <code>.gitignore</code> line from <code>fuse init</code>, plus, with <code>fuse init --instructions</code>, its section in <code>AGENTS.md</code> and the other instruction files your agents read. Commands Fuse runs for you, such as <code>dotnet build</code>, act as they normally would.</p>
+    <p>No. Everything runs locally: Fuse has no telemetry and makes no network calls of its own. It never edits your working tree except when you explicitly run <code>fuse refactor --apply</code>, <code>fuse fix --apply</code>, <code>fuse gate --autofix</code> or <code>fuse swarm land --apply</code>. The only files it writes in your repository are the hook settings and the <code>.gitignore</code> line from <code>fuse init</code>, plus, with <code>fuse init --instructions</code>, its section in <code>AGENTS.md</code> and the other instruction files your agents read. Commands Fuse runs for you, such as <code>dotnet build</code>, act as they normally would.</p>
 
     <h3 id="which-platforms-does-fuse-run-on">Which platforms does Fuse run on? <a class="anchor" href="#which-platforms-does-fuse-run-on" aria-label="Link to this section">#</a></h3>
     <p>Fuse runs on Windows, Linux and macOS, with the .NET 10 SDK. CI builds and tests Fuse on all three. The <a href="benchmarks">benchmarks</a> come from GitHub Actions windows-latest runners.</p>

@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Fuse: Faster .NET and TypeScript Build and Test Loop for AI Coding Agents</title>
-<meta name="description" content="Fuse speeds up dotnet build and dotnet test for AI coding agents: it checks each edit 3.4x to 16.9x faster than dotnet build and runs only the affected tests, and checks TypeScript and Svelte files too.">
+<title>Fuse: Faster Full-Stack Build and Test Loop for AI Coding Agents</title>
+<meta name="description" content="Fuse keeps .NET, TypeScript and Svelte repositories warm for AI coding agents: it reports only introduced errors 2.9x to 25.6x faster than dotnet build, checks cross-stack OpenAPI contracts, runs affected tests, and plans and lands parallel agent swarms.">
 <link rel="canonical" href="https://fuse.codes/">
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
 <meta name="author" content="Litenova Solutions">
@@ -13,26 +13,26 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Fuse">
 <meta property="og:locale" content="en_US">
-<meta property="og:title" content="Fuse: Faster .NET and TypeScript Build and Test Loop for AI Coding Agents">
-<meta property="og:description" content="Fuse speeds up dotnet build and dotnet test for AI coding agents: it checks each edit 3.4x to 16.9x faster than dotnet build and runs only the affected tests, and checks TypeScript and Svelte files too.">
+<meta property="og:title" content="Fuse: Faster Full-Stack Build and Test Loop for AI Coding Agents">
+<meta property="og:description" content="Fuse keeps .NET, TypeScript and Svelte repositories warm for AI coding agents: it reports only introduced errors 2.9x to 25.6x faster than dotnet build, checks cross-stack OpenAPI contracts, runs affected tests, and plans and lands parallel agent swarms.">
 <meta property="og:url" content="https://fuse.codes/">
 <meta property="og:image" content="https://fuse.codes/assets/og.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="The Fuse icon and name above the text: Faster .NET and TypeScript build and test loop for AI coding agents. Checks each edit 3.4x to 16.9x faster than dotnet build. dotnet tool install -g Fuse.">
+<meta property="og:image:alt" content="The Fuse icon and name above the text: Faster full-stack build and test loop for AI coding agents. Checks .NET edits 2.9x to 25.6x faster than dotnet build, plus TypeScript, Svelte and API contracts. dotnet tool install -g Fuse.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Fuse: Faster .NET and TypeScript Build and Test Loop for AI Coding Agents">
-<meta name="twitter:description" content="Fuse speeds up dotnet build and dotnet test for AI coding agents: it checks each edit 3.4x to 16.9x faster than dotnet build and runs only the affected tests, and checks TypeScript and Svelte files too.">
+<meta name="twitter:title" content="Fuse: Faster Full-Stack Build and Test Loop for AI Coding Agents">
+<meta name="twitter:description" content="Fuse keeps .NET, TypeScript and Svelte repositories warm for AI coding agents: it reports only introduced errors 2.9x to 25.6x faster than dotnet build, checks cross-stack OpenAPI contracts, runs affected tests, and plans and lands parallel agent swarms.">
 <meta name="twitter:image" content="https://fuse.codes/assets/og.png">
-<meta name="twitter:image:alt" content="The Fuse icon and name above the text: Faster .NET and TypeScript build and test loop for AI coding agents. Checks each edit 3.4x to 16.9x faster than dotnet build. dotnet tool install -g Fuse.">
+<meta name="twitter:image:alt" content="The Fuse icon and name above the text: Faster full-stack build and test loop for AI coding agents. Checks .NET edits 2.9x to 25.6x faster than dotnet build, plus TypeScript, Svelte and API contracts. dotnet tool install -g Fuse.">
 <link rel="icon" href="assets/favicon.png" type="image/png" sizes="48x48">
 <link rel="icon" href="assets/fuse-icon.svg" type="image/svg+xml" sizes="any">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <link rel="sitemap" type="application/xml" href="sitemap.xml">
 <link rel="alternate" type="text/plain" title="llms.txt" href="/llms.txt">
 <link rel="stylesheet" href="assets/style.css">
-<noscript><style>.cmd button { display: none; }</style></noscript>
+<noscript><style>.cmd button, .tablist-wrap { display: none; } [role="tabpanel"][hidden] { display: block !important; content-visibility: visible !important; } [role="tabpanel"] + [role="tabpanel"] .tabpanel-body { margin-top: 2.2rem; }</style></noscript>
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -49,7 +49,7 @@
       "@id": "https://fuse.codes/#website",
       "url": "https://fuse.codes/",
       "name": "Fuse",
-      "description": "Faster .NET and TypeScript build and test loop for AI coding agents.",
+      "description": "Faster full-stack build and test loop for AI coding agents.",
       "inLanguage": "en",
       "publisher": { "@id": "https://fuse.codes/#publisher" }
     },
@@ -57,7 +57,8 @@
       "@type": "WebPage",
       "@id": "https://fuse.codes/#webpage",
       "url": "https://fuse.codes/",
-      "name": "Fuse: faster .NET build and test loop for AI coding agents",
+      "name": "Fuse: Faster Full-Stack Build and Test Loop for AI Coding Agents",
+      "description": "Fuse keeps .NET, TypeScript and Svelte repositories warm for AI coding agents: it reports only introduced errors 2.9x to 25.6x faster than dotnet build, checks cross-stack OpenAPI contracts, runs affected tests, and plans and lands parallel agent swarms.",
       "isPartOf": { "@id": "https://fuse.codes/#website" },
       "about": { "@id": "https://fuse.codes/#software" },
       "primaryImageOfPage": {
@@ -74,14 +75,14 @@
       "@id": "https://fuse.codes/#software",
       "name": "Fuse",
       "url": "https://fuse.codes/",
-      "description": "Fuse makes dotnet build and dotnet test faster for AI coding agents. It keeps the solution loaded, reports the compiler errors each edit caused 3.4x to 16.9x faster than dotnet build, and runs only the affected tests, checks TypeScript and Svelte files, and plans, verifies and lands parallel agent waves.",
+      "description": "Fuse keeps .NET, TypeScript and Svelte repositories warm for AI coding agents: it reports only introduced errors 2.9x to 25.6x faster than dotnet build, checks cross-stack OpenAPI contracts, runs affected tests, and plans and lands parallel agent swarms.",
       "applicationCategory": "DeveloperApplication",
-      "applicationSubCategory": ".NET developer tool",
+      "applicationSubCategory": "Full-stack developer tool",
       "softwareVersion": "8.0.0",
       "releaseNotes": "https://fuse.codes/docs/changelog#v8-0-0",
       "installUrl": "https://www.nuget.org/packages/Fuse",
       "operatingSystem": "Windows, Linux, macOS",
-      "softwareRequirements": ".NET 10 SDK",
+      "softwareRequirements": ".NET 10 SDK; Node.js 20 or later when checking TypeScript or Svelte code",
       "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
       "license": "https://www.apache.org/licenses/LICENSE-2.0",
       "downloadUrl": "https://www.nuget.org/packages/Fuse",
@@ -91,14 +92,14 @@
         "https://www.nuget.org/packages/Fuse"
       ],
       "featureList": [
-        "Reports the compiler errors an edit introduced, including breaks in dependent projects",
-        "Runs only the tests a change can reach and prints only failures",
-        "Outlines C# and TypeScript and Svelte files, finds every reference to a symbol, and refactors code only after the result compiles",
-        "Shares one engine across a repository's git worktrees, with a separate working-tree view for each, and makes their builds take turns",
-        "Gives judges and workers plan, swarm verify and swarm land alongside gate, judge, graph, impact, session guard, session list, watch, batch and slim commands",
-        "Runs through hooks in Claude Code, Cursor, Gemini CLI, Codex, GitHub Copilot CLI, OpenCode and Muse Code",
-        "Serves the same operations plus navigation, refactoring, planning and swarm landing as 12 MCP tools, 6 read-only and 6 mutating, for MCP hosts that run no hooks",
-        "Runs locally with no telemetry"
+        "Reports only the errors an edit introduced since HEAD across C#, TypeScript, Svelte 5, SvelteKit and flat-config ESLint",
+        "Indexes cross-stack contracts between ASP.NET Core endpoints, committed OpenAPI documents and generated TypeScript clients",
+        "Runs only affected .NET and Vitest tests and prints only failures",
+        "Outlines C#, TypeScript and Svelte files, finds symbol references, and applies refactorings and auto-fixes only after verification",
+        "Compiles conflict-free multi-agent plans, manages isolated worktree slots, verifies waves in memory, and lands verified slices",
+        "Shares one warm engine across up to 256 parallel workers and git worktrees under machine-wide memory and build containment",
+        "Connects automatically via hooks in Claude Code, Cursor, Gemini CLI, Codex, GitHub Copilot CLI, OpenCode and Muse Code, or via 12 MCP tools",
+        "Runs locally with zero configuration and no telemetry"
       ],
       "author": { "@id": "https://fuse.codes/#publisher" },
       "publisher": { "@id": "https://fuse.codes/#publisher" }
@@ -108,7 +109,7 @@
       "@id": "https://fuse.codes/#source",
       "name": "Fuse",
       "codeRepository": "https://github.com/Litenova-Solutions/Fuse",
-      "programmingLanguage": "C#",
+      "programmingLanguage": ["C#", "TypeScript", "JavaScript"],
       "license": "https://www.apache.org/licenses/LICENSE-2.0",
       "author": { "@id": "https://fuse.codes/#publisher" },
       "targetProduct": { "@id": "https://fuse.codes/#software" }
@@ -131,123 +132,228 @@
 
   <main id="main" tabindex="-1">
     <section class="hero">
-      <a class="release" href="docs/changelog#v8-0-0"><b>v8.0.0</b>Latest release: see what changed</a>
-      <h1>Faster .NET and TypeScript Build and Test Loop for AI Coding Agents</h1>
-      <ul class="tags" aria-label="Requirements and license">
-        <li>.NET 10 SDK</li><li>C# and TypeScript</li><li>Open Source</li><li>Apache-2.0</li><li>Runs Locally</li>
+      <a class="release" href="docs/changelog#v8-0-0"><b>v8.0.0</b><span>TypeScript and Svelte, contracts and swarms</span></a>
+      <h1>Faster Full-Stack Build and Test Loop for AI Coding Agents</h1>
+      <ul class="tags" role="list" aria-label="Supported stack and license">
+        <li>C# and .NET</li><li>TypeScript and Svelte</li><li>Cross-Stack Contracts</li><li>Apache-2.0</li><li>Runs Locally</li>
       </ul>
-      <p>After every change, AI agents wait for <code>dotnet build</code> and <code>dotnet test</code>. Fuse keeps your solution loaded in memory, checks each edit <b>3.4x&nbsp;to&nbsp;16.9x faster</b> and runs only the affected tests, and checks TypeScript and Svelte files too. Version 8 also indexes cross-stack contracts between .NET endpoints and generated clients, and plans, verifies and lands parallel agent waves with <code>fuse plan</code> and <code>fuse swarm verify</code> and <code>land</code>.</p>
+      <p>Fuse keeps your .NET projects and TypeScript or Svelte packages warm in one background engine. After every edit, it reports <b>only the errors that edit introduced</b>, checks API contracts across your stack, and runs only the affected tests.</p>
       <div class="install">
         <p class="label">Install the tool:</p>
         <div class="cmd"><span><span class="dim">$ </span>dotnet tool install -g Fuse</span><button type="button" data-copy="dotnet tool install -g Fuse" aria-label="Copy dotnet tool install -g Fuse">Copy</button></div>
         <p class="label">In your repository:</p>
         <div class="cmd"><span><span class="dim">$ </span>fuse init</span><button type="button" data-copy="fuse init" aria-label="Copy fuse init">Copy</button></div>
-        <p class="label">New to Fuse? <a href="docs/getting-started">Getting started</a> shows what Fuse reports.</p>
+        <p class="install-note">Requires the .NET 10 SDK, plus Node.js 20+ when checking frontend code. <a href="docs/getting-started">Getting started</a> shows what Fuse reports.</p>
       </div>
     </section>
 
-    <section class="section" aria-labelledby="agents-heading">
+    <section class="section">
       <div class="section-head">
         <p class="kicker">What the Agent Sees</p>
         <h2 id="agents-heading">Only the Errors to Fix</h2>
-        <p>The agent renames <code>Calc.Add</code> in a library that 2 other projects call, then checks the edit.</p>
+        <p>Fuse subtracts every warning and error already present at <code>HEAD</code>, attributes breaks to the declaration or contract change that caused them, and prints nothing when an edit is clean.</p>
       </div>
-      <div class="race" id="race">
-        <div class="term" data-total="16.6">
-          <div class="term-bar"><span>With <code>dotnet build</code></span><span class="clock">16.6 s</span></div>
-          <pre><code><span class="ln prompt"><span class="dim">$ </span>dotnet build</span><span class="ln" data-at="0.57">  Determining projects to restore...</span><span class="ln" data-at="2.36">  All projects are up-to-date for restore.</span><span class="ln warn" data-at="6.27">/repo/Lib/Legacy.cs(12,9): warning CS0618: 'Calc.Sum()' is obsolete [/repo/Lib/Lib.csproj]</span><span class="ln" data-at="8.70">  Lib -&gt; /repo/Lib/bin/Debug/net10.0/Lib.dll</span><span class="ln err" data-at="13.4">/repo/App/Program.cs(3,30): error CS1061: 'Calc' does not contain a definition for 'Add' ... [/repo/App/App.csproj]</span><span class="ln err" data-at="14.5">/repo/Lib.Tests/CalcTests.cs(6,54): error CS1061: 'Calc' does not contain a definition for 'Add' ... [/repo/Lib.Tests/Lib.Tests.csproj]</span><span class="ln" data-at="16.6"> </span><span class="ln err" data-at="16.6">Build FAILED.</span><span class="ln" data-at="16.6"> </span><span class="ln warn" data-at="16.6">/repo/Lib/Legacy.cs(12,9): warning CS0618: 'Calc.Sum()' is obsolete [/repo/Lib/Lib.csproj]</span><span class="ln err" data-at="16.6">/repo/App/Program.cs(3,30): error CS1061: 'Calc' does not contain a definition for 'Add' ... [/repo/App/App.csproj]</span><span class="ln err" data-at="16.6">/repo/Lib.Tests/CalcTests.cs(6,54): error CS1061: 'Calc' does not contain a definition for 'Add' ... [/repo/Lib.Tests/Lib.Tests.csproj]</span><span class="ln" data-at="16.6">    1 Warning(s)</span><span class="ln" data-at="16.6">    2 Error(s)</span></code></pre>
+      <div class="tab-group" data-tabs>
+        <div class="tablist-wrap">
+          <div class="tablist" role="tablist" aria-label="Agent terminal comparisons">
+            <button type="button" role="tab" id="tab-demo-dotnet" aria-selected="true" tabindex="0">C# cross-project break</button>
+            <button type="button" role="tab" id="tab-demo-fullstack" aria-selected="false" tabindex="-1">Full-stack contract break</button>
+          </div>
         </div>
-        <div class="term fuse-term" data-total="0.98">
-          <div class="term-bar"><span>With <code>fuse check</code></span><span class="clock">0.98 s</span></div>
-          <pre><code><span class="ln prompt"><span class="dim">$ </span>fuse check</span><span class="ln" data-at="0.98">removed: public int Add(int a, int b) (2 error(s))</span><span class="ln err" data-at="0.98">App/Program.cs(3,30): error CS1061: 'Calc' does not contain a definition for 'Add' ...</span><span class="ln err" data-at="0.98">Lib.Tests/CalcTests.cs(6,54): error CS1061: 'Calc' does not contain a definition for 'Add' ...</span><span class="ln sum" data-at="0.98">fuse: 2 error(s) introduced in 2 file(s) (App, Lib.Tests); Lib declarations changed, 2 dependent project(s) checked; tree 9f2c41aa07b3 over 1 changed file(s)</span></code></pre>
-        </div>
-      </div>
-      <p class="race-note">Both terminals play at real speed, with the median times on Jellyfin, 40 projects: 0.98 s and 16.6 s. Fuse prints each error once, with the change that caused it, and prints nothing when the edit compiles. <button type="button" class="replay" hidden>Replay</button></p>
-    </section>
-    <section class="section" aria-labelledby="check-heading">
-      <div class="section-head">
-        <p class="kicker">After Every Edit</p>
-        <h2 id="check-heading">Up to 16.9x Faster Than <code>dotnet build</code></h2>
-        <p>The agent gets only the errors its edit caused, including breaks in other projects.</p>
-      </div>
-      <div class="repos">
-        <div class="repo">
-          <h3>Validation Library <span><a href="https://github.com/FluentValidation/FluentValidation">FluentValidation</a>, 4 projects</span></h3>
-          <div class="lane fuse"><code>fuse check</code><span class="track" aria-hidden="true"><span class="fill" style="width:11.0%"></span></span><span class="t">0.25 s</span><span class="range">0.10 to 12.9 s, mean 0.75 s</span></div>
-          <div class="lane"><code>dotnet build</code><span class="track" aria-hidden="true"><span class="fill" style="width:100%"></span></span><span class="t">2.28 s</span><span class="range">1.56 to 9.16 s, mean 2.99 s</span></div>
-          <p class="x"><b>9.0x</b> faster at the median</p>
-        </div>
-        <div class="repo">
-          <h3>Date and Time Library <span><a href="https://github.com/nodatime/nodatime">NodaTime</a>, 15 projects</span></h3>
-          <div class="lane fuse"><code>fuse check</code><span class="track" aria-hidden="true"><span class="fill" style="width:29.1%"></span></span><span class="t">1.15 s</span><span class="range">0.33 to 21.9 s, mean 2.59 s</span></div>
-          <div class="lane"><code>dotnet build</code><span class="track" aria-hidden="true"><span class="fill" style="width:100%"></span></span><span class="t">3.95 s</span><span class="range">2.20 to 12.5 s, mean 5.21 s</span></div>
-          <p class="x"><b>3.4x</b> faster at the median</p>
-        </div>
-        <div class="repo">
-          <h3>Media Server <span><a href="https://github.com/jellyfin/jellyfin">Jellyfin</a>, 40 projects</span></h3>
-          <div class="lane fuse"><code>fuse check</code><span class="track" aria-hidden="true"><span class="fill" style="width:5.9%"></span></span><span class="t">0.98 s</span><span class="range">0.16 to 84.8 s, mean 8.60 s</span></div>
-          <div class="lane"><code>dotnet build</code><span class="track" aria-hidden="true"><span class="fill" style="width:100%"></span></span><span class="t">16.6 s</span><span class="range">1.96 to 96.8 s, mean 21.8 s</span></div>
-          <p class="x"><b>16.9x</b> faster at the median</p>
-        </div>
-        <div class="repo">
-          <h3>Resilience Library <span><a href="https://github.com/App-vNext/Polly">Polly</a>, 15 projects</span></h3>
-          <div class="lane fuse"><code>fuse check</code><span class="track" aria-hidden="true"><span class="fill" style="width:14.2%"></span></span><span class="t">5.32 s</span><span class="range">1.74 to 52.8 s, mean 8.59 s</span></div>
-          <div class="lane"><code>dotnet build</code><span class="track" aria-hidden="true"><span class="fill" style="width:100%"></span></span><span class="t">37.4 s</span><span class="range">4.87 to 217.7 s, mean 54.7 s</span></div>
-          <p class="x"><b>7.0x</b> faster at the median</p>
+        <div class="tabpanels">
+          <div role="tabpanel" aria-labelledby="tab-demo-dotnet">
+            <div class="tabpanel-body">
+              <div class="race" id="race">
+                <div class="term" data-total="21.6">
+                  <div class="term-bar"><span>With <code>dotnet build</code></span><span class="clock">21.6 s</span></div>
+                  <pre><code><span class="ln prompt"><span class="dim">$ </span>dotnet build</span><span class="ln" data-at="0.74">  Determining projects to restore...</span><span class="ln" data-at="3.07">  All projects are up-to-date for restore.</span><span class="ln warn" data-at="8.16">/repo/Lib/Legacy.cs(12,9): warning CS0618: 'Calc.Sum()' is obsolete [/repo/Lib/Lib.csproj]</span><span class="ln" data-at="11.3">  Lib -&gt; /repo/Lib/bin/Debug/net10.0/Lib.dll</span><span class="ln err" data-at="17.4">/repo/App/Program.cs(3,30): error CS1061: 'Calc' does not contain a definition for 'Add' ... [/repo/App/App.csproj]</span><span class="ln err" data-at="18.9">/repo/Lib.Tests/CalcTests.cs(6,54): error CS1061: 'Calc' does not contain a definition for 'Add' ... [/repo/Lib.Tests/Lib.Tests.csproj]</span><span class="ln" data-at="21.6"> </span><span class="ln err" data-at="21.6">Build FAILED.</span><span class="ln" data-at="21.6"> </span><span class="ln warn" data-at="21.6">/repo/Lib/Legacy.cs(12,9): warning CS0618: 'Calc.Sum()' is obsolete [/repo/Lib/Lib.csproj]</span><span class="ln err" data-at="21.6">/repo/App/Program.cs(3,30): error CS1061: 'Calc' does not contain a definition for 'Add' ... [/repo/App/App.csproj]</span><span class="ln err" data-at="21.6">/repo/Lib.Tests/CalcTests.cs(6,54): error CS1061: 'Calc' does not contain a definition for 'Add' ... [/repo/Lib.Tests/Lib.Tests.csproj]</span><span class="ln" data-at="21.6">    1 Warning(s)</span><span class="ln" data-at="21.6">    2 Error(s)</span></code></pre>
+                </div>
+                <div class="term fuse-term" data-total="0.84">
+                  <div class="term-bar"><span>With <code>fuse check</code></span><span class="clock">0.84 s</span></div>
+                  <pre><code><span class="ln prompt"><span class="dim">$ </span>fuse check</span><span class="ln" data-at="0.84">removed: public int Add(int a, int b) (2 error(s))</span><span class="ln err" data-at="0.84">App/Program.cs(3,30): error CS1061: 'Calc' does not contain a definition for 'Add' ...</span><span class="ln err" data-at="0.84">Lib.Tests/CalcTests.cs(6,54): error CS1061: 'Calc' does not contain a definition for 'Add' ...</span><span class="ln sum" data-at="0.84">fuse: 2 error(s) introduced in 2 file(s) (App, Lib.Tests) in 0.84 s; Lib declarations changed, 2 dependent project(s) checked; tree 9f2c41aa07b3 over 1 changed file(s)</span></code></pre>
+                </div>
+              </div>
+              <p class="race-note">Both terminals play at real speed using the median check times on Jellyfin (40 projects): 0.84 s vs 21.6 s. <button type="button" class="replay" hidden>Replay</button></p>
+            </div>
+          </div>
+          <div role="tabpanel" aria-labelledby="tab-demo-fullstack" hidden="until-found" data-measure-ignore>
+            <div class="tabpanel-body">
+              <div class="race">
+                <div class="term">
+                  <div class="term-bar"><span>Separate build and check</span><span class="clock">Stale client</span></div>
+                  <pre><code><span class="ln prompt"><span class="dim">$ </span>dotnet build Api/Api.csproj &amp;&amp; npm --prefix web run check</span><span class="ln">  Determining projects to restore...</span><span class="ln">  Api -&gt; /repo/Api/bin/Debug/net10.0/Api.dll</span><span class="ln">  Build succeeded. 0 Error(s)</span><span class="ln"> </span><span class="ln">&gt; web@1.0.0 check</span><span class="ln">&gt; svelte-kit sync &amp;&amp; svelte-check --tsconfig ./tsconfig.json</span><span class="ln warn">web/src/lib/LegacyBanner.svelte:4:1 Warn: Unused CSS selector ".old" (pre-existing at HEAD)</span><span class="ln err">web/src/routes/orders/+page.svelte:14:22 Error: Property 'totalCents' does not exist on type 'OrderDto'.</span><span class="ln">svelte-check found 1 error and 1 warning in 2 files</span><span class="ln cause"># Api/Orders/OrderDto.cs renamed Amount to TotalCents,</span><span class="ln cause"># but openapi/orders.json and web/src/api/client.gen.ts stayed stale.</span></code></pre>
+                </div>
+                <div class="term fuse-term">
+                  <div class="term-bar"><span>With <code>fuse check</code> and <code>fuse judge</code></span><span class="clock">Contract linked</span></div>
+                  <pre><code><span class="ln prompt"><span class="dim">$ </span>fuse check</span><span class="ln err">web/src/routes/orders/+page.svelte(14,22): error TS2339: Property 'totalCents' does not exist on type 'OrderDto'.</span><span class="ln sum">fuse: 1 error(s) introduced in 1 file(s) (web) in 0.21 s; tree 4c8e12ab90d1 over 2 changed file(s)</span><span class="ln"> </span><span class="ln prompt"><span class="dim">$ </span>fuse judge --combine slot-api slot-web</span><span class="ln">fuse judge (combine): 2 candidate(s) carry conflicts</span><span class="ln err">  conflict: stale contract artifact: modified contract DTO (Api/Orders/OrderDto.cs) without updating OpenAPI artifact (openapi/orders.json)</span><span class="ln err">  conflict: stale generated client: modified contract DTO (Api/Orders/OrderDto.cs) without regenerating TypeScript client (web/src/api/client.gen.ts)</span></code></pre>
+                </div>
+              </div>
+              <p class="race-note">Warm TypeScript and Svelte checks report only introduced errors, while contract indexing catches un-regenerated OpenAPI documents and TypeScript clients before a wave lands.</p>
+            </div>
+          </div>
         </div>
       </div>
-      <p class="proof">In 120 generated cases (161 edits), Fuse reported <b>0</b> broken edits as clean and missed <b>3</b> compiler errors. Each bar shows a median. Under each bar are its fastest to slowest case and its mean.</p>
     </section>
 
-    <section class="section" aria-labelledby="test-heading">
+    <section class="section">
       <div class="section-head">
-        <p class="kicker">When the Agent Runs the Tests</p>
-        <h2 id="test-heading">Up to 2.4x Faster Than <code>dotnet test</code></h2>
-        <p>Only the tests the change can reach run, and Fuse prints only failures.</p>
+        <p class="kicker">Across the Stack</p>
+        <h2 id="stack-heading">One Warm Engine for Backend, Frontend and Contracts</h2>
+        <p>Whether your repository holds C#, TypeScript and Svelte, or both together, Fuse discovers every project from your existing manifests with zero configuration.</p>
       </div>
-      <div class="repos">
-        <div class="repo">
-          <h3>Validation Library <span><a href="https://github.com/FluentValidation/FluentValidation">FluentValidation</a>, 2,664 tests</span></h3>
-          <div class="lane fuse"><code>fuse test</code><span class="track" aria-hidden="true"><span class="fill" style="width:85.5%"></span></span><span class="t">10.6 s</span><span class="range">8.57 to 45.7 s, mean 15.4 s</span></div>
-          <div class="lane"><code>dotnet test</code><span class="track" aria-hidden="true"><span class="fill" style="width:100%"></span></span><span class="t">12.4 s</span><span class="range">11.1 to 16.1 s, mean 12.9 s</span></div>
-          <p class="x"><b>1.2x</b> faster at the median</p>
-        </div>
-        <div class="repo">
-          <h3>Date and Time Library <span><a href="https://github.com/nodatime/nodatime">NodaTime</a>, 42,736 tests</span></h3>
-          <div class="lane fuse"><code>fuse test</code><span class="track" aria-hidden="true"><span class="fill" style="width:97.4%"></span></span><span class="t">59.9 s</span><span class="range">0.14 to 105.5 s, mean 57.2 s</span></div>
-          <div class="lane"><code>dotnet test</code><span class="track" aria-hidden="true"><span class="fill" style="width:100%"></span></span><span class="t">61.5 s</span><span class="range">55.0 to 67.4 s, mean 61.2 s</span></div>
-          <p class="x"><b>1.0x</b> at the median, about tied: most of its tests run</p>
-        </div>
-        <div class="repo">
-          <h3>Media Server <span><a href="https://github.com/jellyfin/jellyfin">Jellyfin</a>, 2,535 tests</span></h3>
-          <div class="lane fuse"><code>fuse test</code><span class="track" aria-hidden="true"><span class="fill" style="width:63.7%"></span></span><span class="t">106.1 s</span><span class="range">7.04 to 187.8 s, mean 111.8 s</span></div>
-          <div class="lane"><code>dotnet test</code><span class="track" aria-hidden="true"><span class="fill" style="width:100%"></span></span><span class="t">166.6 s</span><span class="range">144.3 to 195.0 s, mean 165.0 s</span></div>
-          <p class="x"><b>1.6x</b> faster at the median</p>
-        </div>
-        <div class="repo">
-          <h3>Resilience Library <span><a href="https://github.com/App-vNext/Polly">Polly</a>, 12,329 tests</span></h3>
-          <div class="lane fuse"><code>fuse test</code><span class="track" aria-hidden="true"><span class="fill" style="width:41.7%"></span></span><span class="t">48.3 s</span><span class="range">0.16 to 137.3 s, mean 45.8 s</span></div>
-          <div class="lane"><code>dotnet test</code><span class="track" aria-hidden="true"><span class="fill" style="width:100%"></span></span><span class="t">115.7 s</span><span class="range">91.9 to 132.5 s, mean 114.1 s</span></div>
-          <p class="x"><b>2.4x</b> faster at the median</p>
-        </div>
-      </div>
-      <p class="proof">In 40 generated changes, 23 of which made tests fail, <code>fuse test</code> missed no failing test. See <a href="docs/benchmarks">Benchmarks</a>.</p>
+      <ul class="stack-grid" role="list">
+        <li class="stack-card">
+          <div class="stack-card-head">
+            <span class="ficon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5 3.5 7v10L12 21.5l8.5-4.5V7z"/><path d="M3.5 7 12 11.5 20.5 7M12 11.5v10"/></svg></span>
+            <h3>.NET and Roslyn</h3>
+          </div>
+          <p>Keeps your solution compiled in memory. Body-only edits check only the edited member, declaration changes check dependent projects, and <code>fuse test</code> runs affected shadow-copy tests without MSBuild when only <code>.cs</code> files changed.</p>
+          <span class="stack-meta">C# 14, MSBuild analyzers, shadow-copy tests</span>
+        </li>
+        <li class="stack-card">
+          <div class="stack-card-head">
+            <span class="ficon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 14l2 2-2 2M13 18h3"/></svg></span>
+            <h3>TypeScript, Svelte 5 and SvelteKit</h3>
+          </div>
+          <p>Hosts warm TypeScript language services per leaf <code>tsconfig</code>, <code>svelte.compile</code> and rune modules, flat-config ESLint, and warm Vitest workers. Pure .NET repos start no Node.js process; frontend-only repos need no <code>.csproj</code>.</p>
+          <span class="stack-meta">TS/JS, Svelte 5, ESLint v9/v10, Vitest</span>
+        </li>
+        <li class="stack-card">
+          <div class="stack-card-head">
+            <span class="ficon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l2.5-2.5a5 5 0 0 0-7.07-7.07L11.5 5.4"/><path d="M14 11a5 5 0 0 0-7.54-.54l-2.5 2.5a5 5 0 0 0 7.07 7.07l1.47-1.47"/></svg></span>
+            <h3>Cross-Stack Contracts</h3>
+          </div>
+          <p>Indexes ASP.NET Core controllers and minimal APIs, committed OpenAPI documents, and generated TypeScript clients. Surfaces cross-stack edges in <code>fuse impact</code> and <code>fuse brief</code>, and blocks stale contract triples.</p>
+          <span class="stack-meta">ASP.NET Core, OpenAPI, generated TS clients</span>
+        </li>
+      </ul>
     </section>
 
-    <section class="section" aria-labelledby="features-heading">
+    <section class="section">
+      <div class="section-head">
+        <p class="kicker">Parallel Agents and Swarms</p>
+        <h2 id="swarms-heading">Plan, Isolate, Verify and Land Up to 256 Workers</h2>
+        <p>One engine serves every session and git worktree under machine-wide memory and build containment, turning multi-agent orchestration into four verified steps.</p>
+      </div>
+      <ol class="landing-flow" role="list">
+        <li>
+          <div class="step-top"><b>Plan</b></div>
+          <code class="step-cmd">fuse plan compile</code>
+          <span>Partitions C# and frontend files into conflict-free dependency waves, lifting shared API contracts into wave 0.</span>
+        </li>
+        <li>
+          <div class="step-top"><b>Claim</b></div>
+          <code class="step-cmd">fuse plan next</code>
+          <span>Assigns each worker a managed worktree slot, a session name, and a token-budgeted context brief without touching your tree.</span>
+        </li>
+        <li>
+          <div class="step-top"><b>Verify</b></div>
+          <code class="step-cmd">fuse swarm verify</code>
+          <span>Three-way merges C# and TypeScript slices in memory, runs affected shadow tests and contract gates, and queues only failures for rework.</span>
+        </li>
+        <li>
+          <div class="step-top"><b>Land</b></div>
+          <code class="step-cmd">fuse swarm land</code>
+          <span>Commits verified waves to a preview ref first, writing atomically to your main working tree only when you pass <code>--apply</code>.</span>
+        </li>
+      </ol>
+      <p class="proof">Running your own orchestrator? Use <code>fuse session</code>, <code>fuse gate</code>, <code>fuse watch --all --json</code>, and <code>fuse judge --combine</code> directly. See <a href="docs/planning">Planning and landing swarms</a> and <a href="docs/parallel-agents">Subagents and parallel agents</a>.</p>
+    </section>
+
+    <section class="section">
+      <div class="section-head">
+        <p class="kicker">.NET Benchmarks</p>
+        <h2 id="benchmarks-heading">Up to 25.6x Faster Checks, Up to 2.4x Faster Tests</h2>
+        <p>Measured against real <code>dotnet build</code> and <code>dotnet test</code> runs across 4 open-source .NET repositories on dedicated GitHub Actions runners.</p>
+      </div>
+      <div class="tab-group" data-tabs>
+        <div class="tablist-wrap">
+          <div class="tablist" role="tablist" aria-label=".NET benchmark comparisons">
+            <button type="button" role="tab" id="tab-bench-check" aria-selected="true" tabindex="0">Check an edit (<code>fuse check</code>)</button>
+            <button type="button" role="tab" id="tab-bench-test" aria-selected="false" tabindex="-1">Run affected tests (<code>fuse test</code>)</button>
+          </div>
+        </div>
+        <div class="tabpanels">
+          <div role="tabpanel" aria-labelledby="tab-bench-check">
+            <div class="tabpanel-body">
+              <div class="repos">
+                <div class="repo">
+                  <h3>Validation Library <span><a href="https://github.com/FluentValidation/FluentValidation">FluentValidation</a>, 4 projects</span></h3>
+                  <div class="lane fuse"><code>fuse check</code><span class="track" aria-hidden="true"><span class="fill" style="width:9.3%"></span></span><span class="t">0.20 s</span><span class="range">0.11 to 11.6 s, mean 0.69 s</span></div>
+                  <div class="lane"><code>dotnet build</code><span class="track" aria-hidden="true"><span class="fill" style="width:100%"></span></span><span class="t">2.13 s</span><span class="range">1.52 to 9.61 s, mean 2.89 s</span></div>
+                  <p class="x"><b>10.7x</b> faster at the median</p>
+                </div>
+                <div class="repo">
+                  <h3>Date and Time Library <span><a href="https://github.com/nodatime/nodatime">NodaTime</a>, 15 projects</span></h3>
+                  <div class="lane fuse"><code>fuse check</code><span class="track" aria-hidden="true"><span class="fill" style="width:34.4%"></span></span><span class="t">1.02 s</span><span class="range">0.08 to 19.0 s, mean 2.03 s</span></div>
+                  <div class="lane"><code>dotnet build</code><span class="track" aria-hidden="true"><span class="fill" style="width:100%"></span></span><span class="t">2.95 s</span><span class="range">1.72 to 10.7 s, mean 3.87 s</span></div>
+                  <p class="x"><b>2.9x</b> faster at the median</p>
+                </div>
+                <div class="repo">
+                  <h3>Media Server <span><a href="https://github.com/jellyfin/jellyfin">Jellyfin</a>, 40 projects</span></h3>
+                  <div class="lane fuse"><code>fuse check</code><span class="track" aria-hidden="true"><span class="fill" style="width:3.9%"></span></span><span class="t">0.84 s</span><span class="range">0.17 to 60.6 s, mean 8.38 s</span></div>
+                  <div class="lane"><code>dotnet build</code><span class="track" aria-hidden="true"><span class="fill" style="width:100%"></span></span><span class="t">21.6 s</span><span class="range">3.39 to 80.4 s, mean 25.8 s</span></div>
+                  <p class="x"><b>25.6x</b> faster at the median</p>
+                </div>
+                <div class="repo">
+                  <h3>Resilience Library <span><a href="https://github.com/App-vNext/Polly">Polly</a>, 15 projects</span></h3>
+                  <div class="lane fuse"><code>fuse check</code><span class="track" aria-hidden="true"><span class="fill" style="width:14.4%"></span></span><span class="t">4.27 s</span><span class="range">1.60 to 38.2 s, mean 7.10 s</span></div>
+                  <div class="lane"><code>dotnet build</code><span class="track" aria-hidden="true"><span class="fill" style="width:100%"></span></span><span class="t">29.6 s</span><span class="range">3.52 to 205.4 s, mean 44.1 s</span></div>
+                  <p class="x"><b>6.9x</b> faster at the median</p>
+                </div>
+              </div>
+              <p class="proof">In 120 generated cases (161 edits), Fuse reported <b>0</b> broken edits as clean and missed <b>3</b> compiler errors. Each bar shows a median, with its fastest to slowest case and mean underneath. See <a href="docs/benchmarks">Benchmarks</a>.</p>
+            </div>
+          </div>
+          <div role="tabpanel" aria-labelledby="tab-bench-test" hidden="until-found" data-measure-ignore>
+            <div class="tabpanel-body">
+              <div class="repos">
+                <div class="repo">
+                  <h3>Validation Library <span><a href="https://github.com/FluentValidation/FluentValidation">FluentValidation</a>, 2,664 tests</span></h3>
+                  <div class="lane fuse"><code>fuse test</code><span class="track" aria-hidden="true"><span class="fill" style="width:71.6%"></span></span><span class="t">9.61 s</span><span class="range">7.71 to 44.9 s, mean 14.0 s</span></div>
+                  <div class="lane"><code>dotnet test</code><span class="track" aria-hidden="true"><span class="fill" style="width:100%"></span></span><span class="t">13.4 s</span><span class="range">11.4 to 17.7 s, mean 14.0 s</span></div>
+                  <p class="x"><b>1.4x</b> faster at the median</p>
+                </div>
+                <div class="repo">
+                  <h3>Date and Time Library <span><a href="https://github.com/nodatime/nodatime">NodaTime</a>, 42,736 tests</span></h3>
+                  <div class="lane fuse"><code>fuse test</code><span class="track" aria-hidden="true"><span class="fill" style="width:100%"></span></span><span class="t">59.4 s</span><span class="range">0.14 to 106.7 s, mean 57.0 s</span></div>
+                  <div class="lane"><code>dotnet test</code><span class="track" aria-hidden="true"><span class="fill" style="width:100%"></span></span><span class="t">48.5 s</span><span class="range">31.5 to 65.4 s, mean 48.3 s</span></div>
+                  <p class="x"><b>1.2x</b> slower at the median: 79.7% of its tests run</p>
+                </div>
+                <div class="repo">
+                  <h3>Media Server <span><a href="https://github.com/jellyfin/jellyfin">Jellyfin</a>, 2,535 tests</span></h3>
+                  <div class="lane fuse"><code>fuse test</code><span class="track" aria-hidden="true"><span class="fill" style="width:66.9%"></span></span><span class="t">107.3 s</span><span class="range">7.46 to 228.0 s, mean 114.4 s</span></div>
+                  <div class="lane"><code>dotnet test</code><span class="track" aria-hidden="true"><span class="fill" style="width:100%"></span></span><span class="t">160.4 s</span><span class="range">139.9 to 182.8 s, mean 159.5 s</span></div>
+                  <p class="x"><b>1.5x</b> faster at the median</p>
+                </div>
+                <div class="repo">
+                  <h3>Resilience Library <span><a href="https://github.com/App-vNext/Polly">Polly</a>, 12,329 tests</span></h3>
+                  <div class="lane fuse"><code>fuse test</code><span class="track" aria-hidden="true"><span class="fill" style="width:42.2%"></span></span><span class="t">46.1 s</span><span class="range">0.13 to 131.3 s, mean 43.9 s</span></div>
+                  <div class="lane"><code>dotnet test</code><span class="track" aria-hidden="true"><span class="fill" style="width:100%"></span></span><span class="t">109.1 s</span><span class="range">92.8 to 123.8 s, mean 109.7 s</span></div>
+                  <p class="x"><b>2.4x</b> faster at the median</p>
+                </div>
+              </div>
+              <p class="proof">In 40 generated changes, 23 of which made tests fail, <code>fuse test</code> missed <b>0</b> failing tests. See <a href="docs/benchmarks">Benchmarks</a>.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
       <div class="section-head">
         <p class="kicker">Built for Agents</p>
         <h2 id="features-heading">Features</h2>
       </div>
-      <ul class="features">
-        <li class="wide" id="parallel"><a href="docs/parallel-agents"><span class="ficon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="5.5" r="2.3"/><circle cx="12" cy="5.5" r="2.3"/><circle cx="19" cy="5.5" r="2.3"/><path d="M5 7.8v1.7a3 3 0 0 0 3 3h8a3 3 0 0 0 3-3V7.8M12 7.8v8.2"/><rect x="7.5" y="16" width="9" height="5.5" rx="1.5"/></svg></span><b>Judges and parallel workers</b><span>All git worktrees share one engine, with a separate working-tree view for each. Judges split work with <code>fuse graph --json</code> and <code>fuse impact</code>, freeze declaration changes under contract paths with <code>fuse session guard</code>, and watch workers with <code>fuse watch --all --json</code>. Workers finish with <code>fuse gate --session &lt;name&gt;</code>, which checks only their session's files, and the orchestrator's final check runs with <code>FUSE_SESSION=judge</code>; <code>fuse judge --combine</code> or <code>--race</code> scores patches in memory.</span><i>Subagents and parallel agents -&gt;</i></a></li>
-        <li><a href="docs/how-it-works#test-selection"><span class="ficon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/></svg></span><b>Affected tests</b><span>Runs only the tests the changed code can reach, and skips the rebuild when only <code>.cs</code> files changed.</span><i>How tests are selected -&gt;</i></a></li>
-        <li><a href="docs/commands#fuse-outline"><span class="ficon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m8 6-6 6 6 6M16 6l6 6-6 6"/></svg></span><b>Navigation and refactoring</b><span><code>fuse outline</code> prints a compact C# outline, <code>fuse refs</code> finds every reference to a symbol, and <code>fuse refactor</code> renames, moves and fixes namespaces. Every change is previewed and compiled before <code>--apply</code> writes it.</span><i>Commands -&gt;</i></a></li>
-        <li><a href="docs/harnesses"><span class="ficon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5v4.5M15 2.5v4.5"/><path d="M6 7h12v3.5a6 6 0 0 1-12 0z"/><path d="M12 16.5v5"/></svg></span><b>Supported agents</b><span>Claude Code, Cursor, Codex, Gemini CLI, GitHub Copilot CLI, OpenCode and Muse Code. One <code>fuse init</code> sets up the hooks that check every edit.</span><i>Connect your agent -&gt;</i></a></li>
-        <li><a href="docs/how-it-works#privacy"><span class="ficon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10.5" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.7" r="1.2" fill="currentColor"/></svg></span><b>Runs locally</b><span>Fuse sends no telemetry, makes no network calls of its own, and has no settings to maintain.</span><i>Privacy and footprint -&gt;</i></a></li>
-        <li><a href="docs/how-it-works#failure-handling"><span class="ficon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6.5 9H3.5v6h3l4.5 4z"/><path d="m15.5 9.5 5 5M20.5 9.5l-5 5"/></svg></span><b>Silent when it cannot answer</b><span>If Fuse cannot answer, the hook prints nothing and the agent continues. Fuse never edits your code except when you explicitly run <code>fuse refactor --apply</code>.</span><i>When Fuse cannot answer -&gt;</i></a></li>
+      <ul class="features" role="list">
+        <li><a href="docs/frontend"><span class="ficon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/></svg></span><b>Frontend and contracts</b><span>Checks TypeScript, JavaScript, Svelte 5 and SvelteKit against <code>HEAD</code>, keeps ESLint and Vitest warm, and links ASP.NET Core endpoints to OpenAPI documents and generated clients.</span><i>Frontend and contracts</i></a></li>
+        <li><a href="docs/planning"><span class="ficon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="5.5" r="2.3"/><circle cx="12" cy="5.5" r="2.3"/><circle cx="19" cy="5.5" r="2.3"/><path d="M5 7.8v1.7a3 3 0 0 0 3 3h8a3 3 0 0 0 3-3V7.8M12 7.8v8.2"/><rect x="7.5" y="16" width="9" height="5.5" rx="1.5"/></svg></span><b>Plans and swarm landing</b><span>Compiles tasks into conflict-free slices, manages isolated worktree slots outside your tree, verifies waves in memory, and previews landing before <code>--apply</code>.</span><i>Planning and landing swarms</i></a></li>
+        <li><a href="docs/parallel-agents"><span class="ficon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></span><b>Subagents and sessions</b><span>Attributes errors to the session that caused them (<code>causedBy</code>), freezes shared contract paths with <code>fuse session guard</code>, and bounds concurrent builds and test hosts.</span><i>Subagents and parallel agents</i></a></li>
+        <li><a href="docs/commands#fuse-outline"><span class="ficon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m8 6-6 6 6 6M16 6l6 6-6 6"/></svg></span><b>Navigation and verified edits</b><span><code>fuse outline</code> and <code>fuse refs</code> inspect C#, TypeScript and Svelte symbols, while <code>fuse refactor</code> and <code>fuse fix</code> verify every edit in memory before <code>--apply</code> writes it.</span><i>Commands</i></a></li>
+        <li><a href="docs/harnesses"><span class="ficon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5v4.5M15 2.5v4.5"/><path d="M6 7h12v3.5a6 6 0 0 1-12 0z"/><path d="M12 16.5v5"/></svg></span><b>Hooks and 12-tool MCP server</b><span>One <code>fuse init</code> registers hooks for Claude Code, Cursor, Codex, Gemini CLI, Copilot CLI, OpenCode and Muse Code, or registers 6 read-only and 6 mutating MCP tools.</span><i>Connect your agent</i></a></li>
+        <li><a href="docs/how-it-works#failure-handling"><span class="ficon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10.5" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.7" r="1.2" fill="currentColor"/></svg></span><b>Local, safe and zero-config</b><span>Sends no telemetry, needs no config files, stays silent if a hook cannot answer, and never touches your working tree without an explicit <code>--apply</code> or <code>--autofix</code> flag.</span><i>How Fuse works</i></a></li>
       </ul>
-      <p class="proof"><b>The cost is memory.</b> Fuse uses 338 MB to 698 MB once idle in the benchmarks, and more on a machine with more memory. <a href="docs/#what-fuse-costs">What Fuse costs</a></p>
+      <p class="proof"><b>The cost is memory.</b> Fuse uses 333 MB to 613 MB once idle in the .NET benchmarks (up to 991 MB while checking), and scales its budget with available RAM. <a href="docs/#what-fuse-costs">What Fuse costs</a></p>
     </section>
   </main>
 
@@ -268,6 +374,62 @@ document.querySelectorAll("[data-copy]").forEach(function (b) {
 });
 </script>
 <script>
+// Accessible roving-tabindex tabs with hidden="until-found" and beforematch sync for browser Find-in-Page.
+(function () {
+  var focusableSelector = 'a[href], button:not([disabled]):not([hidden]), [tabindex]:not([tabindex="-1"])';
+  document.querySelectorAll("[data-tabs]").forEach(function (group) {
+    var tabs = Array.prototype.slice.call(group.querySelectorAll('[role="tab"]'));
+    var panels = Array.prototype.slice.call(group.querySelectorAll('[role="tabpanel"]'));
+    if (!tabs.length || tabs.length !== panels.length) return;
+    function syncPanelTabIndex(panel) {
+      if (panel.hasAttribute("hidden")) {
+        panel.removeAttribute("tabindex");
+      } else if (!panel.querySelector(focusableSelector)) {
+        panel.setAttribute("tabindex", "0");
+      } else {
+        panel.removeAttribute("tabindex");
+      }
+    }
+    function select(index, focusTab) {
+      tabs.forEach(function (tab, i) {
+        var active = i === index;
+        tab.setAttribute("aria-selected", active ? "true" : "false");
+        tab.setAttribute("tabindex", active ? "0" : "-1");
+        if (active) {
+          panels[i].removeAttribute("hidden");
+          panels[i].removeAttribute("data-measure-ignore");
+          if (focusTab) tab.focus();
+          if (tab.scrollIntoView) tab.scrollIntoView({ block: "nearest", inline: "nearest" });
+        } else {
+          panels[i].setAttribute("hidden", "until-found");
+          panels[i].setAttribute("data-measure-ignore", "");
+        }
+        syncPanelTabIndex(panels[i]);
+      });
+      window.dispatchEvent(new Event("resize"));
+    }
+    tabs.forEach(function (tab, i) {
+      tab.addEventListener("click", function () { select(i, false); });
+      tab.addEventListener("keydown", function (e) {
+        var next = -1;
+        if (e.key === "ArrowRight") next = (i + 1) % tabs.length;
+        else if (e.key === "ArrowLeft") next = (i - 1 + tabs.length) % tabs.length;
+        else if (e.key === "Home") next = 0;
+        else if (e.key === "End") next = tabs.length - 1;
+        if (next >= 0) {
+          e.preventDefault();
+          select(next, true);
+        }
+      });
+    });
+    panels.forEach(function (panel, i) {
+      syncPanelTabIndex(panel);
+      panel.addEventListener("beforematch", function () { select(i, false); });
+    });
+  });
+})();
+</script>
+<script>
 // Plays the dotnet build and fuse check terminals at real speed once they scroll into view.
 (function () {
   var race = document.getElementById("race");
@@ -280,7 +442,7 @@ document.querySelectorAll("[data-copy]").forEach(function (b) {
   function size() {
     pres.forEach(function (p) { p.style.minHeight = ""; });
     var h = pres[0].offsetHeight;
-    pres.forEach(function (p) { p.style.minHeight = h + "px"; });
+    if (h > 0) pres.forEach(function (p) { p.style.minHeight = h + "px"; });
   }
   size();
   window.addEventListener("resize", size);
@@ -312,7 +474,7 @@ document.querySelectorAll("[data-copy]").forEach(function (b) {
   terms.forEach(function (t) { t.querySelector(".clock").textContent = fmt(0); });
   var seen = new IntersectionObserver(function (entries) {
     if (entries[0].isIntersecting) { seen.disconnect(); play(); }
-  }, { threshold: 0.5 });
+  }, { threshold: 0.4 });
   seen.observe(race);
 })();
 </script>

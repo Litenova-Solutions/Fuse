@@ -41,9 +41,9 @@ public class SwarmCacheBoundsTests
     [Fact]
     public void The_judge_bounds_cover_a_swarm_of_candidates()
     {
-        Assert.Equal(64, JudgeLimits.MaxCandidates);
-        Assert.Equal(32 * 1024 * 1024, JudgeLimits.MaxTotalDiffBytes);
-        Assert.Equal(1024 * 1024, JudgeLimits.MaxDiffBytes);
+        Assert.Equal(256, JudgeLimits.MaxCandidates);
+        Assert.Equal(128 * 1024 * 1024, JudgeLimits.MaxTotalDiffBytes);
+        Assert.Equal(2 * 1024 * 1024, JudgeLimits.MaxDiffBytes);
     }
 
     [Fact]

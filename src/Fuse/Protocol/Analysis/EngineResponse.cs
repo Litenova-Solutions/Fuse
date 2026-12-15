@@ -37,11 +37,18 @@ namespace Fuse.Protocol.Analysis;
 [JsonDerivedType(typeof(BuildVerified), nameof(BuildVerified))]
 [JsonDerivedType(typeof(BriefAnswered), nameof(BriefAnswered))]
 [JsonDerivedType(typeof(PartitionAnswered), nameof(PartitionAnswered))]
+[JsonDerivedType(typeof(GuardsListed), nameof(GuardsListed))]
 internal abstract record EngineResponse
 {
     private EngineResponse()
     {
     }
+
+    /// <summary>
+    ///     Echo of the caller's <see cref="EngineRequest.RequestId"/> when present, omitted on the wire when null so
+    ///     <see cref="Restart"/> keeps the exact minimal <c>{"status":"Restart"}</c> shape.
+    /// </summary>
+    public string? RequestId { get; init; }
 
     /// <summary>The answer to <see cref="EngineRequest.Ping"/>, <see cref="EngineRequest.ShutDown"/> and the session requests.</summary>
     public sealed record Acknowledged : EngineResponse;
@@ -55,7 +62,11 @@ internal abstract record EngineResponse
     /// <summary>Fuse could not answer. The client prints the message and exits with code 2.</summary>
     /// <param name="Code">Why, as a code a surface can act on: a hook reports <see cref="ErrorCode.RestoreNeeded"/> and stays silent on the rest.</param>
     /// <param name="Message">One line that names the command to run next, where there is one.</param>
-    public sealed record Unanswered(ErrorCode Code, string Message) : EngineResponse;
+    public sealed record Unanswered(ErrorCode Code, string Message) : EngineResponse
+    {
+        /// <summary>True when the failure was transient (for example, a truncated EOF or brief pipe drop) and the client may retry safely.</summary>
+        public bool Retryable { get; init; }
+    }
 
     /// <summary>The engine is from another build and is exiting. The client starts an engine of its own build and sends the request again.</summary>
     public sealed record Restart : EngineResponse;
@@ -105,4 +116,7 @@ internal abstract record EngineResponse
 
     /// <summary>The answer to <see cref="EngineRequest.Partition"/>: conflict-free worker slice and wave partition plan.</summary>
     public sealed record PartitionAnswered(PartitionReport Report) : EngineResponse;
+
+    /// <summary>The answer to <see cref="EngineRequest.ListGuards"/>: all active frozen contract surface guards.</summary>
+    public sealed record GuardsListed(ReportedGuard[] Guards) : EngineResponse;
 }

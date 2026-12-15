@@ -8,7 +8,7 @@ namespace Fuse.Protocol.Requests;
 ///     <c>request</c> property, written first, which System.Text.Json reads to choose the record to create.
 /// </summary>
 /// <remarks>
-///     The engine reads <see cref="BuildId"/> before the case (<see cref="ProtocolJson.ReadBuildId"/>), so a client of any
+///     The engine reads <see cref="BuildId"/> before the case (<see cref="ProtocolJson.ReadBuildId(string)"/>), so a client of any
 ///     other build gets <see cref="EngineResponse.Restart"/>, whatever shape that build gives its requests. The case
 ///     property is not called <c>kind</c>: an engine of an earlier build reads <c>kind</c> into its own enum, and it drops
 ///     a request whose value it does not know instead of answering Restart.
@@ -20,6 +20,8 @@ namespace Fuse.Protocol.Requests;
 [JsonDerivedType(typeof(CheckFiles), nameof(CheckFiles))]
 [JsonDerivedType(typeof(CheckPaths), nameof(CheckPaths))]
 [JsonDerivedType(typeof(BeginSession), nameof(BeginSession))]
+[JsonDerivedType(typeof(BeginSessions), nameof(BeginSessions))]
+[JsonDerivedType(typeof(RefreshSession), nameof(RefreshSession))]
 [JsonDerivedType(typeof(EndSession), nameof(EndSession))]
 [JsonDerivedType(typeof(PlanAffectedTests), nameof(PlanAffectedTests))]
 [JsonDerivedType(typeof(PlanAllTests), nameof(PlanAllTests))]
@@ -32,6 +34,7 @@ namespace Fuse.Protocol.Requests;
 [JsonDerivedType(typeof(Graph), nameof(Graph))]
 [JsonDerivedType(typeof(Impact), nameof(Impact))]
 [JsonDerivedType(typeof(SessionGuard), nameof(SessionGuard))]
+[JsonDerivedType(typeof(ListGuards), nameof(ListGuards))]
 [JsonDerivedType(typeof(WatchStream), nameof(WatchStream))]
 [JsonDerivedType(typeof(Outline), nameof(Outline))]
 [JsonDerivedType(typeof(SymbolRefs), nameof(SymbolRefs))]

@@ -15,13 +15,19 @@ namespace Fuse.Protocol.Analysis;
 [JsonDerivedType(typeof(Reloaded), nameof(Reloaded))]
 [JsonDerivedType(typeof(Heartbeat), nameof(Heartbeat))]
 [JsonDerivedType(typeof(Waiting), nameof(Waiting))]
+[JsonDerivedType(typeof(Gap), nameof(Gap))]
+[JsonDerivedType(typeof(SessionBegan), nameof(SessionBegan))]
+[JsonDerivedType(typeof(SessionEnded), nameof(SessionEnded))]
 internal abstract record WatchEvent
 {
     private WatchEvent()
     {
     }
 
-    /// <summary>Event kind (<c>check</c>, <c>session</c>, <c>guard_violation</c>, <c>reload</c>, <c>heartbeat</c> or <c>waiting</c>).</summary>
+    /// <summary>Monotonic sequence number assigned by the watch hub (0 when synthetic or outside a hub stream).</summary>
+    public long Seq { get; init; }
+
+    /// <summary>Event kind (<c>check</c>, <c>session</c>, <c>guard_violation</c>, <c>reload</c>, <c>heartbeat</c>, <c>waiting</c>, <c>gap</c>, <c>session_began</c> or <c>session_ended</c>).</summary>
     public abstract string EventType { get; }
 
     /// <summary>Session name associated with the event, or null for repository-wide events.</summary>
@@ -39,13 +45,16 @@ internal abstract record WatchEvent
     /// </summary>
     internal Line ToLine() => this switch
     {
-        CheckUpdated updated => new Line("check", updated.Session, updated.WorktreeRoot, updated.Generation, updated.Tree, updated.ErrorCount, updated.Errors, Message: updated.Message) { Timestamp = Timestamp },
-        SessionUpdated updated => new Line("session", updated.Session, Generation: updated.Generation, Tree: updated.Tree, ErrorCount: updated.ErrorCount, Errors: updated.Errors) { Timestamp = Timestamp },
-        GuardViolated violated => new Line("guard_violation", violated.Session, violated.WorktreeRoot, violated.Generation, violated.Tree, GuardName: violated.GuardName, ViolatedPattern: violated.ViolatedPattern, Declaration: violated.Declaration, Message: violated.Message) { Timestamp = Timestamp },
-        Reloaded reloaded => new Line("reload", reloaded.Session, reloaded.WorktreeRoot, Message: reloaded.Message) { Timestamp = Timestamp },
-        Heartbeat heartbeat => new Line("heartbeat", heartbeat.Session, heartbeat.WorktreeRoot, Message: heartbeat.Message) { Timestamp = Timestamp },
-        Waiting waiting => new Line("waiting", waiting.Session, Message: waiting.Message) { Timestamp = Timestamp },
-        _ => throw new UnreachableException($"a watch event is a check, session, guard violation, reload, heartbeat or waiting event, not {GetType().Name}"),
+        CheckUpdated updated => new Line("check", updated.Session, updated.WorktreeRoot, updated.Generation, updated.Tree, updated.ErrorCount, updated.Errors, Message: updated.Message, Seq: Seq) { Timestamp = Timestamp },
+        SessionUpdated updated => new Line("session", updated.Session, Generation: updated.Generation, Tree: updated.Tree, ErrorCount: updated.ErrorCount, Errors: updated.Errors, Seq: Seq) { Timestamp = Timestamp },
+        GuardViolated violated => new Line("guard_violation", violated.Session, violated.WorktreeRoot, violated.Generation, violated.Tree, GuardName: violated.GuardName, ViolatedPattern: violated.ViolatedPattern, Declaration: violated.Declaration, Message: violated.Message, Seq: Seq) { Timestamp = Timestamp },
+        Reloaded reloaded => new Line("reload", reloaded.Session, reloaded.WorktreeRoot, Message: reloaded.Message, Seq: Seq) { Timestamp = Timestamp },
+        Heartbeat heartbeat => new Line("heartbeat", heartbeat.Session, heartbeat.WorktreeRoot, Message: heartbeat.Message, Seq: Seq) { Timestamp = Timestamp },
+        Waiting waiting => new Line("waiting", waiting.Session, Message: waiting.Message, Seq: Seq) { Timestamp = Timestamp },
+        Gap gap => new Line("gap", gap.Session, Message: gap.Message, Seq: Seq, DroppedCount: gap.DroppedCount) { Timestamp = Timestamp },
+        SessionBegan began => new Line("session_began", began.Session, began.WorktreeRoot, Message: began.Message, Seq: Seq, Patterns: began.Patterns, Pid: began.Pid) { Timestamp = Timestamp },
+        SessionEnded ended => new Line("session_ended", ended.Session, ended.WorktreeRoot, Message: ended.Message, Seq: Seq, Reason: ended.Reason) { Timestamp = Timestamp },
+        _ => throw new UnreachableException($"unhandled watch event type {GetType().Name}"),
     };
 
     /// <summary>A check answer the engine published for one session, with the introduced errors on the tree it names.</summary>
@@ -205,20 +214,72 @@ internal abstract record WatchEvent
         public override string? Message { get; init; }
     }
 
+    /// <summary>Indicates that one or more older events were dropped from a subscriber's bounded buffer or resume window.</summary>
+    public sealed record Gap : WatchEvent
+    {
+        /// <summary>Event kind (<c>gap</c>).</summary>
+        public override string EventType => "gap";
+
+        /// <summary>Session name associated with the event, or null for repository-wide events.</summary>
+        public override string? Session { get; init; }
+
+        /// <summary>Human-readable summary line for the gap.</summary>
+        public override string? Message { get; init; }
+
+        /// <summary>Number of events omitted before <see cref="WatchEvent.Seq"/>.</summary>
+        public int DroppedCount { get; init; }
+    }
+
+    /// <summary>Published when a writer session registration begins.</summary>
+    public sealed record SessionBegan : WatchEvent
+    {
+        private readonly string[] _patterns = [];
+
+        /// <summary>Event kind (<c>session_began</c>).</summary>
+        public override string EventType => "session_began";
+
+        /// <summary>Registered session display name.</summary>
+        public override string? Session { get; init; }
+
+        /// <summary>Human-readable summary line.</summary>
+        public override string? Message { get; init; }
+
+        /// <summary>Worktree root path, or null.</summary>
+        public string? WorktreeRoot { get; init; }
+
+        /// <summary>Registered path patterns.</summary>
+        public string[] Patterns
+        {
+            get => _patterns;
+            init => _patterns = value ?? [];
+        }
+
+        /// <summary>Associated OS process id, or null.</summary>
+        public int? Pid { get; init; }
+    }
+
+    /// <summary>Published when a writer session registration ends explicitly, expires, or its PID exits.</summary>
+    public sealed record SessionEnded : WatchEvent
+    {
+        /// <summary>Event kind (<c>session_ended</c>).</summary>
+        public override string EventType => "session_ended";
+
+        /// <summary>Ended session display name.</summary>
+        public override string? Session { get; init; }
+
+        /// <summary>Human-readable summary line.</summary>
+        public override string? Message { get; init; }
+
+        /// <summary>Worktree root path, or null.</summary>
+        public string? WorktreeRoot { get; init; }
+
+        /// <summary>Why the session ended (<c>ended</c>, <c>pid_exited</c>, or <c>expired</c>).</summary>
+        public string? Reason { get; init; }
+    }
+
     /// <summary>
     ///     One serialized <c>fuse watch --json</c> line: the shape every NDJSON line keeps, whatever case the event is.
     /// </summary>
-    /// <param name="EventType">Event kind (<c>check</c>, <c>session</c>, <c>guard_violation</c>, <c>reload</c>, <c>heartbeat</c> or <c>waiting</c>).</param>
-    /// <param name="Session">Session name associated with the event, or null for repository-wide events.</param>
-    /// <param name="WorktreeRoot">Worktree root path that originated the event, or null.</param>
-    /// <param name="Generation">Workspace generation counter.</param>
-    /// <param name="Tree">Tree stamp: 12 lowercase hex characters, or empty.</param>
-    /// <param name="ErrorCount">Introduced error count reported by the event.</param>
-    /// <param name="Errors">Errors included in this event.</param>
-    /// <param name="GuardName">Name of the freeze guard that fired, or null.</param>
-    /// <param name="ViolatedPattern">Frozen path pattern that was modified, or null.</param>
-    /// <param name="Declaration">Changed declaration header on a guard violation, or null.</param>
-    /// <param name="Message">Human-readable summary line for the event.</param>
     internal sealed record Line(
         string EventType,
         string? Session = null,
@@ -230,7 +291,12 @@ internal abstract record WatchEvent
         string? GuardName = null,
         string? ViolatedPattern = null,
         string? Declaration = null,
-        string? Message = null)
+        string? Message = null,
+        long Seq = 0,
+        int? DroppedCount = null,
+        string[]? Patterns = null,
+        int? Pid = null,
+        string? Reason = null)
     {
         /// <summary>Tree stamp: 12 lowercase hex characters, or empty.</summary>
         public string Tree { get; init; } = Tree ?? "";

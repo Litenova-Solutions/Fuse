@@ -10,16 +10,19 @@ internal sealed record SliceKey
 {
     private SliceKey(string value) => Value = value;
 
-    /// <summary>The key as the cache stores it: hexadecimal characters.</summary>
+    /// <summary>Expected hexadecimal character length of a SHA-256 slice key.</summary>
+    public const int Sha256HexLength = 64;
+
+    /// <summary>The key as the cache stores it: lowercase hexadecimal characters.</summary>
     public string Value { get; }
 
-    /// <summary>Reads <paramref name="text"/> as a key; false when it is blank or holds a character other than a hexadecimal digit.</summary>
+    /// <summary>Reads <paramref name="text"/> as a normalized lowercase hexadecimal key; false when blank or non-hexadecimal.</summary>
     public static bool TryParse(string? text, [NotNullWhen(true)] out SliceKey? key)
     {
         key = null;
         if (string.IsNullOrWhiteSpace(text) || !text.All(char.IsAsciiHexDigit))
             return false;
-        key = new SliceKey(text);
+        key = new SliceKey(text.ToLowerInvariant());
         return true;
     }
 

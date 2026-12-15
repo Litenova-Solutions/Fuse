@@ -1,4 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace Fuse.Identity;
 
@@ -22,6 +24,12 @@ internal sealed record SessionId
     /// <summary>The longest name a registration accepts.</summary>
     public const int MaxRegistrationNameLength = 64;
 
+    /// <summary>Maximum live registrations held concurrently, sourced from <see cref="PlanLimits.MaxLiveRegistrations"/>.</summary>
+    public const int MaxLiveRegistrations = PlanLimits.MaxLiveRegistrations;
+
+    /// <summary>Maximum path patterns per registration, sourced from <see cref="PlanLimits.MaxPatternsPerRegistration"/>.</summary>
+    public const int MaxPatternsPerRegistration = PlanLimits.MaxPatternsPerRegistration;
+
     private SessionId(string storageKey, bool isRegistered)
     {
         StorageKey = storageKey;
@@ -38,16 +46,21 @@ internal sealed record SessionId
     public string DisplayName => IsRegistered ? StorageKey[RegisteredPrefix.Length..] : StorageKey;
 
     /// <summary>
-    ///     The stem of the session's file name: <see cref="DisplayName"/> with every character a file name cannot hold
-    ///     (<c>:</c>, <c>/</c> and the rest) replaced by <c>-</c> and leading and trailing dots removed, or
-    ///     <c>session</c> when nothing is left.
+    ///     The stem of the session's file name: <see cref="DisplayName"/> unchanged when it already holds only safe
+    ///     file-name characters with no leading or trailing dots; otherwise every unsafe character is replaced by
+    ///     <c>-</c>, leading and trailing dots are removed, and an 8-character lowercase SHA-256 suffix of
+    ///     <see cref="DisplayName"/> is appended so two distinct session ids never collide onto one file.
     /// </summary>
     public string FileKey
     {
         get
         {
-            var file = new string([.. DisplayName.Select(c => char.IsLetterOrDigit(c) || c is '-' or '_' or '.' ? c : '-')]).Trim('.');
-            return file.Length == 0 ? "session" : file;
+            var sanitized = new string([.. DisplayName.Select(c => char.IsLetterOrDigit(c) || c is '-' or '_' or '.' ? c : '-')]).Trim('.');
+            if (string.Equals(sanitized, DisplayName, StringComparison.Ordinal) && sanitized.Length > 0)
+                return sanitized;
+            var stem = sanitized.Length == 0 ? "session" : sanitized;
+            var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(DisplayName)))[..8];
+            return $"{stem}-{hash}";
         }
     }
 

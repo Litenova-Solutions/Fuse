@@ -50,20 +50,22 @@ jobs:
           - name: e2e-locks
             filter: --filter-class Fuse.Tests.EndToEnd.BuildLockTests --filter-class Fuse.Tests.Unit.DagBuildLockTests --filter-class Fuse.Tests.Unit.SwarmCliOperationsTests --filter-class Fuse.Tests.EndToEnd.SwarmConcurrencyTests --filter-class Fuse.Tests.Scale.ManyWorktreesTests --filter-class Fuse.Tests.Scale.SwarmScaleTests --filter-class Fuse.Tests.Pressure.RealCgroupAndHeapTests
           - name: e2e-builds
-            filter: --filter-class Fuse.Tests.EndToEnd.PlanRunTests --filter-class Fuse.Tests.EndToEnd.AnalyzerLockTests --filter-class Fuse.Tests.EndToEnd.BuildOutputTests --filter-class Fuse.Tests.Engine.TestAccelerationTests --filter-class Fuse.Tests.Unit.SliceTestCacheTests --filter-class Fuse.Tests.Engine.RefactorRenameTests --filter-class Fuse.Tests.Engine.RefactorMoveTests --filter-class Fuse.Tests.Engine.RefactorAdjustNamespacesTests --filter-class Fuse.Tests.Engine.RefactorFixUsingsTests --filter-class Fuse.Tests.Engine.RefactorBatchTests --filter-class Fuse.Tests.Engine.RefactorGuardTests --filter-class Fuse.Tests.Engine.VirtualBuildRunnerTests --filter-class Fuse.Tests.Engine.CoalescedBuildCoordinatorTests --filter-class Fuse.Tests.Engine.AutoFixPlannerTests --filter-class Fuse.Tests.Engine.ContextBriefBuilderTests --filter-class Fuse.Tests.Engine.WavePartitionerTests --filter-class Fuse.Tests.EndToEnd.SwarmFeaturesEndToEndTests --filter-class Fuse.Tests.Engine.FullContainmentAndTestSafetyTests --filter-class Fuse.Tests.Engine.JudgeAndRefactorHardeningTests --filter-class Fuse.Tests.Scale.JudgeScaleTests
+            filter: --filter-class Fuse.Tests.EndToEnd.PlanRunTests --filter-class Fuse.Tests.EndToEnd.AnalyzerLockTests --filter-class Fuse.Tests.EndToEnd.BuildOutputTests --filter-class Fuse.Tests.EndToEnd.BuildReuseTests --filter-class Fuse.Tests.EndToEnd.ChangedBuildProcessTests --filter-class Fuse.Tests.EndToEnd.FailedRunTests --filter-class Fuse.Tests.EndToEnd.HangingTestRunTests --filter-class Fuse.Tests.EndToEnd.TestDashDashProcessTests --filter-class Fuse.Tests.EndToEnd.LikelyFirstRunTests --filter-class Fuse.Tests.Engine.TestAccelerationTests --filter-class Fuse.Tests.Unit.SliceTestCacheTests --filter-class Fuse.Tests.Engine.RefactorRenameTests --filter-class Fuse.Tests.Engine.RefactorMoveTests --filter-class Fuse.Tests.Engine.RefactorAdjustNamespacesTests --filter-class Fuse.Tests.Engine.RefactorFixUsingsTests --filter-class Fuse.Tests.Engine.RefactorBatchTests --filter-class Fuse.Tests.Engine.RefactorGuardTests --filter-class Fuse.Tests.Engine.VirtualBuildRunnerTests --filter-class Fuse.Tests.Engine.CoalescedBuildCoordinatorTests --filter-class Fuse.Tests.Engine.AutoFixPlannerTests --filter-class Fuse.Tests.Engine.ContextBriefBuilderTests --filter-class Fuse.Tests.Engine.WavePartitionerTests --filter-class Fuse.Tests.EndToEnd.SwarmFeaturesEndToEndTests --filter-class Fuse.Tests.Engine.FullContainmentAndTestSafetyTests --filter-class Fuse.Tests.Engine.JudgeAndRefactorHardeningTests --filter-class Fuse.Tests.Scale.JudgeScaleTests
           - name: e2e-checks
             filter: --filter-class Fuse.Tests.EndToEnd.EngineProcessTests --filter-class Fuse.Tests.EndToEnd.NonAsciiPathTests --filter-class Fuse.Tests.Engine.HypervisorMemoryTests --filter-class Fuse.Tests.Unit.BlueprintTests --filter-class Fuse.Tests.Engine.OutlineTests --filter-class Fuse.Tests.Engine.SymbolRefsTests --filter-class Fuse.Tests.EndToEnd.OutlineProcessTests --filter-class Fuse.Tests.EndToEnd.RefsProcessTests --filter-class Fuse.Tests.EndToEnd.RefactorProcessTests --filter-class Fuse.Tests.EndToEnd.RefactorMoveProcessTests --filter-class Fuse.Tests.Engine.DeltaBisectorTests --filter-class Fuse.Tests.Engine.JudgeCombinedShadowTests --filter-class Fuse.Tests.Engine.SpeculativeTestWarmerTests --filter-class Fuse.Tests.Engine.WorktreeResourceSharingTests --filter-class Fuse.Tests.Engine.SyncCoalescingTests --filter-class Fuse.Tests.Engine.GuardShortCircuitTests --filter-class Fuse.Tests.Planning.PlanEngineTests --filter-class Fuse.Tests.Planning.WorktreePoolAndPlanCliTests --filter-class Fuse.Tests.Planning.SwarmVerifyAndLandTests --filter-class Fuse.Tests.Scale.PlanningCrashTests --filter-class Fuse.Tests.Engine.SwarmGateConcurrencyTests
           - name: engine-heavy
-            filter: --filter-class Fuse.Tests.Engine.CheckerTests --filter-class Fuse.Tests.Engine.RequestRouterTests --filter-class Fuse.Tests.Engine.RepairPacketTests --filter-class Fuse.Tests.Engine.WholeProjectConeIsolationTests --filter-class Fuse.Tests.Engine.MultiTfmBlueprintAndConfigTests --filter-class Fuse.Tests.Engine.EngineServerReliabilityTests --filter-class Fuse.Tests.Engine.SessionsAndWatchScaleTests --filter-class Fuse.Tests.Engine.ColdStartAndDirtyTreeTests --filter-class Fuse.Tests.Engine.ProtocolFramingAndBatchTests
+            filter: --filter-class Fuse.Tests.Engine.CheckerTests --filter-class Fuse.Tests.Engine.RequestRouterTests --filter-class Fuse.Tests.Engine.RepairPacketTests --filter-class Fuse.Tests.Engine.WholeProjectConeIsolationTests --filter-class Fuse.Tests.Engine.MultiTfmBlueprintAndConfigTests --filter-class Fuse.Tests.Engine.EngineServerReliabilityTests --filter-class Fuse.Tests.Engine.SessionsAndWatchScaleTests --filter-class Fuse.Tests.Engine.ColdStartAndDirtyTreeTests --filter-class Fuse.Tests.Engine.ProtocolFramingAndBatchTests --filter-class Fuse.Tests.EndToEnd.ColdCheckUnderLoadTests --filter-class Fuse.Tests.EndToEnd.ScopedCheckProcessTests --filter-class Fuse.Tests.EndToEnd.SessionGateProcessTests --filter-class Fuse.Tests.EndToEnd.SessionListProcessTests --filter-class Fuse.Tests.EndToEnd.SessionProcessTests --filter-class Fuse.Tests.EndToEnd.StatusProcessTests --filter-class Fuse.Tests.EndToEnd.StopScopeProcessTests --filter-class Fuse.Tests.EndToEnd.WatchTests
           - name: engine-selection
-            filter: --filter-class Fuse.Tests.Engine.TestSelectionTests --filter-class Fuse.Tests.Engine.SessionAttributionTests --filter-class Fuse.Tests.Engine.CauseLinesTests --filter-class Fuse.Tests.Engine.ShadowPreparationTests --filter-class Fuse.Tests.Engine.PhaseTimingTests --filter-class Fuse.Tests.Engine.EngineClientTests --filter-class Fuse.Tests.Engine.ChangeReachTests --filter-class Fuse.Tests.Engine.ReusedErrorsTests --filter-class Fuse.Tests.Engine.SyntaxIndexAndSpeedTests --filter-class Fuse.Tests.Frontend.FrontendIntegrationTests --filter-class Fuse.Tests.Frontend.Spikes.FrontendSpikesTests --filter-class Fuse.Tests.Contracts.CrossStackContractsSpikeTests --filter-class Fuse.Tests.Contracts.CrossStackConsumersTests --filter-class Fuse.Tests.Engine.FrontendDiscoveryTests --filter-class Fuse.Tests.Engine.CompileRemoveAndExclusionsTests
+            filter: --filter-class Fuse.Tests.Engine.TestSelectionTests --filter-class Fuse.Tests.Engine.SessionAttributionTests --filter-class Fuse.Tests.Engine.CauseLinesTests --filter-class Fuse.Tests.Engine.ShadowPreparationTests --filter-class Fuse.Tests.Engine.PhaseTimingTests --filter-class Fuse.Tests.Engine.EngineClientTests --filter-class Fuse.Tests.Engine.ChangeReachTests --filter-class Fuse.Tests.Engine.ReusedErrorsTests --filter-class Fuse.Tests.Engine.SyntaxIndexAndSpeedTests --filter-class Fuse.Tests.Frontend.FrontendIntegrationTests --filter-class Fuse.Tests.Frontend.FrontendFixtures --filter-class Fuse.Tests.Frontend.Spikes.FrontendSpikesTests --filter-class Fuse.Tests.Contracts.CrossStackContractsSpikeTests --filter-class Fuse.Tests.Contracts.CrossStackConsumersTests --filter-class Fuse.Tests.Engine.FrontendDiscoveryTests --filter-class Fuse.Tests.Engine.CompileRemoveAndExclusionsTests --filter-class Fuse.Tests.EndToEnd.HookConfirmationProcessTests --filter-class Fuse.Tests.EndToEnd.HookHelpProcessTests --filter-class Fuse.Tests.EndToEnd.NonCSharpProcessTests --filter-class Fuse.Tests.EndToEnd.Net11LanguageTests --filter-class Fuse.Tests.EndToEnd.PipeSocketWithoutListenerTests
           - name: rest
             filter: >-
               --filter-not-class Fuse.Tests.EndToEnd.BuildLockTests --filter-not-class Fuse.Tests.Unit.DagBuildLockTests --filter-not-class Fuse.Tests.Unit.SwarmCliOperationsTests
               --filter-not-class Fuse.Tests.EndToEnd.SwarmConcurrencyTests --filter-not-class Fuse.Tests.EndToEnd.SwarmFeaturesEndToEndTests
               --filter-not-class Fuse.Tests.Scale.ManyWorktreesTests --filter-not-class Fuse.Tests.Scale.SwarmScaleTests --filter-not-class Fuse.Tests.Pressure.RealCgroupAndHeapTests
               --filter-not-class Fuse.Tests.EndToEnd.PlanRunTests --filter-not-class Fuse.Tests.EndToEnd.AnalyzerLockTests
-              --filter-not-class Fuse.Tests.EndToEnd.BuildOutputTests --filter-not-class Fuse.Tests.Engine.TestAccelerationTests --filter-not-class Fuse.Tests.Unit.SliceTestCacheTests
+              --filter-not-class Fuse.Tests.EndToEnd.BuildOutputTests --filter-not-class Fuse.Tests.EndToEnd.BuildReuseTests --filter-not-class Fuse.Tests.EndToEnd.ChangedBuildProcessTests
+              --filter-not-class Fuse.Tests.EndToEnd.FailedRunTests --filter-not-class Fuse.Tests.EndToEnd.HangingTestRunTests --filter-not-class Fuse.Tests.EndToEnd.TestDashDashProcessTests --filter-not-class Fuse.Tests.EndToEnd.LikelyFirstRunTests
+              --filter-not-class Fuse.Tests.Engine.TestAccelerationTests --filter-not-class Fuse.Tests.Unit.SliceTestCacheTests
               --filter-not-class Fuse.Tests.Engine.RefactorRenameTests --filter-not-class Fuse.Tests.Engine.RefactorMoveTests
               --filter-not-class Fuse.Tests.Engine.RefactorAdjustNamespacesTests --filter-not-class Fuse.Tests.Engine.RefactorFixUsingsTests
               --filter-not-class Fuse.Tests.Engine.RefactorBatchTests --filter-not-class Fuse.Tests.Engine.RefactorGuardTests
@@ -83,14 +85,20 @@ jobs:
               --filter-not-class Fuse.Tests.Engine.WholeProjectConeIsolationTests --filter-not-class Fuse.Tests.Engine.MultiTfmBlueprintAndConfigTests
               --filter-not-class Fuse.Tests.Engine.EngineServerReliabilityTests --filter-not-class Fuse.Tests.Engine.SessionsAndWatchScaleTests
               --filter-not-class Fuse.Tests.Engine.ColdStartAndDirtyTreeTests --filter-not-class Fuse.Tests.Engine.ProtocolFramingAndBatchTests
+              --filter-not-class Fuse.Tests.EndToEnd.ColdCheckUnderLoadTests --filter-not-class Fuse.Tests.EndToEnd.ScopedCheckProcessTests
+              --filter-not-class Fuse.Tests.EndToEnd.SessionGateProcessTests --filter-not-class Fuse.Tests.EndToEnd.SessionListProcessTests
+              --filter-not-class Fuse.Tests.EndToEnd.SessionProcessTests --filter-not-class Fuse.Tests.EndToEnd.StatusProcessTests
+              --filter-not-class Fuse.Tests.EndToEnd.StopScopeProcessTests --filter-not-class Fuse.Tests.EndToEnd.WatchTests
               --filter-not-class Fuse.Tests.Engine.TestSelectionTests --filter-not-class Fuse.Tests.Engine.SessionAttributionTests
               --filter-not-class Fuse.Tests.Engine.CauseLinesTests --filter-not-class Fuse.Tests.Engine.ShadowPreparationTests
               --filter-not-class Fuse.Tests.Engine.PhaseTimingTests --filter-not-class Fuse.Tests.Engine.EngineClientTests
               --filter-not-class Fuse.Tests.Engine.ChangeReachTests --filter-not-class Fuse.Tests.Engine.ReusedErrorsTests
               --filter-not-class Fuse.Tests.Engine.SyntaxIndexAndSpeedTests
-              --filter-not-class Fuse.Tests.Frontend.FrontendIntegrationTests --filter-not-class Fuse.Tests.Frontend.Spikes.FrontendSpikesTests
+              --filter-not-class Fuse.Tests.Frontend.FrontendIntegrationTests --filter-not-class Fuse.Tests.Frontend.FrontendFixtures --filter-not-class Fuse.Tests.Frontend.Spikes.FrontendSpikesTests
               --filter-not-class Fuse.Tests.Contracts.CrossStackContractsSpikeTests --filter-not-class Fuse.Tests.Contracts.CrossStackConsumersTests
               --filter-not-class Fuse.Tests.Engine.FrontendDiscoveryTests --filter-not-class Fuse.Tests.Engine.CompileRemoveAndExclusionsTests
+              --filter-not-class Fuse.Tests.EndToEnd.HookConfirmationProcessTests --filter-not-class Fuse.Tests.EndToEnd.HookHelpProcessTests
+              --filter-not-class Fuse.Tests.EndToEnd.NonCSharpProcessTests --filter-not-class Fuse.Tests.EndToEnd.Net11LanguageTests --filter-not-class Fuse.Tests.EndToEnd.PipeSocketWithoutListenerTests
     steps:
       - uses: actions/checkout@v7
 
@@ -98,7 +106,7 @@ jobs:
         with:
           global-json-file: global.json
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: '22'
 
@@ -272,7 +280,7 @@ jobs:
         with:
           global-json-file: global.json
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: '22'
 

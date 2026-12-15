@@ -96,18 +96,19 @@ internal static partial class BuildOperation
         if (verified is not null)
             return verified;
 
-        // Every build, isolated or not, takes a machine-wide admission slot before the per-repository lock and
-        // before it spawns dotnet build; a refusal answers instead of building. An isolated build also runs under
-        // the slot's node count, no-node-reuse, and disabled build servers; an ordinary build keeps its build
-        // servers and runs only contained, with the slot's heap and memory bounds.
+        // Every build, isolated or not, takes the per-repository lock (or an isolated artifact slot) before a
+        // machine-wide admission slot so queued builds in one repository never hold admission slots idle while
+        // waiting on another build in the same repository; a refusal answers instead of building. An isolated build
+        // also runs under the slot's node count, no-node-reuse, and disabled build servers; an ordinary build keeps
+        // its build servers and runs only contained, with the slot's heap and memory bounds.
+        using var buildLock = parallelArtifacts
+            ? BuildLock.AcquireForProjectsForClient(root, [], parallelArtifacts: true)
+            : BuildLock.AcquireForClient(root);
         using var admission = await BuildAdmissionGate.AcquireAsync(cancellationToken).ConfigureAwait(false);
         if (admission.RefusalResult is { } refusal)
             return refusal;
         if (admission.Reason is { } admissionReason)
             Console.Error.WriteLine($"fuse: running without a machine-wide build admission slot: {admissionReason}");
-        using var buildLock = parallelArtifacts
-            ? BuildLock.AcquireForProjectsForClient(root, [], parallelArtifacts: true)
-            : BuildLock.AcquireForClient(root);
         var effectiveArgs = WithArtifactsPath(buildArgs, buildLock.ArtifactsPath);
         if (buildLock.ArtifactsPath is not null)
         {

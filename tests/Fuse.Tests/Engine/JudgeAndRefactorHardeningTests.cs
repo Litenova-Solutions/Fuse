@@ -205,14 +205,22 @@ public class JudgeAndRefactorHardeningTests : IDisposable
         }
         finally
         {
+            if (RepoRoot.Find(worktree) is { } wtRoot)
+                engine.Workspace.UnregisterWorktree(wtRoot);
             try
             {
                 FixtureRepo.Run(engine.Repo.Root.Path, "git", "worktree", "remove", "--force", worktree);
             }
             catch (Exception e) when (e is IOException or InvalidOperationException)
             {
-                if (Directory.Exists(worktree))
-                    Directory.Delete(worktree, recursive: true);
+                try
+                {
+                    if (Directory.Exists(worktree))
+                        Directory.Delete(worktree, recursive: true);
+                }
+                catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
+                {
+                }
             }
         }
     }

@@ -20,7 +20,6 @@ internal sealed class EngineLog : IDisposable
     private readonly Lock _enqueueLock = new();
     private readonly object _ackLock = new();
     private readonly Task _writerTask;
-    private StreamWriter? _writer;
     private long _bytesWritten;
     private long _enqueued;
     private long _written;
@@ -35,13 +34,17 @@ internal sealed class EngineLog : IDisposable
         {
             if (File.Exists(_path) && new FileInfo(_path).Length > MaxBytes)
                 File.Move(_path, _path + ".1", overwrite: true);
+            else if (File.Exists(_path))
+                _bytesWritten = new FileInfo(_path).Length;
+            using (new FileStream(_path, FileMode.OpenOrCreate, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete))
+            {
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            // The writer below still opens what it can; a log that cannot rotate at open is not rotated.
+            // The writer below still appends what it can; a log that cannot rotate at open is not rotated.
         }
 
-        (_writer, _bytesWritten) = OpenWriter();
         _channel = Channel.CreateBounded<string>(new BoundedChannelOptions(ChannelCapacity)
         {
             FullMode = BoundedChannelFullMode.Wait,
@@ -122,22 +125,28 @@ internal sealed class EngineLog : IDisposable
 
     private async Task WriterLoopAsync()
     {
+        var batch = new List<string>(32);
         try
         {
-            await foreach (var line in _channel.Reader.ReadAllAsync().ConfigureAwait(false))
+            while (await _channel.Reader.WaitToReadAsync().ConfigureAwait(false))
             {
+                batch.Clear();
+                while (_channel.Reader.TryRead(out var line))
+                    batch.Add(line);
+                if (batch.Count == 0)
+                    continue;
                 try
                 {
-                    WriteLineCore(line);
+                    WriteBatchCore(batch);
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
-                    // A line that cannot be written is dropped; the next line tries the writer again.
+                    // A batch that cannot be written is dropped; the next batch tries the file again.
                 }
 
                 lock (_ackLock)
                 {
-                    _written++;
+                    _written += batch.Count;
                     Monitor.PulseAll(_ackLock);
                 }
             }
@@ -146,62 +155,37 @@ internal sealed class EngineLog : IDisposable
         {
             // Disposal completed the channel; lines still queued were drained above.
         }
-        finally
-        {
-            _writer?.Dispose();
-            _writer = null;
-        }
     }
 
-    private void WriteLineCore(string line)
+    private void WriteBatchCore(List<string> batch)
     {
-        if (_writer is null)
-            (_writer, _bytesWritten) = OpenWriter();
-        if (_writer is null)
-            return;
-        _writer.WriteLine(line);
-        _bytesWritten += Encoding.UTF8.GetByteCount(line) + Environment.NewLine.Length;
+        if (_bytesWritten > MaxBytes)
+            RotateCore();
+        using (var stream = new FileStream(_path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete))
+        using (var writer = new StreamWriter(stream))
+        {
+            foreach (var line in batch)
+            {
+                writer.WriteLine(line);
+                _bytesWritten += Encoding.UTF8.GetByteCount(line) + Environment.NewLine.Length;
+            }
+        }
+
         if (_bytesWritten > MaxBytes)
             RotateCore();
     }
 
     private void RotateCore()
     {
-        _writer?.Dispose();
-        _writer = null;
         try
         {
             if (File.Exists(_path))
                 File.Move(_path, _path + ".1", overwrite: true);
+            _bytesWritten = 0;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            // The reopen below appends to the unrotated file when the move failed.
-        }
-
-        (_writer, _bytesWritten) = OpenWriter();
-    }
-
-    private (StreamWriter? Writer, long BytesWritten) OpenWriter()
-    {
-        try
-        {
-            var stream = new FileStream(_path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
-            var existing = 0L;
-            try
-            {
-                existing = new FileInfo(_path).Length;
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                existing = 0;
-            }
-
-            return (new StreamWriter(stream) { AutoFlush = true }, existing);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            return (null, 0);
+            // The next append continues into the unrotated file when the move failed.
         }
     }
 }

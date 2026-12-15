@@ -67,7 +67,7 @@ internal sealed class WorktreePool
         ArgumentNullException.ThrowIfNull(runner);
         _root = root;
         _runner = runner;
-        _sharedStateDirectory = sharedStateDirectory ?? root.SharedStateDirectory;
+        _sharedStateDirectory = RepoRoot.Canonicalize(sharedStateDirectory ?? root.SharedStateDirectory);
         _releaseOverlay = releaseOverlay ?? ReleaseOverlayDefaultAsync;
     }
 
@@ -387,7 +387,7 @@ internal sealed class WorktreePool
     private async Task<(string? Error, bool Created, bool Restored)> EnsureWorktreeAsync(
         string worktreePath, string integrationOid, string stateName, CancellationToken cancellationToken)
     {
-        worktreePath = Path.GetFullPath(worktreePath);
+        worktreePath = RepoRoot.Canonicalize(Path.GetFullPath(worktreePath));
         var poolRoot = Path.GetDirectoryName(worktreePath) ?? PoolBaseDirectory;
         Directory.CreateDirectory(poolRoot);
         var (registered, listError) = await RegisteredWorktreesAsync(cancellationToken).ConfigureAwait(false);
@@ -473,7 +473,7 @@ internal sealed class WorktreePool
                 spelled = spelled[1..^1];
             try
             {
-                registered.Add(Path.GetFullPath(spelled));
+                registered.Add(RepoRoot.Canonicalize(Path.GetFullPath(spelled)));
             }
             catch (Exception e) when (e is ArgumentException or PathTooLongException or NotSupportedException)
             {
@@ -563,7 +563,7 @@ internal sealed class WorktreePool
         }
 
         return [.. EnumerateInputFiles(slotPath, IsProjectFileName)
-            .Select(relative => Path.Combine(slotPath, relative))
+            .Select(relative => Path.GetFullPath(Path.Combine(slotPath, relative)))
             .Take(PlanLimits.MaxWorkers)];
     }
 

@@ -47,16 +47,17 @@ internal static class ChangedBuildRunner
             text.Append($"; changes in {string.Join(", ", plan.ChangedInProjects)}");
         if (plan.UnownedFileCount > 0)
             text.Append($"; {plan.UnownedFileCount} changed file(s) in no project");
-        // Every changed build, isolated or not, takes a machine-wide admission slot before the per-repository
-        // lock and before it spawns dotnet build; a refusal answers instead of building. An isolated changed
-        // build also runs under the slot's node count, no-node-reuse, and disabled build servers; an ordinary
-        // one keeps its build servers and runs only contained, with the slot's heap and memory bounds.
+        // Every changed build, isolated or not, takes its project closure lock (or an isolated artifact slot) before
+        // a machine-wide admission slot so queued builds in one repository never hold admission slots idle; a refusal
+        // answers instead of building. An isolated changed build also runs under the slot's node count, no-node-reuse,
+        // and disabled build servers; an ordinary one keeps its build servers and runs only contained, with the slot's
+        // heap and memory bounds.
+        using var buildLock = BuildLock.AcquireForProjectsForClient(root, plan.BuildProjects, parallelArtifacts);
         using var admission = await BuildAdmissionGate.AcquireAsync(cancellationToken).ConfigureAwait(false);
         if (admission.RefusalResult is { } refusal)
             return refusal;
         if (admission.Reason is { } admissionReason)
             Console.Error.WriteLine($"fuse: running without a machine-wide build admission slot: {admissionReason}");
-        using var buildLock = BuildLock.AcquireForProjectsForClient(root, plan.BuildProjects, parallelArtifacts);
         var effectiveArgs = BuildOperation.WithArtifactsPath(filteredArgs, buildLock.ArtifactsPath);
         if (buildLock.ArtifactsPath is not null && plan.BuildProjects.Length == 1)
         {

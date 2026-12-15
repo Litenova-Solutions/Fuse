@@ -302,7 +302,7 @@ public class CrossStackContractsSpikeTests
                     total:
                       type: number
             """;
-        var yamlV2 = yamlV1.Replace("        total:\n          type: number", "", StringComparison.Ordinal);
+        var yamlV2 = yamlV1.Replace("\r\n", "\n", StringComparison.Ordinal).Replace("        total:\n          type: number", "", StringComparison.Ordinal);
         var parsed = OpenApiArtifactDiff.Parse("api/openapi.yaml", yamlV1);
         Assert.True(parsed.IsComplete);
         Assert.Contains(parsed.Operations, op => op.Method == "GET" && op.Route == "/api/orders/{id}" && op.OperationId == "getOrder");

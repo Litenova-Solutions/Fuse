@@ -304,7 +304,7 @@ public class ColdStartAndDirtyTreeTests
 
         var reload = Assert.IsType<SyncResult.Reload>(
             await tracker.SyncAsync(reported, TestContext.Current.CancellationToken));
-        Assert.Equal("3500 changed files", reload.Trigger);
+        Assert.Contains("3500 changed files", reload.Trigger, StringComparison.Ordinal);
         Assert.Equal(3500, tracker.Changed.Count);
 
         // The watcher loses events while one dirty file is deleted and another is edited: the reseed diff

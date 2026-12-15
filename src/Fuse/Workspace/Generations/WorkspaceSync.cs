@@ -183,8 +183,12 @@ internal sealed class WorkspaceSync
             await _projects.ResetAsync(cancellationToken).ConfigureAwait(false);
         // The loader reads the additional files from disk when it opens their projects, but the baseline
         // holds their HEAD content only when a rebuild applies them, so they are touched like the sources.
-        _views.Touch(ChangedAdditionalFiles());
-        _views.Touch(ChangedAnalyzerConfigFiles());
+        var additional = ChangedAdditionalFiles().ToHashSet();
+        var analyzerConfigs = ChangedAnalyzerConfigFiles().ToHashSet();
+        _views.Touch(additional);
+        _views.Touch(analyzerConfigs);
+        _patchedAdditionalFiles = additional;
+        _patchedAnalyzerConfigFiles = analyzerConfigs;
         _views.Clear();
         _unfinished = null;
         // Reopen the projects that were loaded, so the next check does not pay for a cold load it did not ask for.

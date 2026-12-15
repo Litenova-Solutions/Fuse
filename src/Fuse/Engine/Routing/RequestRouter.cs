@@ -180,18 +180,14 @@ internal sealed class RequestRouter : IDisposable
             return routed;
 
         // Everything before the scheduler is one exception boundary: a failure here answers Unanswered instead of
-        // dropping the connection, and the sync a check's key needs no longer runs here, before admission.
-        KeySlot slot;
+        // dropping the connection, and the sync a check's key needs runs behind the scheduler lease so neither
+        // kept-answer lookups nor coalescing can ever answer from a pre-sync stale generation.
+        var slot = new KeySlot(null, null);
         try
         {
-            // The session a request names is recorded before its key is taken: the key hashes the session record, so
-            // a repeat of the check that first named the session takes the same key as the check that computed the
-            // answer and finds it kept, instead of hashing a record its own request had not written yet.
+            // The session a request names is recorded before scheduling: once the sync behind the lease hashes the
+            // session record, a repeat of the check takes the same key and finds its kept answer.
             _checkRoute.NoteSession(request);
-            var (key, keyed) = _checkRoute.CoalesceKey(request);
-            slot = new KeySlot(key, keyed);
-            if (key is not null && _checkRoute.TryAnswerKept(request, key) is { } kept)
-                return kept;
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -204,9 +200,7 @@ internal sealed class RequestRouter : IDisposable
         EngineResponse response;
         try
         {
-            response = slot.Key is null
-                ? await ScheduledAsync(request, cancellationToken, slot: slot).ConfigureAwait(false)
-                : await _scheduler.RunCoalescedAsync(slot.Key, token => ScheduledAsync(request, token, slot: slot), cancellationToken).ConfigureAwait(false);
+            response = await ScheduledAsync(request, cancellationToken, slot: slot).ConfigureAwait(false);
         }
         catch (SchedulerBusyException busy)
         {
@@ -222,7 +216,7 @@ internal sealed class RequestRouter : IDisposable
 
         if (response is EngineResponse.Unanswered or EngineResponse.Busy)
             _requestLog.WriteUnanswered(request, response);
-        if (slot.Key is not null && slot.KeyedGeneration is not null)
+        if (slot.Key is not null && slot.KeyedGeneration is not null && !slot.KeptHit)
         {
             // Stored before the answer is shaped for the request, so the store and the published event see
             // the answer's own tree even when the request asked for no stamp. The key is the one the sync behind
@@ -316,18 +310,6 @@ internal sealed class RequestRouter : IDisposable
         var started = Environment.TickCount64;
         var held = true;
 
-        if (slot is not null && request is EngineRequest.CheckChanges or EngineRequest.CheckFiles or EngineRequest.CheckPaths)
-        {
-            // Behind the lease: the sync the key needs runs only once a reader holds this request, through the
-            // scheduler, and the kept answers are tried again on the generation it publishes before the check runs.
-            // A background re-check carries no slot and syncs in the checker instead, as it did before.
-            var (syncKey, syncKeyed) = await _checkRoute.PinKeyAsync(request, _initialization, cancellationToken).ConfigureAwait(false);
-            slot.Key = syncKey;
-            slot.KeyedGeneration = syncKeyed;
-            if (syncKey is not null && _checkRoute.TryAnswerKept(request, syncKey, writeLog: false) is { } keptNow)
-                return keptNow;
-        }
-
         // The wait and the analyzer budget start at dequeue: queue time is the gate phase and counts against neither.
         using var analyzerDeadline = new CancellationTokenSource();
         if (request.WaitMs > 0)
@@ -335,13 +317,31 @@ internal sealed class RequestRouter : IDisposable
         var analyzers = new AnalyzerRun(request is not EngineRequest.CheckFiles { LeaveOutCompilationWide: true }, analyzerDeadline.Token);
         try
         {
+            if (slot is not null && request is EngineRequest.CheckChanges or EngineRequest.CheckFiles or EngineRequest.CheckPaths)
+            {
+                // Behind the lease and inside try/finally so the lease is always released: the sync runs once a reader
+                // holds this request, then kept answers and in-flight coalescing key on the fresh generation it published.
+                var (syncKey, syncKeyed) = await _checkRoute.PinKeyAsync(request, _initialization, cancellationToken).ConfigureAwait(false);
+                slot.Key = syncKey;
+                slot.KeyedGeneration = syncKeyed;
+                if (syncKey is not null && _checkRoute.TryAnswerKept(request, syncKey, writeLog: false) is { } keptNow)
+                {
+                    slot.KeptHit = true;
+                    return keptNow;
+                }
+
+                if (syncKey is not null)
+                {
+                    return await _scheduler.RunCoalescedAsync(
+                        syncKey,
+                        token => RunCheckAsync(request, analyzers, phases, token),
+                        cancellationToken).ConfigureAwait(false);
+                }
+            }
+
             // Each case carries its scope, which becomes the feature's own.
-            if (request is EngineRequest.CheckChanges changes)
-                return await _checkRoute.CheckChangesAsync(changes, analyzers, phases, cancellationToken).ConfigureAwait(false);
-            if (request is EngineRequest.CheckPaths paths)
-                return await _checkRoute.CheckPathsAsync(paths, analyzers, phases, cancellationToken).ConfigureAwait(false);
-            if (request is EngineRequest.CheckFiles check)
-                return await _checkRoute.CheckFilesAsync(check, analyzers, phases, cancellationToken).ConfigureAwait(false);
+            if (request is EngineRequest.CheckChanges or EngineRequest.CheckPaths or EngineRequest.CheckFiles)
+                return await RunCheckAsync(request, analyzers, phases, cancellationToken).ConfigureAwait(false);
             if (request is EngineRequest.PlanChangedBuild)
                 return await _inspectionRoute.PlanChangedBuildAsync(phases, cancellationToken).ConfigureAwait(false);
             if (request is EngineRequest.Graph)
@@ -662,6 +662,14 @@ internal sealed class RequestRouter : IDisposable
         await Task.WhenAll(_preloader.WaitAsync(), _warmer.WaitAsync(), _background.WaitAsync(), _speculativeWarmer.WaitAsync()).ConfigureAwait(false);
     }
 
+    private Task<EngineResponse> RunCheckAsync(EngineRequest request, AnalyzerRun analyzers, PhaseTimes phases, CancellationToken cancellationToken) => request switch
+    {
+        EngineRequest.CheckChanges changes => _checkRoute.CheckChangesAsync(changes, analyzers, phases, cancellationToken),
+        EngineRequest.CheckPaths paths => _checkRoute.CheckPathsAsync(paths, analyzers, phases, cancellationToken),
+        EngineRequest.CheckFiles check => _checkRoute.CheckFilesAsync(check, analyzers, phases, cancellationToken),
+        _ => throw new InvalidOperationException($"unexpected check request {request.GetType().Name}"),
+    };
+
     /// <summary>The content key a request coalesces and is stored by, replaced by the key the sync behind its lease takes.</summary>
     private sealed class KeySlot(string? key, Generation? keyedGeneration)
     {
@@ -670,6 +678,9 @@ internal sealed class RequestRouter : IDisposable
 
         /// <summary>The generation the key was taken from, or null with no key.</summary>
         public Generation? KeyedGeneration { get; set; } = keyedGeneration;
+
+        /// <summary>True when the request was answered directly from the kept answer store after syncing.</summary>
+        public bool KeptHit { get; set; }
     }
 
     public void Dispose()

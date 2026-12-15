@@ -170,14 +170,10 @@ public class SwarmConcurrencyTests
         public SlotIsolation()
         {
             Root = Path.Combine(Path.GetTempPath(), "fuse-build-slots-" + Guid.NewGuid().ToString("N"));
-            SlotsDirectory = OperatingSystem.IsMacOS()
-                ? Path.Combine(Root, "Library", "Application Support", "fuse", "build-slots")
-                : Path.Combine(Root, "fuse", "build-slots");
+            SlotsDirectory = Path.Combine(Root, "fuse", "build-slots");
             BuildAdmissionGate.SlotsDirectoryOverride = SlotsDirectory;
             // The variables that move a spawned client's local application data folder to Root, per operating system.
-            string[] variables = OperatingSystem.IsMacOS() ? ["HOME", "DOTNET_CLI_HOME", "NUGET_PACKAGES", "XDG_DATA_HOME"]
-                : OperatingSystem.IsWindows() ? ["LOCALAPPDATA"]
-                : ["XDG_DATA_HOME"];
+            string[] variables = OperatingSystem.IsWindows() ? ["LOCALAPPDATA"] : ["XDG_DATA_HOME"];
             foreach (var variable in variables)
                 _savedEnvironment[variable] = Environment.GetEnvironmentVariable(variable);
         }
@@ -215,7 +211,7 @@ public class SwarmConcurrencyTests
         private void ApplyEnvironment()
         {
             foreach (var variable in _savedEnvironment.Keys)
-                Environment.SetEnvironmentVariable(variable, ValueFor(variable));
+                Environment.SetEnvironmentVariable(variable, Root);
         }
 
         private void RestoreEnvironment()
@@ -223,21 +219,5 @@ public class SwarmConcurrencyTests
             foreach (var (variable, value) in _savedEnvironment)
                 Environment.SetEnvironmentVariable(variable, value);
         }
-
-        /// <summary>The redirected value of <paramref name="variable"/>: the throwaway folder, or, where a variable only follows the real home folder, that folder itself.</summary>
-        private string? ValueFor(string variable) => variable switch
-        {
-            "DOTNET_CLI_HOME" => _savedEnvironment.GetValueOrDefault(variable) ?? OriginalHome(),
-            "NUGET_PACKAGES" => _savedEnvironment.GetValueOrDefault(variable) ?? OriginalNugetPackages(),
-            _ => Root,
-        };
-
-        private string? OriginalHome() =>
-            _savedEnvironment.GetValueOrDefault("HOME") is { Length: > 0 } home
-                ? home
-                : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) is { Length: > 0 } profile ? profile : null;
-
-        private string? OriginalNugetPackages() =>
-            OriginalHome() is { } home ? Path.Combine(home, ".nuget", "packages") : null;
     }
 }

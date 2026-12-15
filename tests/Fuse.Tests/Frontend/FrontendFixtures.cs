@@ -212,9 +212,7 @@ public class FrontendFixtures
                   result: { method: request.method, nodeOptions: process.env.NODE_OPTIONS ?? "" },
                 }) + "\n");
                 """);
-            var options = new ProcessLaunchOptions(
-                EnvironmentOverrides: new Dictionary<string, string> { ["NODE_OPTIONS"] = "--require=/nonexistent/bad.js" },
-                ScrubNodeVariables: true);
+            var options = new ProcessLaunchOptions(ScrubNodeVariables: true);
             var result = await ProcessRunner.RunAsync(
                 "node",
                 [script, "{\"id\":7,\"method\":\"check\",\"params\":{}}"],

@@ -547,6 +547,7 @@ function createShardState(pkgs, params) {
     overlays: new Map(),
     baselineOverlays: new Map(),
     versions: new Map(),
+    diskStats: new Map(),
     transformCache: new Map(),
     extraFiles: new Set(),
     mode: "current",
@@ -609,10 +610,14 @@ function serviceForShardLeaf(shard, leaf) {
       });
     },
     getScriptVersion: (file) => {
-      const key = `${canonical(file)}|${shard.mode}`;
+      const canon = canonical(file);
+      const key = `${canon}|${shard.mode}`;
       if (!shard.versions.has(key)) {
         const text = currentTextFor(shard, shard.mode, file, shard.pkgs);
         shard.versions.set(key, text === null ? "missing" : hashText(text));
+        if (shard.mode === "current" && overlayTextFor(shard, "current", file) === undefined) {
+          shard.diskStats.set(canon, statSignature(file));
+        }
       }
       return shard.versions.get(key);
     },
@@ -1163,12 +1168,39 @@ function collectForFile(shard, file, pkgs) {
   return { diagnostics: dedupeDiagnostics(diagnostics), checked: true };
 }
 
+function statSignature(file) {
+  try {
+    const st = fs.statSync(file);
+    return `${st.mtimeMs}:${st.size}`;
+  } catch {
+    return "missing";
+  }
+}
+
+function refreshDiskVersions(shard, requestedFiles = []) {
+  for (const file of requestedFiles) {
+    const canon = canonical(file);
+    shard.versions.delete(`${canon}|current`);
+    shard.diskStats.delete(canon);
+  }
+  for (const [canon, prevSig] of [...shard.diskStats.entries()]) {
+    if (shard.overlays.has(canon)) continue;
+    if (canon.includes(`${path.sep}node_modules${path.sep}`) || canon.includes("/node_modules/")) continue;
+    const nextSig = statSignature(canon);
+    if (nextSig !== prevSig) {
+      shard.versions.delete(`${canon}|current`);
+      shard.diskStats.delete(canon);
+    }
+  }
+}
+
 async function handleCheck(worker, params) {
   const files = Array.isArray(params.files) ? params.files.filter((f) => typeof f === "string") : [];
   if (files.length > MAX_FILES_PER_REQUEST) {
     throw Object.assign(new Error(`too many files in one check request: ${files.length}`), { code: "bad-request" });
   }
   const shard = worker.getShard(params);
+  refreshDiskVersions(shard, files);
   if (params.overlays && typeof params.overlays === "object") applyOverlays(shard, params.overlays, shard.overlays);
   const pkgs = shard.pkgs;
   const needsSvelte = files.some((f) => isSvelteFile(f) || isSvelteModuleFile(f)) || params.hasSvelte === true;
@@ -1343,6 +1375,7 @@ function handleOutline(worker, params) {
   const files = Array.isArray(params.files) ? params.files.filter((f) => typeof f === "string") : [];
   const typesOnly = params.typesOnly === true;
   const shard = worker.getShard(params);
+  refreshDiskVersions(shard, files);
   if (params.overlays && typeof params.overlays === "object") applyOverlays(shard, params.overlays, shard.overlays);
   const parts = [];
   for (const file of files.slice(0, MAX_FILES_PER_REQUEST)) {
@@ -1444,6 +1477,7 @@ function handleRefs(worker, params) {
   const maxRefs = Math.min(1000, Math.max(1, Number(params.maxRefs ?? 100) || 100));
   if (!filePath) return { refs: [] };
   const shard = worker.getShard(params);
+  refreshDiskVersions(shard, [filePath]);
   if (params.overlays && typeof params.overlays === "object") applyOverlays(shard, params.overlays, shard.overlays);
   const ts = shard.pkgs.ts;
   if (ts && !isSvelteFile(filePath) && !isSvelteModuleFile(filePath)) {
@@ -1485,6 +1519,7 @@ function handleRefs(worker, params) {
 function handleScan(worker, params) {
   const files = Array.isArray(params.files) ? params.files.filter((f) => typeof f === "string") : [];
   const shard = worker.getShard(params);
+  refreshDiskVersions(shard, files);
   if (params.overlays && typeof params.overlays === "object") applyOverlays(shard, params.overlays, shard.overlays);
   const scans = [];
   for (const file of files.slice(0, MAX_FILES_PER_REQUEST)) {

@@ -354,7 +354,7 @@ internal sealed partial class EvalRepo
         }
     }
 
-    [GeneratedRegex(@"^[^\r\n]+\(\d+,\d+\): error [A-Za-z]+\d+: .*$")]
+    [GeneratedRegex(@"^[^\r\n]+\(\d+,\d+\): error [A-Za-z0-9_/@-]+: .*$")]
     private static partial Regex FuseError();
     [GeneratedRegex(@"fuse: (\d+) error\(s\) introduced")]
     private static partial Regex FuseCount();

@@ -417,3 +417,13 @@ test("check rejects oversized file lists with a bad-request error", async (t) =>
   assert.equal(envelope.ok, false);
   assert.equal(envelope.error.code, "bad-request");
 });
+
+test("warm check detects a subsequent disk edit without overlays", async (t) => {
+  const { root, write } = makeProject(t);
+  const file = write("src/edited.ts", "export const ok = 1;\n");
+  const clean = assertOk(await rpc("check", { repoRoot: root, projectRoot: root, files: [file] }));
+  assert.equal(clean.errors.length, 0);
+  fs.writeFileSync(file, "export const broken = {\n", "utf8");
+  const broken = assertOk(await rpc("check", { repoRoot: root, projectRoot: root, files: [file] }));
+  assert.ok(broken.errors.some((e) => e.path === file), JSON.stringify(broken.errors));
+});

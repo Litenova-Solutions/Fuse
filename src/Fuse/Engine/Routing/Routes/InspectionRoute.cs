@@ -201,10 +201,20 @@ internal sealed class InspectionRoute : IDisposable
     /// </summary>
     /// <param name="generation">The pinned generation whose graph the index answers for.</param>
     /// <param name="cancellationToken">Cancels the build.</param>
-    private async Task<ContractIndex?> ContractsForAsync(Generation generation, CancellationToken cancellationToken) =>
-        generation.Graph.FrontendRoots.Count == 0
-            ? null
-            : await _contractBuilder.BuildAsync(_workspace.Root, generation, _frontend, cancellationToken).ConfigureAwait(false);
+    private async Task<(Generation Generation, ContractIndex? Contracts)> ContractsForAsync(Generation generation, CancellationToken cancellationToken)
+    {
+        if (generation.Graph.FrontendRoots.Count == 0)
+            return (generation, null);
+        // Semantic ASP.NET endpoint and DTO extraction reads loaded C# projects; on a cold mixed-stack repository
+        // load non-test projects first so graph, impact, and brief return complete cross-stack edges on the first ask.
+        var unloaded = generation.Graph.Projects
+            .Where(project => !project.IsTest && !_workspace.IsLoaded(project))
+            .ToList();
+        if (unloaded.Count > 0)
+            generation = await _workspace.EnsureLoadedAndPinAsync(unloaded, cancellationToken).ConfigureAwait(false);
+        var contracts = await _contractBuilder.BuildAsync(_workspace.Root, generation, _frontend, cancellationToken).ConfigureAwait(false);
+        return (generation, contracts);
+    }
 
     /// <summary>Answers the project graph, coupling clusters and test ownership from the generation a sync pins.</summary>
     internal async Task<EngineResponse> GraphAsync(PhaseTimes phases, CancellationToken cancellationToken)
@@ -212,7 +222,7 @@ internal sealed class InspectionRoute : IDisposable
         var syncing = phases.Start();
         var generation = await _workspace.SyncAndPinAsync([], cancellationToken).ConfigureAwait(false);
         phases.Add(Phase.Sync, syncing);
-        var contracts = await ContractsForAsync(generation, cancellationToken).ConfigureAwait(false);
+        (generation, var contracts) = await ContractsForAsync(generation, cancellationToken).ConfigureAwait(false);
         return new EngineResponse.GraphAnswered(FeatureReports.ToGraphReport(GraphAnalysis.Build(generation, contracts)));
     }
 
@@ -240,7 +250,7 @@ internal sealed class InspectionRoute : IDisposable
         var generation = await _workspace.SyncAndPinAsync([], cancellationToken).ConfigureAwait(false);
         phases.Add(Phase.Sync, syncing);
         var selecting = phases.Start();
-        var contracts = await ContractsForAsync(generation, cancellationToken).ConfigureAwait(false);
+        (generation, var contracts) = await ContractsForAsync(generation, cancellationToken).ConfigureAwait(false);
         var report = await ChangeImpact.BuildAsync(_workspace, generation, impact.Paths, cancellationToken, contracts).ConfigureAwait(false);
         phases.Add(Phase.Selection, selecting);
         return new EngineResponse.ImpactAnswered(FeatureReports.ToImpactReport(report, generation.Graph, contracts));
@@ -254,7 +264,7 @@ internal sealed class InspectionRoute : IDisposable
         phases.Add(Phase.Sync, syncing);
         var selecting = phases.Start();
         var guardPatterns = _guards?.ActivePatterns();
-        var contracts = await ContractsForAsync(generation, cancellationToken).ConfigureAwait(false);
+        (generation, var contracts) = await ContractsForAsync(generation, cancellationToken).ConfigureAwait(false);
         var result = await ContextBriefBuilder.BuildAsync(_workspace, generation, brief.Spec.Paths, brief.Spec.BudgetBytes, guardPatterns, cancellationToken, contracts).ConfigureAwait(false);
         phases.Add(Phase.Selection, selecting);
         return new EngineResponse.BriefAnswered(FeatureReports.ToBriefReport(result));
@@ -303,7 +313,7 @@ internal sealed class InspectionRoute : IDisposable
         var mode = judge.Spec.Mode == JudgeRequest.JudgeMode.Combine ? JudgeMode.Combine : JudgeMode.Race;
         // Only an asked-for bisect runs one; a test run on a clean combine must not force a bisect, and the
         // judge still bisects on its own when combining introduces errors over at least two candidates.
-        var contracts = await ContractsForAsync(_workspace.PinGeneration(), cancellationToken).ConfigureAwait(false);
+        (_, var contracts) = await ContractsForAsync(_workspace.PinGeneration(), cancellationToken).ConfigureAwait(false);
         var verdict = await _judge.RunAsync(
             candidates,
             mode,

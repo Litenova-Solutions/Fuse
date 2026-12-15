@@ -42,7 +42,35 @@ internal static class CrossStackSuite
             public sealed record UserDto(string DisplayName, string Email);
 
             """);
+        await File.WriteAllTextAsync(Path.Combine(directory, "src", "Core", "UsersController.cs"), """
+            namespace Core;
+
+            [AttributeUsage(AttributeTargets.Class)]
+            internal sealed class ApiControllerAttribute : Attribute;
+
+            [AttributeUsage(AttributeTargets.Class)]
+            internal sealed class RouteAttribute(string template) : Attribute
+            {
+                public string Template { get; } = template;
+            }
+
+            [AttributeUsage(AttributeTargets.Method)]
+            internal sealed class HttpGetAttribute(string template) : Attribute
+            {
+                public string Template { get; } = template;
+            }
+
+            [ApiController]
+            [Route("api/users")]
+            public sealed class UsersController
+            {
+                [HttpGet("{id}")]
+                public UserDto GetUser(string id) => new(id, $"{id}@example.com");
+            }
+
+            """);
         await File.WriteAllTextAsync(Path.Combine(directory, Client), """
+            // @generated from web/openapi.json - do not edit by hand
             export interface UserDto {
                 displayName: string;
                 email: string;

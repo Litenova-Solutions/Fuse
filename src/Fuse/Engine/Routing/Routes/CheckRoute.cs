@@ -243,7 +243,14 @@ internal sealed class CheckRoute
         }
         else
         {
-            keptFiles = [.. generation.Changed.Concat(Checker.ChangedAdditionalFiles(generation)).Concat(Checker.AnalyzerConfigFilesOf(generation)).Distinct()];
+            var frontendFiles = generation.NonSources
+                .Where(path => PathRules.IsFrontendSource(path.Absolute) || PathRules.IsFrontendProjectFile(path.Absolute))
+                .Concat(KnownPathsOf(request).Where(path => PathRules.IsFrontendSource(path.Absolute)));
+            keptFiles = [.. generation.Changed
+                .Concat(Checker.ChangedAdditionalFiles(generation))
+                .Concat(Checker.AnalyzerConfigFilesOf(generation))
+                .Concat(frontendFiles)
+                .Distinct()];
         }
 
         if (keptFiles.Count > KeptCheck.MaxChangedFiles)

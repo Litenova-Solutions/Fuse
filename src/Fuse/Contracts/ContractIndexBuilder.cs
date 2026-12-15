@@ -90,7 +90,10 @@ internal sealed class ContractIndexBuilder
     private static string CacheKey(Generation generation, IReadOnlyDictionary<string, string> currentTexts)
     {
         var builder = new StringBuilder();
-        builder.Append(generation.Number).Append('|').Append(generation.Head ?? "").Append('|');
+        builder.Append(generation.Number).Append('|')
+            .Append(generation.Head ?? "").Append('|')
+            .Append(generation.Current.ProjectIds.Count).Append(':')
+            .Append(generation.Baseline.ProjectIds.Count).Append('|');
         foreach (var (path, text) in currentTexts.OrderBy(pair => pair.Key, StringComparer.Ordinal))
         {
             var hash = SHA256.HashData(Encoding.UTF8.GetBytes(text));

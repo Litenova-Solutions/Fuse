@@ -87,8 +87,8 @@ internal static class FrontendSuite
             <h1>Hello {name}</h1>
 
             """);
-        await File.WriteAllTextAsync(Path.Combine(directory, ".gitignore"), "node_modules/\nsvelte-truth.mjs\n");
-        await File.WriteAllTextAsync(Path.Combine(directory, ".fuse-frontend-fixture"), "frontend fixture v1\n");
+        await File.WriteAllTextAsync(Path.Combine(directory, ".gitignore"), "node_modules/\npackage-lock.json\nsvelte-truth.mjs\n");
+        await File.WriteAllTextAsync(Path.Combine(directory, ".fuse-frontend-fixture"), "frontend fixture v2\n");
         await Run("git", "init", "-q");
         await Run("git", "add", "-A");
         await Run("git", "-c", "user.email=evals@fuse.local", "-c", "user.name=fuse evals", "commit", "-qm", "frontend fixture");

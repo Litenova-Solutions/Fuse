@@ -196,7 +196,7 @@ internal static partial class ChartRenderer
     {
         svg.Append(CultureInfo.InvariantCulture, $"""<g transform="translate({PadX},26) scale(1.25)">{Logo}</g>""").Append('\n');
         svg.Append(CultureInfo.InvariantCulture, $"""<text class="brand" x="{PadX + 52}" y="48">Fuse</text>""").Append('\n');
-        svg.Append(CultureInfo.InvariantCulture, $"""<text class="tagline" x="{PadX + 52}" y="68">Faster .NET build and test loop for AI coding agents</text>""").Append('\n');
+        svg.Append(CultureInfo.InvariantCulture, $"""<text class="tagline" x="{PadX + 52}" y="68">Faster full-stack build and test loop for AI coding agents</text>""").Append('\n');
         svg.Append(CultureInfo.InvariantCulture, $"""<a href="https://fuse.codes"><text class="site" x="{Width - PadX}" y="46" text-anchor="end">fuse.codes</text></a>""").Append('\n');
         svg.Append(CultureInfo.InvariantCulture, $"""<a href="https://github.com/Litenova-Solutions/Fuse"><text class="repo-url" x="{Width - PadX}" y="66" text-anchor="end">github.com/Litenova-Solutions/Fuse</text></a>""").Append('\n');
         svg.Append(CultureInfo.InvariantCulture, $"""<line class="rule" x1="{PadX}" y1="{HeaderHeight}" x2="{Width - PadX}" y2="{HeaderHeight}"/>""").Append('\n');
@@ -489,7 +489,7 @@ internal static partial class ChartRenderer
             sentences.Add($"{table.Title}, {table.Subtitle}. {string.Join("; ", cells)}.");
         }
 
-        sentences.Insert(0, "Fuse, a faster .NET build and test loop for AI coding agents (fuse.codes, github.com/Litenova-Solutions/Fuse).");
+        sentences.Insert(0, "Fuse, a faster full-stack build and test loop for AI coding agents (fuse.codes, github.com/Litenova-Solutions/Fuse).");
         sentences.Add("Median times over the eval cases, each with the range from the fastest to the slowest case, the mean and P95, on GitHub Actions windows-latest runners.");
         return string.Join(' ', sentences);
     }

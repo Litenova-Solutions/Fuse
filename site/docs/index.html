@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Fuse Docs: Faster dotnet build and test for AI Agents | Fuse</title>
-<meta name="description" content="Fuse documentation: install it, connect your AI coding agent, and learn how it checks each .NET edit and runs only the affected tests, faster than dotnet build.">
+<title>Fuse Docs: Faster Full-Stack Build and Test Loop for AI Agents | Fuse</title>
+<meta name="description" content="Fuse documentation: install it, connect your AI coding agent, and learn how it checks .NET, TypeScript and Svelte edits, verifies API contracts, runs affected tests, and lands parallel swarms.">
 <link rel="canonical" href="https://fuse.codes/docs/">
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
 <meta name="author" content="Litenova Solutions">
@@ -13,19 +13,19 @@
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="Fuse">
 <meta property="og:locale" content="en_US">
-<meta property="og:title" content="Fuse Docs: Faster dotnet build and test for AI Agents">
-<meta property="og:description" content="Fuse documentation: install it, connect your AI coding agent, and learn how it checks each .NET edit and runs only the affected tests, faster than dotnet build.">
+<meta property="og:title" content="Fuse Docs: Faster Full-Stack Build and Test Loop for AI Agents">
+<meta property="og:description" content="Fuse documentation: install it, connect your AI coding agent, and learn how it checks .NET, TypeScript and Svelte edits, verifies API contracts, runs affected tests, and lands parallel swarms.">
 <meta property="og:url" content="https://fuse.codes/docs/">
 <meta property="og:image" content="https://fuse.codes/assets/og.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="The Fuse icon and name above the text: Faster .NET build and test loop for AI coding agents. Checks each edit 3.4x to 16.9x faster than dotnet build. dotnet tool install -g Fuse.">
+<meta property="og:image:alt" content="The Fuse icon and name above the text: Faster full-stack build and test loop for AI coding agents. Checks .NET edits 2.9x to 25.6x faster than dotnet build, plus TypeScript, Svelte and API contracts. dotnet tool install -g Fuse.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Fuse Docs: Faster dotnet build and test for AI Agents">
-<meta name="twitter:description" content="Fuse documentation: install it, connect your AI coding agent, and learn how it checks each .NET edit and runs only the affected tests, faster than dotnet build.">
+<meta name="twitter:title" content="Fuse Docs: Faster Full-Stack Build and Test Loop for AI Agents">
+<meta name="twitter:description" content="Fuse documentation: install it, connect your AI coding agent, and learn how it checks .NET, TypeScript and Svelte edits, verifies API contracts, runs affected tests, and lands parallel swarms.">
 <meta name="twitter:image" content="https://fuse.codes/assets/og.png">
-<meta name="twitter:image:alt" content="The Fuse icon and name above the text: Faster .NET build and test loop for AI coding agents. Checks each edit 3.4x to 16.9x faster than dotnet build. dotnet tool install -g Fuse.">
+<meta name="twitter:image:alt" content="The Fuse icon and name above the text: Faster full-stack build and test loop for AI coding agents. Checks .NET edits 2.9x to 25.6x faster than dotnet build, plus TypeScript, Svelte and API contracts. dotnet tool install -g Fuse.">
 <link rel="icon" href="../assets/favicon.png" type="image/png" sizes="48x48">
 <link rel="icon" href="../assets/fuse-icon.svg" type="image/svg+xml" sizes="any">
 <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
@@ -40,8 +40,8 @@
     {
       "@type": "TechArticle",
       "@id": "https://fuse.codes/docs/#article",
-      "headline": "Fuse Docs: Faster dotnet build and test for AI Agents",
-      "description": "Fuse documentation: install it, connect your AI coding agent, and learn how it checks each .NET edit and runs only the affected tests, faster than dotnet build.",
+      "headline": "Fuse Docs: Faster Full-Stack Build and Test Loop for AI Agents",
+      "description": "Fuse documentation: install it, connect your AI coding agent, and learn how it checks .NET, TypeScript and Svelte edits, verifies API contracts, runs affected tests, and lands parallel swarms.",
       "url": "https://fuse.codes/docs/",
       "mainEntityOfPage": "https://fuse.codes/docs/",
       "inLanguage": "en",
@@ -105,7 +105,7 @@
     <main id="main" class="page" tabindex="-1">
     <h1>Fuse Documentation</h1>
     <p class="jump"><a href="#docs-nav">All documentation pages</a></p>
-    <p class="intro">Fuse makes <code>dotnet build</code> and <code>dotnet test</code> faster for AI coding agents. After each edit, the agent learns which compiler errors its edit introduced and which tests failed, without waiting for a full build or reading a full log.</p>
+    <p class="intro">Fuse gives AI coding agents a fast, full-stack check, test and swarm loop across .NET, TypeScript and Svelte repositories. After each edit, the agent learns which errors its edit introduced, whether any cross-stack API contract went stale, and which affected tests failed, without waiting for a full build or reading a full log.</p>
     <div class="audience">
       <p><b>This page is for</b> anyone new to Fuse: a developer setting it up for an agent, someone deciding whether to rely on it, or a contributor.</p>
       <p><b>After reading it</b> you know what Fuse does for an agent, what it costs, the few words the rest of the documentation uses, and which page answers your question. To try it, go on to <a href="getting-started">Getting started</a>.</p>
@@ -124,12 +124,12 @@
     </nav>
 
     <h2 id="the-problem">Problem <a class="anchor" href="#the-problem" aria-label="Link to this section">#</a></h2>
-    <p>An AI agent checks its work by running <code>dotnet build</code> and <code>dotnet test</code>, often dozens of times in one task. That is slow and noisy:</p>
+    <p>An AI agent checks its work by running full builds, type-checks, linters and test suites, often dozens of times in one task. That is slow and noisy:</p>
     <ul>
-      <li><strong>Every build starts from scratch.</strong> The median build took 2.28 s to 37.4 s on the benchmark repositories, and the agent waits for it after every edit.</li>
-      <li><strong>A build lists every error.</strong> Errors that existed before the agent started appear as well, so the agent must work out which ones its own edits introduced.</li>
+      <li><strong>Every build starts from scratch.</strong> The median <code>dotnet build</code> took 2.13 s to 29.6 s on the benchmark repositories, and frontend type-check and lint commands cold-start on every run too.</li>
+      <li><strong>A build lists every error.</strong> Errors and warnings that existed before the agent started appear alongside new ones, so the agent must work out which problems its own edits introduced.</li>
       <li><strong>A test run runs every test</strong> and prints the passing tests as well.</li>
-      <li><strong>Subagents add load.</strong> Several builds at once use a lot of memory and fail on files that another build has locked in <code>obj</code> and <code>bin</code>.</li>
+      <li><strong>Subagents collide and drift.</strong> Several parallel builds use a lot of memory, fail on files locked in <code>obj</code> and <code>bin</code>, and break API contracts between backend endpoints and generated TypeScript clients.</li>
     </ul>
     <p>Fuse is built for agents, not for people. Its output is only what an agent needs to act on, and the agent's tool runs it automatically.</p>
 
@@ -142,8 +142,8 @@
       <li><b>The agent reads the result</b><span>the 2 callers with errors, or nothing when the edit is clean.</span></li>
     </ol>
     <ul>
-      <li><strong>Faster checks.</strong> Checks run 3.4x to 16.9x faster than <code>dotnet build</code> on 4 open-source repositories (<a href="benchmarks">Benchmarks</a>). A change inside a method body is checked in the edited file only.</li>
-      <li><strong>Only affected tests.</strong> Test runs are 1.2x to 2.4x faster than <code>dotnet test</code> on 3 of the 4 repositories, and about tied on NodaTime (59.9 s against 61.5 s). When only <code>.cs</code> files changed, tests run without a rebuild.</li>
+      <li><strong>Faster checks.</strong> Checks run 2.9x to 25.6x faster than <code>dotnet build</code> on 4 open-source .NET repositories (<a href="benchmarks">Benchmarks</a>). A change inside a method body is checked in the edited file only.</li>
+      <li><strong>Only affected tests.</strong> Test runs are 1.4x to 2.4x faster than <code>dotnet test</code> on 3 of the 4 repositories, and 1.2x slower on NodaTime, where most tests run (59.4 s against 48.5 s). When only <code>.cs</code> files changed, tests run without a rebuild; frontend edits rerun affected specs in a warm Vitest worker.</li>
       <li><strong>Only introduced errors.</strong> Errors that are already in HEAD are not reported.</li>
       <li><strong>Errors in dependent projects.</strong> Each caller that a change breaks is listed with that change.</li>
       <li><strong>Short output.</strong> An answer holds at most 20 errors or 10 test failures, plus one summary line. It reports nothing when the edit is clean.</li>
@@ -151,15 +151,15 @@
       <li><strong>Plans and landing.</strong> <code>fuse plan</code> divides a task into conflict-free slices in dependency waves, claims each slice into a managed worktree slot with its brief, and records every step in a ledger. <code>fuse swarm verify</code> judges a finished wave in memory, and <code>fuse swarm land</code> lands only the verified subset, in preview first and in your tree only with <code>--apply</code>. <a href="planning">Planning and landing swarms</a> shows the flow.</li>
       <li><strong>Made for judges and workers.</strong> External writers register their paths as sessions, and each worker passes with <code>fuse gate --session &lt;name&gt;</code>, which checks only that session's files. The orchestrator runs its own final check with <code>FUSE_SESSION=judge</code>. With <code>--json</code>, the errors split into briefs. <a href="parallel-agents">Subagents and parallel agents</a> shows the session workflow.</li>
       <li><strong>Frontend checks.</strong> TypeScript, Svelte 5 and SvelteKit edits are checked against HEAD the same way, with warm ESLint and Vitest runs, frontend outlines and references, and cross-stack contracts that link an ASP.NET Core endpoint change to the generated client it can break. A repository with no frontend code starts no Node.js process. <a href="frontend">Frontend and contracts</a> shows what Fuse discovers.</li>
-      <li><strong>Navigation and refactoring.</strong> <code>fuse outline</code> prints a compact C# outline with line numbers, <code>fuse refs</code> finds every definition and reference of a symbol, and <code>fuse refactor</code> renames, moves, adjusts namespaces and fixes usings across projects. Every refactoring is previewed and verified in memory first; only <code>fuse refactor --apply</code> writes files. <a href="commands#fuse-refactor">Commands</a> shows each one.</li>
+      <li><strong>Navigation and refactoring.</strong> <code>fuse outline</code> prints a compact C#, TypeScript or Svelte outline with line numbers, <code>fuse refs</code> finds every definition and reference of a symbol, and <code>fuse refactor</code> renames, moves, adjusts namespaces and fixes usings across projects. Every refactoring is previewed and verified in memory first; only <code>fuse refactor --apply</code> writes files. <a href="commands#fuse-refactor">Commands</a> shows each one.</li>
       <li><strong>Safe.</strong> If Fuse cannot answer, the hook stays silent and the agent continues. The stop hook sends the agent back at most once. Fuse never edits your code except when you explicitly run <code>fuse refactor --apply</code>, <code>fuse fix --apply</code>, <code>fuse gate --autofix</code> or <code>fuse swarm land --apply</code>. It runs locally and has no telemetry.</li>
       <li><strong>No configuration.</strong> <code>fuse init</code> is the only required setup, and <code>dotnet tool update</code> works while Fuse runs. A repository-root <code>.fuseignore</code> file is optional and only excludes paths.</li>
     </ul>
 
     <h2 id="what-fuse-costs">Costs <a class="anchor" href="#what-fuse-costs" aria-label="Link to this section">#</a></h2>
     <ul>
-      <li><strong>Memory.</strong> The engine keeps loaded projects in memory until it has been idle for 30 minutes. When idle, it holds 338 MB on the 15-project NodaTime and 483 MB on the 4-project FluentValidation, and up to 1,074 MB while it checks, on runners with 16 GB of memory. On a machine with more memory, the engine uses more (<a href="benchmarks">Benchmarks</a>). All git worktrees of a repository share one engine.</li>
-      <li><strong>A slow first check across projects.</strong> The first edit that affects other projects must load them. On Jellyfin (40 projects), that took up to 84.8 s. The median signature edit took 133 ms.</li>
+      <li><strong>Memory.</strong> The engine keeps loaded projects in memory until it has been idle for 30 minutes. When idle, it holds 333 MB on the 15-project NodaTime, 486 MB on the 4-project FluentValidation, 493 MB on Jellyfin and 613 MB on Polly, and up to 991 MB while it checks, on runners with 16 GB of memory. On a machine with more memory, the engine scales its ceiling with physical RAM (<a href="benchmarks">Benchmarks</a>). All git worktrees of a repository share one engine.</li>
+      <li><strong>A slow first check across projects.</strong> The first edit that affects other projects must load them. On Jellyfin (40 projects), the slowest check took 60.6 s. The median warm signature edit took 138 ms.</li>
       <li><strong>Many agents, one engine.</strong> Checks and test plans from several sessions run at the same time, each answered about its own edits.</li>
       <li><strong>Not a full build.</strong> Fuse checks C# and frontend sources and selects tests by reading the code, so a few cases still need <code>fuse build</code> or <code>fuse test --all --solution &lt;solution&gt;</code>. <a href="limits">Limits</a> lists them.</li>
     </ul>

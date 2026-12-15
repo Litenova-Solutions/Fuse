@@ -434,7 +434,7 @@ internal sealed class RequestRouter : IDisposable
             {
                 if (held)
                     _inspectionRoute.RememberStatus(configurationBefore, phases);
-                _requestLog.Write(request, phases, Environment.TickCount64 - started, gateHolder);
+                _requestLog.Write(request, phases, slot?.KeptHit == true ? 0 : Environment.TickCount64 - started, gateHolder);
             }
             finally
             {
@@ -584,8 +584,8 @@ internal sealed class RequestRouter : IDisposable
         }
         catch (OperationCanceledException)
         {
-            // A newer generation cancelled this run; its run re-checks these files.
-            return;
+            // Propagate cancellation so BackgroundCheck does not mark this session checked before a newer run covers it.
+            throw;
         }
 
         if (response is EngineResponse.Unanswered or EngineResponse.Busy)

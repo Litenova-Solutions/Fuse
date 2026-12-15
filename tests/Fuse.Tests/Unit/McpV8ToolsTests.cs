@@ -517,7 +517,7 @@ public class McpV8ToolsTests
         using var stop = new CancellationTokenSource();
         var heartbeats = McpCommand.RunHeartbeatsAsync(progress, "fuse_check", TimeSpan.FromMilliseconds(10), stop.Token);
 
-        await Task.Delay(65, TestContext.Current.CancellationToken);
+        await WaitFor.WaitForAsync(() => progress.Values.Count >= 3, TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         stop.Cancel();
         await heartbeats;
 

@@ -96,8 +96,9 @@ public class WorktreePoolAndPlanCliTests
         var pool = new WorktreePool(Root, new FakeRunner(_ => new ProcessResult(0, "")), temp.Root);
         var slot = pool.SlotPath("plan-1", "slot-2");
         var integration = pool.IntegrationPath("plan-1");
-        Assert.Equal(Path.Combine(temp.Root, "pool", "plan-1", "slot-2"), slot);
-        Assert.Equal(Path.Combine(temp.Root, "pool", "plan-1", "integration"), integration);
+        var canonicalRoot = RepoRoot.Canonicalize(temp.Root);
+        Assert.Equal(Path.Combine(canonicalRoot, "pool", "plan-1", "slot-2"), slot);
+        Assert.Equal(Path.Combine(canonicalRoot, "pool", "plan-1", "integration"), integration);
         Assert.False(slot.StartsWith(Root.Path, StringComparison.Ordinal));
         Assert.False(integration.StartsWith(Root.Path, StringComparison.Ordinal));
         Assert.Throws<ArgumentException>(() => pool.PoolRoot("../escape"));

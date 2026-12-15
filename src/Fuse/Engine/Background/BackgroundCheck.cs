@@ -232,9 +232,9 @@ internal sealed class BackgroundCheck : IDisposable
                     NotifyWarmer(session);
                 }
             }
-            catch (OperationCanceledException) when (source.IsCancellationRequested)
+            catch (OperationCanceledException)
             {
-                // A newer generation cancelled this run and is already scheduled; the loop covers its sessions.
+                // A newer generation or foreground preemption cancelled this run; leave the session unchecked so the next schedule covers it.
             }
             catch (Exception e)
             {

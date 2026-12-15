@@ -56,7 +56,7 @@ public class GitReaderHardeningTests
         }
         finally
         {
-            Directory.Delete(directory, recursive: true);
+            WorktreeHarness.DeleteWithRetries(directory);
         }
     }
 
@@ -159,7 +159,7 @@ public class GitReaderHardeningTests
     [Fact]
     public void Canonicalize_resolves_a_path_longer_than_the_first_windows_buffer()
     {
-        Assert.SkipWhen(OperatingSystem.IsWindows(), "the long path buffer grows on Windows, where this fixture cannot be created");
+        Assert.SkipWhen(OperatingSystem.IsWindows() || OperatingSystem.IsMacOS(), "requires a file system whose path limit exceeds 1024 bytes");
         using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string>
         {
             ["Lib/Calc.cs"] = "namespace Lib;\n\npublic class Calc { }\n",

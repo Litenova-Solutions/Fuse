@@ -33,10 +33,11 @@ public class RepoPathTests
         var lower = Root.PathOf("Lib/Calc.cs");
         var upper = Root.PathOf("LIB/CALC.CS");
 
-        Assert.Equal(OperatingSystem.IsWindows(), lower.Equals(upper));
-        Assert.Equal(OperatingSystem.IsWindows(), lower == upper);
-        Assert.Equal(OperatingSystem.IsWindows(), lower.Equals((object)upper));
-        if (OperatingSystem.IsWindows())
+        var ignoresCase = Root.PathComparison == StringComparison.OrdinalIgnoreCase;
+        Assert.Equal(ignoresCase, lower.Equals(upper));
+        Assert.Equal(ignoresCase, lower == upper);
+        Assert.Equal(ignoresCase, lower.Equals((object)upper));
+        if (ignoresCase)
             Assert.Equal(lower.GetHashCode(), upper.GetHashCode());
     }
 
@@ -49,8 +50,9 @@ public class RepoPathTests
         Assert.Single(set);
         Assert.Contains(Root.PathOf("Lib/./Calc.cs"), set);
         Assert.Equal("calc", dictionary[Root.PathOf("App/../Lib/Calc.cs")]);
-        Assert.Equal(OperatingSystem.IsWindows(), set.Contains(Root.PathOf("lib/calc.cs")));
-        Assert.Equal(OperatingSystem.IsWindows(), dictionary.ContainsKey(Root.PathOf("LIB/Calc.cs")));
+        var ignoresCase = Root.PathComparison == StringComparison.OrdinalIgnoreCase;
+        Assert.Equal(ignoresCase, set.Contains(Root.PathOf("lib/calc.cs")));
+        Assert.Equal(ignoresCase, dictionary.ContainsKey(Root.PathOf("LIB/Calc.cs")));
         Assert.DoesNotContain(Root.PathOf("Lib/Other.cs"), set);
     }
 
@@ -118,7 +120,7 @@ public class RepoPathTests
         Assert.False(file.IsUnder(file));
         Assert.False(Root.PathOf("Library/Calc.cs").IsUnder(Root.PathOf("Lib")));
         Assert.False(Root.PathOf("Lib").IsUnder(file));
-        Assert.Equal(OperatingSystem.IsWindows(), file.IsUnder(Root.PathOf("LIB")));
+        Assert.Equal(Root.PathComparison == StringComparison.OrdinalIgnoreCase, file.IsUnder(Root.PathOf("LIB")));
     }
 
     [Fact]
@@ -127,7 +129,7 @@ public class RepoPathTests
         var path = Root.PathOf("Lib/Calc.cs");
 
         Assert.True(path.Matches(Path.Combine(Root.Path, "Lib", "Calc.cs")));
-        Assert.Equal(OperatingSystem.IsWindows(), path.Matches(Path.Combine(Root.Path, "LIB", "CALC.CS")));
+        Assert.Equal(Root.PathComparison == StringComparison.OrdinalIgnoreCase, path.Matches(Path.Combine(Root.Path, "LIB", "CALC.CS")));
         // Nothing is resolved, so a relative spelling of the same file is not the same spelling.
         Assert.False(path.Matches("Lib/Calc.cs"));
         Assert.False(path.Matches(null));
@@ -142,7 +144,7 @@ public class RepoPathTests
         Assert.False(Root.Contains(Path.GetDirectoryName(Root.Path)!));
         var upper = Path.Combine(Root.Path, "Lib").ToUpperInvariant();
         if (upper != Path.Combine(Root.Path, "Lib"))
-            Assert.Equal(OperatingSystem.IsWindows(), Root.Contains(upper));
+            Assert.Equal(Root.PathComparison == StringComparison.OrdinalIgnoreCase, Root.Contains(upper));
     }
 
     [Fact]

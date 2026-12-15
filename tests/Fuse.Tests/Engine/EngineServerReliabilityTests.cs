@@ -368,9 +368,15 @@ public class EngineServerReliabilityTests
 
         var timer = Stopwatch.StartNew();
         Assert.True(await EngineServer.AwaitAllWithinAsync(
-            [Task.Delay(400, TestContext.Current.CancellationToken), Task.Delay(400, TestContext.Current.CancellationToken)], TimeSpan.FromSeconds(5)));
+            [
+                Task.Delay(500, TestContext.Current.CancellationToken),
+                Task.Delay(500, TestContext.Current.CancellationToken),
+                Task.Delay(500, TestContext.Current.CancellationToken),
+                Task.Delay(500, TestContext.Current.CancellationToken),
+            ],
+            TimeSpan.FromSeconds(5)));
         timer.Stop();
-        Assert.True(timer.Elapsed < TimeSpan.FromMilliseconds(700), $"waits ran sequentially for {timer.Elapsed}");
+        Assert.True(timer.Elapsed < TimeSpan.FromMilliseconds(1500), $"waits ran sequentially for {timer.Elapsed}");
 
         var never = new TaskCompletionSource().Task;
         Assert.False(await EngineServer.AwaitAllWithinAsync([never], TimeSpan.FromMilliseconds(50)));

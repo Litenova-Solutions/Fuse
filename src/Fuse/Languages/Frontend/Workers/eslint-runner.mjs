@@ -600,9 +600,17 @@ export function startServer(runner, input = process.stdin, output = process.stdo
   return rl;
 }
 
-const isMain = process.argv[1]
-  && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
-if (isMain) {
+function isMainModule() {
+  try {
+    if (!process.argv[1]) return false;
+    const resolved = path.resolve(process.argv[1]);
+    if (import.meta.url === pathToFileURL(resolved).href) return true;
+    return import.meta.url === pathToFileURL(fs.realpathSync(resolved)).href;
+  } catch {
+    return false;
+  }
+}
+if (isMainModule()) {
   startServer(createEslintRunner());
 }
 

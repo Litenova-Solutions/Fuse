@@ -221,7 +221,13 @@ internal static class McpCommand
             return null;
         try
         {
-            return parsed.LocalPath;
+            var local = parsed.LocalPath;
+            var trimmed = local.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (trimmed.Length == 0)
+                return local;
+            if (OperatingSystem.IsWindows() && trimmed.Length == 2 && trimmed[1] == ':')
+                return trimmed + Path.DirectorySeparatorChar;
+            return trimmed;
         }
         catch (UriFormatException)
         {

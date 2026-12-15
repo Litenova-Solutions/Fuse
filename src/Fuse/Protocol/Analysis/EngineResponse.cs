@@ -38,6 +38,7 @@ namespace Fuse.Protocol.Analysis;
 [JsonDerivedType(typeof(BriefAnswered), nameof(BriefAnswered))]
 [JsonDerivedType(typeof(PartitionAnswered), nameof(PartitionAnswered))]
 [JsonDerivedType(typeof(GuardsListed), nameof(GuardsListed))]
+[JsonDerivedType(typeof(PlanReportAnswered), nameof(PlanReportAnswered))]
 internal abstract record EngineResponse
 {
     private EngineResponse()
@@ -119,4 +120,7 @@ internal abstract record EngineResponse
 
     /// <summary>The answer to <see cref="EngineRequest.ListGuards"/>: all active frozen contract surface guards.</summary>
     public sealed record GuardsListed(ReportedGuard[] Guards) : EngineResponse;
+
+    /// <summary>The answer to <c>EngineRequest.Plan*</c> operations: compiled plan, validation, status, claim, or land summary.</summary>
+    public sealed record PlanReportAnswered(PlanReport Report) : EngineResponse;
 }

@@ -44,6 +44,14 @@ namespace Fuse.Protocol.Requests;
 [JsonDerivedType(typeof(PlanAutoFix), nameof(PlanAutoFix))]
 [JsonDerivedType(typeof(ContextBrief), nameof(ContextBrief))]
 [JsonDerivedType(typeof(Partition), nameof(Partition))]
+[JsonDerivedType(typeof(PlanCompile), nameof(PlanCompile))]
+[JsonDerivedType(typeof(PlanValidate), nameof(PlanValidate))]
+[JsonDerivedType(typeof(PlanStatus), nameof(PlanStatus))]
+[JsonDerivedType(typeof(PlanClaim), nameof(PlanClaim))]
+[JsonDerivedType(typeof(PlanRelease), nameof(PlanRelease))]
+[JsonDerivedType(typeof(PlanRecordVerify), nameof(PlanRecordVerify))]
+[JsonDerivedType(typeof(PlanRecordLand), nameof(PlanRecordLand))]
+[JsonDerivedType(typeof(PlanTeardown), nameof(PlanTeardown))]
 internal abstract partial record EngineRequest
 {
     private readonly string _buildId = "";

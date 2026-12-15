@@ -83,6 +83,12 @@ namespace Fuse.Protocol.Transport;
 [JsonSerializable(typeof(PartitionReport))]
 [JsonSerializable(typeof(PartitionReport.WaveEntry))]
 [JsonSerializable(typeof(PartitionReport.SliceEntry))]
+[JsonSerializable(typeof(PlanReport))]
+[JsonSerializable(typeof(PlanReport.SliceEntry), TypeInfoPropertyName = "PlanSliceEntry")]
+[JsonSerializable(typeof(PlanReport.SliceEntry[]), TypeInfoPropertyName = "PlanSliceEntryArray")]
+[JsonSerializable(typeof(PlanReport.CutEdgeEntry))]
+[JsonSerializable(typeof(PlanReport.CutEdgeEntry[]))]
+[JsonSerializable(typeof(PlanReport.ClaimEntry))]
 [JsonSerializable(typeof(JudgeBisectReport))]
 internal sealed partial class ProtocolJson : JsonSerializerContext
 {

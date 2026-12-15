@@ -63,7 +63,9 @@ public class NamespaceDependencyTests
         ["Fuse.Navigation"] = ["Fuse.Navigation.Model", "Fuse.Languages", "Fuse.Languages.Model", "Fuse.Changes", "Fuse.Changes.Model", "Fuse.Workspace", .. Sources, .. Foundation],
         ["Fuse.Refactor.Model"] = ["Fuse.Changes.Model", "Fuse.Check.Model", "Fuse.Navigation.Model", .. Foundation],
         ["Fuse.Refactor"] = ["Fuse.Refactor.Model", "Fuse.Languages", "Fuse.Languages.Model", "Fuse.Navigation", "Fuse.Navigation.Model", "Fuse.Check", "Fuse.Check.Model", "Fuse.Judge", "Fuse.Judge.Model", "Fuse.Changes", "Fuse.Changes.Model", "Fuse.Workspace", .. Sources, .. Foundation],
-        ["Fuse.Engine"] = [.. Features, "Fuse.Languages", "Fuse.Languages.Model", "Fuse.Languages.Frontend", "Fuse.Contracts", "Fuse.Contracts.Model", "Fuse.Changes", "Fuse.Changes.Model", "Fuse.Workspace", .. Sources, .. Foundation, "Fuse.Protocol"],
+        ["Fuse.Planning.Model"] = ["Fuse.Languages.Model", "Fuse.Contracts.Model", "Fuse.Changes.Model", .. Foundation],
+        ["Fuse.Planning"] = ["Fuse.Planning.Model", "Fuse.Inspection", "Fuse.Contracts", "Fuse.Contracts.Model", "Fuse.Languages", "Fuse.Languages.Model", "Fuse.Check.Model", "Fuse.Changes", "Fuse.Changes.Model", "Fuse.Workspace", .. Sources, .. Foundation],
+        ["Fuse.Engine"] = [.. Features, "Fuse.Languages", "Fuse.Languages.Model", "Fuse.Languages.Frontend", "Fuse.Contracts", "Fuse.Contracts.Model", "Fuse.Planning", "Fuse.Planning.Model", "Fuse.Changes", "Fuse.Changes.Model", "Fuse.Workspace", .. Sources, .. Foundation, "Fuse.Protocol"],
         // Decision D11: the wire carries the check model's CompilerError unchanged.
         ["Fuse.Protocol"] = [.. Foundation, "Fuse.Check.Model"],
         ["Fuse.Client"] = ["Fuse.Protocol", "Fuse.Repo", "Fuse.Dotnet", .. Foundation],
@@ -84,7 +86,7 @@ public class NamespaceDependencyTests
         ["Fuse.Cli", "Fuse.Hooks", "Fuse.Mcp", "Fuse.Harnesses", "Fuse.Operations", "Fuse.Client", "Fuse.Protocol", "Fuse.Check.Model", "Fuse.Repo", "Fuse.Dotnet", .. Foundation];
 
     /// <summary>The rows rule 2 names as using Roslyn or MSBuild, whether or not a file in them names it directly.</summary>
-    private static readonly string[] EngineSide = ["Fuse.Graph", "Fuse.Workspace", "Fuse.Changes", "Fuse.Languages", "Fuse.Languages.Model", "Fuse.Languages.Frontend", "Fuse.Contracts", "Fuse.Contracts.Model", "Fuse.Check", "Fuse.Testing", "Fuse.Judge", "Fuse.Judge.Model", "Fuse.Judge.Merge", "Fuse.Inspection", "Fuse.Navigation", "Fuse.Navigation.Model", "Fuse.Refactor", "Fuse.Refactor.Model", "Fuse.Engine"];
+    private static readonly string[] EngineSide = ["Fuse.Graph", "Fuse.Workspace", "Fuse.Changes", "Fuse.Languages", "Fuse.Languages.Model", "Fuse.Languages.Frontend", "Fuse.Contracts", "Fuse.Contracts.Model", "Fuse.Planning", "Fuse.Planning.Model", "Fuse.Check", "Fuse.Testing", "Fuse.Judge", "Fuse.Judge.Model", "Fuse.Judge.Merge", "Fuse.Inspection", "Fuse.Navigation", "Fuse.Navigation.Model", "Fuse.Refactor", "Fuse.Refactor.Model", "Fuse.Engine"];
 
     private static readonly Lazy<Scan> Code = new(Scan.Read);
 

@@ -229,6 +229,7 @@ internal sealed class EngineClient : IEngineTransport
             EngineResponse.BriefAnswered { Report: var brief } => brief is not null,
             EngineResponse.PartitionAnswered { Report: var partition } => partition is not null,
             EngineResponse.GuardsListed { Guards: var guards } => guards is not null,
+            EngineResponse.PlanReportAnswered { Report: var planReport } => planReport is not null,
             _ => true,
         };
         return complete ? null : "the answer leaves out part of the result";

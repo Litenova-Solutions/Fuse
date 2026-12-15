@@ -14,6 +14,7 @@ namespace Fuse.Protocol.Swarm;
 /// <param name="AllowedDependencies">Projects a worker in this slice may reference: the owning projects' direct project references.</param>
 /// <param name="DisallowedDependencies">Projects outside the slice that are neither owners nor allowed dependencies.</param>
 /// <param name="ContractSurface">Cross-stack contract entries intersecting the slice, or null when the brief names none.</param>
+/// <param name="FrontendRoots">Repository-relative directories of frontend packages intersecting the slice.</param>
 internal sealed record BriefReport(
     int BudgetBytes,
     int UsedBytes,
@@ -27,7 +28,8 @@ internal sealed record BriefReport(
     string[]? TargetFrameworks = null,
     string[]? AllowedDependencies = null,
     string[]? DisallowedDependencies = null,
-    string[]? ContractSurface = null)
+    string[]? ContractSurface = null,
+    string[]? FrontendRoots = null)
 {
     /// <summary>Matched C# source files.</summary>
     public string[] OwnedFiles { get; init; } = OwnedFiles ?? [];
@@ -58,6 +60,9 @@ internal sealed record BriefReport(
 
     /// <summary>Cross-stack contract entries intersecting the slice, or null when the brief names none.</summary>
     public string[]? ContractSurface { get; init; } = ContractSurface;
+
+    /// <summary>Repository-relative directories of frontend packages intersecting the slice.</summary>
+    public string[] FrontendRoots { get; init; } = FrontendRoots ?? [];
 
     /// <summary>One external type or interface outline referenced by the slice.</summary>
     /// <param name="Symbol">Fully qualified type name.</param>

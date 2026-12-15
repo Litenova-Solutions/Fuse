@@ -2,6 +2,8 @@ using System.Runtime;
 using Fuse.Check.Candidates;
 using Fuse.Check.Pipeline;
 using Fuse.Check.Sessions;
+using Fuse.Contracts;
+using Fuse.Contracts.Model;
 using Fuse.Engine.Background;
 using Fuse.Engine.Build;
 using Fuse.Engine.Scheduling;
@@ -47,6 +49,9 @@ internal sealed class InspectionRoute : IDisposable
     private readonly SessionEdits? _sessions;
     private readonly SurfaceGuardStore? _guards;
     private readonly IFrontendBackend? _frontend;
+
+    /// <summary>Builds contract indexes across requests, so its per-generation cache serves graph, impact, brief, and judge asks for one generation.</summary>
+    private readonly ContractIndexBuilder _contractBuilder = new();
 
     /// <summary>Serializes the compacting collection past the ceiling, so at most one runs at a time.</summary>
     private readonly Lock _compactionLock = new();
@@ -190,13 +195,25 @@ internal sealed class InspectionRoute : IDisposable
         return new EngineResponse.ChangedBuildAnswered(FeatureReports.ToChangedBuildPlan(ChangedBuildPlanner.Plan(generation.Graph, generation.Changed, projectFiles)));
     }
 
+    /// <summary>
+    ///     The cross-stack contract index for one generation, built only when the repository holds a frontend package:
+    ///     a .NET-only repository has no cross-stack surface to index, and the consumers answer from the graph alone.
+    /// </summary>
+    /// <param name="generation">The pinned generation whose graph the index answers for.</param>
+    /// <param name="cancellationToken">Cancels the build.</param>
+    private async Task<ContractIndex?> ContractsForAsync(Generation generation, CancellationToken cancellationToken) =>
+        generation.Graph.FrontendRoots.Count == 0
+            ? null
+            : await _contractBuilder.BuildAsync(_workspace.Root, generation, _frontend, cancellationToken).ConfigureAwait(false);
+
     /// <summary>Answers the project graph, coupling clusters and test ownership from the generation a sync pins.</summary>
     internal async Task<EngineResponse> GraphAsync(PhaseTimes phases, CancellationToken cancellationToken)
     {
         var syncing = phases.Start();
         var generation = await _workspace.SyncAndPinAsync([], cancellationToken).ConfigureAwait(false);
         phases.Add(Phase.Sync, syncing);
-        return new EngineResponse.GraphAnswered(FeatureReports.ToGraphReport(GraphAnalysis.Build(generation)));
+        var contracts = await ContractsForAsync(generation, cancellationToken).ConfigureAwait(false);
+        return new EngineResponse.GraphAnswered(FeatureReports.ToGraphReport(GraphAnalysis.Build(generation, contracts)));
     }
 
     /// <summary>
@@ -223,9 +240,10 @@ internal sealed class InspectionRoute : IDisposable
         var generation = await _workspace.SyncAndPinAsync([], cancellationToken).ConfigureAwait(false);
         phases.Add(Phase.Sync, syncing);
         var selecting = phases.Start();
-        var report = await ChangeImpact.BuildAsync(_workspace, generation, impact.Paths, cancellationToken).ConfigureAwait(false);
+        var contracts = await ContractsForAsync(generation, cancellationToken).ConfigureAwait(false);
+        var report = await ChangeImpact.BuildAsync(_workspace, generation, impact.Paths, cancellationToken, contracts).ConfigureAwait(false);
         phases.Add(Phase.Selection, selecting);
-        return new EngineResponse.ImpactAnswered(FeatureReports.ToImpactReport(report));
+        return new EngineResponse.ImpactAnswered(FeatureReports.ToImpactReport(report, generation.Graph, contracts));
     }
 
     /// <summary>Answers a slice context brief request from the warm solution without writing disk.</summary>
@@ -236,7 +254,8 @@ internal sealed class InspectionRoute : IDisposable
         phases.Add(Phase.Sync, syncing);
         var selecting = phases.Start();
         var guardPatterns = _guards?.ActivePatterns();
-        var result = await ContextBriefBuilder.BuildAsync(_workspace, generation, brief.Spec.Paths, brief.Spec.BudgetBytes, guardPatterns, cancellationToken).ConfigureAwait(false);
+        var contracts = await ContractsForAsync(generation, cancellationToken).ConfigureAwait(false);
+        var result = await ContextBriefBuilder.BuildAsync(_workspace, generation, brief.Spec.Paths, brief.Spec.BudgetBytes, guardPatterns, cancellationToken, contracts).ConfigureAwait(false);
         phases.Add(Phase.Selection, selecting);
         return new EngineResponse.BriefAnswered(FeatureReports.ToBriefReport(result));
     }
@@ -275,13 +294,15 @@ internal sealed class InspectionRoute : IDisposable
         var mode = judge.Spec.Mode == JudgeRequest.JudgeMode.Combine ? JudgeMode.Combine : JudgeMode.Race;
         // Only an asked-for bisect runs one; a test run on a clean combine must not force a bisect, and the
         // judge still bisects on its own when combining introduces errors over at least two candidates.
+        var contracts = await ContractsForAsync(_workspace.PinGeneration(), cancellationToken).ConfigureAwait(false);
         var verdict = await _judge.RunAsync(
             candidates,
             mode,
             budget,
             judge.Spec.Bisect,
             worktreeRoots: [.. judge.Spec.Candidates.Select(candidate => candidate.WorktreeRoot)],
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            contracts).ConfigureAwait(false);
 
         JudgeShadowTester.Outcome? outcome = null;
         if (judge.Spec.RunTests)

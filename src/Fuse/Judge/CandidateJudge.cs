@@ -6,6 +6,7 @@ using Fuse.Check.Diagnostics;
 using Fuse.Check.Enrichment;
 using Fuse.Check.Model;
 using Fuse.Check.Sessions;
+using Fuse.Contracts.Model;
 using Fuse.Failures;
 using Fuse.Judge.Merge;
 using Fuse.Judge.Model;
@@ -21,7 +22,9 @@ namespace Fuse.Judge;
 ///     writing disk, the fork is checked for the errors it introduces compared with the baseline, and the candidates
 ///     are ranked (race) or checked applied together with overlaps reported (combine). Frontend files a candidate
 ///     touches join the same verdicts through the optional frontend backend: their merged texts are checked as
-///     overlays, and an overlap merges through the backend instead of the Roslyn merger.
+///     overlays, and an overlap merges through the backend instead of the Roslyn merger. When a contract index is
+///     supplied, a candidate set that modifies an endpoint-referenced DTO or OpenAPI artifact without updating the
+///     tracked artifact and generated client is refused with a named stale-contract conflict instead of a clean verdict.
 /// </summary>
 internal sealed class CandidateJudge
 {
@@ -96,6 +99,7 @@ internal sealed class CandidateJudge
     /// <param name="bisect">True to split a combine into the maximal green subset and the failing candidates, in memory.</param>
     /// <param name="worktreeRoots">One worktree root per candidate, or null throughout for patch files.</param>
     /// <param name="cancellationToken">Cancels the scoring.</param>
+    /// <param name="contracts">The cross-stack contract index for the judged generation, or null when none was built. When present, stale DTO, artifact, or generated-client triples refuse clean instead of scoring clean.</param>
     /// <exception cref="FuseException">The candidates name different worktrees, or a root is not a worktree of this repository.</exception>
     public async Task<JudgeVerdict> RunAsync(
         IReadOnlyList<JudgeCandidate> candidates,
@@ -103,7 +107,8 @@ internal sealed class CandidateJudge
         JudgeBudget budget,
         bool bisect,
         IReadOnlyList<string?>? worktreeRoots,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        ContractIndex? contracts = null)
     {
         ThrowWhenPastBounds(candidates, budget);
         var (judgeRoot, overlay) = await ResolveWorktreeAsync(candidates, worktreeRoots, cancellationToken).ConfigureAwait(false);
@@ -122,8 +127,8 @@ internal sealed class CandidateJudge
         try
         {
             return mode == JudgeMode.Combine
-                ? await CombineAsync(prepared, judgeRoot, sessionWriters, generation, bases, introduced, reacher, binding, bisect, cancellationToken).ConfigureAwait(false)
-                : await RaceAsync(prepared, judgeRoot, sessionWriters, generation, bases, introduced, reacher, binding, cancellationToken).ConfigureAwait(false);
+                ? await CombineAsync(prepared, judgeRoot, sessionWriters, generation, bases, introduced, reacher, binding, bisect, contracts, cancellationToken).ConfigureAwait(false)
+                : await RaceAsync(prepared, judgeRoot, sessionWriters, generation, bases, introduced, reacher, binding, contracts, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -209,6 +214,7 @@ internal sealed class CandidateJudge
         IntroducedErrors introduced,
         ChangeReach reacher,
         CandidateBinding binding,
+        ContractIndex? contracts,
         CancellationToken cancellationToken)
     {
         var verdicts = new CandidateScore[prepared.Count];
@@ -217,7 +223,7 @@ internal sealed class CandidateJudge
             new ParallelOptions { MaxDegreeOfParallelism = IntroducedErrors.ResolveInnerParallelism(_innerParallelism), CancellationToken = cancellationToken },
             async (item, ct) =>
             {
-                verdicts[item.index] = await RaceOneAsync(item.candidate, judgeRoot, sessionWriters, generation, bases, introduced, reacher, binding, ct).ConfigureAwait(false);
+                verdicts[item.index] = await RaceOneAsync(item.candidate, judgeRoot, sessionWriters, generation, bases, introduced, reacher, binding, contracts, ct).ConfigureAwait(false);
             }).ConfigureAwait(false);
 
         var ranked = verdicts
@@ -246,6 +252,7 @@ internal sealed class CandidateJudge
         IntroducedErrors introduced,
         ChangeReach reacher,
         CandidateBinding binding,
+        ContractIndex? contracts,
         CancellationToken cancellationToken)
     {
         var timer = Stopwatch.StartNew();
@@ -266,6 +273,13 @@ internal sealed class CandidateJudge
             return Conflicted(prepared.Spec.Name, frontendUnverifiable, timer);
         errors.AddRange(frontendErrors);
         var ordered = errors.Distinct().OrderBy(e => e.Path, StringComparer.Ordinal).ThenBy(e => e.Line).ThenBy(e => e.Column).ToList();
+        if (ordered.Count == 0)
+        {
+            var stale = StaleConflictsOf(contracts, [prepared], judgeRoot);
+            if (stale.Count > 0)
+                return Conflicted(prepared.Spec.Name, stale[0], timer);
+        }
+
         var writers = WriterMap([prepared], sessionWriters);
         var reported = CauseLines.Attach(ordered, reach, judgeRoot, owned, writers).Take(MaxReportedErrors).Select(Score).ToArray();
         return new CandidateScore(
@@ -295,6 +309,7 @@ internal sealed class CandidateJudge
         ChangeReach reacher,
         CandidateBinding binding,
         bool bisect,
+        ContractIndex? contracts,
         CancellationToken cancellationToken)
     {
         var timer = Stopwatch.StartNew();
@@ -358,15 +373,17 @@ internal sealed class CandidateJudge
                 Errors: reported));
         }
 
-        var conflicts = ranked.Where(v => v.ConflictReason is not null).Select(v => $"{v.Name}: {v.ConflictReason}").ToArray();
+        var mergeConflicts = ranked.Where(v => v.ConflictReason is not null).Select(v => $"{v.Name}: {v.ConflictReason}").ToArray();
+        var staleConflicts = StaleConflictsOf(contracts, applied, judgeRoot);
+        var conflicts = mergeConflicts.Concat(staleConflicts).ToArray();
         var clean = ordered.Count == 0 && conflicts.Length == 0;
         _workspace.Log($"judge: combine scored {prepared.Count} candidate(s), {conflicts.Length} conflict(s)");
         BisectOutcome? bisectOutcome = null;
-        if (prepared.Count > 0 && (bisect || (prepared.Count >= 2 && ordered.Count > 0)))
+        if (prepared.Count > 0 && (bisect || (prepared.Count >= 2 && ordered.Count > 0) || staleConflicts.Count > 0))
         {
             bisectOutcome = await DeltaBisector.BisectAsync(
                 [.. prepared.Select(candidate => candidate.Spec.Name)],
-                (names, ct) => EvaluateSubsetAsync(ResolveSubset(prepared, names), judgeRoot, generation, bases, introduced, reacher, binding, ct),
+                (names, ct) => EvaluateSubsetAsync(ResolveSubset(prepared, names), judgeRoot, generation, bases, introduced, reacher, binding, contracts, ct),
                 cancellationToken).ConfigureAwait(false);
             _workspace.Log($"judge: combine bisect green {bisectOutcome.GreenSubset.Count} candidate(s), failing {bisectOutcome.FailingCandidates.Count}");
         }
@@ -378,7 +395,7 @@ internal sealed class CandidateJudge
         IReadOnlyList<RepoPath>? greenTouched = null;
         if (bisectOutcome is not null && bisectOutcome.GreenSubset.Count > 0 && bisectOutcome.GreenSubset.Count < prepared.Count)
         {
-            (greenFork, greenTouched) = await TryGreenForkAsync(ResolveSubset(prepared, bisectOutcome.GreenSubset), judgeRoot, generation, bases, cancellationToken).ConfigureAwait(false);
+            (greenFork, greenTouched) = await TryGreenForkAsync(ResolveSubset(prepared, bisectOutcome.GreenSubset), judgeRoot, generation, bases, contracts, cancellationToken).ConfigureAwait(false);
             if (greenFork is null)
                 greenTouched = null;
         }
@@ -395,8 +412,11 @@ internal sealed class CandidateJudge
         RepoRoot judgeRoot,
         Generation generation,
         IReadOnlyDictionary<RepoPath, string?> bases,
+        ContractIndex? contracts,
         CancellationToken cancellationToken)
     {
+        if (StaleConflictsOf(contracts, subset, judgeRoot).Count > 0)
+            return (null, []);
         var buffers = new Dictionary<RepoPath, string?>(bases);
         var claims = new Dictionary<RepoPath, List<ClaimedRange>>();
         var creators = new Dictionary<RepoPath, string>();
@@ -432,6 +452,7 @@ internal sealed class CandidateJudge
         IntroducedErrors introduced,
         ChangeReach reacher,
         CandidateBinding binding,
+        ContractIndex? contracts,
         CancellationToken cancellationToken)
     {
         var buffers = new Dictionary<RepoPath, string?>(bases);
@@ -449,6 +470,8 @@ internal sealed class CandidateJudge
 
         if (subset.Count == 0)
             return (true, null);
+        if (StaleConflictsOf(contracts, subset, judgeRoot) is { Count: > 0 } stale)
+            return (false, stale[0]);
         var paths = subset.SelectMany(p => p.Files.SelectMany(f => f.Target is { } target ? new[] { f.Path, target } : new[] { f.Path })).ToList();
         var ids = AffectedIds(generation, paths);
         var combinedBase = ViewSummaryApplicator.UnsummarizeForProjects(generation.Current, generation.SourceCurrent, ids);
@@ -472,6 +495,57 @@ internal sealed class CandidateJudge
 
         var first = errors.Distinct().OrderBy(e => e.Path, StringComparer.Ordinal).ThenBy(e => e.Line).ThenBy(e => e.Column).First();
         return (false, first.ToString());
+    }
+
+    /// <summary>
+    ///     The named stale-contract conflicts for one candidate set: every path a candidate diff touches, scorable
+    ///     source or not (an OpenAPI artifact update is not a source file but still clears a stale artifact), read
+    ///     against the index. Empty when no index was supplied or the touched paths keep the triple current.
+    /// </summary>
+    /// <param name="contracts">The contract index, or null when none was built.</param>
+    /// <param name="candidates">The candidates whose diffs the conflicts answer for.</param>
+    /// <param name="judgeRoot">The root the diff paths resolve against.</param>
+    private static IReadOnlyList<string> StaleConflictsOf(
+        ContractIndex? contracts,
+        IReadOnlyList<PreparedCandidate> candidates,
+        RepoRoot judgeRoot)
+    {
+        if (contracts is null || candidates.Count == 0)
+            return [];
+
+        var touched = new HashSet<RepoPath>();
+        foreach (var candidate in candidates)
+        {
+            foreach (var file in candidate.Files)
+            {
+                touched.Add(file.Path);
+                if (file.Target is { } target)
+                    touched.Add(target);
+            }
+
+            var (patches, parseError) = UnifiedDiff.Parse(candidate.Spec.Diff);
+            if (parseError is not null)
+                continue;
+            foreach (var patch in patches)
+            {
+                foreach (var raw in new[] { patch.Path, patch.NewPath })
+                {
+                    if (raw == "/dev/null" || raw.Length == 0)
+                        continue;
+                    try
+                    {
+                        var path = judgeRoot.PathOf(raw);
+                        if (judgeRoot.Contains(path.Absolute))
+                            touched.Add(path);
+                    }
+                    catch (Exception e) when (e is ArgumentException or PathTooLongException)
+                    {
+                    }
+                }
+            }
+        }
+
+        return touched.Count == 0 ? [] : contracts.StaleContractConflicts(touched);
     }
 
     /// <summary>The prepared candidates a named subset holds, in candidate order, each name taken as many times as the subset names it.</summary>

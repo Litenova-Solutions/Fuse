@@ -1,5 +1,6 @@
 using Fuse.Check.Candidates;
 using Fuse.Check.Model;
+using Fuse.Contracts.Model;
 using Fuse.Graph;
 using Fuse.Paths;
 using Fuse.Testing.Selection;
@@ -10,11 +11,17 @@ namespace Fuse.Inspection;
 internal static class ChangeImpact
 {
     /// <summary>Reports the reach and test selection for the named paths, or for every changed file when none are named.</summary>
+    /// <param name="workspace">The warm workspace that loads the reached projects.</param>
+    /// <param name="generation">The pinned generation whose graph resolves the paths.</param>
+    /// <param name="paths">Paths to report the reach of, or empty for every changed file.</param>
+    /// <param name="cancellationToken">Cancels the build.</param>
+    /// <param name="contracts">The cross-stack contract index for the generation, or null when none was built. When present, affected files grow along cross-stack edges that intersect the requested paths and the summary counts the intersecting edges.</param>
     public static async Task<ImpactAssessment> BuildAsync(
         RepoWorkspace workspace,
         Generation generation,
         string[] paths,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        ContractIndex? contracts = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var requested = RequestedPaths(workspace, generation, paths);
@@ -40,6 +47,16 @@ internal static class ChangeImpact
         var affectedFiles = broadPath
             ? RelativeFiles(reached.SelectMany(project => project.Sources))
             : RelativeFiles(FilesOf(reach));
+        var crossStackEdges = 0;
+        if (contracts is not null && contracts.Edges.Count > 0)
+        {
+            var seed = new HashSet<string>(requested.Select(path => path.Relative), StringComparer.OrdinalIgnoreCase);
+            seed.UnionWith(affectedFiles);
+            var expanded = CrossStackFilesOf(contracts, seed, out crossStackEdges);
+            if (expanded.Count > 0)
+                affectedFiles = [.. affectedFiles.Concat(expanded).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+        }
+
         var affectedProjects = NamesOf(reached);
         var affectedTests = broadPath
             ? NamesOf(reached.Where(project => project.IsTest))
@@ -52,7 +69,7 @@ internal static class ChangeImpact
             AffectedFiles: affectedFiles,
             AffectedTestProjects: affectedTests,
             BroadReach: broadReach,
-            Summary: SummaryOf(affectedProjects.Length, affectedTests.Length));
+            Summary: SummaryOf(affectedProjects.Length, affectedTests.Length, crossStackEdges));
     }
 
     private static RepoPath[] RequestedPaths(RepoWorkspace workspace, Generation generation, string[] paths)
@@ -115,6 +132,36 @@ internal static class ChangeImpact
         || path.EndsWith(".slnx", StringComparison.OrdinalIgnoreCase)
         || path.EndsWith(".slnf", StringComparison.OrdinalIgnoreCase);
 
-    private static string SummaryOf(int projects, int tests) =>
-        $"{projects} affected project(s), {tests} affected test project(s)";
+    /// <summary>
+    ///     The files a cross-stack edge reaches from <paramref name="seed"/> paths: following every edge whose source
+    ///     or target is seeded to its other end until no edge adds a file. <paramref name="edgeCount"/> counts the
+    ///     edges that intersect the grown set.
+    /// </summary>
+    private static HashSet<string> CrossStackFilesOf(ContractIndex contracts, HashSet<string> seed, out int edgeCount)
+    {
+        var reached = new HashSet<string>(seed, StringComparer.OrdinalIgnoreCase);
+        var frontier = new HashSet<string>(seed, StringComparer.OrdinalIgnoreCase);
+        while (frontier.Count > 0)
+        {
+            var next = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var edge in contracts.Edges)
+            {
+                if (frontier.Contains(edge.SourcePath) && reached.Add(edge.TargetPath))
+                    next.Add(edge.TargetPath);
+                if (frontier.Contains(edge.TargetPath) && reached.Add(edge.SourcePath))
+                    next.Add(edge.SourcePath);
+            }
+
+            frontier = next;
+        }
+
+        edgeCount = contracts.Edges.Count(edge => reached.Contains(edge.SourcePath) && reached.Contains(edge.TargetPath));
+        reached.ExceptWith(seed);
+        return reached;
+    }
+
+    private static string SummaryOf(int projects, int tests, int crossStackEdges = 0) =>
+        crossStackEdges > 0
+            ? $"{projects} affected project(s), {tests} affected test project(s), {crossStackEdges} cross-stack edge(s)"
+            : $"{projects} affected project(s), {tests} affected test project(s)";
 }

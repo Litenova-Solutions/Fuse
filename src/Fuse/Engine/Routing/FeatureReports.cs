@@ -1,5 +1,7 @@
 using Fuse.Check.Model;
+using Fuse.Contracts.Model;
 using Fuse.Engine.Build;
+using Fuse.Graph;
 using Fuse.Inspection;
 using Fuse.Inspection.Brief;
 using Fuse.Inspection.Partition;
@@ -97,17 +99,95 @@ internal static class FeatureReports
             [.. cluster.SharedDependencies]))],
         [.. graph.TestOwners.Select(owner => new GraphReport.TestOwnership(
             owner.TestProject,
-            [.. owner.CoveredProjects]))]);
+            [.. owner.CoveredProjects]))],
+        [.. graph.FrontendRoots.Select(root => new GraphReport.FrontendRoot(
+            root.Name,
+            root.RootDirectory,
+            root.PackageJsonPath,
+            root.PackageManager,
+            [.. root.TsConfigPaths],
+            root.HasTypeScript,
+            root.HasSvelte,
+            root.HasSvelteKit,
+            root.TestRunner,
+            [.. root.OpenApiArtifacts]))],
+        [.. graph.CrossStackEdges.Select(edge => new GraphReport.CrossStackEdgeEntry(
+            edge.SourceKind,
+            edge.SourcePath,
+            edge.TargetKind,
+            edge.TargetPath,
+            edge.Relation,
+            edge.Provenance,
+            edge.Confidence))],
+        graph.ContractsComplete,
+        graph.HasCommittedArtifact);
 
     /// <summary>An impact assessment as the client receives it.</summary>
-    public static ImpactReport ToImpactReport(ImpactAssessment impact) => new(
-        [.. impact.InputPaths],
-        [.. impact.OwningProjects],
-        [.. impact.AffectedProjects],
-        [.. impact.AffectedFiles],
-        [.. impact.AffectedTestProjects],
-        impact.BroadReach,
-        impact.Summary);
+    public static ImpactReport ToImpactReport(ImpactAssessment impact) => ToImpactReport(impact, graph: null, contracts: null);
+
+    /// <summary>
+    ///     An impact assessment as the client receives it, with the frontend roots the impact reaches and the
+    ///     cross-stack edges intersecting it: a root is reached when an input or affected file sits under it, and an
+    ///     edge intersects when either end is an input or affected file.
+    /// </summary>
+    /// <param name="impact">The impact assessment to map.</param>
+    /// <param name="graph">The generation graph whose frontend roots the impact reaches, or null when none is at hand.</param>
+    /// <param name="contracts">The cross-stack contract index for the generation, or null when none was built.</param>
+    public static ImpactReport ToImpactReport(ImpactAssessment impact, RepoGraph? graph, ContractIndex? contracts)
+    {
+        var candidates = new HashSet<string>(impact.InputPaths.Concat(impact.AffectedFiles), StringComparer.OrdinalIgnoreCase);
+        var edges = contracts is null
+            ? []
+            : contracts.Edges
+                .Where(edge => candidates.Contains(edge.SourcePath) || candidates.Contains(edge.TargetPath))
+                .OrderBy(edge => edge.SourcePath, StringComparer.Ordinal)
+                .ThenBy(edge => edge.Relation, StringComparer.Ordinal)
+                .ThenBy(edge => edge.TargetPath, StringComparer.Ordinal)
+                .ThenBy(edge => edge.SourceKind, StringComparer.Ordinal)
+                .ThenBy(edge => edge.TargetKind, StringComparer.Ordinal)
+                .Select(edge => new ImpactReport.CrossStackEdgeEntry(
+                    edge.SourceKind,
+                    edge.SourcePath,
+                    edge.TargetKind,
+                    edge.TargetPath,
+                    edge.Relation,
+                    edge.Provenance.ToString(),
+                    edge.Confidence))
+                .ToArray();
+        var touched = new HashSet<string>(candidates, StringComparer.OrdinalIgnoreCase);
+        foreach (var edge in edges)
+        {
+            touched.Add(edge.SourcePath);
+            touched.Add(edge.TargetPath);
+        }
+
+        var frontendRoots = graph is null
+            ? []
+            : graph.FrontendRoots
+                .Where(root => touched.Any(file => IsUnder(file, root.RootDirectory.Relative)))
+                .OrderBy(root => root.RootDirectory.Relative, StringComparer.Ordinal)
+                .Select(root => root.RootDirectory.Relative)
+                .ToArray();
+        return new ImpactReport(
+            [.. impact.InputPaths],
+            [.. impact.OwningProjects],
+            [.. impact.AffectedProjects],
+            [.. impact.AffectedFiles],
+            [.. impact.AffectedTestProjects],
+            impact.BroadReach,
+            impact.Summary,
+            frontendRoots,
+            edges,
+            ContractsComplete: contracts?.IsComplete ?? frontendRoots.Length == 0,
+            HasCommittedArtifact: contracts?.HasCommittedArtifact ?? false);
+    }
+
+    /// <summary>True when repository-relative <paramref name="file"/> sits under repository-relative directory <paramref name="directory"/>.</summary>
+    /// <param name="file">The path to test.</param>
+    /// <param name="directory">The directory to test against; the repository root holds every path.</param>
+    private static bool IsUnder(string file, string directory) =>
+        directory is "." or "" || file.Equals(directory, StringComparison.OrdinalIgnoreCase)
+        || file.StartsWith(directory + "/", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>A changed build as the client receives it.</summary>
     public static ChangedBuildPlan ToChangedBuildPlan(ChangedBuild build) => new(
@@ -140,7 +220,9 @@ internal static class FeatureReports
             [.. fixture.Members]))],
         [.. brief.TargetFrameworks],
         [.. brief.AllowedDependencies],
-        [.. brief.DisallowedDependencies]);
+        [.. brief.DisallowedDependencies],
+        brief.ContractSurface is null ? null : [.. brief.ContractSurface],
+        [.. brief.FrontendRoots]);
 
     /// <summary>A semantic wave partition plan as the client receives it.</summary>
     public static PartitionReport ToPartitionReport(PartitionPlan plan) => new(

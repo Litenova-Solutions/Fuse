@@ -11,6 +11,10 @@ namespace Fuse.Protocol.Analysis;
 /// <param name="AffectedTestProjects">Test projects that depend on the affected projects.</param>
 /// <param name="BroadReach">True when the paths affect build props, solutions, or exceed single-slice reach.</param>
 /// <param name="Summary">One-line summary of the impact radius.</param>
+/// <param name="FrontendRoots">Repository-relative directories of frontend packages the impact reaches.</param>
+/// <param name="CrossStackEdges">Backend-to-frontend contract edges intersecting the impact, with provenance and confidence.</param>
+/// <param name="ContractsComplete">True when every contract source was indexed without truncation.</param>
+/// <param name="HasCommittedArtifact">True when at least one committed OpenAPI artifact exists.</param>
 internal sealed record ImpactReport(
     string[]? InputPaths = null,
     string[]? OwningProjects = null,
@@ -18,7 +22,11 @@ internal sealed record ImpactReport(
     string[]? AffectedFiles = null,
     string[]? AffectedTestProjects = null,
     bool BroadReach = false,
-    string Summary = "")
+    string Summary = "",
+    string[]? FrontendRoots = null,
+    ImpactReport.CrossStackEdgeEntry[]? CrossStackEdges = null,
+    bool ContractsComplete = true,
+    bool HasCommittedArtifact = false)
 {
     /// <summary>Repository-relative paths that were queried.</summary>
     public string[] InputPaths { get; init; } = InputPaths ?? [];
@@ -37,4 +45,46 @@ internal sealed record ImpactReport(
 
     /// <summary>One-line summary of the impact radius.</summary>
     public string Summary { get; init; } = Summary ?? "";
+
+    /// <summary>Repository-relative directories of frontend packages the impact reaches.</summary>
+    public string[] FrontendRoots { get; init; } = FrontendRoots ?? [];
+
+    /// <summary>Backend-to-frontend contract edges intersecting the impact.</summary>
+    public CrossStackEdgeEntry[] CrossStackEdges { get; init; } = CrossStackEdges ?? [];
+
+    /// <summary>One directed backend-to-frontend contract edge, with provenance and confidence.</summary>
+    /// <param name="SourceKind">Source node category (<c>endpoint</c>, <c>dto</c>, <c>openapi</c>, <c>generated_client</c>, <c>frontend_caller</c>).</param>
+    /// <param name="SourcePath">Repository-relative path of the source file.</param>
+    /// <param name="TargetKind">Target node category.</param>
+    /// <param name="TargetPath">Repository-relative path of the target file.</param>
+    /// <param name="Relation">Edge relation label.</param>
+    /// <param name="Provenance">How the edge was established: <c>Semantic</c>, <c>SchemaArtifact</c>, <c>Inferred</c> or <c>Absent</c>.</param>
+    /// <param name="Confidence">Confidence score in <c>[0.0, 1.0]</c>.</param>
+    public sealed record CrossStackEdgeEntry(
+        string SourceKind,
+        string SourcePath,
+        string TargetKind,
+        string TargetPath,
+        string Relation,
+        string Provenance,
+        double Confidence)
+    {
+        /// <summary>Source node category.</summary>
+        public string SourceKind { get; init; } = SourceKind ?? "";
+
+        /// <summary>Repository-relative path of the source file.</summary>
+        public string SourcePath { get; init; } = SourcePath ?? "";
+
+        /// <summary>Target node category.</summary>
+        public string TargetKind { get; init; } = TargetKind ?? "";
+
+        /// <summary>Repository-relative path of the target file.</summary>
+        public string TargetPath { get; init; } = TargetPath ?? "";
+
+        /// <summary>Edge relation label.</summary>
+        public string Relation { get; init; } = Relation ?? "";
+
+        /// <summary>How the edge was established.</summary>
+        public string Provenance { get; init; } = Provenance ?? "";
+    }
 }

@@ -20,6 +20,9 @@ internal sealed record CompilerError(string Path, int Line, int Column, string I
     /// </summary>
     public RepairPacket? Repair { get; init; }
 
+    /// <summary>Optional related diagnostic locations (for example, TypeScript elaboration frames or duplicate declaration sites).</summary>
+    public IReadOnlyList<DiagnosticRelatedLocation>? RelatedLocations { get; init; }
+
     /// <summary>The MSBuild canonical form, which coding agents and editors already parse.</summary>
     public override string ToString() => $"{Path}({Line},{Column}): error {Id}: {Message}";
 }

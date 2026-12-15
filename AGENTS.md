@@ -12,6 +12,7 @@ Fuse is one .NET tool (`fuse`) that keeps a warm Roslyn compilation of a reposit
   - `Protocol/`: the pipe's request and response records.
   - `Engine/`: the engine process: pipe server, request routing, scheduling, background work, mapping results to `Protocol`.
   - `Check/`, `Testing/`, `Judge/`, `Inspection/`, `Navigation/`, `Refactor/`: the check algorithm, test selection, candidate judging, graph and impact reports, syntax-only outlining and reference lookup, and verified refactoring and auto-fix plans, in stage folders, with a `Model/` folder read first where there is one.
+  - `Languages/`: the multi-language frontend seam (`IFrontendBackend`, `Model/`).
   - `Changes/`: which declarations differ between HEAD and the working tree.
   - `Workspace/`: the current and baseline Roslyn solutions.
   - `Repo/`, `Graph/`, `Dotnet/`: git and the working tree, MSBuild evaluation, child processes (`IProcessRunner`) and their output parsers.

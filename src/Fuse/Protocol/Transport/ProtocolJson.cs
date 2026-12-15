@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Fuse.Check.Model;
 using Fuse.Protocol.Analysis;
 using Fuse.Protocol.Check;
 using Fuse.Protocol.Navigation;
@@ -18,6 +19,8 @@ namespace Fuse.Protocol.Transport;
 [JsonSerializable(typeof(EngineRequest))]
 [JsonSerializable(typeof(WatchScope))]
 [JsonSerializable(typeof(EngineResponse))]
+[JsonSerializable(typeof(DiagnosticRelatedLocation))]
+[JsonSerializable(typeof(DiagnosticRelatedLocation[]))]
 [JsonSerializable(typeof(ReportedRepairPacket))]
 [JsonSerializable(typeof(ReportedSession))]
 [JsonSerializable(typeof(ReportedSession[]))]

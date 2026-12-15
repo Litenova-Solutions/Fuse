@@ -1,6 +1,8 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using Fuse.Failures;
 using Fuse.Graph;
+using Fuse.Languages;
 using Fuse.Navigation.Model;
 using Fuse.Paths;
 using Fuse.Workspace.Generations;
@@ -13,13 +15,26 @@ namespace Fuse.Navigation;
 ///     Answers <c>fuse refs</c>: loads the owning projects and their dependents, resolves the target with
 ///     <see cref="SymbolLocator"/>, searches with <see cref="WorkingReferenceFinder"/>, and assembles the
 ///     domain <see cref="SymbolRefsResult"/>. The search runs on an unsummarized solution derived from the
-///     source view, so dependent references are never hidden behind summaries.
+///     source view, so dependent references are never hidden behind summaries. A target in a frontend source
+///     file is answered by the optional <see cref="IFrontendBackend"/> instead, and every answer is kept in a
+///     bounded generation-scoped cache, so a repeat lookup on the same generation runs no second search.
 /// </summary>
 internal sealed class SymbolInspector
 {
-    /// <summary>Creates a symbol inspector. Inspection is stateless, so one value serves every request.</summary>
-    public SymbolInspector()
+    /// <summary>How many inspected results the generation cache holds before it drops them all.</summary>
+    private const int MaxCachedResults = 128;
+
+    /// <summary>The shared inspector behind the static entry point, for callers holding no instance of their own.</summary>
+    private static readonly SymbolInspector Shared = new();
+
+    private readonly IFrontendBackend? _frontend;
+    private readonly ConcurrentDictionary<string, SymbolRefsResult> _results = new(StringComparer.Ordinal);
+
+    /// <summary>Creates a symbol inspector, optionally answering frontend targets through <paramref name="frontend"/>.</summary>
+    /// <param name="frontend">The frontend backend for TypeScript, JavaScript, and Svelte targets, or null for C# only.</param>
+    public SymbolInspector(IFrontendBackend? frontend = null)
     {
+        _frontend = frontend;
     }
 
     /// <summary>Inspects the symbol <paramref name="target"/> names and returns its definitions and references.</summary>
@@ -32,7 +47,29 @@ internal sealed class SymbolInspector
     /// <param name="cancellationToken">Cancels loading, resolving, and searching.</param>
     /// <returns>The definitions, implementations, and capped references of the resolved symbol.</returns>
     /// <exception cref="FuseException">The target names no symbol, names several, or names an invalid location.</exception>
-    internal static async Task<SymbolRefsResult> InspectAsync(
+    internal static Task<SymbolRefsResult> InspectAsync(
+        RepoWorkspace workspace,
+        Generation generation,
+        RepoRoot root,
+        NavigationTarget target,
+        bool includeImplementations,
+        int maxReferences,
+        CancellationToken cancellationToken,
+        SyntaxTokenIndex? tokenIndex = null) =>
+        Shared.InspectOneAsync(workspace, generation, root, target, includeImplementations, maxReferences, cancellationToken, tokenIndex);
+
+    /// <summary>Inspects one symbol through this inspector's frontend backend and generation cache.</summary>
+    /// <param name="workspace">The workspace, for loading the scope and pinning the searched generation.</param>
+    /// <param name="generation">The generation the request starts from.</param>
+    /// <param name="root">The repository, for canonical paths.</param>
+    /// <param name="target">The location, qualified name, or file the caller names.</param>
+    /// <param name="includeImplementations">True to include implementations, overrides, and derived types.</param>
+    /// <param name="maxReferences">Maximum references returned, from 1 to 10000.</param>
+    /// <param name="cancellationToken">Cancels loading, resolving, and searching.</param>
+    /// <param name="tokenIndex">The syntax token index narrowing the C# search, or null to search fully.</param>
+    /// <returns>The definitions, implementations, and capped references of the resolved symbol.</returns>
+    /// <exception cref="FuseException">The target names no symbol, names several, or names an invalid location.</exception>
+    internal async Task<SymbolRefsResult> InspectOneAsync(
         RepoWorkspace workspace,
         Generation generation,
         RepoRoot root,
@@ -49,6 +86,49 @@ internal sealed class SymbolInspector
 
         var watch = Stopwatch.StartNew();
         var take = Math.Clamp(maxReferences, 1, 10000);
+        var cacheKey = CacheKeyOf(generation, root, target, includeImplementations, take);
+        if (_results.TryGetValue(cacheKey, out var cached))
+            return cached;
+
+        SymbolRefsResult result;
+        if (_frontend is not null && FrontendFileOf(generation, target) is { } frontendFile)
+        {
+            result = await InspectFrontendAsync(generation, root, target, frontendFile, includeImplementations, take, watch, cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            result = await InspectCSharpAsync(workspace, generation, root, target, includeImplementations, take, watch, tokenIndex, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (_results.Count >= MaxCachedResults)
+            _results.Clear();
+        _results[cacheKey] = result;
+        return result;
+    }
+
+    /// <summary>Inspects one C# symbol: loads its scope, resolves it, and searches it semantically.</summary>
+    /// <param name="workspace">The workspace, for loading the scope and pinning the searched generation.</param>
+    /// <param name="generation">The generation the request starts from.</param>
+    /// <param name="root">The repository, for canonical paths.</param>
+    /// <param name="target">The location, qualified name, or file the caller names.</param>
+    /// <param name="includeImplementations">True to include implementations, overrides, and derived types.</param>
+    /// <param name="take">Maximum references returned, already clamped.</param>
+    /// <param name="watch">The stopwatch the answer's elapsed time is read from.</param>
+    /// <param name="tokenIndex">The syntax token index narrowing the search, or null to search fully.</param>
+    /// <param name="cancellationToken">Cancels loading, resolving, and searching.</param>
+    /// <returns>The definitions, implementations, and capped references of the resolved symbol.</returns>
+    /// <exception cref="FuseException">The target names no symbol, names several, or names an invalid location.</exception>
+    private static async Task<SymbolRefsResult> InspectCSharpAsync(
+        RepoWorkspace workspace,
+        Generation generation,
+        RepoRoot root,
+        NavigationTarget target,
+        bool includeImplementations,
+        int take,
+        Stopwatch watch,
+        SyntaxTokenIndex? tokenIndex,
+        CancellationToken cancellationToken)
+    {
 
         var seedNodes = SeedNodesOf(generation.Graph, target);
         var pinned = seedNodes.Count > 0
@@ -84,14 +164,13 @@ internal sealed class SymbolInspector
         var implementationsTask = includeImplementations
             ? ImplementationResultsAsync(root, working, found.Symbol, scope, tokenIndex, cancellationToken)
             : Task.FromResult(new List<SymbolLocationResult>());
-        var hitsTask = WorkingReferenceFinder.FindReferencesAsync(working, found.Symbol, scope, tokenIndex, cancellationToken);
+        var hitsTask = WorkingReferenceFinder.FindReferencesCappedAsync(working, found.Symbol, scope, tokenIndex, take, cancellationToken);
         await Task.WhenAll(definitionsTask, implementationsTask, hitsTask).ConfigureAwait(false);
 
         var definitions = await definitionsTask.ConfigureAwait(false);
         var implementations = await implementationsTask.ConfigureAwait(false);
-        var hits = await hitsTask.ConfigureAwait(false);
+        var (hits, totalReferences) = await hitsTask.ConfigureAwait(false);
         var references = await LocationResultsAsync(root, working, hits, cancellationToken).ConfigureAwait(false);
-        var kept = references.Take(take).ToList();
 
         return new SymbolRefsResult(
             SymbolKindOf(found.Symbol),
@@ -100,9 +179,243 @@ internal sealed class SymbolInspector
             DocSummaryOf(found.Symbol),
             definitions,
             implementations,
-            kept,
+            references,
+            totalReferences,
+            watch.ElapsedMilliseconds);
+    }
+
+    /// <summary>Inspects one frontend symbol through the backend: definitions, implementations, and capped references.</summary>
+    /// <param name="generation">The generation whose graph names the frontend roots.</param>
+    /// <param name="root">The repository, for canonical paths.</param>
+    /// <param name="target">The location or file naming the symbol.</param>
+    /// <param name="file">The frontend file the target names.</param>
+    /// <param name="includeImplementations">True to include implementations, overrides, and derived types.</param>
+    /// <param name="take">Maximum references returned, already clamped.</param>
+    /// <param name="watch">The stopwatch the answer's elapsed time is read from.</param>
+    /// <param name="cancellationToken">Cancels the backend search.</param>
+    /// <returns>The definitions, implementations, and capped references of the frontend symbol.</returns>
+    /// <exception cref="FuseException">The backend finds no symbol at the target.</exception>
+    private async Task<SymbolRefsResult> InspectFrontendAsync(
+        Generation generation,
+        RepoRoot root,
+        NavigationTarget target,
+        RepoPath file,
+        bool includeImplementations,
+        int take,
+        Stopwatch watch,
+        CancellationToken cancellationToken)
+    {
+        var (line, column) = target is NavigationTarget.AtLocation at ? (at.Line, at.Column) : (1, 1);
+        var hits = await _frontend!.FindRefsAsync(root, generation.Graph, file, line, column, take, cancellationToken).ConfigureAwait(false);
+        if (hits.Count == 0)
+            throw new FuseException(ErrorCode.SymbolNotFound, $"The target names no symbol at {file.Relative}:{line}:{column}.");
+
+        var owners = generation.Graph.FrontendOwnersOf(file);
+        var projectName = owners.Count > 0 ? owners[0].Name : file.Relative;
+        var definitions = new List<SymbolLocationResult>();
+        var implementations = new List<SymbolLocationResult>();
+        var references = new List<SymbolLocationResult>();
+        foreach (var hit in hits)
+        {
+            RepoPath path;
+            try
+            {
+                path = root.PathOf(hit.Path);
+            }
+            catch (Exception e) when (e is ArgumentException or PathTooLongException or NotSupportedException)
+            {
+                continue;
+            }
+
+            var location = new SymbolLocationResult(path, hit.Line, hit.Column, projectName, hit.Kind, hit.LineText?.Trim() ?? "");
+            if (string.Equals(hit.Kind, "definition", StringComparison.OrdinalIgnoreCase))
+                definitions.Add(location);
+            else if (string.Equals(hit.Kind, "implementation", StringComparison.OrdinalIgnoreCase)
+                     || string.Equals(hit.Kind, "override", StringComparison.OrdinalIgnoreCase)
+                     || string.Equals(hit.Kind, "derived", StringComparison.OrdinalIgnoreCase))
+            {
+                if (includeImplementations)
+                    implementations.Add(location);
+            }
+            else
+            {
+                references.Add(location);
+            }
+        }
+
+        definitions.Sort(CompareLocations);
+        implementations.Sort(CompareLocations);
+        references.Sort(CompareLocations);
+        var displayName = await FrontendDefinitionNameAsync(root, hits, cancellationToken).ConfigureAwait(false)
+                          ?? await FrontendDisplayNameAsync(file, line, column, target, cancellationToken).ConfigureAwait(false);
+        var definitionKind = definitions.FirstOrDefault()?.Kind;
+        var symbolKind = definitionKind is { Length: > 0 }
+                         && !string.Equals(definitionKind, "definition", StringComparison.OrdinalIgnoreCase)
+            ? definitionKind
+            : "symbol";
+        return new SymbolRefsResult(
+            symbolKind,
+            displayName,
+            projectName,
+            null,
+            definitions,
+            implementations,
+            references,
             references.Count,
             watch.ElapsedMilliseconds);
+    }
+
+    /// <summary>The frontend file <paramref name="target"/> names, when it is a frontend source under a frontend root.</summary>
+    /// <param name="generation">The generation whose graph names the frontend roots.</param>
+    /// <param name="target">The location, qualified name, or file the caller names.</param>
+    /// <returns>The frontend file, or null when the target is a C# target.</returns>
+    private static RepoPath? FrontendFileOf(Generation generation, NavigationTarget target)
+    {
+        RepoPath? path = target switch
+        {
+            NavigationTarget.AtLocation at => at.Path,
+            NavigationTarget.ByFile by => by.Path,
+            _ => null,
+        };
+        if (path is not { } namedPath)
+            return null;
+        if (!PathRules.IsFrontendSource(namedPath.Absolute))
+            return null;
+        return generation.Graph.FrontendOwnersOf(namedPath).Count > 0 ? namedPath : null;
+    }
+
+    /// <summary>The identifier at one frontend position, read from the file text, or the file stem when none is held there.</summary>
+    /// <param name="file">The frontend file holding the target.</param>
+    /// <param name="line">The 1-based line of the target.</param>
+    /// <param name="column">The 1-based column of the target.</param>
+    /// <param name="target">The domain target, for its qualified name when it names one.</param>
+    /// <param name="cancellationToken">Cancels reading the file.</param>
+    /// <returns>The identifier text at the position, the qualified name, or the file stem.</returns>
+    private static async Task<string> FrontendDisplayNameAsync(
+        RepoPath file,
+        int line,
+        int column,
+        NavigationTarget target,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var text = await File.ReadAllTextAsync(file.Absolute, cancellationToken).ConfigureAwait(false);
+            var lines = text.Split('\n');
+            if (line >= 1 && line <= lines.Length)
+            {
+                var sourceLine = lines[line - 1];
+                var word = NameInLine(sourceLine, column);
+                if (word is { Length: > 0 })
+                    return word;
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+        }
+
+        return target is NavigationTarget.BySymbol by ? by.QualifiedName : Path.GetFileNameWithoutExtension(file.Absolute);
+    }
+
+    /// <summary>The defined symbol's name, read at its definition hit's line text or file line, or null when no definition names one.</summary>
+    /// <param name="root">The repository, for canonical paths.</param>
+    /// <param name="hits">The backend hits of the inspection.</param>
+    /// <param name="cancellationToken">Cancels reading a definition file.</param>
+    /// <returns>The identifier at the first definition hit, or null when no definition hit names one.</returns>
+    private static async Task<string?> FrontendDefinitionNameAsync(
+        RepoRoot root,
+        IReadOnlyList<(string Path, int Line, int Column, string LineText, string Kind)> hits,
+        CancellationToken cancellationToken)
+    {
+        foreach (var hit in hits)
+        {
+            if (!string.Equals(hit.Kind, "definition", StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (hit.LineText is { Length: > 0 } && NameInLine(hit.LineText, hit.Column) is { Length: > 0 } fromLine)
+                return fromLine;
+            try
+            {
+                var path = root.PathOf(hit.Path);
+                var lines = (await File.ReadAllTextAsync(path.Absolute, cancellationToken).ConfigureAwait(false)).Split('\n');
+                if (hit.Line >= 1 && hit.Line <= lines.Length && NameInLine(lines[hit.Line - 1].TrimEnd('\r'), hit.Column) is { Length: > 0 } fromFile)
+                    return fromFile;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or PathTooLongException)
+            {
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The identifier at one 1-based column of one source line, skipping a declaration keyword held there to the name beside it.</summary>
+    /// <param name="sourceLine">The source line to read.</param>
+    /// <param name="column">The 1-based column of the same name.</param>
+    /// <returns>The identifier text, or an empty string when no identifier touches the column or the words after it.</returns>
+    private static string NameInLine(string sourceLine, int column)
+    {
+        var position = Math.Clamp(column - 1, 0, sourceLine.Length);
+        for (var attempt = 0; attempt < 4; attempt++)
+        {
+            var start = position;
+            while (start > 0 && IsNameChar(sourceLine[start - 1]))
+                start--;
+            if (start == position)
+            {
+                while (position < sourceLine.Length && !IsNameChar(sourceLine[position]))
+                    position++;
+                start = position;
+            }
+
+            var end = start;
+            while (end < sourceLine.Length && IsNameChar(sourceLine[end]))
+                end++;
+            if (end == start)
+                return "";
+            var word = sourceLine[start..end];
+            if (!IsDeclarationKeyword(word))
+                return word;
+            position = end;
+        }
+
+        return "";
+    }
+
+    /// <summary>True when <paramref name="c"/> can hold an identifier character of a frontend name.</summary>
+    /// <param name="c">The character to classify.</param>
+    /// <returns>True for a letter, digit, underscore, or dollar sign.</returns>
+    private static bool IsNameChar(char c) => char.IsLetterOrDigit(c) || c == '_' || c == '$';
+
+    /// <summary>True when <paramref name="word"/> only opens a declaration and never names the declared symbol.</summary>
+    /// <param name="word">The identifier word to classify.</param>
+    /// <returns>True for a declaration keyword.</returns>
+    private static bool IsDeclarationKeyword(string word) =>
+        word is "export" or "const" or "let" or "var" or "function" or "class" or "interface" or "type" or "enum"
+            or "namespace" or "import" or "default" or "async" or "public" or "private" or "protected" or "static"
+            or "readonly" or "abstract" or "declare";
+
+    /// <summary>The generation cache key of one inspection: repository, generation identity, target, and switches.</summary>
+    /// <param name="generation">The generation the inspection starts from.</param>
+    /// <param name="root">The repository owning the target.</param>
+    /// <param name="target">The location, qualified name, or file the caller names.</param>
+    /// <param name="includeImplementations">True when implementations are included.</param>
+    /// <param name="take">Maximum references returned, already clamped.</param>
+    /// <returns>The cache key, distinct per repository and generation so no answer crosses either.</returns>
+    private static string CacheKeyOf(
+        Generation generation,
+        RepoRoot root,
+        NavigationTarget target,
+        bool includeImplementations,
+        int take)
+    {
+        var targetKey = target switch
+        {
+            NavigationTarget.AtLocation at => $"at:{at.Path.Relative}:{at.Line}:{at.Column}",
+            NavigationTarget.BySymbol by => $"symbol:{by.QualifiedName}",
+            NavigationTarget.ByFile file => $"file:{file.Path.Relative}",
+            _ => target.GetType().Name,
+        };
+        return $"{root.Path}|{generation.Number}|{generation.Head ?? ""}|{targetKey}|{includeImplementations}|{take}";
     }
 
     /// <summary>The single resolved symbol, or the refusal as a thrown failure.</summary>

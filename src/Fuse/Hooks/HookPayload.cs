@@ -80,11 +80,15 @@ internal sealed partial class HookPayload
                     return value;
                 if (value.ValueKind == JsonValueKind.String)
                 {
-                    var text = value.GetString() ?? throw new InvalidOperationException("the tool input holds a string with no text");
+                    // A null or blank string, or text that parses to no object, carries no tool input; the next
+                    // spelling the harness may have used is tried instead of failing the whole payload.
+                    if (string.IsNullOrWhiteSpace(value.GetString()))
+                        continue;
                     try
                     {
-                        using var parsed = JsonDocument.Parse(text);
-                        return parsed.RootElement.Clone();
+                        using var parsed = JsonDocument.Parse(value.GetString()!);
+                        if (parsed.RootElement.ValueKind == JsonValueKind.Object)
+                            return parsed.RootElement.Clone();
                     }
                     catch (JsonException)
                     {
@@ -101,7 +105,10 @@ internal sealed partial class HookPayload
     public string? ToolName => NonBlank(StringProperty("tool_name")) ?? NonBlank(StringProperty("toolName"));
 
     /// <summary>The shell command of a Bash-like tool call.</summary>
-    public string? Command => ToolInput is { } input && input.TryGetProperty("command", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() : StringProperty("command");
+    public string? Command =>
+        ToolInput is { } input && input.TryGetProperty("command", out var c) && c.ValueKind == JsonValueKind.String && c.GetString() is { } command
+            ? command
+            : StringProperty("command");
 
     /// <summary>
     ///     Absolute paths of the files an edit tool wrote, including files named in a Codex or OpenCode <c>apply_patch</c>
@@ -115,26 +122,25 @@ internal sealed partial class HookPayload
         {
             foreach (var name in new[] { "file_path", "filePath", "path", "notebook_path" })
             {
-                if (input.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String)
+                // A null JSON string names no file; it is skipped, never thrown on, so one malformed field does not
+                // lose the files the other fields name.
+                if (input.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+                    && value.GetString() is { } text && !string.IsNullOrWhiteSpace(text))
                 {
-                    var text = value.GetString() ?? throw new InvalidOperationException("the edited path has no text");
                     paths.Add(text);
                 }
             }
 
             // A patch arrives in a field each harness names differently (command, patchText, input), so every string field
-            // is read; only patch headers match.
+            // is read; only patch headers match. A field holding JSON null is not a string and is skipped.
             foreach (var property in input.EnumerateObject())
             {
-                if (property.Value.ValueKind == JsonValueKind.String)
-                {
-                    var text = property.Value.GetString() ?? throw new InvalidOperationException("the patch text has no text");
+                if (property.Value.ValueKind == JsonValueKind.String && property.Value.GetString() is { } text)
                     paths.AddRange(PatchFiles(text));
-                }
             }
         }
 
-        if (StringProperty("file_path") is { } topLevel)
+        if (StringProperty("file_path") is { } topLevel && !string.IsNullOrWhiteSpace(topLevel))
             paths.Add(topLevel);
         var cwd = Cwd;
         return paths.Select(p => Path.GetFullPath(Path.IsPathRooted(p) ? p : Path.Combine(cwd, p))).Distinct().ToList();

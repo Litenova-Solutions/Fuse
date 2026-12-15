@@ -1,9 +1,7 @@
 using System.Text.Json.Nodes;
 using Fuse.Failures;
-using Fuse.Harnesses.Adapters;
 using Fuse.Paths;
 using Fuse.Protocol.Transport;
-using Fuse.Repo.Tracking;
 namespace Fuse.Harnesses.Setup;
 
 /// <summary>
@@ -37,17 +35,16 @@ internal static class InitCommand
             return 2;
         }
 
-        if (!RepoProbe.HasAnyProjectsAsync(root, CancellationToken.None).GetAwaiter().GetResult())
+        var probe = InitOperation.ProbeAsync(root, CancellationToken.None).GetAwaiter().GetResult();
+        if (!probe.HasAnyProjects)
         {
             error.WriteLine($"fuse: {ErrorMessages.NoProjects}");
             return 2;
         }
 
-        var harnesses = SupportedHarnesses.All.Where(h => h.IsUsedIn(root)).ToList();
-        var vsCode = Path.Exists(Path.Combine(root.Path, ".vscode"));
-        // A repository that shows no sign of any harness, nor of VS Code, gets Claude Code's hooks.
-        if (harnesses.Count == 0 && !vsCode)
-            harnesses.Add(new ClaudeCode());
+        var harnesses = InitOperation.HarnessesFor(root);
+        var vsCode = InitOperation.HasVsCode(root);
+        var frontendOnly = probe.HasFrontendProjects && !probe.HasCSharpProjects;
 
         // Each file is named as it is written, so a failure part way leaves a list of what was written before it.
         var registrations = harnesses.Select<Harness, Func<WrittenFile?>>(h => () => h.RegisterHooks(root)).ToList();
@@ -72,9 +69,14 @@ internal static class InitCommand
             }
         }
 
-        output.WriteLine(harnesses.Count > 0
-            ? $"fuse: hooks registered by Fuse {EngineVersion.Product}; after each edit your agent gets the compiler errors the edit introduced, `dotnet test` runs the affected tests, and `dotnet build` prints only its errors"
-            : $"fuse: MCP server registered in .vscode/mcp.json by Fuse {EngineVersion.Product}; VS Code's agent can call fuse_check, fuse_test, fuse_build, fuse_inspect and fuse_refactor");
+        string summary;
+        if (harnesses.Count > 0 && frontendOnly)
+            summary = $"fuse: hooks registered by Fuse {EngineVersion.Product}; after each edit your agent gets the errors the edit introduced, `fuse check` runs the frontend checks, and `fuse test` runs the affected tests";
+        else if (harnesses.Count > 0)
+            summary = $"fuse: hooks registered by Fuse {EngineVersion.Product}; after each edit your agent gets the compiler errors the edit introduced, `dotnet test` runs the affected tests, and `dotnet build` prints only its errors";
+        else
+            summary = $"fuse: MCP server registered in .vscode/mcp.json by Fuse {EngineVersion.Product}; VS Code's agent can call fuse_check, fuse_test, fuse_build, fuse_inspect and fuse_refactor";
+        output.WriteLine(summary);
         foreach (var step in harnesses.Select(h => h.NextStep).OfType<string>())
             output.WriteLine($"fuse: {step}");
         return 0;

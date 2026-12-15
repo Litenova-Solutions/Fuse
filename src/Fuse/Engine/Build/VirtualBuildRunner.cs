@@ -17,9 +17,11 @@ namespace Fuse.Engine.Build;
 ///     Answers a verify-build request (<c>fuse build</c>) from the warm Roslyn solution when the target projects
 ///     and their transitive references changed only C# sources since HEAD. It compiles each project of the closure,
 ///     runs the project analyzers, and emits into a null stream, so a C#-only change is verified with no MSBuild
-///     process. Anything else - a changed project file or non-C# build input, a missing restore output or build
-///     output, or a request that asks for MSBuild - is refused with <see cref="FallbackMode"/> and a reason, so
-///     the coordinator or the client builds with real MSBuild instead.
+///     process. Anything else - a changed project file or non-C# build input, a changed frontend source or
+///     frontend manifest that reaches the closure, a missing restore output or build output, or a request that
+///     asks for MSBuild - is refused with <see cref="FallbackMode"/> and a reason, so the coordinator or the
+///     client builds with real MSBuild instead. A frontend change outside every closure project's directory
+///     does not refuse: the virtual compile proves nothing about it either way, and the frontend check owns it.
 /// </summary>
 internal sealed class VirtualBuildRunner
 {
@@ -164,6 +166,13 @@ internal sealed class VirtualBuildRunner
         var closurePaths = closure.Select(node => node.Path).ToHashSet();
         foreach (var file in AllChanged(generation).OrderBy(path => path.Relative, StringComparer.Ordinal))
         {
+            if (PathRules.IsFrontendSource(file.Absolute)
+                && (closure.Any(node => node.NonSources.Contains(file))
+                    || closure.Any(node => file.IsUnder(node.Directory))
+                    || graph.FrontendOwnersOf(file).Any(root => closure.Any(node => root.RootDirectory.IsUnder(node.Directory) || node.Directory.IsUnder(root.RootDirectory)))))
+                return $"a frontend source file changed since HEAD: {file.Relative}";
+            if (PathRules.IsFrontendProjectFile(file.Absolute) && AppliesToClosure(file, closure))
+                return $"a frontend project file changed since HEAD: {file.Relative}";
             if (PathRules.IsProjectFile(file.Absolute) && AppliesToClosure(file, closure))
                 return $"a project file changed since HEAD: {file.Relative}";
             if (PathRules.IsRazorSource(file.Absolute) && graph.OwnersOf(file).Any(owner => closurePaths.Contains(owner.Path)))

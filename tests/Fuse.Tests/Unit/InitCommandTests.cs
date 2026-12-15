@@ -77,7 +77,7 @@ public class InitCommandTests
         var commands = post.SelectMany(g => g!["hooks"]!.AsArray()).Select(h => h!["command"]!.GetValue<string>()).ToList();
         Assert.Equal(["prettier --write", "fuse hook claude post-edit"], commands);
         var allow = settings["permissions"]!["allow"]!.AsArray().Select(r => r!.GetValue<string>()).ToList();
-        Assert.Equal(["Bash(dotnet test:*)", "Read", "Bash(fuse test:*)", "Bash(fuse outline:*)", "Bash(fuse refs:*)"], allow);
+        Assert.Equal(["Bash(dotnet test:*)", "Read", "Bash(fuse test:*)", "Bash(fuse outline:*)", "Bash(fuse refs:*)", "Bash(fuse check:*)", "Bash(fuse gate:*)", "Bash(fuse brief:*)", "Bash(fuse partition:*)", "Bash(fuse plan:*)", "Bash(fuse status:*)"], allow);
     }
 
     [Fact]
@@ -127,7 +127,7 @@ public class InitCommandTests
         });
         Init(repo);
         var allow = Json(repo, ".claude/settings.json")["permissions"]!["allow"]!.AsArray().Select(r => r!.GetValue<string>());
-        Assert.Equal(["Bash(dotnet build --no-restore:*)", "Bash(fuse build:*)", "Bash(fuse outline:*)", "Bash(fuse refs:*)"], allow);
+        Assert.Equal(["Bash(dotnet build --no-restore:*)", "Bash(fuse build:*)", "Bash(fuse outline:*)", "Bash(fuse refs:*)", "Bash(fuse check:*)", "Bash(fuse gate:*)", "Bash(fuse brief:*)", "Bash(fuse partition:*)", "Bash(fuse plan:*)", "Bash(fuse status:*)"], allow);
     }
 
     [Fact]
@@ -141,7 +141,7 @@ public class InitCommandTests
         Assert.Equal(0, Init(repo));
         Assert.Equal(0, Init(repo));
         var allow = Json(repo, ".claude/settings.json")["permissions"]!["allow"]!.AsArray().Select(r => r!.GetValue<string>());
-        Assert.Equal(["Bash(dotnet:*)", "Bash(fuse build:*)", "Bash(fuse test:*)", "Bash(fuse outline:*)", "Bash(fuse refs:*)"], allow);
+        Assert.Equal(["Bash(dotnet:*)", "Bash(fuse build:*)", "Bash(fuse test:*)", "Bash(fuse outline:*)", "Bash(fuse refs:*)", "Bash(fuse check:*)", "Bash(fuse gate:*)", "Bash(fuse brief:*)", "Bash(fuse partition:*)", "Bash(fuse plan:*)", "Bash(fuse status:*)"], allow);
     }
 
     [Fact]
@@ -327,7 +327,7 @@ public class InitCommandTests
         });
         Assert.Equal(0, Init(repo));
         var allow = Json(repo, ".claude/settings.json")["permissions"]!["allow"]!.AsArray().Select(r => r!.ToJsonString()).ToList();
-        Assert.Equal(["7", "\"Bash(dotnet build:*)\"", "\"Bash(fuse build:*)\"", "\"Bash(fuse outline:*)\"", "\"Bash(fuse refs:*)\""], allow);
+        Assert.Equal(["7", "\"Bash(dotnet build:*)\"", "\"Bash(fuse build:*)\"", "\"Bash(fuse outline:*)\"", "\"Bash(fuse refs:*)\"", "\"Bash(fuse check:*)\"", "\"Bash(fuse gate:*)\"", "\"Bash(fuse brief:*)\"", "\"Bash(fuse partition:*)\"", "\"Bash(fuse plan:*)\"", "\"Bash(fuse status:*)\""], allow);
     }
 
     [Fact]

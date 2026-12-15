@@ -3,6 +3,7 @@ using Fuse.Check.Diagnostics;
 using Fuse.Check.Sessions;
 using Fuse.Engine.Server;
 using Fuse.Failures;
+using Fuse.Languages;
 using Fuse.Navigation.Model;
 using Fuse.Paths;
 using Fuse.Protocol.Analysis;
@@ -37,7 +38,8 @@ internal sealed class RefactorRoute
         SurfaceGuardStore guards,
         SyntaxTokenIndex? tokenIndex = null,
         IntroducedErrors? introduced = null,
-        Func<int>? innerParallelism = null)
+        Func<int>? innerParallelism = null,
+        IFrontendBackend? frontend = null)
     {
         ArgumentNullException.ThrowIfNull(workspace);
         ArgumentNullException.ThrowIfNull(root);
@@ -54,7 +56,7 @@ internal sealed class RefactorRoute
                     v.ViolatedPattern ?? string.Empty,
                     v.Declaration ?? string.Empty))];
         _planner = new RefactorPlanner(workspace, root, sessions, GuardCheck, tokenIndex, introduced, _innerParallelism);
-        _autoFixPlanner = new AutoFixPlanner(workspace, root, sessions, GuardCheck, tokenIndex, introduced);
+        _autoFixPlanner = new AutoFixPlanner(workspace, root, sessions, GuardCheck, tokenIndex, introduced, frontend);
     }
 
     /// <summary>

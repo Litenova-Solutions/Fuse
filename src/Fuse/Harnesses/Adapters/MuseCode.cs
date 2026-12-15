@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Fuse.Harnesses.Setup;
 using Fuse.Paths;
+using Fuse.Protocol.Transport;
 namespace Fuse.Harnesses.Adapters;
 
 /// <summary>
@@ -13,7 +14,7 @@ namespace Fuse.Harnesses.Adapters;
 /// </summary>
 /// <remarks>
 ///     A plugin hook runs for every tool of its event, with no matcher, so the post-edit hook runs after every tool and
-///     <c>fuse hook</c> answers only when the tool wrote a C# source. A subagent runs in a session of its own whose id does
+///     <c>fuse hook</c> answers only when the tool wrote a source, C# or frontend. A subagent runs in a session of its own whose id does
 ///     not name its parent, so its edits are its own session's. Its <c>SubagentStop</c> event also fires for Muse's
 ///     internal helpers, so Fuse registers only the main session's <c>Stop</c>.
 /// </remarks>
@@ -36,21 +37,25 @@ internal sealed class MuseCode : Harness
     public override bool WritesFiles(string? toolName) => toolName is "edit_file" or "write_file" or "apply_patch";
 
     /// <summary>
-    ///     True when <paramref name="toolName"/> is a known read-only or search tool across Muse Code and sibling
-    ///     harnesses, allowing the pre-root fast path to exit 0 immediately without touching git or the engine.
-    ///     <c>fuse_inspect</c> only reads in every mode (<c>outline</c>, <c>refs</c>, <c>brief</c>, and
-    ///     <c>partition</c>), so its direct and MCP-prefixed names fast-path too. <c>fuse_refactor</c> never
-    ///     fast-paths, because its <c>autofix</c> operation, like its refactorings, can write files when
-    ///     <c>apply</c> is true.
+    ///     True when <paramref name="toolName"/> is a known read-only or search tool, allowing the pre-root fast path
+    ///     to exit 0 immediately without touching git or the engine. The list holds three groups: Muse's own read and
+    ///     search tools, the same tools under the spellings sibling harnesses use, and Fuse's MCP calls that write no
+    ///     source file. <c>fuse_inspect</c> only reads in every mode (<c>outline</c>, <c>refs</c>, <c>brief</c>, and
+    ///     <c>partition</c>), and <c>fuse_check</c> only reads, so their direct, MCP-prefixed and plugin-prefixed names
+    ///     fast-path too. <c>fuse_refactor</c> never fast-paths, because its <c>autofix</c> operation, like its
+    ///     refactorings, can write files when <c>apply</c> is true.
     /// </summary>
     internal static bool IsReadOnlyTool(string? toolName) => toolName is
-        "read_file" or "Read" or
-        "view_file" or "view_file_outline" or "view_code_item" or
-        "grep" or "Grep" or "grep_search" or "search" or "Search" or
-        "glob" or "Glob" or "find_by_name" or
-        "ls" or "LS" or "list_dir" or
-        "web_fetch" or "WebFetch" or "web_search" or "WebSearch" or
-        "fuse_inspect" or "mcp__fuse__fuse_inspect";
+        // Muse's read and search tools.
+        "read_file" or "view_file" or "view_file_outline" or "view_code_item" or
+        "grep_search" or "search" or "find_by_name" or "list_dir" or
+        "web_fetch" or "web_search" or
+        // The same tools under sibling harnesses' spellings, for the fast path every harness's post-edit hook takes.
+        "Read" or "Grep" or "grep" or "Search" or "Glob" or "glob" or
+        "LS" or "ls" or "WebFetch" or "WebSearch" or
+        // Fuse MCP calls that write no source file, direct, MCP-prefixed and plugin-prefixed.
+        "fuse_inspect" or "mcp__fuse__fuse_inspect" or "mcp__plugin_fuse_fuse__fuse_inspect" or
+        "fuse_check" or "mcp__fuse__fuse_check" or "mcp__plugin_fuse_fuse__fuse_check";
 
     /// <summary>What to run once after <c>fuse init</c>, so Muse loads the bundle.</summary>
     public override string? NextStep =>
@@ -63,8 +68,8 @@ internal sealed class MuseCode : Harness
             ["schemaVersion"] = 1,
             ["name"] = "fuse",
             ["displayName"] = "Fuse",
-            ["version"] = "1.0.0",
-            ["description"] = "Compiler errors your edits introduced, affected tests, compact build output, outlines, references and refactor previews for .NET, from fuse.codes.",
+            ["version"] = EngineVersion.Product,
+            ["description"] = "Compiler errors your edits introduced, affected tests, compact build output, outlines, references and refactor previews for .NET and TypeScript/Svelte, from fuse.codes.",
             ["compat"] = new JsonObject { ["source"] = "native", ["manifestDir"] = ".muse-plugin" },
             ["capabilities"] = new JsonObject
             {
@@ -74,7 +79,9 @@ internal sealed class MuseCode : Harness
                     Hook("post-edit", "PostToolUse", HookEvent.PostEdit, 60000, "Checking the edit with Fuse"),
                     Hook("pre-shell", "PreToolUse", HookEvent.PreShell, 10000, null),
                     Hook("stop", "Stop", HookEvent.Stop, LongHookMilliseconds, "Checking every change with Fuse")),
-                ["mcpServers"] = new JsonArray(),
+                // The same `fuse mcp` server .vscode/mcp.json registers, in the bundle's own entry shape.
+                ["mcpServers"] = new JsonArray(
+                    new JsonObject { ["id"] = "fuse", ["transport"] = "stdio", ["command"] = new JsonArray("fuse", "mcp") }),
                 ["reminders"] = new JsonArray(),
             },
         };

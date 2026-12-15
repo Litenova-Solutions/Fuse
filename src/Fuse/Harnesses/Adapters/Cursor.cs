@@ -6,7 +6,10 @@ namespace Fuse.Harnesses.Adapters;
 
 /// <summary>
 ///     Cursor. Its hooks go in <c>.cursor/hooks.json</c>, in a flat format where each event holds a list of handlers
-///     with no matcher groups. Fuse registers a post-edit, a pre-shell and a stop hook with it.
+///     with no matcher groups. Fuse registers a post-edit, a pre-shell and a stop hook with it. Cursor reports a
+///     started file and a replaced passage under the same <c>Write</c> tool type, and names the replace tool
+///     <c>StrReplace</c> in some versions, so the post-edit matcher is <c>Write|StrReplace</c>; <c>Edit</c> is Claude
+///     Code's tool name, not Cursor's.
 /// </summary>
 internal sealed class Cursor : Harness
 {
@@ -23,7 +26,7 @@ internal sealed class Cursor : Harness
         var settings = SettingsFile.Read(root, path);
         settings["version"] ??= 1;
         var hooks = SettingsFile.GetOrAddObject(settings, "hooks");
-        SetFlatHook(hooks, "postToolUse", new JsonObject { ["command"] = Command(HookEvent.PostEdit), ["matcher"] = "Write", ["timeout"] = 60 });
+        SetFlatHook(hooks, "postToolUse", new JsonObject { ["command"] = Command(HookEvent.PostEdit), ["matcher"] = "Write|StrReplace", ["timeout"] = 60 });
         SetFlatHook(hooks, "preToolUse", new JsonObject { ["command"] = Command(HookEvent.PreShell), ["matcher"] = "Shell", ["timeout"] = 10 });
         SetFlatHook(hooks, "stop", new JsonObject { ["command"] = Command(HookEvent.Stop), ["timeout"] = LongHookSeconds });
         return SettingsFile.Write(root, path, settings);

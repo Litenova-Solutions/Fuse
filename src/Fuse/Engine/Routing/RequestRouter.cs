@@ -9,6 +9,8 @@ using Fuse.Engine.Server;
 using Fuse.Failures;
 using Fuse.Identity;
 using Fuse.Judge;
+using Fuse.Languages;
+using Fuse.Languages.Frontend;
 using Fuse.Paths;
 using Fuse.Protocol.Analysis;
 using Fuse.Protocol.Requests;
@@ -48,6 +50,8 @@ internal sealed class RequestRouter : IDisposable
     private readonly RefactorRoute _refactorRoute;
     private readonly VirtualBuildRunner _virtualBuild;
     private readonly CoalescedBuildCoordinator _coalescedBuild;
+    private readonly IFrontendBackend _frontend;
+    private readonly bool _ownsFrontend;
 
     /// <summary>Guards the routers that serve the other worktrees of this repository.</summary>
     private readonly Lock _worktreeLock = new();
@@ -74,13 +78,17 @@ internal sealed class RequestRouter : IDisposable
         }
     }
 
-    internal RequestRouter(RepoRoot root, EngineLog log, Scheduler scheduler, MemoryBudget budget, WatchHub? watchHub = null, bool ownsScheduler = true, BlueprintResourceCache? sharedResources = null)
+    internal RequestRouter(RepoRoot root, EngineLog log, Scheduler scheduler, MemoryBudget budget, WatchHub? watchHub = null, bool ownsScheduler = true, BlueprintResourceCache? sharedResources = null, IFrontendBackend? frontendBackend = null)
     {
         _root = root;
         _log = log;
+        // One frontend backend per engine, shared by its worktree routers: the pool starts no Node process
+        // until a frontend file is actually checked, so a .NET-only repository pays only the budget arithmetic.
+        _frontend = frontendBackend ?? new FrontendLanguageBackend(engineCeilingBytes: budget.CeilingBytes, log: log.Write);
+        _ownsFrontend = frontendBackend is null;
         _workspace = new RepoWorkspace(root, log.Write, sharedResources);
         _sessions = new SessionEdits(root, Path.Combine(root.StateDirectory, "sessions.tsv"), Path.Combine(root.StateDirectory, "registered-sessions.tsv"), log: log.Write);
-        var checker = new Checker(_workspace, _sessions, () => scheduler.InnerParallelism);
+        var checker = new Checker(_workspace, _sessions, () => scheduler.InnerParallelism, _frontend);
         _planner = new TestPlanner(_workspace);
         _preloader = new Preloader(_workspace, _requestLock, log.Write);
         _warmer = new BaselineWarmer(_workspace, checker, _requestLock, scheduler, budget, log.Write);
@@ -90,15 +98,15 @@ internal sealed class RequestRouter : IDisposable
         _budget = budget;
         _answers = new AnswerStore(root.StateDirectory, log.Write);
         var guards = new SurfaceGuardStore(root);
-        var judge = new CandidateJudge(_workspace, root, _sessions);
+        var judge = new CandidateJudge(_workspace, root, _sessions, frontend: _frontend);
         _checkRoute = new CheckRoute(_workspace, checker, _sessions, guards, watchHub, log, root, _answers, _requestLog);
-        _testPlanRoute = new TestPlanRoute(_planner, _workspace, _sessions, log);
+        _testPlanRoute = new TestPlanRoute(_planner, _workspace, _sessions, log, _frontend);
         _sessionRoute = new SessionRoute(_sessions, guards, watchHub, root, log);
         _speculativeWarmer = new SpeculativeTestWarmer(_workspace, _planner, scheduler, budget, log.Write);
         _background = new BackgroundCheck(_checkRoute.LiveSessionFiles, _checkRoute.BackgroundKey, _answers, RunBackgroundCheckAsync, log.Write, warmer: _speculativeWarmer);
-        _inspectionRoute = new InspectionRoute(_workspace, scheduler, _requestLog, log, judge, budget, _answers, checker, _background, _preloader, _warmer, _sessions, guards, _speculativeWarmer);
-        _navigationRoute = new NavigationRoute(_workspace, checker.TokenIndex, () => scheduler.InnerParallelism);
-        _refactorRoute = new RefactorRoute(_workspace, root, _sessions, guards, checker.TokenIndex, checker.Introduced, () => scheduler.InnerParallelism);
+        _inspectionRoute = new InspectionRoute(_workspace, scheduler, _requestLog, log, judge, budget, _answers, checker, _background, _preloader, _warmer, _sessions, guards, _speculativeWarmer, _frontend);
+        _navigationRoute = new NavigationRoute(_workspace, checker.TokenIndex, () => scheduler.InnerParallelism, _frontend);
+        _refactorRoute = new RefactorRoute(_workspace, root, _sessions, guards, checker.TokenIndex, checker.Introduced, () => scheduler.InnerParallelism, _frontend);
         _virtualBuild = new VirtualBuildRunner(_workspace, () => scheduler.InnerParallelism);
         _coalescedBuild = new CoalescedBuildCoordinator(root, log: log.Write);
         _watchHub = watchHub;
@@ -454,7 +462,7 @@ internal sealed class RequestRouter : IDisposable
                 return existing;
         }
 
-        var created = new RequestRouter(root, _log, _scheduler, _budget, _watchHub, ownsScheduler: false, sharedResources: _workspace.ResourceCache);
+        var created = new RequestRouter(root, _log, _scheduler, _budget, _watchHub, ownsScheduler: false, sharedResources: _workspace.ResourceCache, frontendBackend: _frontend);
         RequestRouter winner;
         var duplicate = false;
         lock (_worktreeLock)
@@ -666,5 +674,7 @@ internal sealed class RequestRouter : IDisposable
 
         foreach (var child in children)
             child.Dispose();
+        if (_ownsFrontend)
+            _frontend.Dispose();
     }
 }

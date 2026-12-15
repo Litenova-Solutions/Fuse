@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Fuse.Failures;
+using Fuse.Languages;
 using Fuse.Navigation;
 using Fuse.Navigation.Model;
 using Fuse.Protocol.Analysis;
@@ -21,13 +22,17 @@ internal sealed class NavigationRoute
     private readonly RepoWorkspace _workspace;
     private readonly SyntaxTokenIndex? _tokenIndex;
     private readonly Func<int>? _innerParallelism;
+    private readonly IFrontendBackend? _frontend;
+    private readonly SymbolInspector _inspector;
 
-    internal NavigationRoute(RepoWorkspace workspace, SyntaxTokenIndex? tokenIndex = null, Func<int>? innerParallelism = null)
+    internal NavigationRoute(RepoWorkspace workspace, SyntaxTokenIndex? tokenIndex = null, Func<int>? innerParallelism = null, IFrontendBackend? frontend = null)
     {
         ArgumentNullException.ThrowIfNull(workspace);
         _workspace = workspace;
         _tokenIndex = tokenIndex;
         _innerParallelism = innerParallelism;
+        _frontend = frontend;
+        _inspector = new SymbolInspector(frontend);
     }
 
     /// <summary>
@@ -50,7 +55,7 @@ internal sealed class NavigationRoute
             outline.Spec.Paths,
             outline.Spec.Project,
             outline.Spec.TypesOnly ? OutlineMode.TypesOnly : OutlineMode.Skeleton);
-        var result = await SyntaxOutliner.OutlineAsync(generation, _workspace.Root, scope, cancellationToken, innerParallelism: _innerParallelism).ConfigureAwait(false);
+        var result = await SyntaxOutliner.OutlineAsync(generation, _workspace.Root, scope, cancellationToken, innerParallelism: _innerParallelism, frontend: _frontend).ConfigureAwait(false);
         return new EngineResponse.OutlineAnswered(ToReport(result));
     }
 
@@ -82,7 +87,7 @@ internal sealed class NavigationRoute
         var syncing = phases.Start();
         var generation = await _workspace.SyncAndPinAsync([], cancellationToken).ConfigureAwait(false);
         phases.Add(Phase.Sync, syncing);
-        var result = await SymbolInspector.InspectAsync(
+        var result = await _inspector.InspectOneAsync(
             _workspace,
             generation,
             _workspace.Root,

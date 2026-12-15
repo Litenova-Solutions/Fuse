@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Fuse.Check.Sessions;
 using Fuse.Identity;
+using Fuse.Languages;
 using Fuse.Paths;
 using Fuse.Protocol.Analysis;
 using Fuse.Protocol.Requests;
@@ -23,14 +24,19 @@ internal sealed class TestPlanRoute
     private readonly RepoWorkspace _workspace;
     private readonly SessionEdits _sessions;
     private readonly EngineLog _log;
+    private readonly IFrontendBackend? _frontend;
 
-    internal TestPlanRoute(TestPlanner planner, RepoWorkspace workspace, SessionEdits sessions, EngineLog log)
+    internal TestPlanRoute(TestPlanner planner, RepoWorkspace workspace, SessionEdits sessions, EngineLog log, IFrontendBackend? frontend = null)
     {
         _planner = planner;
         _workspace = workspace;
         _sessions = sessions;
         _log = log;
+        _frontend = frontend;
     }
+
+    /// <summary>The frontend backend the router wired for frontend test runs, or null on a C#-only engine.</summary>
+    internal IFrontendBackend? Frontend => _frontend;
 
     /// <summary>Selects the tests that failed last time and are still in their projects, naming the projects that are gone.</summary>
     internal async Task<PendingTestPlan> SelectFailedAsync(EngineRequest.PlanFailedTests failed, PhaseTimes phases, CancellationToken cancellationToken)
@@ -107,7 +113,36 @@ internal sealed class TestPlanRoute
     /// <summary>Prepares the shadow runs of a selected plan and answers it.</summary>
     /// <param name="noCache">True when the plan skipped the slice cache, so no run answers from it.</param>
     internal async Task<EngineResponse> PrepareAsync(PendingTestPlan pending, bool noCache, PhaseTimes phases, CancellationToken cancellationToken) =>
-        AnswerPlan(await _planner.PrepareAsync(pending, phases, cancellationToken).ConfigureAwait(false), noCache);
+        AnswerPlan(NoteFrontendChanges(await _planner.PrepareAsync(pending, phases, cancellationToken).ConfigureAwait(false), pending), noCache);
+
+    /// <summary>
+    ///     Names the changed frontend files a .NET test plan does not cover, so a frontend-only change never reads
+    ///     as a test plan that found nothing to run. The plan itself stays .NET-only: running frontend tests needs
+    ///     a wire answer the test plan does not carry, so the summary states the limit instead of hiding it.
+    /// </summary>
+    /// <param name="result">The prepared plan result.</param>
+    /// <param name="pending">The pending plan holding the generation the selections were made from.</param>
+    /// <returns>The result with the frontend note in its summary when frontend files changed.</returns>
+    private TestPlanResult NoteFrontendChanges(TestPlanResult result, PendingTestPlan pending)
+    {
+        if (_frontend is null)
+            return result;
+        var generation = pending switch
+        {
+            PendingTestPlan.Ready ready => ready.Generation,
+            PendingTestPlan.NeedsPreparation needs => needs.Generation,
+            _ => throw new UnreachableException("a pending test plan is ready or needs preparation"),
+        };
+        if (generation.Graph.FrontendRoots.Count == 0)
+            return result;
+        var changed = generation.NonSources.Count(path => PathRules.IsFrontendSource(path.Absolute));
+        if (changed == 0)
+            return result;
+        return result with
+        {
+            Summary = $"{result.Summary}; {changed} changed frontend file(s) are not covered by this .NET test plan",
+        };
+    }
 
     /// <summary>
     ///     Stores one finished test slice's verdict in the slice cache, without the scheduler and at once: the cache

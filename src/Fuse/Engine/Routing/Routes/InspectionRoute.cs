@@ -13,6 +13,7 @@ using Fuse.Inspection.Brief;
 using Fuse.Inspection.Partition;
 using Fuse.Judge;
 using Fuse.Judge.Model;
+using Fuse.Languages;
 using Fuse.Navigation;
 using Fuse.Paths;
 using Fuse.Protocol.Analysis;
@@ -45,6 +46,7 @@ internal sealed class InspectionRoute : IDisposable
     private readonly SpeculativeTestWarmer? _speculativeWarmer;
     private readonly SessionEdits? _sessions;
     private readonly SurfaceGuardStore? _guards;
+    private readonly IFrontendBackend? _frontend;
 
     /// <summary>Serializes the compacting collection past the ceiling, so at most one runs at a time.</summary>
     private readonly Lock _compactionLock = new();
@@ -60,7 +62,7 @@ internal sealed class InspectionRoute : IDisposable
     private readonly HashSet<RepoPath> _touchedPaths = [];
     private int _touchedConfigurationGeneration;
 
-    internal InspectionRoute(RepoWorkspace workspace, Scheduler scheduler, RequestLog requestLog, EngineLog log, CandidateJudge judge, MemoryBudget budget, AnswerStore answers, Checker checker, BackgroundCheck background, Preloader preloader, BaselineWarmer warmer, SessionEdits? sessions = null, SurfaceGuardStore? guards = null, SpeculativeTestWarmer? speculativeWarmer = null)
+    internal InspectionRoute(RepoWorkspace workspace, Scheduler scheduler, RequestLog requestLog, EngineLog log, CandidateJudge judge, MemoryBudget budget, AnswerStore answers, Checker checker, BackgroundCheck background, Preloader preloader, BaselineWarmer warmer, SessionEdits? sessions = null, SurfaceGuardStore? guards = null, SpeculativeTestWarmer? speculativeWarmer = null, IFrontendBackend? frontend = null)
     {
         _workspace = workspace;
         _scheduler = scheduler;
@@ -76,6 +78,7 @@ internal sealed class InspectionRoute : IDisposable
         _speculativeWarmer = speculativeWarmer;
         _sessions = sessions;
         _guards = guards;
+        _frontend = frontend;
     }
 
     /// <summary>
@@ -467,6 +470,8 @@ internal sealed class InspectionRoute : IDisposable
 
         if (budget.Shed.Contains(MemoryBudget.ShedStep.SessionViews))
             await _workspace.ClearSessionViewsAsync(shutdown).ConfigureAwait(false);
+        if (budget.Shed.Contains(MemoryBudget.ShedStep.FrontendWorkers) && _frontend is not null)
+            await _frontend.ShedAsync(shutdown).ConfigureAwait(false);
         if (budget.Shed.Contains(MemoryBudget.ShedStep.HeadCompilations))
             await _workspace.ClearHeadCompilationsAsync(shutdown).ConfigureAwait(false);
         if (budget.Shed.Contains(MemoryBudget.ShedStep.IdleConeProjects))

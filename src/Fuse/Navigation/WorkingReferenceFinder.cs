@@ -48,18 +48,47 @@ internal sealed class WorkingReferenceFinder
         SyntaxTokenIndex? tokenIndex,
         CancellationToken cancellationToken)
     {
+        var (hits, _) = await FindReferencesCappedAsync(sourceSolution, symbol, scopeProjectIds, tokenIndex, maxHits: 0, cancellationToken).ConfigureAwait(false);
+        return hits;
+    }
+
+    /// <summary>
+    ///     Every semantic reference to <paramref name="symbol"/> in the scoped projects, stopping the per-hit
+    ///     document reads once <paramref name="maxHits"/> hits are held: the caller streaming a capped answer
+    ///     pays for the hits it shows, while the total still counts every location the search found. A
+    ///     <paramref name="maxHits"/> of 0 holds every hit.
+    /// </summary>
+    /// <param name="sourceSolution">The working solution, already unsummarized for the scope being searched.</param>
+    /// <param name="symbol">The symbol whose references are returned.</param>
+    /// <param name="scopeProjectIds">The owning projects and their dependents to search.</param>
+    /// <param name="tokenIndex">The syntax token index narrowing unmodified documents, or null to search fully.</param>
+    /// <param name="maxHits">How many hits to materialize at most, or 0 for every hit.</param>
+    /// <param name="cancellationToken">Cancels the reference search.</param>
+    /// <returns>The hits held (at most <paramref name="maxHits"/> when it is positive) in file order, and the total locations found.</returns>
+    internal static async Task<(IReadOnlyList<ReferenceHit> Hits, int TotalCount)> FindReferencesCappedAsync(
+        Solution sourceSolution,
+        ISymbol symbol,
+        IReadOnlySet<ProjectId> scopeProjectIds,
+        SyntaxTokenIndex? tokenIndex,
+        int maxHits,
+        CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(sourceSolution);
         ArgumentNullException.ThrowIfNull(symbol);
         ArgumentNullException.ThrowIfNull(scopeProjectIds);
 
-        var documents = CandidateDocuments(sourceSolution, symbol, scopeProjectIds, tokenIndex);
+        var documents = await CandidateDocumentsAsync(sourceSolution, symbol, scopeProjectIds, tokenIndex, cancellationToken).ConfigureAwait(false);
         var references = await SymbolFinder.FindReferencesAsync(symbol, sourceSolution, documents, cancellationToken).ConfigureAwait(false);
         var hits = new List<ReferenceHit>();
         var docCache = new Dictionary<DocumentId, (SourceText Text, SyntaxNode? Root)>();
+        var total = 0;
         foreach (var reference in references)
         {
             foreach (var location in reference.Locations)
             {
+                total++;
+                if (maxHits > 0 && hits.Count >= maxHits)
+                    continue;
                 if (!docCache.TryGetValue(location.Document.Id, out var cached))
                 {
                     var text = await location.Document.GetTextAsync(cancellationToken).ConfigureAwait(false);
@@ -72,7 +101,7 @@ internal sealed class WorkingReferenceFinder
             }
         }
 
-        return Order(hits);
+        return (Order(hits), total);
     }
 
     /// <summary>Every implementation and override of an interface or virtual member in the scoped projects.</summary>
@@ -94,8 +123,8 @@ internal sealed class WorkingReferenceFinder
         ArgumentNullException.ThrowIfNull(scopeProjectIds);
 
         var scopeProjects = ScopeProjects(sourceSolution, scopeProjectIds);
-        var implProjects = CandidateProjects(sourceSolution, symbol, scopeProjectIds, scopeProjects, tokenIndex, includeBaseTypes: true);
-        var overrideProjects = CandidateProjects(sourceSolution, symbol, scopeProjectIds, scopeProjects, tokenIndex, includeBaseTypes: false);
+        var implProjects = await CandidateProjectsAsync(sourceSolution, symbol, scopeProjectIds, scopeProjects, tokenIndex, includeBaseTypes: true, cancellationToken).ConfigureAwait(false);
+        var overrideProjects = await CandidateProjectsAsync(sourceSolution, symbol, scopeProjectIds, scopeProjects, tokenIndex, includeBaseTypes: false, cancellationToken).ConfigureAwait(false);
         var hits = new List<ReferenceHit>();
         if (implProjects is null || !implProjects.IsEmpty)
         {
@@ -131,7 +160,7 @@ internal sealed class WorkingReferenceFinder
         ArgumentNullException.ThrowIfNull(scopeProjectIds);
 
         var scopeProjects = ScopeProjects(sourceSolution, scopeProjectIds);
-        var projects = CandidateProjectsForDerived(sourceSolution, type, scopeProjectIds, scopeProjects, tokenIndex);
+        var projects = await CandidateProjectsForDerivedAsync(sourceSolution, type, scopeProjectIds, scopeProjects, tokenIndex, cancellationToken).ConfigureAwait(false);
         if (projects is not null && projects.IsEmpty)
             return [];
         var hits = new List<ReferenceHit>();
@@ -151,12 +180,14 @@ internal sealed class WorkingReferenceFinder
     /// <param name="symbol">The symbol being searched for.</param>
     /// <param name="scopeProjectIds">The projects to search.</param>
     /// <param name="tokenIndex">The syntax token index, or null to search every scoped document.</param>
+    /// <param name="cancellationToken">Cancels reading the alias directives of a type search.</param>
     /// <returns>The candidate documents, including every declaring document of the symbol.</returns>
-    private static ImmutableHashSet<Document> CandidateDocuments(
+    private static async Task<ImmutableHashSet<Document>> CandidateDocumentsAsync(
         Solution solution,
         ISymbol symbol,
         IReadOnlySet<ProjectId> scopeProjectIds,
-        SyntaxTokenIndex? tokenIndex)
+        SyntaxTokenIndex? tokenIndex,
+        CancellationToken cancellationToken)
     {
         if (!TryGetSymbolFilterTokens(symbol, out var identifiers, out var baseTypeNames))
         {
@@ -164,6 +195,16 @@ internal sealed class WorkingReferenceFinder
                 .Where(p => p.Language == LanguageNames.CSharp && (scopeProjectIds.Count == 0 || scopeProjectIds.Contains(p.Id)))
                 .SelectMany(p => p.Documents);
             return [.. all];
+        }
+
+        if (tokenIndex is not null && symbol is INamedTypeSymbol namedType)
+        {
+            // A use through a using alias (using Foo = Lib.Calc) never writes the type name, so narrowing by the
+            // type name alone would drop the document that holds the use. The alias names widen the identifier
+            // set; semantic search still decides which hits are real.
+            var aliases = await AliasNamesOfAsync(solution, scopeProjectIds, namedType.Name, cancellationToken).ConfigureAwait(false);
+            if (aliases.Count > 0)
+                identifiers = [.. identifiers, .. aliases];
         }
 
         var candidates = tokenIndex is null
@@ -196,16 +237,28 @@ internal sealed class WorkingReferenceFinder
     }
 
     /// <summary>Projects narrowed by the syntax token index for implementation or override searches.</summary>
-    private static ImmutableHashSet<Project>? CandidateProjects(
+    private static async Task<ImmutableHashSet<Project>?> CandidateProjectsAsync(
         Solution solution,
         ISymbol symbol,
         IReadOnlySet<ProjectId> scopeProjectIds,
         ImmutableHashSet<Project>? allProjects,
         SyntaxTokenIndex? tokenIndex,
-        bool includeBaseTypes)
+        bool includeBaseTypes,
+        CancellationToken cancellationToken)
     {
         if (tokenIndex is null || !TryGetSymbolFilterTokens(symbol, out var identifiers, out var baseTypeNames))
             return allProjects;
+        if (symbol is INamedTypeSymbol namedType)
+        {
+            var aliases = await AliasNamesOfAsync(solution, scopeProjectIds, namedType.Name, cancellationToken).ConfigureAwait(false);
+            if (aliases.Count > 0)
+            {
+                identifiers = [.. identifiers, .. aliases];
+                if (includeBaseTypes)
+                    baseTypeNames = [.. baseTypeNames, .. aliases];
+            }
+        }
+
         var docs = tokenIndex.CandidateDocumentsSnapshot(
             solution,
             identifiers,
@@ -215,22 +268,100 @@ internal sealed class WorkingReferenceFinder
     }
 
     /// <summary>Projects narrowed by the syntax token index for derived-type searches.</summary>
-    private static ImmutableHashSet<Project>? CandidateProjectsForDerived(
+    private static async Task<ImmutableHashSet<Project>?> CandidateProjectsForDerivedAsync(
         Solution solution,
         INamedTypeSymbol type,
         IReadOnlySet<ProjectId> scopeProjectIds,
         ImmutableHashSet<Project>? allProjects,
-        SyntaxTokenIndex? tokenIndex)
+        SyntaxTokenIndex? tokenIndex,
+        CancellationToken cancellationToken)
     {
         if (tokenIndex is null || type.IsAnonymousType || type.IsTupleType || string.IsNullOrEmpty(type.Name))
             return allProjects;
+        var aliases = await AliasNamesOfAsync(solution, scopeProjectIds, type.Name, cancellationToken).ConfigureAwait(false);
         var docs = tokenIndex.CandidateDocumentsSnapshot(
             solution,
             [],
-            [type.Name],
+            aliases.Count == 0 ? [type.Name] : [type.Name, .. aliases],
             scopeProjectIds.Count == 0 ? null : scopeProjectIds);
         return ProjectsFromCandidateDocs(docs, allProjects);
     }
+
+    /// <summary>
+    ///     The using-alias names in the scoped projects whose target's last name segment is <paramref name="typeName"/>.
+    ///     A use through such an alias never writes the type name, so token narrowing must keep documents holding
+    ///     the alias. The match is by simple name only, which may widen the candidate set for a same-named type in
+    ///     another namespace; semantic search decides which hits are real.
+    /// </summary>
+    /// <param name="solution">The working solution.</param>
+    /// <param name="scopeProjectIds">The projects to scan for alias directives.</param>
+    /// <param name="typeName">The simple type name the alias targets.</param>
+    /// <param name="cancellationToken">Cancels reading syntax roots.</param>
+    /// <returns>The distinct alias identifier names targeting a type with that simple name.</returns>
+    private static async Task<IReadOnlyList<string>> AliasNamesOfAsync(
+        Solution solution,
+        IReadOnlySet<ProjectId> scopeProjectIds,
+        string typeName,
+        CancellationToken cancellationToken)
+    {
+        var aliases = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var project in solution.Projects)
+        {
+            if (project.Language != LanguageNames.CSharp)
+                continue;
+            if (scopeProjectIds.Count > 0 && !scopeProjectIds.Contains(project.Id))
+                continue;
+            foreach (var document in project.Documents)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false) is not CompilationUnitSyntax root)
+                    continue;
+                CollectAliases(root.Usings, root.Members, typeName, aliases);
+            }
+        }
+
+        return [.. aliases];
+    }
+
+    /// <summary>Adds the alias names of one using list targeting <paramref name="typeName"/>, recursing into namespace members.</summary>
+    /// <param name="usings">The compilation-unit or namespace using directives to scan (held apart from its members).</param>
+    /// <param name="members">The compilation-unit or namespace members to scan for nested namespaces.</param>
+    /// <param name="typeName">The simple type name the alias targets.</param>
+    /// <param name="aliases">Collects the matching alias identifier names.</param>
+    private static void CollectAliases(
+        IEnumerable<UsingDirectiveSyntax> usings,
+        IEnumerable<MemberDeclarationSyntax> members,
+        string typeName,
+        HashSet<string> aliases)
+    {
+        foreach (var usingDirective in usings)
+        {
+            if (usingDirective.Alias is { } alias
+                && usingDirective.Name is { } targetName
+                && string.Equals(LastNameSegment(targetName), typeName, StringComparison.Ordinal))
+            {
+                aliases.Add(alias.Name.Identifier.Text);
+            }
+        }
+
+        foreach (var member in members)
+        {
+            if (member is BaseNamespaceDeclarationSyntax namespaceDeclaration)
+                CollectAliases(namespaceDeclaration.Usings, namespaceDeclaration.Members, typeName, aliases);
+        }
+    }
+
+    /// <summary>The last segment of one type name syntax, without qualification or generic arguments.</summary>
+    /// <param name="name">The name syntax to read.</param>
+    /// <returns>The simple identifier text, or an empty string when the name holds none.</returns>
+    private static string LastNameSegment(NameSyntax name) => name switch
+    {
+        IdentifierNameSyntax identifier => identifier.Identifier.Text,
+        GenericNameSyntax generic => generic.Identifier.Text,
+        QualifiedNameSyntax qualified => LastNameSegment(qualified.Right),
+        AliasQualifiedNameSyntax aliasQualified => aliasQualified.Name.Identifier.Text,
+        _ => "",
+    };
 
     /// <summary>Maps candidate documents back to their owning projects, keeping any project with unsaved documents.</summary>
     private static ImmutableHashSet<Project> ProjectsFromCandidateDocs(

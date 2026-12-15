@@ -9,6 +9,7 @@ using Fuse.Operations.Test;
 using Fuse.Paths;
 using Fuse.Protocol.Analysis;
 using Fuse.Protocol.Check;
+using Fuse.Repo.Tracking;
 namespace Fuse.Operations.Check;
 
 /// <summary>
@@ -16,7 +17,9 @@ namespace Fuse.Operations.Check;
 ///     <c>--brief</c> repair packets); with <c>--autofix</c> and introduced errors present, applies one verified
 ///     auto-fix plan for the session's files and checks again, so the answer carries only the errors that remain.
 ///     When clean and <c>--test</c> is set, runs affected tests with fail-fast <c>--max-failures</c>. Exits 0 when
-///     green, 1 when errors or test failures remain, 2 when refused.
+///     green, 1 when errors or test failures remain, 2 when refused. The check stage carries frontend type and
+///     lint errors the engine finds; the test stage runs .NET tests only, and a repository holding frontend
+///     projects says so in a note instead of reading as frontend-green.
 /// </summary>
 internal static partial class GateOperation
 {
@@ -150,7 +153,7 @@ internal static partial class GateOperation
 
             var retestResult = await TestOperation.RunAsync(new TestInvocation(root, workingDirectory, [], false, session, arguments.Json ? null : live, false, false, false, ErrorLimit.FromCount(arguments.MaxFailures)), cancellationToken).ConfigureAwait(false);
             fixNotes.AddRange(Advisories.NoteLines(retestResult.Text));
-            return GateAnswer(arguments, watch, retestResult, recheckReport, recheckText, Advisories.WithoutNotes(retestResult.Text), fixText, fixNotes, recheckMs);
+            return GateAnswer(arguments, watch, retestResult, recheckReport, recheckText, Advisories.WithoutNotes(retestResult.Text), fixText, fixNotes, recheckMs, await FrontendTestNoteAsync(root, cancellationToken).ConfigureAwait(false));
         }
 
         var notes = new List<string>(Advisories.NoteLines(checkResult.Text));
@@ -161,7 +164,28 @@ internal static partial class GateOperation
 
         var testResult = await TestOperation.RunAsync(new TestInvocation(root, workingDirectory, [], false, session, arguments.Json ? null : live, false, false, false, ErrorLimit.FromCount(arguments.MaxFailures)), cancellationToken).ConfigureAwait(false);
         notes.AddRange(Advisories.NoteLines(testResult.Text));
-        return GateAnswer(arguments, watch, testResult, checkReport, checkText, Advisories.WithoutNotes(testResult.Text), null, notes, checkMs);
+        return GateAnswer(arguments, watch, testResult, checkReport, checkText, Advisories.WithoutNotes(testResult.Text), null, notes, checkMs, await FrontendTestNoteAsync(root, cancellationToken).ConfigureAwait(false));
+    }
+
+    /// <summary>What a <c>--test</c> gate says when the repository holds frontend projects its .NET test stage cannot run.</summary>
+    internal const string FrontendTestNoteText = "fuse: note: this repository holds frontend projects; fuse gate --test runs .NET tests only, so its frontend tests did not run";
+
+    /// <summary>The frontend test note for <paramref name="root"/>, or null when the repository holds no frontend project.</summary>
+    /// <param name="root">The repository the gate ran in.</param>
+    /// <param name="cancellationToken">Cancels the probe.</param>
+    /// <returns>The note text, or null.</returns>
+    private static async Task<string?> FrontendTestNoteAsync(RepoRoot root, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await RepoProbe.HasFrontendProjectsAsync(root, cancellationToken).ConfigureAwait(false)
+                ? FrontendTestNoteText
+                : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     /// <summary>One gate check over every changed file, stamped for the command line.</summary>
@@ -213,10 +237,13 @@ internal static partial class GateOperation
         string? testText,
         string? autoFixText,
         List<string> notes,
-        long checkMs)
+        long checkMs,
+        string? frontendNote = null)
     {
         var note = Advisories.TopNote(notes);
-        string[] advisories = note is null ? [] : [note];
+        string[] advisories = note is null
+            ? frontendNote is null ? [] : [frontendNote]
+            : frontendNote is null ? [note] : [note, frontendNote];
         var failedCheck = testText is null && result.Outcome != Outcome.Clean;
         // The engine's queue, sync and analyzer times ride on the check report; bind is what measured check
         // time leaves for them, or the whole check time when the report carries no phase times.
@@ -256,6 +283,8 @@ internal static partial class GateOperation
             text += $"\ngate phases: queue {queueMs} ms, sync {syncMs} ms, bind {bindMs} ms, analyzers {analyzerMs} ms, total {elapsedMs} ms";
         if (note is not null)
             text += "\n" + note;
+        if (frontendNote is not null)
+            text += "\n" + frontendNote;
         return result with { Text = text };
     }
 
@@ -269,7 +298,7 @@ internal static partial class GateOperation
         string? TestOutput,
         long ElapsedMs)
     {
-        /// <summary>The notes the gate kept, at most one, in priority order. A line without it reads as none.</summary>
+        /// <summary>The notes the gate kept: at most one by priority, plus the frontend test note when it applies. A line without it reads as none.</summary>
         public string[] Advisories { get; init; } = [];
 
         /// <summary>The auto-fix stage output, present only when <c>--autofix</c> ran it.</summary>

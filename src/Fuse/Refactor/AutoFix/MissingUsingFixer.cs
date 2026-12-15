@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Fuse.Check.Enrichment;
 using Fuse.Paths;
 using Fuse.Refactor.Model;
@@ -21,6 +22,9 @@ internal static class MissingUsingFixer
     private const string MissingTypeId = "CS0246";
 
     private const string MissingNameId = "CS0103";
+
+    /// <summary>The global usings of each compilation already scanned, keyed by that compilation so a repeated fix in one compilation does not re-scan every syntax tree.</summary>
+    private static readonly ConditionalWeakTable<Compilation, IReadOnlySet<string>> GlobalUsingsByCompilation = [];
 
     /// <summary>
     /// Adds every unambiguous missing using of the targeted documents to the in-memory solution.
@@ -67,14 +71,16 @@ internal static class MissingUsingFixer
         var currentTree = model.SyntaxTree;
         var currentCompilation = model.Compilation;
         var baselineErrors = ErrorCounts(diagnostics);
-        HashSet<string>? globalUsings = null;
+        // The added usings are never global, so the first compilation's global set stays true for every name tried here.
+        var globalsCompilation = currentCompilation;
+        IReadOnlySet<string>? globalUsings = null;
         foreach (var name in wanted)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var updated = UsingDirectiveManager.AddUsing(currentRoot, name);
             if (ReferenceEquals(updated, currentRoot))
                 continue;
-            globalUsings ??= await GlobalUsingsOfAsync(currentCompilation, cancellationToken).ConfigureAwait(false);
+            globalUsings ??= await GlobalUsingsOfAsync(globalsCompilation, cancellationToken).ConfigureAwait(false);
             if (globalUsings.Contains(name))
                 continue;
             var updatedTree = currentTree.WithRootAndOptions(updated, currentTree.Options);
@@ -173,9 +179,11 @@ internal static class MissingUsingFixer
         return directive.Substring(Prefix.Length, directive.Length - Prefix.Length - 1).Trim();
     }
 
-    /// <summary>Every namespace imported globally across the compilation's syntax trees.</summary>
-    private static async Task<HashSet<string>> GlobalUsingsOfAsync(Compilation compilation, CancellationToken cancellationToken)
+    /// <summary>Every namespace imported globally across the compilation's syntax trees, scanned once per compilation and then kept in the weak cache.</summary>
+    private static async Task<IReadOnlySet<string>> GlobalUsingsOfAsync(Compilation compilation, CancellationToken cancellationToken)
     {
+        if (GlobalUsingsByCompilation.TryGetValue(compilation, out var cached))
+            return cached;
         var globals = new HashSet<string>(StringComparer.Ordinal);
         foreach (var tree in compilation.SyntaxTrees)
         {
@@ -191,6 +199,7 @@ internal static class MissingUsingFixer
             }
         }
 
+        GlobalUsingsByCompilation.TryAdd(compilation, globals);
         return globals;
     }
 

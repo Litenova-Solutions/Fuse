@@ -45,7 +45,7 @@
       "url": "https://fuse.codes/docs/changelog",
       "mainEntityOfPage": "https://fuse.codes/docs/changelog",
       "inLanguage": "en",
-      "dateModified": "2026-12-10",
+      "dateModified": "2026-12-15",
       "image": "https://fuse.codes/assets/og.png",
       "isPartOf": {
         "@type": "WebSite",
@@ -112,7 +112,7 @@
     <p class="crumbs"><a href="./">Docs</a> / Reference</p>
     <h1>Changelog</h1>
     <p class="jump"><a href="#docs-nav">All documentation pages</a></p>
-    <p class="intro">Below are the changes in each Fuse release, newest first, with what to do when you upgrade to each one. Each release groups its changes under Added, Changed, Removed, Fixed, Security and Documentation. Only Fuse 7 is supported. Every version before 5.0.0 is deprecated.</p>
+    <p class="intro">Below are the changes in each Fuse release, newest first, with what to do when you upgrade to each one. Each release groups its changes under Added, Changed, Removed, Fixed, Security and Documentation. Only Fuse 8 is supported. Every version before 5.0.0 is deprecated.</p>
     <div class="audience">
       <p><b>This page is for</b> you if you are upgrading Fuse, or deciding whether to, and want to know what will behave differently.</p>
       <p><b>After reading it</b>, follow the upgrade steps in every release between the version you have and the latest one. <code>fuse --version</code> prints the version you have.</p>
@@ -122,6 +122,7 @@
       <p>On this page</p>
       <ol>
         <li><a href="#supported-versions">Supported versions</a></li>
+        <li><a href="#v8-0-0">8.0.0</a></li>
         <li><a href="#v7-3-0">7.3.0</a></li>
         <li><a href="#v7-2-0">7.2.0</a></li>
         <li><a href="#v7-1-0">7.1.0</a></li>
@@ -144,12 +145,13 @@
     </nav>
 
     <h2 id="supported-versions">Supported versions <a class="anchor" href="#supported-versions" aria-label="Link to this section">#</a></h2>
-    <p>Fixes ship in patch releases of the latest 7.x minor version, security fixes included. The <a class="ext" href="https://github.com/Litenova-Solutions/Fuse/blob/main/SECURITY.md">security policy</a> states the rule.</p>
+    <p>Fixes ship in patch releases of the latest 8.x minor version, security fixes included. The <a class="ext" href="https://github.com/Litenova-Solutions/Fuse/blob/main/SECURITY.md">security policy</a> states the rule.</p>
     <div class="table-scroll" role="region" aria-label="Supported versions" tabindex="0">
     <table>
       <thead><tr><th scope="col">Version</th><th scope="col">Status</th></tr></thead>
       <tbody>
-        <tr><th scope="row">7.3.x</th><td>Supported. This is the latest release.</td></tr>
+        <tr><th scope="row">8.0.x</th><td>Supported. This is the latest release.</td></tr>
+        <tr><th scope="row">7.3.x</th><td>No longer fixed. Upgrade to 8.0.0 by following the <a href="#upgrading-to-8-0-0">steps below</a>.</td></tr>
         <tr><th scope="row">7.2.x</th><td>No longer fixed. Upgrade to 7.3.0 by following the <a href="#upgrading-to-7-3-0">steps below</a>.</td></tr>
         <tr><th scope="row">7.1.x</th><td>No longer fixed. Upgrade to 7.3.0 by following the <a href="#upgrading-to-7-2-0">steps for 7.2.0</a> and <a href="#upgrading-to-7-3-0">7.3.0</a>.</td></tr>
         <tr><th scope="row">7.0.x</th><td>No longer fixed. Upgrade to 7.3.0 by following the <a href="#upgrading-to-7-1-0">steps for 7.1.0</a>, <a href="#upgrading-to-7-2-0">7.2.0</a> and <a href="#upgrading-to-7-3-0">7.3.0</a>.</td></tr>
@@ -168,6 +170,53 @@
     </div>
     <p>To upgrade the tool itself to the latest release:</p>
     <pre data-label="Shell"><code>dotnet tool update -g Fuse</code></pre>
+
+    <h2 id="v8-0-0">8.0.0 <a class="anchor" href="#v8-0-0" aria-label="Link to this section">#</a></h2>
+    <p class="intro">Released 2026-12-15. Compared with 7.3.0, this release checks TypeScript and Svelte code beside C#, links .NET backends to their frontend callers through cross-stack contracts, and runs multi-agent plans end to end inside Fuse: a compiled plan of conflict-free slices, a managed worktree pool, in-memory wave verification, and a preview-first landing gate. The MCP server grows from 5 tools to 12, split into read-only and mutating tools, and the scale limits rise to 256 workers and 512 live sessions from one shared definition.</p>
+
+    <h3 id="upgrading-to-8-0-0">Upgrading to 8.0.0 <a class="anchor" href="#upgrading-to-8-0-0" aria-label="Link to this section">#</a></h3>
+    <ul>
+      <li><b>Update the tool and run <code>fuse init</code> again in each repository (required).</b> Update with <code>dotnet tool update -g Fuse</code>. A 7.3.0 engine drains its queued and running requests and restarts as 8.0.0 on the next request. Re-running <code>fuse init</code> registers the frontend-aware hooks and captures the updated Muse read-only grants and MCP registrations; until you do, a harnesses keeps its 7.3.0 setup.</li>
+      <li><b>Node.js 20 or later (frontend repositories).</b> A frontend check runs your installed TypeScript, Svelte, ESLint and Vitest packages in a Node.js worker. Install Node.js 20 or later on <code>PATH</code> or in a standard location, and install the frontend packages. A repository with no frontend root needs neither.</li>
+      <li><b>MCP hosts: replace <code>fuse_refactor</code> (required if you use it).</b> The tool is removed. Use <code>fuse_refactor_preview</code> to plan without writing files and <code>fuse_refactor_apply</code> to apply a clean plan. The other tools keep their names; <code>fuse_status</code>, <code>fuse_judge</code>, <code>fuse_plan</code>, <code>fuse_gate</code> and <code>fuse_swarm</code> are new.</li>
+      <li><b>Opt-in writes stay explicit.</b> <code>fuse plan next</code>, <code>fuse swarm verify</code> and preview <code>fuse swarm land</code> write only under Fuse's state folder. Your main working tree changes only with <code>fuse swarm land --apply</code>, <code>fuse refactor --apply</code>, <code>fuse fix --apply</code> or <code>fuse gate --autofix</code>. The engine stays read-only.</li>
+    </ul>
+
+    <h3>Added</h3>
+    <ul>
+      <li>Frontend checking for TypeScript, JavaScript, Svelte 5 and SvelteKit beside C#: <code>fuse check</code>, the hooks, <code>fuse gate</code> and <code>fuse test</code> report only the errors an edit introduced against HEAD, including related locations, <code>svelte.compile</code> template diagnostics, rune modules, and a <code>svelte-kit sync</code> advisory when route types go stale. Discovery needs no configuration, expands solution-style tsconfig files to their leaf shards, and starts no Node.js process in a repository with no frontend root. See <a href="frontend">Frontend and contracts</a>.</li>
+      <li>Warm ESLint and Vitest workers: flat-config ESLint runs in a reused worker that recycles on config, plugin and typed-linting changes, maps error-severity problems to compiler errors, and verifies automatic fixes in memory before the client writes them; affected Vitest tests run in a warm instance with module invalidation, new-test discovery and <code>vi.mock</code> edges, falling back to <code>vitest run --related</code> when resolution is uncertain. See <a href="frontend">Frontend and contracts</a>.</li>
+      <li>Cross-stack contract indexing: ASP.NET Core endpoints and data types, committed OpenAPI documents, and generated TypeScript clients are indexed per generation with provenance and completeness, and surfaced in <code>fuse graph</code>, <code>fuse impact</code>, the contract surface of <code>fuse brief</code>, and wave 0 of <code>fuse partition</code>. A stale endpoint, document and client triple refuses a clean mixed <code>fuse judge</code> verdict with a named conflict. See <a href="frontend#contracts">Frontend and contracts</a>.</li>
+      <li><code>fuse plan compile|validate|status|next|release|teardown</code> compiles a scoped task into conflict-free slices in dependency waves and records it in a persistent, append-only ledger. <code>fuse plan next</code> claims the next ready slice into a managed worktree slot and returns its session name, owned files and brief; slots restore once per blueprint or lockfile change and reset without losing ignored output on reuse. See <a href="planning">Planning and landing swarms</a>.</li>
+      <li><code>fuse swarm verify</code> judges a wave's slices together in memory against the integration worktree, runs chunked shadow tests and the frontend gate, and marks each slice verified or queued for rework with its causes and conflict partners. <code>fuse swarm land</code> previews by default on <code>refs/fuse-plans/&lt;planId&gt;</code> and writes the main working tree only with <code>--apply</code>, under the strict landing rule that the combined tree compiles, no affected test project was omitted or left unprepared, its tests or frontend gate passed, and no contract is stale. See <a href="planning#verify">Planning and landing swarms</a>.</li>
+      <li><code>fuse worktree list|prune</code> lists the managed worktree pool and removes slots a crash left behind. See <a href="planning#worktree-pool">Planning and landing swarms</a>.</li>
+      <li>Seven MCP tools join the existing five for 12 in total, split by effect: read-only <code>fuse_check</code>, <code>fuse_inspect</code>, <code>fuse_refactor_preview</code>, <code>fuse_status</code>, <code>fuse_judge</code> and <code>fuse_plan</code>, and mutating <code>fuse_test</code>, <code>fuse_build</code>, <code>fuse_refactor_apply</code>, <code>fuse_session</code>, <code>fuse_gate</code> and <code>fuse_swarm</code>. Every tool accepts an optional verified <code>root</code> and <code>session</code>, rejects unknown arguments, and reports long operations with progress. See <a href="commands#fuse-mcp">Commands</a>.</li>
+    </ul>
+
+    <h3>Changed</h3>
+    <ul>
+      <li>Scale limits now come from one definition shared by plans, judging and sessions: 256 workers per wave and judge candidates, 512 live session registrations, and 256 path patterns per registration. See <a href="planning#compile">Planning and landing swarms</a>.</li>
+      <li>Engine, build, test and frontend worker memory now share one budget derived from physical RAM, live OS memory and CPU cores, with no Fuse setting added; sidecar memory counts in each engine's memory record, and Linux memory pressure sheds work alongside the existing thresholds. See <a href="frontend#memory">Frontend and contracts</a>.</li>
+      <li><code>fuse batch</code> dispatches requests concurrently (bounded by processor count) and answers in input order, exiting 2 when any line is unanswered. See <a href="commands#fuse-batch">Commands</a>.</li>
+      <li><code>fuse init</code> registers the frontend-aware hooks and captures the updated Muse read-only grants and MCP registrations; run it again in each repository after updating. See <a href="harnesses">Connect your agent</a>.</li>
+    </ul>
+
+    <h3>Removed</h3>
+    <ul>
+      <li>The MCP tool <code>fuse_refactor</code> is removed. Use <code>fuse_refactor_preview</code> to plan a refactoring or auto-fix without writing files, and <code>fuse_refactor_apply</code> to apply a clean plan. See <a href="commands#fuse-mcp">Commands</a>.</li>
+    </ul>
+
+    <h3>Fixed</h3>
+    <ul>
+      <li>Files MSBuild excludes, such as <code>&lt;Compile Remove&gt;</code> entries, projects with default compile items off, and copy-free <code>&lt;None&gt;</code> sources, no longer enter a check, so an error in an excluded fixture is no longer reported as introduced. See <a href="limits">Limits</a>.</li>
+      <li>Same-project swarms no longer queue every worker's check behind each other's whole-project binds: caches and kept answers scope to each project's reference closure, and a gate answer reports its queue, sync, bind and analyzer times so the wait is visible. See <a href="how-it-works">How it works</a>.</li>
+      <li>Cold-check stalls from dropped multi-target blueprints and watcher blind spots for new analyzer configuration files are fixed by per-project, per-target-framework blueprint entries and zero-walk stored graph loading. See <a href="how-it-works">How it works</a>.</li>
+    </ul>
+
+    <h3>Documentation</h3>
+    <ul>
+      <li><a href="frontend">Frontend and contracts</a> and <a href="planning">Planning and landing swarms</a> are new pages. <a href="./">Overview</a>, <a href="architecture">Architecture</a>, <a href="parallel-agents">Subagents and parallel agents</a>, <a href="commands">Commands</a> and <a href="limits">Limits</a> describe the frontend check, cross-stack contracts, plans, worktree slots, swarm verification and landing, and the 12-tool MCP split. Architecture adds Decisions D23 to D36 and the <code>Fuse.Languages</code>, <code>Fuse.Contracts</code> and <code>Fuse.Planning</code> layer rows.</li>
+    </ul>
 
     <h2 id="v7-3-0">7.3.0 <a class="anchor" href="#v7-3-0" aria-label="Link to this section">#</a></h2>
     <p class="intro">Released 2026-12-10. Compared with 7.2.0, this release makes high-concurrency multi-agent swarms OOM-safe and faster with no new configuration knobs. Parallel builds and tests run under machine-wide admission control, dynamic MSBuild node budgets, OS memory containment, virtual Roslyn build verification, coalesced multi-project MSBuild builds, and copy-on-write artifact seeding. The engine scales its memory ceiling to physical RAM (up to 16 GB), shares immutable HEAD resources across git worktrees, and adds deterministic auto-fixing (<code>fuse fix</code>, <code>fuse gate --autofix</code>), token-budgeted context packs (<code>fuse brief</code>), semantic wave partitioning (<code>fuse partition</code>), AST 3-way merge, <code>--bisect</code> and <code>--test</code> in <code>fuse judge --combine</code>, and speculative background shadow-test warming.</p>
@@ -884,7 +933,9 @@
         <li><a href="./">Overview</a></li>
         <li><a href="getting-started">Getting started</a></li>
         <li><a href="harnesses">Connect your agent</a></li>
+        <li><a href="frontend">Frontend and contracts</a></li>
         <li><a href="parallel-agents">Subagents and parallel agents</a></li>
+        <li><a href="planning">Planning and landing swarms</a></li>
         <li><a href="best-practices">Best practices</a></li>
       </ul>
       <h2>Understand</h2>

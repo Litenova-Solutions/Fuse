@@ -482,7 +482,7 @@ internal static class McpCommand
         var found = RepoRoot.Find(resolved);
         var canonical = TrimSeparators(RepoRoot.Canonicalize(resolved));
         var comparison = serverRoot?.PathComparison ?? found?.PathComparison
-            ?? (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+            ?? (PathRules.FileSystemComparer.Equals("a", "A") ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
         var allowed = serverRoot is not null && SameOrUnder(canonical, serverRoot.Path, comparison);
         if (!allowed && announcedRoots is not null)
         {

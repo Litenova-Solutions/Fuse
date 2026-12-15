@@ -160,7 +160,7 @@ internal sealed class RepoGraph
     {
         private sealed class Node
         {
-            public Dictionary<string, Node> Children { get; } = new(StringComparer.FromComparison(RepoPath.Comparison));
+            public Dictionary<string, Node> Children { get; } = new(PathRules.FileSystemComparer);
 
             public ProjectNode? Project { get; set; }
         }

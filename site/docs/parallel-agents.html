@@ -45,7 +45,7 @@
       "url": "https://fuse.codes/docs/parallel-agents",
       "mainEntityOfPage": "https://fuse.codes/docs/parallel-agents",
       "inLanguage": "en",
-      "dateModified": "2026-12-10",
+      "dateModified": "2026-12-15",
       "image": "https://fuse.codes/assets/og.png",
       "isPartOf": {
         "@type": "WebSite",
@@ -124,6 +124,7 @@
         <li><a href="#subagents-per-harness">Subagents in each harness</a></li>
         <li><a href="#fan-out">Fanning work out</a></li>
         <li><a href="#partition-and-brief">Partitioning work and briefing workers</a></li>
+        <li><a href="#planning-and-landing">Planning a wave and landing it</a></li>
         <li><a href="#judges-and-workers">Judges and workers</a></li>
         <li><a href="#watching-workers">Watching workers</a></li>
         <li><a href="#checking-one-workers-paths">Checking one worker's paths</a></li>
@@ -180,6 +181,10 @@
     <p>Give each worker the context pack for its slice instead of letting it read the repository cold. <code>fuse brief</code> builds that pack from the warm solution within a byte budget: the owning project and its allowed dependencies, the active guard patterns, the signatures of the external types the slice references or implements ranked by frequency, and the test helpers of the owning test projects. A launcher asks for every worker's pack over <code>fuse batch</code> in one pipe round trip:</p>
     <pre data-label="Shell"><code>fuse brief src/Workers/Third --budget 16384</code></pre>
     <p><a href="commands#fuse-brief">Commands</a> lists the brief form and its budget range. Both commands are also MCP modes: <code>fuse_inspect</code> with <code>mode: "brief"</code> or <code>mode: "partition"</code> (<a href="commands#fuse-mcp">Commands</a>).</p>
+
+    <h2 id="planning-and-landing">Planning a wave and landing it <a class="anchor" href="#planning-and-landing" aria-label="Link to this section">#</a></h2>
+    <p>When the work splits into named scopes with dependencies between them, compile it into a plan instead of handing out folders by hand. <code>fuse plan compile</code> with the scopes and a worker count writes the plan ledger, and each worker then claims its slice with <code>fuse plan next</code>, which prepares a managed worktree slot for it and prints the slice id, the worktree path, the session name, the owned files and a brief. The worker edits inside that slot like any other working tree, and its hooks, check, gate and test commands answer for that tree. <code>fuse plan release</code> gives a claimed slice back when a worker stops.</p>
+    <p>Once the wave's workers finish, one command verifies the wave: <code>fuse swarm verify</code> judges the claimed slices together in memory, marks clean slices verified and sends blamed slices back for rework with their errors. <code>fuse swarm land</code> previews the verified wave's merged diff, and only <code>--apply</code> writes it into the main working tree, after the same checks that refuse an unverified slice, an omitted or unprepared test project, or a stale contract change. A criterion that fails lands nothing. <code>fuse plan teardown</code> ends the plan and removes its pool worktrees when the wave is done. <a href="planning">Planning and landing swarms</a> lists every form and refusal.</p>
 
     <h2 id="judges-and-workers">Judges and workers <a class="anchor" href="#judges-and-workers" aria-label="Link to this section">#</a></h2>
     <p>A judge is the agent or launcher that starts workers, gives each worker its own paths, and settles their work at the end. A worker that edits through a harness is already a session, so the judge's stop leaves that worker's errors to it. A worker that writes from outside any harness, such as a program, a code generator, or a tool without hooks, is credited to no session. Its half-written errors would then block the judge. Before you start such a worker, register it as a session:</p>
@@ -300,8 +305,8 @@ Keeping it fast
     <p><code>fuse stop</code> asks the repository's engine to stop, and kills the engine's process when it has not exited within 10 seconds. In a secondary worktree it releases only that worktree instead while the engine keeps serving, so run it before <code>git worktree remove</code>. <code>fuse stop --all</code> does the same for the engine of every repository Fuse keeps state for. The next command or hook starts a new engine. Stop the engine when you change an analyzer the repository builds itself, when you are done with a worktree and want its memory back, or when the engine stops answering (<a href="commands#fuse-stop">fuse stop</a>).</p>
 
     <nav class="pager" aria-label="Previous and next page">
-      <a href="harnesses"><span>Previous</span>Connect your agent</a>
-      <a class="next-page" href="best-practices"><span>Next</span>Best practices</a>
+      <a href="frontend"><span>Previous</span>Frontend and contracts</a>
+      <a class="next-page" href="planning"><span>Next</span>Planning and landing swarms</a>
     </nav>
     </main>
 
@@ -311,7 +316,9 @@ Keeping it fast
         <li><a href="./">Overview</a></li>
         <li><a href="getting-started">Getting started</a></li>
         <li><a href="harnesses">Connect your agent</a></li>
+        <li><a href="frontend">Frontend and contracts</a></li>
         <li><a href="parallel-agents" aria-current="page">Subagents and parallel agents</a></li>
+        <li><a href="planning">Planning and landing swarms</a></li>
         <li><a href="best-practices">Best practices</a></li>
       </ul>
       <h2>Understand</h2>

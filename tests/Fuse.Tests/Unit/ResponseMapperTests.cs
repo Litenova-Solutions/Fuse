@@ -134,7 +134,7 @@ public class ResponseMapperTests
     {
         var line = ProtocolJson.Serialize(ResponseMapper.Unanswered(new FuseException(ErrorCode.RestoreNeeded, "run dotnet restore")));
 
-        Assert.Equal("{\"status\":\"Unanswered\",\"code\":\"RestoreNeeded\",\"message\":\"run dotnet restore\"}", line);
+        Assert.Equal("{\"status\":\"Unanswered\",\"code\":\"RestoreNeeded\",\"message\":\"run dotnet restore\",\"retryable\":false}", line);
         Assert.Equal(new EngineResponse.Unanswered(ErrorCode.RestoreNeeded, "run dotnet restore"), ProtocolJson.ReadResponse(line));
     }
 }

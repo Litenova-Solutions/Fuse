@@ -587,8 +587,8 @@ public class WorktreePoolAndPlanCliTests
         Assert.Equal(32, claim.IdempotencyKey.Length);
         Assert.Equal("slot-1", claim.SlotName);
         Assert.Equal(slotPath, claim.WorktreePath);
-        Assert.Equal(Environment.ProcessId, claim.Pid);
-        Assert.NotNull(claim.ProcessStartTicks);
+        Assert.Null(claim.Pid);
+        Assert.Null(claim.ProcessStartTicks);
         var brief = Assert.IsType<EngineRequest.ContextBrief>(transport.Requests[2]);
         Assert.Equal(slotPath, brief.WorktreeRoot);
         Assert.Equal(Path.GetFullPath(Path.Combine(slotPath, "Lib", "A.cs")), brief.Spec.Paths[0]);

@@ -5,14 +5,37 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace Fuse.Evals;
 
 /// <summary>
-///     Measures Fuse 7.0.0 swarm capabilities on a repository: shared hypervisor RAM across git worktrees and
-///     zero-restore check latency, <c>fuse slim</c>, <c>fuse check --brief</c>, <c>fuse gate --brief --test</c>,
-///     <c>fuse judge --combine</c> and <c>--race</c>, <c>fuse batch</c> throughput, <c>fuse graph --json</c>,
-///     <c>fuse impact --json</c>, and hardlink/MTP shadow test runs.
+///     Measures Fuse swarm capabilities on a repository: shared hypervisor RAM across git worktrees and
+///     zero-restore check latency at each measured worktree total (4 and 16 on a hosted runner, 64 locally or
+///     under <c>--heavy</c>), <c>fuse slim</c>, <c>fuse check --brief</c>, <c>fuse gate --brief --test</c>,
+///     <c>fuse judge --combine</c> and <c>--race</c> judged by their JSON verdicts, <c>fuse batch</c> throughput
+///     over validated JSON responses, <c>fuse graph --json</c>, <c>fuse impact --json</c>, and hardlink/MTP shadow
+///     test runs. Worktree cold and edit checks are released together, not one worktree at a time.
 /// </summary>
 internal static class SwarmSuite
 {
-    private const int SecondaryWorktrees = 3;
+    /// <summary>The gated total worktree counts on a hosted runner, and the heavy total a local or <c>--heavy</c> run adds.</summary>
+    private static readonly int[] GatedTotals = [4, 16];
+    private static readonly int[] HeavyTotals = [64];
+
+    /// <summary>
+    ///     The total worktree counts a run measures, primary included: <paramref name="worktrees"/> parsed as a
+    ///     comma list when given, else the gated totals with the heavy total added when <paramref name="heavy"/>
+    ///     holds or the run is not on GitHub Actions.
+    /// </summary>
+    public static int[] WorktreeTotalsFor(string? worktrees, bool heavy)
+    {
+        if (worktrees is { Length: > 0 })
+        {
+            var parsed = worktrees.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(w => int.Parse(w, System.Globalization.CultureInfo.InvariantCulture)).Where(w => w >= 1).Distinct().Order().ToArray();
+            if (parsed.Length > 0)
+                return parsed;
+        }
+
+        var onActions = Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true";
+        return heavy || !onActions ? [.. GatedTotals, .. HeavyTotals] : GatedTotals;
+    }
     private const int BriefRounds = 5;
     private const int GateRounds = 3;
     private const int JudgeRounds = 3;
@@ -20,8 +43,9 @@ internal static class SwarmSuite
     private const int GraphRounds = 5;
     private const int ShadowRounds = 3;
 
-    public static async Task<object> RunAsync(EvalRepo repo, SolutionInfo solution)
+    public static async Task<object> RunAsync(EvalRepo repo, SolutionInfo solution, int[]? worktreeTotals = null)
     {
+        var totals = worktreeTotals ?? WorktreeTotalsFor(null, heavy: false);
         if (!await repo.IsCleanAsync())
             throw new InvalidOperationException($"{repo.Root} has uncommitted changes; the suite needs a clean tree");
 
@@ -59,14 +83,29 @@ internal static class SwarmSuite
             var singleWsMb = Mb(singleStatus?.WorkingSetBytes ?? (singleProcs.Count > 0 ? singleProcs.Max(e => e.WorkingSet) : 0));
             var singlePeakMb = Mb(singleStatus?.PeakWorkingSetBytes ?? (singleProcs.Count > 0 ? singleProcs.Max(e => e.PeakWorkingSet) : 0));
 
-            var worktrees = await MeasureWorktreesAsync(
-                repo,
-                primaryTarget,
-                originalTexts[primaryTarget],
-                originalBytes[primaryTarget],
-                singleCount,
-                singleWsMb,
-                singlePeakMb);
+            var worktreeLevels = new List<SwarmResult.WorktreeMeasure>();
+            var cleanupFailures = new List<string>();
+            foreach (var total in totals)
+            {
+                var level = await MeasureWorktreesAsync(
+                    repo,
+                    primaryTarget,
+                    originalTexts[primaryTarget],
+                    originalBytes[primaryTarget],
+                    singleCount,
+                    singleWsMb,
+                    singlePeakMb,
+                    total,
+                    cleanupFailures);
+                // Idle memory is sampled here, right after this level's worktrees ran, before slim, gate and
+                // shadow move the shared engine on; the wait polls the engine process, never a status request.
+                var (_, levelIdleMb, _) = await ConcurrencySuite.WaitForIdleAsync(repo);
+                level = level with { MultiWorktreeIdleWorkingSetMb = Math.Round(levelIdleMb, 1) };
+                worktreeLevels.Add(level);
+                Console.WriteLine($"[swarm] {total} worktree(s): shared engine PID count {level.SharedEnginePidCount}, working set {level.MultiWorktreeWorkingSetMb:0} MB, idle {level.MultiWorktreeIdleWorkingSetMb:0} MB");
+            }
+
+            var worktrees = worktreeLevels[^1];
 
             var slim = await MeasureSlimAsync(repo);
             var checkBrief = await MeasureCheckBriefAsync(repo, primaryTarget, originalTexts[primaryTarget], originalBytes[primaryTarget]);
@@ -76,20 +115,17 @@ internal static class SwarmSuite
             var graph = await MeasureGraphAsync(repo, primaryTarget);
             var shadow = await MeasureShadowAsync(repo, testTarget, originalTexts[testTarget], originalBytes[testTarget], taken);
 
-            // Wait once at the end so the shared hypervisor's idle trimming (30 s idle, 15 s poll) runs cleanly.
-            await Task.Delay(TimeSpan.FromSeconds(50));
-            var idleStatus = await repo.StatusEngineAsync(repo.Root);
-            var idleProcs = await repo.EngineProcessesAsync();
-            var idleMb = Mb(idleStatus?.WorkingSetBytes ?? (idleProcs.Count > 0 ? idleProcs.Max(e => e.WorkingSet) : 0));
-            worktrees = worktrees with { MultiWorktreeIdleWorkingSetMb = Math.Round(idleMb, 1) };
-
-            var result = new SwarmResult(
+            var marginalMb = MarginalPerWorktree(worktreeLevels, totals);
+            var gateFailures = GateFailures(worktreeLevels, totals, judge, batch, gate, cleanupFailures, await repo.IsCleanAsync());
+            var result = new SwarmSuiteResult(
                 "swarm",
                 repo.Name,
                 await repo.HeadAsync(),
                 await repo.VersionAsync(),
                 await repo.SdkVersionAsync(),
                 worktrees,
+                worktreeLevels,
+                marginalMb,
                 slim,
                 checkBrief,
                 gate,
@@ -97,11 +133,14 @@ internal static class SwarmSuite
                 batch,
                 graph,
                 shadow,
-                await repo.IsCleanAsync());
+                await repo.IsCleanAsync(),
+                cleanupFailures,
+                gateFailures.Count == 0,
+                gateFailures);
 
             Console.WriteLine(
-                $"[swarm] worktrees RAM: single {singleWsMb:0} MB vs {SecondaryWorktrees + 1} worktrees {worktrees.MultiWorktreeWorkingSetMb:0} MB ({worktrees.SharedEnginePidCount} PID); " +
-                $"zero-restore P50 {worktrees.ZeroRestoreEditCheck.P50:0} ms; brief P50 {checkBrief.Latency.P50:0} ms; batch {batch.TotalMs:0} ms ({batch.Responses}/{batch.Requests})");
+                $"[swarm] worktrees RAM: single {singleWsMb:0} MB vs {totals[^1]} worktrees {worktrees.MultiWorktreeWorkingSetMb:0} MB ({worktrees.SharedEnginePidCount} PID), marginal {marginalMb?.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) ?? "n/a"} MB per added worktree; " +
+                $"zero-restore P50 {worktrees.ZeroRestoreEditCheck.P50:0} ms; brief P50 {checkBrief.Latency.P50:0} ms; batch {batch.TotalMs:0} ms ({batch.Responses}/{batch.Requests} validated); gate {(result.GatePassed ? "passed" : "failed: " + string.Join("; ", gateFailures))}");
             return result;
         }
         finally
@@ -118,14 +157,15 @@ internal static class SwarmSuite
         byte[] originalBytes,
         int singleCount,
         double singleWsMb,
-        double singlePeakMb)
+        double singlePeakMb,
+        int totalWorktrees,
+        List<string> cleanupFailures)
     {
+        var secondaryWorktrees = Math.Max(0, totalWorktrees - 1);
         var baseDir = Path.Combine(Path.GetTempPath(), $"fuse-eval-wt-{Guid.NewGuid():N}");
         Directory.CreateDirectory(baseDir);
         var created = new List<(string Dir, string Branch)>();
         var relTarget = Path.GetRelativePath(repo.Root, primaryTarget);
-        var coldChecks = new List<double>();
-        var editChecks = new List<double>();
         var pids = new HashSet<int>();
 
         try
@@ -133,7 +173,7 @@ internal static class SwarmSuite
             if (await repo.StatusEngineAsync(repo.Root) is { } primaryStatus)
                 pids.Add(primaryStatus.Pid);
 
-            for (var i = 1; i <= SecondaryWorktrees; i++)
+            for (var i = 1; i <= secondaryWorktrees; i++)
             {
                 var wtDir = Path.Combine(baseDir, $"wt-{i}");
                 var branch = $"eval-swarm-wt-{i}-{Guid.NewGuid().ToString("N")[..6]}";
@@ -141,28 +181,36 @@ internal static class SwarmSuite
                 if (add.ExitCode != 0)
                     throw new InvalidOperationException($"git worktree add failed: {add.Output}");
                 created.Add((wtDir, branch));
+            }
 
-                var cold = await repo.FuseInAsync(wtDir, "check");
-                coldChecks.Add(cold.Milliseconds);
+            // Every worktree exists before any check runs, then the cold checks, and after the edits the edit
+            // checks, are released together: the level measures checks landing on the shared engine at once.
+            var coldChecks = (await Task.WhenAll(created.Select(wt => repo.FuseInAsync(wt.Dir, "check")))).Select(r => r.Milliseconds).ToList();
+            foreach (var (wtDir, _) in created)
+            {
                 if (await repo.StatusEngineAsync(wtDir) is { } wtStatus)
                     pids.Add(wtStatus.Pid);
-
-                var wtFile = Path.Combine(wtDir, relTarget);
-                await File.WriteAllTextAsync(wtFile, InjectStatement(originalText, $"_ = {10 + i};"));
-                var edit = await repo.FuseInAsync(wtDir, "check", wtFile);
-                editChecks.Add(edit.Milliseconds);
-                await File.WriteAllBytesAsync(wtFile, originalBytes);
             }
+
+            var editChecks = new List<double>();
+            for (var i = 0; i < created.Count; i++)
+            {
+                var wtFile = Path.Combine(created[i].Dir, relTarget);
+                await File.WriteAllTextAsync(wtFile, InjectStatement(originalText, $"_ = {10 + i};"));
+            }
+
+            editChecks.AddRange((await Task.WhenAll(created.Select(wt => repo.FuseInAsync(wt.Dir, "check", Path.Combine(wt.Dir, relTarget))))).Select(r => r.Milliseconds));
+            foreach (var (wtDir, _) in created)
+                await File.WriteAllBytesAsync(Path.Combine(wtDir, relTarget), originalBytes);
 
             var multiStatus = await repo.StatusEngineAsync(repo.Root);
             var multiProcs = await repo.EngineProcessesAsync();
             var multiCount = multiProcs.Count > 0 ? multiProcs.Count : (multiStatus is not null ? 1 : 0);
             var multiWsMb = Mb(multiStatus?.WorkingSetBytes ?? (multiProcs.Count > 0 ? multiProcs.Max(e => e.WorkingSet) : 0));
             var multiPeakMb = Mb(multiStatus?.PeakWorkingSetBytes ?? (multiProcs.Count > 0 ? multiProcs.Max(e => e.PeakWorkingSet) : 0));
-            var totalWorktrees = SecondaryWorktrees + 1;
 
             return new SwarmResult.WorktreeMeasure(
-                SecondaryWorktrees,
+                secondaryWorktrees,
                 singleCount,
                 Math.Round(singleWsMb, 1),
                 Math.Round(singlePeakMb, 1),
@@ -171,7 +219,7 @@ internal static class SwarmSuite
                 Math.Round(multiWsMb, 1),
                 Math.Round(multiPeakMb, 1),
                 0,
-                Math.Round(multiWsMb / totalWorktrees, 1),
+                Math.Round(multiWsMb / Math.Max(1, totalWorktrees), 1),
                 LatencyStats.Of(coldChecks),
                 LatencyStats.Of(editChecks));
         }
@@ -188,10 +236,57 @@ internal static class SwarmSuite
             {
                 Directory.Delete(baseDir, recursive: true);
             }
-            catch (IOException)
+            catch (IOException e)
             {
+                cleanupFailures.Add($"{baseDir}: {e.Message}");
             }
         }
+    }
+
+    /// <summary>
+    ///     The marginal working set per added worktree between the first two measured totals, or null when fewer
+    ///     than two totals ran: (working set at the larger total minus working set at the smaller) over the added
+    ///     worktrees, so the per-worktree cost comes from two levels and not one assumed share.
+    /// </summary>
+    private static double? MarginalPerWorktree(List<SwarmResult.WorktreeMeasure> levels, int[] totals)
+    {
+        if (levels.Count < 2 || totals.Length < 2 || totals[1] == totals[0])
+            return null;
+        return Math.Round((levels[1].MultiWorktreeWorkingSetMb - levels[0].MultiWorktreeWorkingSetMb) / (totals[1] - totals[0]), 1);
+    }
+
+    /// <summary>
+    ///     The gate failures of a swarm run: one shared engine PID at the gated totals, the judge JSON verdicts
+    ///     passing, every batch request answered with validated JSON, no passing gate round failing, no cleanup
+    ///     failure, and a clean tree after the suite.
+    /// </summary>
+    private static List<string> GateFailures(
+        List<SwarmResult.WorktreeMeasure> levels,
+        int[] totals,
+        SwarmResult.JudgeMeasure judge,
+        SwarmResult.BatchMeasure batch,
+        SwarmResult.GateMeasure gate,
+        List<string> cleanupFailures,
+        bool treeClean)
+    {
+        var failures = new List<string>(cleanupFailures.Select(f => $"worktree cleanup: {f}"));
+        for (var i = 0; i < levels.Count; i++)
+        {
+            if (totals[i] <= 16 && levels[i].SharedEnginePidCount != 1)
+                failures.Add($"{totals[i]} worktree(s): {levels[i].SharedEnginePidCount} engine PID(s), not one shared engine");
+        }
+
+        if (!judge.CombinePassed)
+            failures.Add("judge --combine did not return a clean JSON verdict");
+        if (!judge.RacePassed)
+            failures.Add("judge --race did not name the known-good candidate");
+        if (batch.Responses != batch.Requests)
+            failures.Add($"batch: {batch.Responses} validated response(s) for {batch.Requests} request(s)");
+        if (gate.PassFailures > 0)
+            failures.Add($"gate --brief --test: {gate.PassFailures} passing round(s) failed");
+        if (!treeClean)
+            failures.Add("the tree is not clean after the suite");
+        return failures;
     }
 
     private static async Task<SwarmResult.SlimMeasure> MeasureSlimAsync(EvalRepo repo)
@@ -303,12 +398,14 @@ internal static class SwarmSuite
             {
                 var combine = await repo.FuseTimedAsync("judge", "--combine", p1, p2, "--json");
                 combineTimes.Add(combine.Milliseconds);
-                if (combine.ExitCode != 0)
+                // The verdict is the JSON report's clean flag, not the exit code: a wrong verdict at exit 0
+                // must fail here rather than read as a pass.
+                if (!JudgeClean(combine.Output))
                     combinePassed = false;
 
                 var race = await repo.FuseTimedAsync("judge", "--race", p1, bad, "--json");
                 raceTimes.Add(race.Milliseconds);
-                if (race.ExitCode != 0)
+                if (!JudgeWinnerIs(race.Output, "p1"))
                     racePassed = false;
             }
         }
@@ -347,7 +444,8 @@ internal static class SwarmSuite
         }
 
         var run = await repo.FuseStdinAsync(repo.Root, lines.ToString(), "batch");
-        var responses = run.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Length;
+        // Only lines that parse as a JSON object count as responses; an error or warning line is not one.
+        var responses = run.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Count(IsJsonObject);
         return new SwarmResult.BatchMeasure(
             BatchRequests,
             responses,
@@ -407,7 +505,7 @@ internal static class SwarmSuite
                 var run = await repo.FuseTimedAsync("test");
                 times.Add(run.Milliseconds);
                 var lines = repo.EngineLogLines().Skip(logStart).ToList();
-                calls.Add(new TimedCall(run.Milliseconds, RequestPhases.TakeNewest(repo.EngineLogLines(), taken)));
+                calls.Add(new TimedCall(run.Milliseconds, RequestPhases.TakeNewest(lines, taken)));
                 var counts = TestPlanCounts.Parse(run.Output, lines);
                 shadowRuns += counts.ShadowRuns;
                 msbuildRuns += counts.MsbuildRuns;
@@ -426,7 +524,7 @@ internal static class SwarmSuite
             PhaseReport.Build(calls));
     }
 
-    private static async Task<string> WritePatchAsync(EvalRepo repo, string file, string updatedText, byte[] originalBytes, string patchPath)
+    internal static async Task<string> WritePatchAsync(EvalRepo repo, string file, string updatedText, byte[] originalBytes, string patchPath)
     {
         await File.WriteAllTextAsync(file, updatedText);
         var rel = Path.GetRelativePath(repo.Root, file).Replace('\\', '/');
@@ -484,7 +582,7 @@ internal static class SwarmSuite
         CSharpSyntaxTree.ParseText(text).GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>()
             .Any(m => m.Body is { Statements.Count: > 0 });
 
-    private static string InjectStatement(string text, string statementText, int methodIndex = 0)
+    internal static string InjectStatement(string text, string statementText, int methodIndex = 0)
     {
         var root = CSharpSyntaxTree.ParseText(text).GetRoot();
         var methods = root.DescendantNodes().OfType<MethodDeclarationSyntax>()
@@ -501,5 +599,79 @@ internal static class SwarmSuite
         return root.ReplaceNode(method.Body!, method.Body!.WithStatements(method.Body.Statements.InsertRange(0, statements))).ToFullString();
     }
 
+    /// <summary>Whether a <c>fuse judge --json</c> answer's report is clean, read from its JSON; an unparsable answer is not clean.</summary>
+    private static bool JudgeClean(string output)
+    {
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(output.Trim());
+            var root = document.RootElement;
+            return (root.TryGetProperty("clean", out var clean) || root.TryGetProperty("Clean", out clean))
+                && clean.ValueKind == System.Text.Json.JsonValueKind.True;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Whether a <c>fuse judge --race --json</c> answer names a candidate containing <paramref name="name"/> as its winner.</summary>
+    private static bool JudgeWinnerIs(string output, string name)
+    {
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(output.Trim());
+            var root = document.RootElement;
+            var winner = root.TryGetProperty("winner", out var lower) ? lower : root.TryGetProperty("Winner", out var upper) ? upper : default;
+            return winner.ValueKind == System.Text.Json.JsonValueKind.String
+                && (winner.GetString()?.Contains(name, StringComparison.OrdinalIgnoreCase) ?? false);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Whether <paramref name="line"/> parses as one JSON object.</summary>
+    private static bool IsJsonObject(string line)
+    {
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(line);
+            return document.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return false;
+        }
+    }
+
     private static double Mb(long bytes) => bytes / (1024.0 * 1024.0);
+
+    /// <summary>
+    ///     The swarm result file's content: the measures of <see cref="SwarmResult"/>, with the worktree measure of
+    ///     the largest total in <see cref="Worktrees"/> as readers have always read it, every measured total in
+    ///     <see cref="WorktreeLevels"/>, the marginal working set per added worktree between the first two totals,
+    ///     any worktree cleanup failures, and the gate verdict.
+    /// </summary>
+    internal sealed record SwarmSuiteResult(
+        string Suite,
+        string Repo,
+        string Commit,
+        string FuseBuild,
+        string DotnetSdk,
+        SwarmResult.WorktreeMeasure Worktrees,
+        IReadOnlyList<SwarmResult.WorktreeMeasure> WorktreeLevels,
+        double? MarginalWorkingSetMbPerWorktree,
+        SwarmResult.SlimMeasure Slim,
+        SwarmResult.RepairCheckMeasure CheckBrief,
+        SwarmResult.GateMeasure Gate,
+        SwarmResult.JudgeMeasure Judge,
+        SwarmResult.BatchMeasure Batch,
+        SwarmResult.GraphMeasure Graph,
+        SwarmResult.ShadowMeasure Shadow,
+        bool TreeCleanAfter,
+        IReadOnlyList<string> CleanupFailures,
+        bool GatePassed,
+        IReadOnlyList<string> GateFailures);
 }

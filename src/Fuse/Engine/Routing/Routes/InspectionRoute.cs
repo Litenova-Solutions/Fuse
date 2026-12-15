@@ -458,7 +458,7 @@ internal sealed class InspectionRoute : IDisposable
             return new EngineResponse.Unanswered(ErrorCode.LoadFailed, $"Fuse could not evaluate the repository's projects: {e.Message}");
         }
 
-        if (_workspace.Graph.Projects.Count == 0)
+        if (_workspace.Graph.Projects.Count == 0 && _workspace.Graph.FrontendRoots.Count == 0)
             return new EngineResponse.Unanswered(ErrorCode.NoProjects, _workspace.Graph.Failures.Count > 0
                 ? $"no C# project could be evaluated: {_workspace.Graph.Failures[0]}"
                 : ErrorMessages.NoProjects);

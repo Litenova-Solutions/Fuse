@@ -669,10 +669,9 @@ internal sealed partial class PlanLedgerStore : IDisposable
     /// <param name="second">The other path.</param>
     /// <returns>True when they agree.</returns>
     private static bool SameWorktree(string first, string second) =>
-        string.Equals(
+        PathRules.FileSystemComparer.Equals(
             first.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
-            second.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
-            RepoPath.Comparison);
+            second.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
 
     /// <summary>Releases a claimed slice back to ready.</summary>
     /// <param name="planId">The plan identifier.</param>

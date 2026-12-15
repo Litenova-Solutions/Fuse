@@ -45,7 +45,7 @@
       "url": "https://fuse.codes/docs/faq",
       "mainEntityOfPage": "https://fuse.codes/docs/faq",
       "inLanguage": "en",
-      "dateModified": "2026-12-05",
+      "dateModified": "2026-12-15",
       "image": "https://fuse.codes/assets/og.png",
       "isPartOf": {
         "@type": "WebSite",
@@ -161,10 +161,18 @@
         },
         {
           "@type": "Question",
+          "name": "Does Fuse check TypeScript or Svelte files?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. In a repository with a frontend root, fuse check also checks TypeScript, JavaScript and Svelte files through a warm Node sidecar that reuses the installed typescript and svelte packages, and reports only the errors HEAD does not have, as it does for C#. It needs Node 20 or newer on PATH. It also indexes cross-stack contracts, so a .NET data-transfer change, its committed OpenAPI artifact and its generated TypeScript client are checked together. Frontend and contracts explains the files it covers."
+          }
+        },
+        {
+          "@type": "Question",
           "name": "What can Fuse not check?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Fuse checks C# only. A check cannot see custom MSBuild targets that change compiler inputs or IL weaving. A check gives analyzers at most 60 seconds; past that it reports every compiler error, the analyzer errors that finished, and how many analyzers did not finish. It runs compilation-end analyzers only when it compiles whole projects, which happens past 500 files in reach. fuse build runs the real build. Because test selection is static, a test that reaches code only through reflection may not be selected. Limits lists every case."
+            "text": "Fuse checks C# and, in a frontend root, TypeScript, JavaScript and Svelte files. A check cannot see custom MSBuild targets that change compiler inputs or IL weaving. A check gives analyzers at most 60 seconds; past that it reports every compiler error, the analyzer errors that finished, and how many analyzers did not finish. It runs compilation-end analyzers only when it compiles whole projects, which happens past 500 files in reach. fuse build runs the real build. Because test selection is static, a test that reaches code only through reflection may not be selected. Limits lists every case."
           }
         },
         {
@@ -309,8 +317,11 @@
     <h3 id="which-platforms-does-fuse-run-on">Which platforms does Fuse run on? <a class="anchor" href="#which-platforms-does-fuse-run-on" aria-label="Link to this section">#</a></h3>
     <p>Fuse runs on Windows, Linux and macOS, with the .NET 10 SDK. CI builds and tests Fuse on all three. The <a href="benchmarks">benchmarks</a> come from GitHub Actions windows-latest runners.</p>
 
+    <h3 id="does-fuse-check-typescript-or-svelte-files">Does Fuse check TypeScript or Svelte files? <a class="anchor" href="#does-fuse-check-typescript-or-svelte-files" aria-label="Link to this section">#</a></h3>
+    <p>Yes. In a repository with a frontend root, <code>fuse check</code> also checks TypeScript, JavaScript and Svelte files through a warm Node sidecar that reuses the installed <code>typescript</code> and <code>svelte</code> packages, and reports only the errors HEAD does not have, as it does for C#. It needs Node 20 or newer on <code>PATH</code>. It also indexes cross-stack contracts, so a .NET data-transfer change, its committed OpenAPI artifact and its generated TypeScript client are checked together. <a href="frontend">Frontend and contracts</a> explains the files it covers.</p>
+
     <h3 id="what-can-fuse-not-check">What can Fuse not check? <a class="anchor" href="#what-can-fuse-not-check" aria-label="Link to this section">#</a></h3>
-    <p>Fuse checks C# only. A check cannot see custom MSBuild targets that change compiler inputs or IL weaving. A check gives analyzers at most 60 seconds; past that it reports every compiler error, the analyzer errors that finished, and how many analyzers did not finish. It runs compilation-end analyzers only when it compiles whole projects, which happens past 500 files in reach. <code>fuse build</code> runs the real build. Because test selection is static, a test that reaches code only through reflection may not be selected. <a href="limits">Limits</a> lists every case.</p>
+    <p>Fuse checks C# and, in a frontend root, TypeScript, JavaScript and Svelte files. A check cannot see custom MSBuild targets that change compiler inputs or IL weaving. A check gives analyzers at most 60 seconds; past that it reports every compiler error, the analyzer errors that finished, and how many analyzers did not finish. It runs compilation-end analyzers only when it compiles whole projects, which happens past 500 files in reach. <code>fuse build</code> runs the real build. Because test selection is static, a test that reaches code only through reflection may not be selected. <a href="limits">Limits</a> lists every case.</p>
 
     <h3 id="what-comes-next-for-fuse">What comes next for Fuse? <a class="anchor" href="#what-comes-next-for-fuse" aria-label="Link to this section">#</a></h3>
     <p>What comes next is even faster feedback. We are exploring an index of the solution that survives restarts, so that Fuse can answer the moment an edit is saved instead of first loading the projects. Fuse keeps a syntax token index of identifier tokens and base types to narrow reference searches, and <code>fuse refs</code> uses it to answer where a symbol is defined, implemented and referenced, but it has no semantic code search that finds code by what it does; it answers after the edit. The <a href="changelog">changelog</a> will say when that changes.</p>
@@ -378,7 +389,9 @@
         <li><a href="./">Overview</a></li>
         <li><a href="getting-started">Getting started</a></li>
         <li><a href="harnesses">Connect your agent</a></li>
+        <li><a href="frontend">Frontend and contracts</a></li>
         <li><a href="parallel-agents">Subagents and parallel agents</a></li>
+        <li><a href="planning">Planning and landing swarms</a></li>
         <li><a href="best-practices">Best practices</a></li>
       </ul>
       <h2>Understand</h2>

@@ -31,8 +31,11 @@ public class EngineDrainTests
 
         Assert.IsType<EngineResponse.Acknowledged>(response);
         Assert.Equal(4, engine.Requests);
-        // Backoff waits 300 ms, 600 ms and 1200 ms before the answer; three fixed waits would end after 900 ms.
-        Assert.True(elapsed >= TimeSpan.FromMilliseconds(2000), $"elapsed {elapsed.TotalMilliseconds:0} ms, expected at least 2000 ms");
+        // Full jittered Restart backoff caps double per retry (300 ms, 600 ms, 1200 ms), so the three retries stay
+        // well below the 2100 ms combined cap sum plus pipe overhead and never busy-spin for dozens of attempts.
+        Assert.True(elapsed < TimeSpan.FromSeconds(10), $"elapsed {elapsed.TotalMilliseconds:0} ms, expected under 10 s");
+        Assert.Equal(TimeSpan.FromMilliseconds(300), Backoff.ComputeRestart(1, 0.999_999) + TimeSpan.FromTicks(3));
+        Assert.True(Backoff.ComputeRestart(3, 0.9) > Backoff.ComputeRestart(1, 0.9));
     }
 
     [Fact]

@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TypeScript, Svelte and Frontend Checks | Fuse</title>
+<meta name="description" content="Check TypeScript, Svelte 5 and SvelteKit edits with Fuse: only the errors an edit introduced against HEAD, warm ESLint and Vitest runs, frontend outlines and references, and cross-stack contracts between ASP.NET Core endpoints and generated TypeScript clients.">
+<link rel="canonical" href="https://fuse.codes/docs/frontend">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+<meta name="author" content="Litenova Solutions">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#fcfcfb">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Fuse">
+<meta property="og:locale" content="en_US">
+<meta property="og:title" content="TypeScript, Svelte and Frontend Checks">
+<meta property="og:description" content="Check TypeScript, Svelte 5 and SvelteKit edits with Fuse: only the errors an edit introduced against HEAD, warm ESLint and Vitest runs, frontend outlines and references, and cross-stack contracts between ASP.NET Core endpoints and generated TypeScript clients.">
+<meta property="og:url" content="https://fuse.codes/docs/frontend">
+<meta property="og:image" content="https://fuse.codes/assets/og.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Fuse icon and name above the text: Faster .NET build and test loop for AI coding agents. Checks each edit 3.4x to 16.9x faster than dotnet build. dotnet tool install -g Fuse.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="TypeScript, Svelte and Frontend Checks">
+<meta name="twitter:description" content="Check TypeScript, Svelte 5 and SvelteKit edits with Fuse: only the errors an edit introduced against HEAD, warm ESLint and Vitest runs, frontend outlines and references, and cross-stack contracts between ASP.NET Core endpoints and generated TypeScript clients.">
+<meta name="twitter:image" content="https://fuse.codes/assets/og.png">
+<meta name="twitter:image:alt" content="The Fuse icon and name above the text: Faster .NET build and test loop for AI coding agents. Checks each edit 3.4x to 16.9x faster than dotnet build. dotnet tool install -g Fuse.">
+<link rel="icon" href="../assets/favicon.png" type="image/png" sizes="48x48">
+<link rel="icon" href="../assets/fuse-icon.svg" type="image/svg+xml" sizes="any">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="sitemap" type="application/xml" href="../sitemap.xml">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/docs.js" defer></script>
+<script src="../assets/highlight.js" defer></script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "TechArticle",
+      "@id": "https://fuse.codes/docs/frontend#article",
+      "headline": "TypeScript, Svelte and Frontend Checks",
+      "description": "Check TypeScript, Svelte 5 and SvelteKit edits with Fuse: only the errors an edit introduced against HEAD, warm ESLint and Vitest runs, frontend outlines and references, and cross-stack contracts between ASP.NET Core endpoints and generated TypeScript clients.",
+      "url": "https://fuse.codes/docs/frontend",
+      "mainEntityOfPage": "https://fuse.codes/docs/frontend",
+      "inLanguage": "en",
+      "dateModified": "2026-12-15",
+      "image": "https://fuse.codes/assets/og.png",
+      "isPartOf": {
+        "@type": "WebSite",
+        "name": "Fuse",
+        "url": "https://fuse.codes/"
+      },
+      "about": {
+        "@type": "SoftwareApplication",
+        "name": "Fuse",
+        "url": "https://fuse.codes/"
+      },
+      "author": {
+        "@type": "Organization",
+        "name": "Litenova Solutions",
+        "url": "https://github.com/Litenova-Solutions"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Litenova Solutions",
+        "url": "https://github.com/Litenova-Solutions"
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Fuse",
+          "item": "https://fuse.codes/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Documentation",
+          "item": "https://fuse.codes/docs/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Frontend and contracts",
+          "item": "https://fuse.codes/docs/frontend"
+        }
+      ]
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to main content</a>
+<div class="wrap wide">
+  <header class="site-header">
+    <a class="brand" href="../"><img src="../assets/fuse-icon.svg" alt="" width="26" height="26">Fuse</a>
+    <nav aria-label="Main">
+      <a href="./" aria-current="page">Docs</a>
+      <a href="benchmarks">Benchmarks</a>
+      <a class="gh" href="https://github.com/Litenova-Solutions/Fuse" aria-label="Fuse on GitHub"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true" fill="currentColor"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg></a>
+    </nav>
+  </header>
+
+  <div class="docs">
+    <main id="main" class="page" tabindex="-1">
+    <p class="crumbs"><a href="./">Docs</a> / Start here</p>
+    <h1>Frontend and contracts</h1>
+    <p class="jump"><a href="#docs-nav">All documentation pages</a></p>
+    <p class="intro">Fuse checks frontend code in the same way it checks C#: it keeps the project warm, compares the working tree with HEAD, the commit you have checked out, and reports only the errors an edit introduced. This page covers TypeScript and Svelte checking, ESLint, Vitest, frontend navigation, and the contracts between a .NET backend and its TypeScript callers.</p>
+    <div class="audience">
+      <p><b>This page is for</b> you if your repository holds TypeScript, Svelte or SvelteKit code, on its own or beside a .NET backend, and an agent edits it.</p>
+      <p><b>After reading it</b> you know which files Fuse discovers, what Node.js and packages a frontend check needs, how lint and test runs stay warm, and how Fuse links an endpoint change to the frontend code it can break.</p>
+    </div>
+    <nav class="toc" aria-label="On this page">
+      <p>On this page</p>
+      <ol>
+        <li><a href="#what-fuse-discovers">What Fuse discovers</a></li>
+        <li><a href="#requirements">Requirements</a></li>
+        <li><a href="#checking">Checking TypeScript and Svelte</a></li>
+        <li><a href="#linting">Linting with ESLint</a></li>
+        <li><a href="#tests">Affected tests with Vitest</a></li>
+        <li><a href="#navigation">Outlines and references</a></li>
+        <li><a href="#contracts">Cross-stack contracts</a></li>
+        <li><a href="#memory">Sidecars and memory</a></li>
+      </ol>
+    </nav>
+
+    <h2 id="what-fuse-discovers">What Fuse discovers <a class="anchor" href="#what-fuse-discovers" aria-label="Link to this section">#</a></h2>
+    <p>Fuse finds frontend roots from the files already in your repository, with no configuration to write. A frontend root is one package: its <code>package.json</code>, its tsconfig files, and the facts Fuse derives from them, such as the package manager (pnpm, npm, Yarn or Bun), whether TypeScript, Svelte, SvelteKit, ESLint or Vitest is present, the type-check, test and lint scripts the package declares, and any OpenAPI artifacts it holds. <a href="commands#fuse-graph">Commands</a> shows the roots in <code>fuse graph --json</code>.</p>
+    <p>Fuse checks these sources: <code>.ts</code>, <code>.tsx</code>, <code>.mts</code> and <code>.cts</code> files; <code>.svelte</code> files; Svelte rune modules (<code>.svelte.ts</code>, <code>.svelte.js</code>, <code>.svelte.mts</code> and <code>.svelte.mjs</code>); and plain <code>.js</code>, <code>.jsx</code>, <code>.mjs</code> and <code>.cjs</code> files when a tsconfig or jsconfig covers them with <code>allowJs</code> or <code>checkJs</code> switched on. A plain JavaScript file outside such a project is not type-checked, so scripts under a <code>wwwroot</code> folder stay quiet.</p>
+    <p>Discovery follows your project references. A solution-style <code>tsconfig.json</code> with <code>"files": []</code> and <code>"references": [...]</code> contributes no shard of its own: Fuse expands <code>extends</code> and <code>references</code> to the leaf tsconfig files and checks each leaf as its own shard. A SvelteKit project contributes its generated <code>.svelte-kit/tsconfig.json</code> and route types. Fuse does not watch <code>.svelte-kit</code>, <code>.next</code> or <code>dist</code> folders for changes, but it reads the SvelteKit files it needs from disk when a check runs.</p>
+    <p>A repository with no frontend root behaves as it did before frontend support: no Node.js process starts, and no frontend answer changes a C# answer. A frontend-only repository needs no .NET project to be set up with <code>fuse init</code> and checked.</p>
+
+    <h2 id="requirements">Requirements <a class="anchor" href="#requirements" aria-label="Link to this section">#</a></h2>
+    <p>A frontend check runs your own installed packages, in a Node.js worker Fuse starts for you (a sidecar). You need:</p>
+    <ul>
+      <li><strong>Node.js 20 or later</strong> on <code>PATH</code>, or in a standard location Fuse searches on macOS and Linux (Homebrew, nvm, fnm and Volta installs).</li>
+      <li><strong>Installed packages</strong> in the frontend root: <code>typescript</code> for checking, plus <code>svelte</code> and <code>svelte2tsx</code> for Svelte files, <code>eslint</code> for linting, and <code>vitest</code> for affected tests. Fuse reads the versions you installed; it installs nothing itself.</li>
+    </ul>
+    <p>When Node.js is too old, missing, or the packages are absent or incompatible, Fuse says so in a prerequisite advisory instead of guessing. The advisory names what to install, and the rest of the answer still covers the code Fuse could check. Restore a .NET project and install a frontend package the same way you do today: Fuse never runs <code>dotnet restore</code> or a package install on its own outside a worktree slot a plan claims (<a href="planning#worktree-pool">Planning and landing swarms</a>).</p>
+
+    <h2 id="checking">Checking TypeScript and Svelte <a class="anchor" href="#checking" aria-label="Link to this section">#</a></h2>
+    <p>A check compares each changed frontend file with the same file at HEAD and reports an error only when the working tree has it and HEAD does not, matched as <a href="how-it-works#check">How it works</a> describes for C#. An error can carry related locations, the secondary places the error also touches, on the same <code>CompilerError</code> record the wire uses for C#.</p>
+    <p>For TypeScript, the worker hosts a warm TypeScript language service per leaf tsconfig shard, with a current version and a HEAD baseline version of the changed files. For a <code>.svelte</code> file it runs two checks and subtracts the baseline from both: <code>svelte.compile</code>, which reports template errors, rune misuse, unused CSS and accessibility problems at the severity your project sets, and a transformed check through <code>svelte2tsx</code> into the language service. A rune module (<code>.svelte.ts</code> and its siblings) is compiled with <code>compileModule</code> before TypeScript sees it.</p>
+    <p>When you change a SvelteKit route file (<code>+page</code>, <code>+layout</code> or <code>+server</code> files) without regenerating route types, the check names the fix in an advisory: run <code>svelte-kit sync</code>, then check again. Fuse reads <code>.svelte-kit/types</code> as it is on disk; it does not regenerate it.</p>
+    <p>Hooks treat a frontend edit like a C# edit: the post-edit hook reports the errors that edit introduced, and the stop hook blocks only on the stopping session's own scope. A worker without hooks runs <code>fuse check</code> on its paths, and a directory or pattern scopes the answer as <a href="parallel-agents#checking-one-workers-paths">Subagents and parallel agents</a> shows for C#.</p>
+
+    <h2 id="linting">Linting with ESLint <a class="anchor" href="#linting" aria-label="Link to this section">#</a></h2>
+    <p><code>fuse gate --autofix</code> and <code>fuse fix --apply</code> run ESLint in memory where a fix is safe. Fuse loads your flat ESLint config (<code>eslint.config.*</code>, ESLint v9 or v10) in a warm worker, so repeated lint runs do not restart ESLint. An ESLint problem at error severity becomes a compiler error in the answer, with its file and position.</p>
+    <p>The worker caches by file content and restarts itself when the pieces that change its answers change: the ESLint config, <code>package.json</code>, a tsconfig file, or a local rule's code. With typed linting (<code>projectService</code>), a change to a dependency's types refreshes the affected files instead of answering from the old types.</p>
+    <p>An automatic fix is applied only when Fuse proved it first: the fixed text parses (a <code>.svelte</code> fix is checked with <code>svelte.parse</code>), a fresh lint of it reports fewer introduced errors than before, and the client writes the verified text. A fix that does not strictly reduce the errors is not written.</p>
+
+    <h2 id="tests">Affected tests with Vitest <a class="anchor" href="#tests" aria-label="Link to this section">#</a></h2>
+    <p><code>fuse test</code> and <code>fuse gate --test</code> run the Vitest tests your frontend edits can break, in a warm Vitest instance that stays alive between runs. The worker invalidates the changed modules, discovers test files that were added or removed, and reruns the affected specifications without a fresh process start. A change to a module a test mocks (<code>vi.mock</code>) reaches the tests that mock it.</p>
+    <p>When Fuse cannot be sure which tests an edit affects, for example when a path alias or a workspace link does not resolve, it falls back to <code>vitest run --related</code> for that run instead of answering from a guess. A browser-mode Vitest project, or one that drives Playwright, runs through an explicit command-line stage, because those tests need a browser the warm instance does not own. <a href="limits#test-runs-without-msbuild">Limits</a> lists the test cases that still need a full run.</p>
+
+    <h2 id="navigation">Outlines and references <a class="anchor" href="#navigation" aria-label="Link to this section">#</a></h2>
+    <p><code>fuse outline</code> and <code>fuse refs</code> cover frontend sources beside C#: outline a <code>.ts</code>, <code>.tsx</code>, <code>.svelte</code> or <code>.svelte.ts</code> file to read its imports, exports and declarations without the bodies, and find the references of a symbol at a position. <a href="commands#fuse-outline">Commands</a> lists the forms. The same warm worker answers, so an outline after a check reuses the language service the check already loaded.</p>
+
+    <h2 id="contracts">Cross-stack contracts <a class="anchor" href="#contracts" aria-label="Link to this section">#</a></h2>
+    <p>A contract is the agreement between a backend endpoint and its frontend callers: the endpoint and its data types, the committed OpenAPI document when one exists, and the generated client that calls it. Fuse indexes all three and links them, so a change on one side names the code on the other side that it can break.</p>
+    <ul>
+      <li><strong>Endpoints and data types</strong> come from the compiled .NET code: controller routes with their tokens and areas, minimal API routes and groups, and the data types they return, with JSON property names, naming policies, ignored members and polymorphic discriminators read as the serializer reads them.</li>
+      <li><strong>OpenAPI documents</strong> are the committed <code>.json</code>, <code>.yaml</code> and <code>.yml</code> files in the repository. Fuse diffs each document against HEAD by operation and schema. A repository with no committed document is named as such: the contract then rests on the compiled endpoints alone, and Fuse says the index is semantic-only rather than complete.</li>
+      <li><strong>Generated clients</strong> are the TypeScript types and call functions a generator wrote, in the shapes generators emit: path-keyed types, function clients and class clients. Fuse traces who imports them, including through one wrapper module, and records how sure each link is.</li>
+    </ul>
+    <p>Each link carries its provenance: semantic (read from compiled code), a schema artifact (read from a committed OpenAPI document), inferred (traced through imports), or absent. <code>fuse graph</code> and <code>fuse impact</code> print the frontend roots and these cross-stack edges with their provenance and a completeness flag, <code>fuse brief</code> adds a ranked contract surface section for a mixed slice within its byte budget, and <code>fuse partition</code> lifts an endpoint, its data types, its OpenAPI document and its generated client into wave 0 together, so one slice owns regenerating them (<a href="planning#compile">Planning and landing swarms</a>).</p>
+    <p>When a data type changes but its OpenAPI document or generated client does not, the triple is stale. A mixed <code>fuse judge</code> refuses a stale triple with a named conflict instead of a clean verdict, and <code>fuse swarm land</code> does not land a wave whose contracts are stale (<a href="planning#verify">Planning and landing swarms</a>).</p>
+
+    <h2 id="memory">Sidecars and memory <a class="anchor" href="#memory" aria-label="Link to this section">#</a></h2>
+    <p>Checking, linting and Vitest run in Node.js worker processes the engine starts and reuses. The worker scripts ship inside the Fuse tool and are extracted to the engine's state folder when the engine starts, so no worker file in your repository can change what runs. Each worker speaks line-delimited JSON to the engine, runs with your <code>NODE_OPTIONS</code> and <code>NODE_PATH</code> removed, and sits under the same memory containment as a build.</p>
+    <p>The workers share one budget, derived from the machine's memory the same way engine and build budgets are: a small machine gets one or two workers per kind, a large workstation gets more, and the total never depends on a setting you write. Worker memory counts in the engine's own memory record, the worker processes recycle when their configuration, lockfile or heap requires it, and under memory pressure the engine sheds frontend workers before it sheds compiled projects. There is no Fuse setting for any of this; <a href="troubleshooting">Troubleshooting</a> shows where the engine log records a worker and its memory.</p>
+    <p><a href="limits">Limits</a> lists what a frontend check cannot see. <a href="commands">Commands</a> lists every command and exit code.</p>
+
+    <nav class="pager" aria-label="Previous and next page">
+      <a href="harnesses"><span>Previous</span>Connect your agent</a>
+      <a class="next-page" href="parallel-agents"><span>Next</span>Subagents and parallel agents</a>
+    </nav>
+    </main>
+
+    <nav class="sidebar" id="docs-nav" aria-label="Documentation">
+      <h2>Start here</h2>
+      <ul>
+        <li><a href="./">Overview</a></li>
+        <li><a href="getting-started">Getting started</a></li>
+        <li><a href="harnesses">Connect your agent</a></li>
+        <li><a href="frontend" aria-current="page">Frontend and contracts</a></li>
+        <li><a href="parallel-agents">Subagents and parallel agents</a></li>
+        <li><a href="planning">Planning and landing swarms</a></li>
+        <li><a href="best-practices">Best practices</a></li>
+      </ul>
+      <h2>Understand</h2>
+      <ul>
+        <li><a href="how-it-works">How it works</a></li>
+        <li><a href="limits">Limits</a></li>
+        <li><a href="benchmarks">Benchmarks</a></li>
+        <li><a href="faq">FAQ</a></li>
+      </ul>
+      <h2>Reference</h2>
+      <ul>
+        <li><a href="commands">Commands</a></li>
+        <li><a href="messages">Messages and fixes</a></li>
+        <li><a href="troubleshooting">Troubleshooting</a></li>
+        <li><a href="changelog">Changelog</a></li>
+      </ul>
+      <h2>Contribute</h2>
+      <ul>
+        <li><a class="ext" href="https://github.com/Litenova-Solutions/Fuse/blob/main/CONTRIBUTING.md">Contributing</a></li>
+        <li><a href="architecture">Architecture</a></li>
+        <li><a href="evals">Evals</a></li>
+        <li><a href="ai-policy">AI policy</a></li>
+        <li><a class="ext" href="https://github.com/Litenova-Solutions/Fuse/blob/main/SECURITY.md">Security</a></li>
+      </ul>
+    </nav>
+  </div>
+
+  <footer class="site-footer">
+    <a class="maker" href="https://www.litenova.solutions"><img src="../assets/litenova-mark.svg" alt="" width="20" height="20">Built by Litenova Solutions</a>
+    <nav aria-label="Footer"><a href="./">Docs</a><a href="changelog">Changelog</a><a href="https://www.nuget.org/packages/Fuse">NuGet</a><a href="https://github.com/Litenova-Solutions/Fuse">GitHub</a></nav>
+  </footer>
+</div>
+</body>
+</html>
+
+

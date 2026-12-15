@@ -51,12 +51,15 @@ public class SessionViewTests
         await using var engine = await InProcessEngine.StartAsync();
         await engine.CheckAsync("Lib/Calc.cs");
         var cancellationToken = TestContext.Current.CancellationToken;
-        string[] files = ["Lib/Calc.cs", "Lib/Greeting.cs", "Lib/Formatter.cs", "App/Program.cs", "App/Report.cs", "Lib.Tests/CalcTests.cs", "App.Tests/ReportTests.cs"];
+        string[] files = ["Lib/Calc.cs", "Lib/Greeting.cs", "Lib/Formatter.cs", "App/Program.cs", "App/Report.cs", "Lib.Tests/CalcTests.cs", "App.Tests/ReportTests.cs", "Lib/Extra.cs"];
         // Each listed file is changed in the tree and synced, so a view that puts it back at HEAD is a
         // solution of its own: with the file as HEAD leaves it, each view would be the tree view itself
         // and neither the kept view nor the one derived again after it goes could be told from it.
         foreach (var file in files)
-            engine.Repo.Write(file, engine.Repo.Read(file) + "\n// changed in the tree\n");
+        {
+            var existing = File.Exists(engine.Repo.Full(file)) ? engine.Repo.Read(file) : "namespace Lib; public class Extra {}";
+            engine.Repo.Write(file, existing + "\n// changed in the tree\n");
+        }
         await engine.SyncAsync(files);
         var limit = engine.Workspace.PrimaryOverlay.Views.SessionViewLimit;
         var sets = new List<Fuse.Paths.RepoPath[]>(limit + 1);

@@ -6,7 +6,7 @@
   </url>
   <url>
     <loc>https://fuse.codes/docs/</loc>
-    <lastmod>2026-12-05</lastmod>
+    <lastmod>2026-12-15</lastmod>
   </url>
   <url>
     <loc>https://fuse.codes/docs/getting-started</loc>
@@ -17,8 +17,16 @@
     <lastmod>2026-12-10</lastmod>
   </url>
   <url>
+    <loc>https://fuse.codes/docs/frontend</loc>
+    <lastmod>2026-12-15</lastmod>
+  </url>
+  <url>
     <loc>https://fuse.codes/docs/parallel-agents</loc>
     <lastmod>2026-12-10</lastmod>
+  </url>
+  <url>
+    <loc>https://fuse.codes/docs/planning</loc>
+    <lastmod>2026-12-15</lastmod>
   </url>
   <url>
     <loc>https://fuse.codes/docs/best-practices</loc>
@@ -54,11 +62,11 @@
   </url>
   <url>
     <loc>https://fuse.codes/docs/changelog</loc>
-    <lastmod>2026-12-10</lastmod>
+    <lastmod>2026-12-15</lastmod>
   </url>
   <url>
     <loc>https://fuse.codes/docs/architecture</loc>
-    <lastmod>2026-12-10</lastmod>
+    <lastmod>2026-12-15</lastmod>
   </url>
   <url>
     <loc>https://fuse.codes/docs/evals</loc>
@@ -70,6 +78,6 @@
   </url>
   <url>
     <loc>https://fuse.codes/llms.txt</loc>
-    <lastmod>2026-12-10</lastmod>
+    <lastmod>2026-12-15</lastmod>
   </url>
 </urlset>

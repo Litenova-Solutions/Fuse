@@ -84,11 +84,15 @@ if command -v node >/dev/null 2>&1; then
         printf '{"name":"fe-smoke","private":true}\n' > package.json
         printf '{"compilerOptions":{"strict":true,"noEmit":true}}\n' > tsconfig.json
         printf 'export function add(a: number, b: number): number { return a + b; }\n' > src/math.ts
-        mkdir -p .claude
+        mkdir -p .claude node_modules
+        printf 'node_modules/\n' > .gitignore
         git add -A && git commit -qm init
         "$fuse" init >/dev/null
         status_out=$("$fuse" status)
         echo "$status_out"
+        outline_out=$("$fuse" outline src/math.ts)
+        echo "$outline_out"
+        case "$outline_out" in *add*) ;; *) echo "check: frontend fuse outline did not report 'add': $outline_out"; exit 1 ;; esac
         # Trigger an edit and check (engine extracts embedded .mjs workers on startup or frontend request).
         printf 'export function add(a: number, b: number): number { return a + b + 1; }\n' > src/math.ts
         set +e

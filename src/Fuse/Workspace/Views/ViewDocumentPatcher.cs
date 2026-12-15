@@ -153,7 +153,7 @@ internal sealed class ViewDocumentPatcher
         {
             foreach (var doc in project.AnalyzerConfigDocuments)
             {
-                if (doc.FilePath is { } file && _root.Contains(file))
+                if (doc.FilePath is { } file && _root.Contains(file) && !PathRules.IsBuildOutput(_root.Path, file))
                     paths.Add(_root.PathOf(file));
             }
         }
@@ -173,6 +173,8 @@ internal sealed class ViewDocumentPatcher
     /// </summary>
     internal bool AnalyzerConfigDiffersFromHead(RepoPath path)
     {
+        if (PathRules.IsBuildOutputPath(path))
+            return false;
         if (_tracker.NonSources.Contains(path))
             return true;
         var head = _tracker.ReadHead(path);

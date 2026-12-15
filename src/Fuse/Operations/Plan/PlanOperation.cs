@@ -1,5 +1,3 @@
-using System.ComponentModel;
-using System.Diagnostics;
 using Fuse.Client;
 using Fuse.Dotnet.Processes;
 using Fuse.Identity;
@@ -220,9 +218,10 @@ internal static class PlanOperation
             return PlanRenderer.RenderNoClaim(planId, $"no free worktree slot ({workers} worker(s) claimed); release a slice or land a verified slice first", args.Json);
 
         var slotPath = pool.SlotPath(planId, freeSlot);
-        var (pid, startTicks) = CurrentProcessIdentity();
+        // One-shot CLI `fuse plan next` exits as soon as it prints the claim for the caller/agent, so it must not
+        // bind the lease to its own transient process id (which would reap the slice on the very next command).
         var claimRequest = new EngineRequest.PlanClaim(
-            planId, Guid.NewGuid().ToString("N"), freeSlot, slotPath, pid, startTicks);
+            planId, Guid.NewGuid().ToString("N"), freeSlot, slotPath, Pid: null, ProcessStartTicks: null);
         var (claimReport, claimRefusal) = await SendPlanAsync(root, transport, claimRequest, cancellationToken).ConfigureAwait(false);
         if (claimRefusal is not null)
             return claimRefusal;
@@ -321,21 +320,5 @@ internal static class PlanOperation
         return response is EngineResponse.PlanReportAnswered answered && answered.Report is not null
             ? (answered.Report, null)
             : (null, OperationResult.Unanswered(response, "plan report"));
-    }
-
-    /// <summary>This process's pid and start ticks, the claim identity the ledger guards against pid reuse with.</summary>
-    /// <returns>The pid, and the start ticks when the operating system names them.</returns>
-    private static (int Pid, long? StartTicks) CurrentProcessIdentity()
-    {
-        var pid = Environment.ProcessId;
-        try
-        {
-            using var process = Process.GetCurrentProcess();
-            return (pid, process.StartTime.ToUniversalTime().Ticks);
-        }
-        catch (Exception e) when (e is InvalidOperationException or Win32Exception or NotSupportedException)
-        {
-            return (pid, null);
-        }
     }
 }

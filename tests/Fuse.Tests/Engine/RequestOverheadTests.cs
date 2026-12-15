@@ -68,11 +68,12 @@ public class RequestOverheadTests
         try
         {
             var store = new AnswerStore(state);
-            for (var i = 0; i < 33; i++)
+            var total = store.KeptLimit + 1;
+            for (var i = 0; i < total; i++)
                 store.Keep($"key-{i}", $"worker-{i}", generation: 1, "0123456789ab", Report("CS0103"));
 
             Assert.False(store.TryGetSession("worker-0", out _));
-            Assert.True(store.TryGetSession("worker-32", out _));
+            Assert.True(store.TryGetSession($"worker-{total - 1}", out _));
             Assert.True(File.Exists(store.SessionFilePath("worker-0")));
         }
         finally

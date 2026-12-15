@@ -1,5 +1,6 @@
 using System.Globalization;
 using Fuse.Dotnet.Processes;
+using Fuse.Paths;
 namespace Fuse.Languages.Frontend;
 
 /// <summary>
@@ -33,7 +34,7 @@ internal static class NodeLocator
 
     private static ProbeResult ProbeDefault()
     {
-        var seen = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        var seen = new HashSet<string>(PathRules.FileSystemComparer);
         string? tooOldPath = null;
         int? tooOldMajor = null;
 
@@ -105,13 +106,18 @@ internal static class NodeLocator
                 yield return Path.Combine(home, ".nvm", "current", "bin", "node");
 
                 var nvmVersions = Path.Combine(home, ".nvm", "versions", "node");
-                if (Directory.Exists(nvmVersions))
-                {
-                    foreach (var dir in Directory.EnumerateDirectories(nvmVersions).OrderByDescending(static d => d, StringComparer.Ordinal))
-                        yield return Path.Combine(dir, "bin", "node");
-                }
+                foreach (var nodePath in EnumerateNvmNodePaths(nvmVersions))
+                    yield return nodePath;
             }
         }
+    }
+
+    private static IEnumerable<string> EnumerateNvmNodePaths(string nvmVersions)
+    {
+        if (!Directory.Exists(nvmVersions))
+            yield break;
+        foreach (var dir in Directory.EnumerateDirectories(nvmVersions).OrderByDescending(static d => d, StringComparer.Ordinal))
+            yield return Path.Combine(dir, "bin", "node");
     }
 
     private static bool TryProbeExecutable(string executable, out string version, out int major)

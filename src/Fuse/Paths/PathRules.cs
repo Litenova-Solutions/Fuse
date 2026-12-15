@@ -80,6 +80,11 @@ internal static class PathRules
             .Any(s => s.Equals("bin", StringComparison.OrdinalIgnoreCase) || s.Equals("obj", StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>True when repository-relative <paramref name="path"/> lies under a <c>bin</c> or <c>obj</c> folder.</summary>
+    public static bool IsBuildOutputPath(RepoPath path) =>
+        path.Relative.Split('/')
+            .Any(s => s.Equals("bin", StringComparison.OrdinalIgnoreCase) || s.Equals("obj", StringComparison.OrdinalIgnoreCase));
+
     /// <summary>Comparer for normalized file-system paths outside a <see cref="RepoPath"/> collection.</summary>
     public static StringComparer FileSystemComparer { get; } = StringComparer.FromComparison(RepoPath.Comparison);
 

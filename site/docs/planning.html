@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Planning Multi-Agent Work and Landing Swarms | Fuse</title>
+<meta name="description" content="Divide a multi-agent task into conflict-free slices with fuse plan, claim each slice into a managed worktree slot with its brief, verify completed slices with fuse swarm verify, and land the verified subset with fuse swarm land.">
+<link rel="canonical" href="https://fuse.codes/docs/planning">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+<meta name="author" content="Litenova Solutions">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#fcfcfb">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Fuse">
+<meta property="og:locale" content="en_US">
+<meta property="og:title" content="Planning Multi-Agent Work and Landing Swarms">
+<meta property="og:description" content="Divide a multi-agent task into conflict-free slices with fuse plan, claim each slice into a managed worktree slot with its brief, verify completed slices with fuse swarm verify, and land the verified subset with fuse swarm land.">
+<meta property="og:url" content="https://fuse.codes/docs/planning">
+<meta property="og:image" content="https://fuse.codes/assets/og.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Fuse icon and name above the text: Faster .NET build and test loop for AI coding agents. Checks each edit 3.4x to 16.9x faster than dotnet build. dotnet tool install -g Fuse.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Planning Multi-Agent Work and Landing Swarms">
+<meta name="twitter:description" content="Divide a multi-agent task into conflict-free slices with fuse plan, claim each slice into a managed worktree slot with its brief, verify completed slices with fuse swarm verify, and land the verified subset with fuse swarm land.">
+<meta name="twitter:image" content="https://fuse.codes/assets/og.png">
+<meta name="twitter:image:alt" content="The Fuse icon and name above the text: Faster .NET build and test loop for AI coding agents. Checks each edit 3.4x to 16.9x faster than dotnet build. dotnet tool install -g Fuse.">
+<link rel="icon" href="../assets/favicon.png" type="image/png" sizes="48x48">
+<link rel="icon" href="../assets/fuse-icon.svg" type="image/svg+xml" sizes="any">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="sitemap" type="application/xml" href="../sitemap.xml">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/docs.js" defer></script>
+<script src="../assets/highlight.js" defer></script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "TechArticle",
+      "@id": "https://fuse.codes/docs/planning#article",
+      "headline": "Planning Multi-Agent Work and Landing Swarms",
+      "description": "Divide a multi-agent task into conflict-free slices with fuse plan, claim each slice into a managed worktree slot with its brief, verify completed slices with fuse swarm verify, and land the verified subset with fuse swarm land.",
+      "url": "https://fuse.codes/docs/planning",
+      "mainEntityOfPage": "https://fuse.codes/docs/planning",
+      "inLanguage": "en",
+      "dateModified": "2026-12-15",
+      "image": "https://fuse.codes/assets/og.png",
+      "isPartOf": {
+        "@type": "WebSite",
+        "name": "Fuse",
+        "url": "https://fuse.codes/"
+      },
+      "about": {
+        "@type": "SoftwareApplication",
+        "name": "Fuse",
+        "url": "https://fuse.codes/"
+      },
+      "author": {
+        "@type": "Organization",
+        "name": "Litenova Solutions",
+        "url": "https://github.com/Litenova-Solutions"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Litenova Solutions",
+        "url": "https://github.com/Litenova-Solutions"
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Fuse",
+          "item": "https://fuse.codes/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Documentation",
+          "item": "https://fuse.codes/docs/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Frontend and contracts",
+          "item": "https://fuse.codes/docs/planning"
+        }
+      ]
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to main content</a>
+<div class="wrap wide">
+  <header class="site-header">
+    <a class="brand" href="../"><img src="../assets/fuse-icon.svg" alt="" width="26" height="26">Fuse</a>
+    <nav aria-label="Main">
+      <a href="./" aria-current="page">Docs</a>
+      <a href="benchmarks">Benchmarks</a>
+      <a class="gh" href="https://github.com/Litenova-Solutions/Fuse" aria-label="Fuse on GitHub"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true" fill="currentColor"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg></a>
+    </nav>
+  </header>
+
+  <div class="docs">
+    <main id="main" class="page" tabindex="-1">
+    <p class="crumbs"><a href="./">Docs</a> / Start here</p>
+    <h1>Planning and landing swarms</h1>
+    <p class="jump"><a href="#docs-nav">All documentation pages</a></p>
+    <p class="intro">A plan divides one task among several workers so their paths never overlap, gives each worker its own managed worktree slot and brief, verifies the finished slices together in memory, and lands only the subset that passes. This page covers <code>fuse plan</code>, the worktree pool, <code>fuse swarm verify</code> and <code>fuse swarm land</code>.</p>
+    <div class="audience">
+      <p><b>This page is for</b> you if you orchestrate several agents or workers on one task and want Fuse, not your own scripts, to divide the work, hand it out, check it and land it.</p>
+      <p><b>After reading it</b> you can compile and validate a plan, claim slices one at a time, verify a wave before anything touches your tree, land it in preview or for real, and release or tear a plan down.</p>
+    </div>
+    <nav class="toc" aria-label="On this page">
+      <p>On this page</p>
+      <ol>
+        <li><a href="#compile">Compile a plan</a></li>
+        <li><a href="#validate">Validate and status</a></li>
+        <li><a href="#next">Claim the next slice</a></li>
+        <li><a href="#worktree-pool">The worktree pool</a></li>
+        <li><a href="#verify">Verify a wave</a></li>
+        <li><a href="#land">Land a wave</a></li>
+        <li><a href="#ledger">The ledger</a></li>
+        <li><a href="#release">Release and teardown</a></li>
+      </ol>
+    </nav>
+    <h2 id="compile">Compile a plan <a class="anchor" href="#compile" aria-label="Link to this section">#</a></h2>
+    <p><code>fuse plan compile</code> cuts the paths in your scope into slices: one worker's task, with the files it owns, the wave it runs in, the slices it depends on, and its share of the work. Slices in one wave own disjoint paths, so workers in a wave cannot edit the same file. Shared files several slices need, such as the contracts from <a href="frontend#contracts">Frontend and contracts</a>, go to wave 0, and later waves wait for the waves they depend on:</p>
+    <pre data-label="Shell"><code>fuse plan compile relay --workers 16 src/Relay</code></pre>
+    <p>The first argument names the plan. With no scopes, the whole repository is planned. <code>--scope &lt;path&gt;</code> may repeat to plan several folders at once, and <code>--workers</code> caps the slices in one wave, from 1 to 256 (4 by default). A slice that is too tightly coupled to split is cut at its weakest edges, and the plan names those cut edges and any files no slice owns instead of hiding them. When a scope matches no source file, the compile refuses it rather than planning an empty slice. <a href="parallel-agents#partition-and-brief">Subagents and parallel agents</a> shows the older <code>fuse partition</code> form, which prints the same division without recording a plan.</p>
+    <p>Each slice knows its projects and manifests too, so a worker brief can name the test projects that cover it. The engine keeps the compiled plan and its history in Fuse's state folder, never in your repository.</p>
+
+    <h2 id="validate">Validate and status <a class="anchor" href="#validate" aria-label="Link to this section">#</a></h2>
+    <p><code>fuse plan validate &lt;planId&gt;</code> rechecks a compiled plan before anyone claims from it: slice paths must not overlap, dependencies must not cycle, and the plan must still match the tree it was compiled from. <code>fuse plan status &lt;planId&gt;</code> reports each slice and its state: ready, claimed, verified, landed, or queued for rework.</p>
+    <pre data-label="Shell"><code>fuse plan status relay --rework slice-7</code></pre>
+    <p>With <code>--rework &lt;sliceId&gt;</code>, status adds what a failed verification left for that slice: the errors that caused it, the slices it conflicts with, and the slices it still depends on. Hand that slice, not the whole wave, back to a worker. Every plan form takes <code>--json</code> for a launcher.</p>
+
+    <h2 id="next">Claim the next slice <a class="anchor" href="#next" aria-label="Link to this section">#</a></h2>
+    <p><code>fuse plan next &lt;planId&gt;</code> claims the next ready slice whose dependencies have landed, prepares a worktree slot for it, and prints everything the worker needs: the slice id, the slot path, the session name to work under, the owned files, and a brief for the slice derived from the slot itself:</p>
+    <pre data-label="Shell"><code>fuse plan next relay</code></pre>
+    <pre class="out" data-label="Output"><code>fuse: claimed slice slice-3 (wave 1, parallel) in slot-2
+  worktree: /home/you/.local/share/fuse/repositories/abc123/pool/relay/slot-2
+  session: relay-slice-3
+  owned files:
+    src/Relay/Worker.cs</code></pre>
+    <p>Run the worker with the slot as its repository root and the printed session name as its <code>FUSE_SESSION</code>. It edits only its owned files, then finishes with <code>fuse gate --session &lt;name&gt;</code> in the slot, as <a href="parallel-agents#fan-out">Subagents and parallel agents</a> shows for workers in a shared tree. When no slice is ready, <code>next</code> says so and names the landed slices it is waiting on; it never claims a slice from a later wave early.</p>
+    <p>Claiming is recorded before the slot is touched, under an idempotency key, so retrying a claim that stopped halfway never hands one slice to two workers. A claim whose worker process died is reconciled against the worktrees git reports, and the slice returns to ready.</p>
+
+    <h2 id="worktree-pool">The worktree pool <a class="anchor" href="#worktree-pool" aria-label="Link to this section">#</a></h2>
+    <p>The pool is a set of git worktrees Fuse manages under your local application data, never inside your working tree: one slot per slice in flight (<code>slot-&lt;n&gt;</code>) and one integration worktree where verified slices land. Fuse creates a slot lazily on its first claim, at the plan's integration commit. <code>fuse worktree list</code> shows the pool, and <code>fuse worktree prune</code> removes slots a crash left behind.</p>
+    <p>Reusing a slot resets it to the integration commit and cleans untracked files, without deleting ignored output: <code>bin</code>, <code>obj</code> and <code>node_modules</code> survive, so <code>fuse check</code> and tests work in the slot at once. Only a first claim, or a claim after the project's restore inputs or a lockfile changed, pays for setup: one <code>dotnet restore</code> and one offline frontend install (<code>pnpm install --frozen-lockfile --prefer-offline</code>, <code>npm ci</code>, or the Yarn equivalent), recorded against the inputs that required it. Later claims reuse that state.</p>
+    <p>Before a slot is reset, removed or torn down, Fuse releases that slot's engine overlay, which is what makes removal safe on Windows. To look at the pool yourself, <code>fuse worktree list [--plan &lt;planId&gt;] [--json]</code> and <code>fuse worktree prune [--plan &lt;planId&gt;] [--force] [--json]</code> are the forms (<a href="commands">Commands</a>).</p>
+
+    <h2 id="verify">Verify a wave <a class="anchor" href="#verify" aria-label="Link to this section">#</a></h2>
+    <p>When the workers in a wave finish, <code>fuse swarm verify &lt;planId&gt;</code> settles them together. It loads each claimed slice's diff from its slot, judges the candidates in memory against the integration worktree (never by applying patches to your tree), merges them with the three-way mergers for C# and for JavaScript and TypeScript, and runs the affected tests and the frontend gate over the combined result:</p>
+    <pre data-label="Shell"><code>fuse swarm verify relay --test</code></pre>
+    <p>A slice is verified only when every part of the landing rule holds: the combined tree compiles with no introduced error, no affected test project was omitted or left unprepared, the tests passed (or no .NET test project is affected), the frontend gate passed, and no contract is stale. A slice that fails is not landed and is not lost: it is queued for rework with the errors that caused it, the slices it conflicts with, and the landed slices it depends on. Read that record with <code>fuse plan status &lt;planId&gt; --rework &lt;sliceId&gt;</code> and hand the slice back to a worker. <code>--wave &lt;n&gt;</code> verifies one wave instead of the lowest wave with claimed slices, and <code>--bisect</code> isolates the failing slices when the combined tree does not compile.</p>
+
+    <h2 id="land">Land a wave <a class="anchor" href="#land" aria-label="Link to this section">#</a></h2>
+    <p><code>fuse swarm land &lt;planId&gt;</code> lands the verified slices of a wave. By default it is a preview of your main tree: Fuse materializes the merged result in the integration worktree, re-verifies it there, and commits it on the plan's integration ref (<code>refs/fuse-plans/&lt;planId&gt;</code>), so downstream slices unlock at once while your main working tree stays untouched. The answer labels the subset it landed <code>greedy-green</code>: the largest verified subset that passed together.</p>
+    <pre data-label="Shell"><code>fuse swarm land relay --apply</code></pre>
+    <p>With <code>--apply</code> only, land also writes the landed files to your main working tree. It takes the same lock a refactoring apply takes, requires your main tree's HEAD to equal the plan's base and every target file to be clean (or already holding the landed bytes from a stopped attempt), and writes atomically with rollback on failure. Until you pass <code>--apply</code>, no plan command writes your main tree; the engine stays read-only, and every write happens in the client.</p>
+
+    <h2 id="ledger">The ledger <a class="anchor" href="#ledger" aria-label="Link to this section">#</a></h2>
+    <p>Each plan keeps an append-only ledger in Fuse's state folder: one line per event, written and flushed before the next step proceeds. The events are the plan's history: compiled, claimed (with the slice, slot, worker process and session), released, verified, rework queued, landed (with the new integration commit), invalidated, and torn down. <code>fuse plan status</code> reads this ledger, so its answer survives an engine restart, and a launcher can read the same states through the MCP tools below.</p>
+    <p>An MCP host gets the same division by effect. <code>fuse_plan</code> is read-only: it compiles a preview, validates, and reports status. <code>fuse_swarm</code> mutates: it claims, releases, verifies, lands and tears down. A host can auto-approve every <code>fuse_plan</code> call without approving a write (<a href="commands#fuse-mcp">Commands</a> lists all twelve tools).</p>
+
+    <h2 id="release">Release and teardown <a class="anchor" href="#release" aria-label="Link to this section">#</a></h2>
+    <p><code>fuse plan release &lt;planId&gt; &lt;sliceId&gt;</code> returns a claimed slice to ready and releases its slot overlay, for a worker that will not finish or a claim taken by mistake. The reason, when you give one with <code>--reason</code>, is recorded with the event. A released slice keeps its slot: the next claim on that slot resets it, so no half-written file survives into the next worker's tree.</p>
+    <p><code>fuse plan teardown &lt;planId&gt;</code> ends a plan: it records the teardown in the ledger first, then removes the pool worktrees, overlay first so a running engine cannot lock a file mid-removal. If a crash stops a teardown halfway, <code>fuse plan teardown</code> again or <code>fuse worktree prune --force</code> finishes it. Teardown never touches your main working tree, and it deletes the plan's integration ref with the pool.</p>
+    <p><a href="parallel-agents">Subagents and parallel agents</a> covers sessions, gates and judging outside a plan. <a href="commands">Commands</a> lists every plan, worktree and swarm form with its exit codes.</p>
+
+
+    <nav class="pager" aria-label="Previous and next page">
+      <a href="parallel-agents"><span>Previous</span>Subagents and parallel agents</a>
+      <a class="next-page" href="best-practices"><span>Next</span>Best practices</a>
+    </nav>
+    </main>
+
+    <nav class="sidebar" id="docs-nav" aria-label="Documentation">
+      <h2>Start here</h2>
+      <ul>
+        <li><a href="./">Overview</a></li>
+        <li><a href="getting-started">Getting started</a></li>
+        <li><a href="harnesses">Connect your agent</a></li>
+        <li><a href="frontend">Frontend and contracts</a></li>
+        <li><a href="parallel-agents">Subagents and parallel agents</a></li>
+        <li><a href="planning" aria-current="page">Planning and landing swarms</a></li>
+        <li><a href="best-practices">Best practices</a></li>
+      </ul>
+      <h2>Understand</h2>
+      <ul>
+        <li><a href="how-it-works">How it works</a></li>
+        <li><a href="limits">Limits</a></li>
+        <li><a href="benchmarks">Benchmarks</a></li>
+        <li><a href="faq">FAQ</a></li>
+      </ul>
+      <h2>Reference</h2>
+      <ul>
+        <li><a href="commands">Commands</a></li>
+        <li><a href="messages">Messages and fixes</a></li>
+        <li><a href="troubleshooting">Troubleshooting</a></li>
+        <li><a href="changelog">Changelog</a></li>
+      </ul>
+      <h2>Contribute</h2>
+      <ul>
+        <li><a class="ext" href="https://github.com/Litenova-Solutions/Fuse/blob/main/CONTRIBUTING.md">Contributing</a></li>
+        <li><a href="architecture">Architecture</a></li>
+        <li><a href="evals">Evals</a></li>
+        <li><a href="ai-policy">AI policy</a></li>
+        <li><a class="ext" href="https://github.com/Litenova-Solutions/Fuse/blob/main/SECURITY.md">Security</a></li>
+      </ul>
+    </nav>
+  </div>
+
+  <footer class="site-footer">
+    <a class="maker" href="https://www.litenova.solutions"><img src="../assets/litenova-mark.svg" alt="" width="20" height="20">Built by Litenova Solutions</a>
+    <nav aria-label="Footer"><a href="./">Docs</a><a href="changelog">Changelog</a><a href="https://www.nuget.org/packages/Fuse">NuGet</a><a href="https://github.com/Litenova-Solutions/Fuse">GitHub</a></nav>
+  </footer>
+</div>
+</body>
+</html>
+
+

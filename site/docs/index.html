@@ -45,7 +45,7 @@
       "url": "https://fuse.codes/docs/",
       "mainEntityOfPage": "https://fuse.codes/docs/",
       "inLanguage": "en",
-      "dateModified": "2026-12-05",
+      "dateModified": "2026-12-15",
       "image": "https://fuse.codes/assets/og.png",
       "isPartOf": {
         "@type": "WebSite",
@@ -148,9 +148,11 @@
       <li><strong>Errors in dependent projects.</strong> Each caller that a change breaks is listed with that change.</li>
       <li><strong>Short output.</strong> An answer holds at most 20 errors or 10 test failures, plus one summary line. It reports nothing when the edit is clean.</li>
       <li><strong>Made for subagents.</strong> All agents in a repository share one engine, so the solution is loaded once. Builds through Fuse take turns, and parallel builds reported 0 locked-file errors in the benchmarks. All git worktrees of a repository share one engine, and agents in different worktrees never wait for each other's builds.</li>
+      <li><strong>Plans and landing.</strong> <code>fuse plan</code> divides a task into conflict-free slices in dependency waves, claims each slice into a managed worktree slot with its brief, and records every step in a ledger. <code>fuse swarm verify</code> judges a finished wave in memory, and <code>fuse swarm land</code> lands only the verified subset, in preview first and in your tree only with <code>--apply</code>. <a href="planning">Planning and landing swarms</a> shows the flow.</li>
       <li><strong>Made for judges and workers.</strong> External writers register their paths as sessions, and each worker passes with <code>fuse gate --session &lt;name&gt;</code>, which checks only that session's files. The orchestrator runs its own final check with <code>FUSE_SESSION=judge</code>. With <code>--json</code>, the errors split into briefs. <a href="parallel-agents">Subagents and parallel agents</a> shows the session workflow.</li>
+      <li><strong>Frontend checks.</strong> TypeScript, Svelte 5 and SvelteKit edits are checked against HEAD the same way, with warm ESLint and Vitest runs, frontend outlines and references, and cross-stack contracts that link an ASP.NET Core endpoint change to the generated client it can break. A repository with no frontend code starts no Node.js process. <a href="frontend">Frontend and contracts</a> shows what Fuse discovers.</li>
       <li><strong>Navigation and refactoring.</strong> <code>fuse outline</code> prints a compact C# outline with line numbers, <code>fuse refs</code> finds every definition and reference of a symbol, and <code>fuse refactor</code> renames, moves, adjusts namespaces and fixes usings across projects. Every refactoring is previewed and verified in memory first; only <code>fuse refactor --apply</code> writes files. <a href="commands#fuse-refactor">Commands</a> shows each one.</li>
-      <li><strong>Safe.</strong> If Fuse cannot answer, the hook stays silent and the agent continues. The stop hook sends the agent back at most once. Fuse never edits your code except when you explicitly run <code>fuse refactor --apply</code>. It runs locally and has no telemetry.</li>
+      <li><strong>Safe.</strong> If Fuse cannot answer, the hook stays silent and the agent continues. The stop hook sends the agent back at most once. Fuse never edits your code except when you explicitly run <code>fuse refactor --apply</code>, <code>fuse fix --apply</code>, <code>fuse gate --autofix</code> or <code>fuse swarm land --apply</code>. It runs locally and has no telemetry.</li>
       <li><strong>No configuration.</strong> <code>fuse init</code> is the only required setup, and <code>dotnet tool update</code> works while Fuse runs. A repository-root <code>.fuseignore</code> file is optional and only excludes paths.</li>
     </ul>
 
@@ -159,7 +161,7 @@
       <li><strong>Memory.</strong> The engine keeps loaded projects in memory until it has been idle for 30 minutes. When idle, it holds 338 MB on the 15-project NodaTime and 483 MB on the 4-project FluentValidation, and up to 1,074 MB while it checks, on runners with 16 GB of memory. On a machine with more memory, the engine uses more (<a href="benchmarks">Benchmarks</a>). All git worktrees of a repository share one engine.</li>
       <li><strong>A slow first check across projects.</strong> The first edit that affects other projects must load them. On Jellyfin (40 projects), that took up to 84.8 s. The median signature edit took 133 ms.</li>
       <li><strong>Many agents, one engine.</strong> Checks and test plans from several sessions run at the same time, each answered about its own edits.</li>
-      <li><strong>Not a full build.</strong> Fuse checks C# only and selects tests by reading the code, so a few cases still need <code>fuse build</code> or <code>fuse test --all --solution &lt;solution&gt;</code>. <a href="limits">Limits</a> lists them.</li>
+      <li><strong>Not a full build.</strong> Fuse checks C# and frontend sources and selects tests by reading the code, so a few cases still need <code>fuse build</code> or <code>fuse test --all --solution &lt;solution&gt;</code>. <a href="limits">Limits</a> lists them.</li>
     </ul>
 
     <h2 id="words">Words <a class="anchor" href="#words" aria-label="Link to this section">#</a></h2>
@@ -187,13 +189,21 @@
       <dd>The tests that the changed code can reach, which are the tests that can fail because of the change.</dd>
       <dt>Restore</dt>
       <dd>Restore means downloading a project's NuGet packages with <code>dotnet restore</code>, which <code>dotnet build</code> also runs. Fuse needs restored projects and never restores on its own.</dd>
+      <dt>Frontend root</dt>
+      <dd>One frontend package in the repository: its <code>package.json</code>, its tsconfig files, and whether it uses TypeScript, Svelte, ESLint or Vitest. Fuse discovers roots itself; you write no configuration.</dd>
+      <dt>Contract</dt>
+      <dd>The agreement between a backend endpoint and its frontend callers: the endpoint and its data types, the committed OpenAPI document when one exists, and the generated client that calls it.</dd>
+      <dt>Plan, slice, worktree slot</dt>
+      <dd>A plan divides a task into slices, one worker's task with its own files. A worktree slot is the managed git worktree one claimed slice works in, under Fuse's state folder and never in your tree.</dd>
     </dl>
 
     <h2 id="find-your-page">Questions and pages <a class="anchor" href="#find-your-page" aria-label="Link to this section">#</a></h2>
     <div class="cards">
       <a class="card" href="getting-started"><b>Try Fuse</b><span>Install it, set it up in your repository, and see what it reports.</span></a>
       <a class="card" href="harnesses"><b>Connect your agent</b><span>What <code>fuse init</code> writes for your harness, and how an MCP host runs Fuse.</span></a>
+      <a class="card" href="frontend"><b>Check frontend code</b><span>TypeScript and Svelte checks, warm ESLint and Vitest, and contracts with your .NET backend.</span></a>
       <a class="card" href="parallel-agents"><b>Run agents in parallel</b><span>Subagents and several agents in one repository: what each is told, and how to check their work.</span></a>
+      <a class="card" href="planning"><b>Plan and land a swarm</b><span>Divide work into slices, claim worktree slots, verify a wave, and land only what passed.</span></a>
       <a class="card" href="how-it-works"><b>Understand it</b><span>How a check, test selection and the engine work, and why they work that way.</span></a>
       <a class="card" href="faq"><b>Compare it</b><span>Common questions, and how Fuse differs from language servers and other tools.</span></a>
       <a class="card" href="limits"><b>Know its limits</b><span>What a check cannot see, before you rely on a clean answer.</span></a>
@@ -209,7 +219,8 @@
     <ul>
       <li>You need the .NET 10 SDK.</li>
       <li>Use a git repository with at least one commit, because Fuse compares with HEAD. With no commit, every file counts as new and every error counts as introduced.</li>
-      <li>Use C# projects (<code>.csproj</code>). Visual Basic and F# projects are not checked.</li>
+      <li>Use C# projects (<code>.csproj</code>), a frontend package (<code>package.json</code>), or both. Visual Basic and F# projects are not checked.</li>
+      <li>For frontend code, install Node.js 20 or later and the package's dependencies. Without Node.js, Fuse names the prerequisite instead of checking frontend files.</li>
       <li>Restore your projects. When one is not restored, Fuse names the <code>dotnet restore</code> command to run.</li>
       <li>Use Windows, Linux or macOS. CI builds and tests Fuse on all three. The published benchmarks come from GitHub Actions windows-latest runners.</li>
     </ul>
@@ -225,7 +236,9 @@
         <li><a href="./" aria-current="page">Overview</a></li>
         <li><a href="getting-started">Getting started</a></li>
         <li><a href="harnesses">Connect your agent</a></li>
+        <li><a href="frontend">Frontend and contracts</a></li>
         <li><a href="parallel-agents">Subagents and parallel agents</a></li>
+        <li><a href="planning">Planning and landing swarms</a></li>
         <li><a href="best-practices">Best practices</a></li>
       </ul>
       <h2>Understand</h2>

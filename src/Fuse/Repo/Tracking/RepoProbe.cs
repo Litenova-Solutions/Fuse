@@ -97,7 +97,7 @@ internal static class RepoProbe
         var result = await ProcessRunner.RunAsync("git", ["--no-optional-locks", "-c", "core.quotepath=off", "ls-files", "-z", .. listing, "--", pathspec], root.Path, cancellationToken).ConfigureAwait(false);
         return result.ExitCode != 0
             ? null
-            : [.. result.Output.Split('\0', StringSplitOptions.RemoveEmptyEntries)];
+            : [.. result.Output.TrimEnd('\r', '\n').Split('\0', StringSplitOptions.RemoveEmptyEntries)];
     }
 
     /// <summary>True when <paramref name="project"/> lies under a directory that holds a <c>.template.config</c> folder, at any level up to <paramref name="root"/>.</summary>

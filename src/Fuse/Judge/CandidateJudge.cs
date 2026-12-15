@@ -696,7 +696,7 @@ internal sealed class CandidateJudge
         {
             var bytes = Encoding.UTF8.GetByteCount(candidate.Diff);
             if (bytes > budget.MaxDiffBytes)
-                throw new FuseException(ErrorCode.InvalidPath, $"the diff of '{candidate.Name}' holds {bytes} bytes, more than the 1 MB a candidate holds; shorten the diff");
+                throw new FuseException(ErrorCode.InvalidPath, $"the diff of '{candidate.Name}' holds {bytes} bytes, more than the {budget.MaxDiffBytes / (1024 * 1024)} MB a candidate holds; shorten the diff");
             totalBytes += bytes;
             if (totalBytes > budget.MaxTotalDiffBytes)
                 throw new FuseException(ErrorCode.InvalidPath, $"the candidates hold {totalBytes} bytes of diff, more than the {budget.MaxTotalDiffBytes / (1024 * 1024)} MB a judge call scores; name fewer or shorten the diffs");

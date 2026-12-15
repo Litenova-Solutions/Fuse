@@ -59,13 +59,21 @@ internal static class PlanCompiler
             .ToArray();
         var manifestSlices = BuildManifestSlices(manifests, scoped);
 
+        var manifestProjects = manifestSlices
+            .SelectMany(manifest => manifest.Projects)
+            .ToHashSet(StringComparer.Ordinal);
+        var waveShift = partition.Waves.Any(wave =>
+            wave.Wave == 0 && wave.Partitions.Any(slice => slice.Projects.Any(manifestProjects.Contains)))
+            ? 1
+            : 0;
+
         var drafts = new List<SliceDraft>();
         foreach (var wave in partition.Waves)
         {
             foreach (var slice in wave.Partitions)
             {
                 drafts.Add(new SliceDraft(
-                    wave.Wave,
+                    wave.Wave + waveShift,
                     wave.Role == PartitionWave.ContractsRole ? "contracts" : RoleFor(slice.Files),
                     slice.Files,
                     slice.Projects,

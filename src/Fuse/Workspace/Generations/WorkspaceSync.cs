@@ -240,6 +240,8 @@ internal sealed class WorkspaceSync
 
     private bool AnalyzerConfigDiffersFromHead(RepoPath path)
     {
+        if (PathRules.IsBuildOutputPath(path))
+            return false;
         if (_tracker.NonSources.Contains(path))
             return true;
         var head = _tracker.ReadHead(path);

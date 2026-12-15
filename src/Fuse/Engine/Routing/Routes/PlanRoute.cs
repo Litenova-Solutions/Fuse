@@ -731,8 +731,8 @@ internal sealed class PlanRoute : IDisposable
         {
             var wanted = text.TrimEnd('/');
             var full = Path.GetFullPath(Path.Combine(root.Path, relative)).Replace('\\', '/');
-            return string.Equals(full, wanted, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)
-                   || full.StartsWith(wanted + "/", OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+            return string.Equals(full, wanted, root.PathComparison)
+                   || full.StartsWith(wanted + "/", root.PathComparison);
         }
 
         return PathPattern.Matches(text.TrimEnd('/'), relative);

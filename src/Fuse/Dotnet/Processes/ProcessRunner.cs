@@ -89,13 +89,13 @@ internal sealed class ProcessRunner : IProcessRunner
         // global.json of the directory it runs in, which can name another SDK, for example in another worktree.
         foreach (var variable in MsBuildLocatorVariables)
             psi.Environment.Remove(variable);
-        if (launchOptions?.ScrubNodeVariables == true)
-            ScrubVariables(psi.Environment, NodeScrubVariables);
         if (launchOptions?.EnvironmentOverrides is { } overrides)
         {
             foreach (var (key, value) in overrides)
                 psi.Environment[key] = value;
         }
+        if (launchOptions?.ScrubNodeVariables == true)
+            ScrubVariables(psi.Environment, NodeScrubVariables);
 
         var maxBytes = launchOptions?.MaxCapturedOutputBytes is > 0
             ? launchOptions.MaxCapturedOutputBytes.Value

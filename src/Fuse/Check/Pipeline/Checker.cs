@@ -268,18 +268,23 @@ internal sealed class Checker
         // Past the bound the kept answer costs more hashing than it saves; the check runs as usual. A check answered
         // to a registered session keys only by its kept files and their dependency closure, so an edit in an
         // unrelated sibling project does not stale the answer a swarm of sessions on one tree keeps re-asking for.
-        List<RepoPath> keptFiles = sessionKeep is not null
+        List<RepoPath> changedForLimit = sessionKeep is not null
             ? KeptFilesFor(generation, sessionKeep, additionalFiles)
-            : [.. generation.Changed.Concat(additionalFiles).Concat(AnalyzerConfigFilesOf(generation)).Distinct()];
+            : [.. generation.Changed.Concat(additionalFiles).Distinct()];
         // A changed frontend file is in neither Changed nor the analyzer configs, so the kept key hashes it
         // explicitly: editing it must stale a kept answer that carries its frontend errors.
         if (scopedFrontendFiles.Count > 0)
-            keptFiles = [.. keptFiles.Concat(scopedFrontendFiles).Distinct()];
+            changedForLimit = [.. changedForLimit.Concat(scopedFrontendFiles).Distinct()];
         string? keptKey = null;
-        if (keptFiles.Count > KeptCheck.MaxChangedFiles)
-            _workspace.Log($"check: kept answer skipped, {keptFiles.Count} changed file(s) past {KeptCheck.MaxChangedFiles}");
+        if (changedForLimit.Count > KeptCheck.MaxChangedFiles)
+            _workspace.Log($"check: kept answer skipped, {changedForLimit.Count} changed file(s) past {KeptCheck.MaxChangedFiles}");
         else if (fresh)
+        {
+            List<RepoPath> keptFiles = sessionKeep is not null
+                ? changedForLimit
+                : [.. changedForLimit.Concat(AnalyzerConfigFilesOf(generation)).Distinct()];
             keptKey = KeptKeyFor(scope, session, analyzers, options, maxReported, generation, keptFiles);
+        }
         if (keptKey is not null && _kept.TryGet(keptKey, out var kept))
         {
             _workspace.Log("check: kept answer");
@@ -658,15 +663,18 @@ internal sealed class Checker
             if (!closure.Contains(project.Path))
                 continue;
             foreach (var config in project.AnalyzerConfigFiles)
-                files.Add(config);
+            {
+                if (!PathRules.IsBuildOutputPath(config))
+                    files.Add(config);
+            }
         }
 
         return [.. files];
     }
 
-    /// <summary>Every analyzer config file named by any project in <paramref name="generation"/>, in path order.</summary>
+    /// <summary>Every non-generated analyzer config file named by any project in <paramref name="generation"/>, in path order.</summary>
     internal static IEnumerable<RepoPath> AnalyzerConfigFilesOf(Generation generation) =>
-        generation.Graph.Projects.SelectMany(p => p.AnalyzerConfigFiles).Distinct();
+        generation.Graph.Projects.SelectMany(p => p.AnalyzerConfigFiles).Where(config => !PathRules.IsBuildOutputPath(config)).Distinct();
 
     private string? KeptKeyFor(CheckScope scope, string? session, AnalyzerRun analyzers, CheckOptions options, int maxReported, Generation generation, IReadOnlyList<RepoPath> keptFiles)
     {

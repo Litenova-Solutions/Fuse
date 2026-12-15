@@ -5,18 +5,6 @@ using Microsoft.CodeAnalysis;
 namespace Fuse.Refactor.Planning;
 
 /// <summary>
-/// The projects a refactoring binds from source: the generation the plan was computed against, the source
-/// view with summary substitution removed for the scope, and the scope itself.
-/// </summary>
-/// <param name="Generation">The pinned generation whose graph and views the plan was computed against.</param>
-/// <param name="SourceSolution">The source view with summary references restored for every scoped project, so Roslyn binds from source.</param>
-/// <param name="ScopeProjectIds">The owning and dependent projects the plan touches, as the source view holds them.</param>
-internal sealed record RefactorScope(
-    Generation Generation,
-    Solution SourceSolution,
-    IReadOnlySet<ProjectId> ScopeProjectIds);
-
-/// <summary>
 /// Loads the projects a refactoring touches and restores their source views: the owners of the seed paths
 /// and their dependents are pinned loaded, then summary substitution is removed for them so the rename,
 /// the reference search, and the fork verification bind from source instead of summary references.

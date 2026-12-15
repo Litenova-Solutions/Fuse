@@ -31,7 +31,7 @@ internal sealed class WatchedPaths : IDisposable
         {
             IncludeSubdirectories = true,
             NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size,
-            InternalBufferSize = 64 * 1024,
+            InternalBufferSize = 256 * 1024,
         };
         _watcher.Changed += (_, e) => Record(e.FullPath, appearedOrVanished: false);
         _watcher.Created += (_, e) => Record(e.FullPath, appearedOrVanished: true);
@@ -53,16 +53,17 @@ internal sealed class WatchedPaths : IDisposable
     /// </param>
     public void Record(string path, bool appearedOrVanished)
     {
-        var entry = _root.PathOf(path);
+        var entry = _root.PathOf(ResolveSymlinks(path));
         if (IsIgnored(entry))
             return;
         if (PathRules.IsSource(path))
             _sources[entry] = 0;
-        else if (PathRules.IsProjectFile(path))
+        else if (PathRules.IsProjectFile(path) || PathRules.IsFrontendProjectFile(path))
             _projectFiles.Enqueue(entry);
         else
         {
-            // Non-sources are verified against HEAD at the next sync, like sources.
+            // Non-sources are verified against HEAD at the next sync, like sources. Frontend sources ride this
+            // set: the tracker verifies them against HEAD and answers with a frontend result, never a C# patch.
             _nonSources[entry] = 0;
             if (appearedOrVanished)
                 _possibleDirectories[entry] = 0; // A folder name can hold a dot, so only the next sync can say what it is.
@@ -108,7 +109,7 @@ internal sealed class WatchedPaths : IDisposable
                 {
                     if (PathRules.IsSource(file.Absolute))
                         sources.Add(file);
-                    else if (PathRules.IsProjectFile(file.Absolute))
+                    else if (PathRules.IsProjectFile(file.Absolute) || PathRules.IsFrontendProjectFile(file.Absolute))
                         projectFiles.Add(file);
                     else
                         _nonSources[file] = 0;
@@ -136,7 +137,9 @@ internal sealed class WatchedPaths : IDisposable
 
     /// <summary>
     ///     True for a path the tracker does not follow: git's own directory and what it holds, or a path under a
-    ///     <c>bin</c>, <c>obj</c>, <c>.git</c> or <c>node_modules</c> folder of the repository.
+    ///     <c>bin</c>, <c>obj</c>, <c>.git</c>, <c>node_modules</c>, <c>.svelte-kit</c>, <c>.next</c> or <c>dist</c>
+    ///     folder of the repository. A SvelteKit generated configuration inside <c>.svelte-kit</c> is read from disk
+    ///     by discovery instead; the watcher stays silent there so generated writes make no noise.
     /// </summary>
     public bool IsIgnored(RepoPath path)
     {
@@ -148,11 +151,44 @@ internal sealed class WatchedPaths : IDisposable
             if (segment.Equals("bin", StringComparison.OrdinalIgnoreCase)
                 || segment.Equals("obj", StringComparison.OrdinalIgnoreCase)
                 || segment.Equals(".git", StringComparison.OrdinalIgnoreCase)
-                || segment.Equals("node_modules", StringComparison.OrdinalIgnoreCase))
+                || segment.Equals("node_modules", StringComparison.OrdinalIgnoreCase)
+                || segment.Equals(".svelte-kit", StringComparison.OrdinalIgnoreCase)
+                || segment.Equals(".next", StringComparison.OrdinalIgnoreCase)
+                || segment.Equals("dist", StringComparison.OrdinalIgnoreCase))
                 return true;
         }
 
         return false;
+    }
+
+    /// <summary>
+    ///     The absolute path <paramref name="path"/> names with every symlinked directory on the way resolved to the
+    ///     folder it points at, so a source reached through a linked folder is the same path git lists for the file
+    ///     itself. A path with no link on it, or one that cannot be probed, keeps its spelling.
+    /// </summary>
+    internal static string ResolveSymlinks(string path)
+    {
+        try
+        {
+            var current = Path.GetPathRoot(path) ?? "";
+            var resolved = current;
+            foreach (var segment in path[current.Length..].Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries))
+            {
+                var candidate = Path.Combine(resolved.Length == 0 ? current : resolved, segment);
+                var target = Directory.Exists(candidate)
+                    ? new DirectoryInfo(candidate).ResolveLinkTarget(returnFinalTarget: true)
+                    : File.Exists(candidate)
+                        ? new FileInfo(candidate).ResolveLinkTarget(returnFinalTarget: true)
+                        : null;
+                resolved = target?.FullName ?? candidate;
+            }
+
+            return resolved.Length == 0 ? path : resolved;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return path;
+        }
     }
 
     /// <summary>The files under <paramref name="directory"/>, at any depth, that the tracker follows.</summary>
@@ -161,7 +197,7 @@ internal sealed class WatchedPaths : IDisposable
         try
         {
             return Directory.EnumerateFiles(directory.Absolute, "*", SearchOption.AllDirectories)
-                .Select(_root.PathOf)
+                .Select(file => _root.PathOf(ResolveSymlinks(file)))
                 .Where(f => !IsIgnored(f))
                 .ToList();
         }

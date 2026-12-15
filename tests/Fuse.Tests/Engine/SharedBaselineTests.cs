@@ -86,7 +86,7 @@ public class SharedBaselineTests
         var worktree = AddWorktree(repo);
         try
         {
-            FixtureRepo.Run(worktree, "dotnet", "restore", FixtureTemplate.SolutionFile, "-nologo", "-v:q");
+            FixtureRepo.Run(worktree, "dotnet", "restore", FixtureTemplate.SolutionFile, "-nologo", "-v:q", "-m:1", "-nr:false");
             var other = RepoRoot.Find(worktree) ?? throw new InvalidOperationException($"no repository at {worktree}");
             repo.Replace("Lib/Calc.cs", "a + b;", "a + mainError;");
             var worktreeCalc = Path.Combine(worktree, "Lib", "Calc.cs");
@@ -257,7 +257,7 @@ public class SharedBaselineTests
 
     private static string AddWorktree(FixtureRepo repo)
     {
-        var parent = Path.Combine(Path.GetTempPath(), "fuse-tests");
+        var parent = FixtureRepo.TestRootDirectory;
         Directory.CreateDirectory(parent);
         var worktree = Path.Combine(parent, "worktree-" + Guid.NewGuid().ToString("N")[..8]);
         FixtureRepo.Run(repo.Root.Path, "git", "worktree", "add", "--detach", worktree, "HEAD");

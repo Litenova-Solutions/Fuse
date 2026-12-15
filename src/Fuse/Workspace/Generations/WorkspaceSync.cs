@@ -27,6 +27,12 @@ internal sealed class WorkspaceSync
     private HashSet<RepoPath> _patchedAdditionalFiles = [];
 
     /// <summary>
+    ///     The custom analyzer config files the last sync patched because they differed from HEAD, like
+    ///     <see cref="_patchedAdditionalFiles"/>.
+    /// </summary>
+    private HashSet<RepoPath> _patchedAnalyzerConfigFiles = [];
+
+    /// <summary>
     ///     The result of a sync whose action did not finish, because it was cancelled or failed, or null. The tracker
     ///     has already folded that sync's changes in (a moved HEAD is not reported again), so the next sync acts on this
     ///     result followed by its own (<see cref="SyncResult.Then"/>) instead of losing it.
@@ -91,7 +97,28 @@ internal sealed class WorkspaceSync
                 await ReloadAsync(reevaluate, reevaluate.Trigger, cancellationToken).ConfigureAwait(false);
                 break;
             case SyncResult.Reload reload:
-                await ReloadAsync(reload, reload.Trigger, cancellationToken).ConfigureAwait(false);
+                // The tracker already reseeded from git and hands back only the incremental diff, so the loaded
+                // projects stay open and just the diff is patched into both views, instead of closing every
+                // project and reopening it. With nothing open the patch applies nothing and the next load reads
+                // the working tree, exactly as a patch does.
+                _log($"incremental patch: Reload trigger={reload.Trigger} ({reload.Paths.Count} path(s))");
+                await PatchAsync(new SyncResult.Patch(reload.Paths, []), cancellationToken).ConfigureAwait(false);
+                _unfinished = null;
+                break;
+            case SyncResult.ConfigReload configReload:
+                // Only analyzer configuration files changed: patch them (and any sources in the result) into both
+                // views, without evaluating the projects again.
+                _log($"config reload: {configReload.Trigger}");
+                await PatchAsync(new SyncResult.Patch(configReload.Paths, []), cancellationToken).ConfigureAwait(false);
+                _unfinished = null;
+                break;
+            case SyncResult.FrontendReevaluate frontendReevaluate:
+                // Only frontend manifests or configs changed: patch any C# sources in the result without closing
+                // Roslyn projects, and leave Roslyn compilations warm while frontend shards re-discover on demand.
+                _log($"frontend reevaluate: {frontendReevaluate.Trigger} ({frontendReevaluate.FrontendPaths.Count} frontend file(s))");
+                if (frontendReevaluate.Paths.Count > 0)
+                    await PatchAsync(new SyncResult.Patch(frontendReevaluate.Paths, []), cancellationToken).ConfigureAwait(false);
+                _unfinished = null;
                 break;
             case SyncResult.Patch patch:
                 await PatchAsync(patch, cancellationToken).ConfigureAwait(false);
@@ -134,8 +161,10 @@ internal sealed class WorkspaceSync
         _views.RebuildAsync(cancellationToken);
 
     /// <summary>
-    ///     Acts on <see cref="SyncResult.Reevaluate"/> and <see cref="SyncResult.Reload"/>, which differ only in whether
-    ///     the projects are evaluated before every project is closed.
+    ///     Acts on <see cref="SyncResult.Reevaluate"/>: the projects are evaluated again and every project is closed,
+    ///     then the ones that were loaded reopen. A <see cref="SyncResult.Reload"/> needs none of that, because project
+    ///     configuration held and the tracker hands back only the incremental diff, which <see cref="PatchAsync"/>
+    ///     applies to the still-open projects.
     /// </summary>
     /// <remarks>
     ///     The result is finished once every project is closed and both views are empty: from then on the graph, the
@@ -154,7 +183,12 @@ internal sealed class WorkspaceSync
             await _projects.ResetAsync(cancellationToken).ConfigureAwait(false);
         // The loader reads the additional files from disk when it opens their projects, but the baseline
         // holds their HEAD content only when a rebuild applies them, so they are touched like the sources.
-        _views.Touch(ChangedAdditionalFiles());
+        var additional = ChangedAdditionalFiles().ToHashSet();
+        var analyzerConfigs = ChangedAnalyzerConfigFiles().ToHashSet();
+        _views.Touch(additional);
+        _views.Touch(analyzerConfigs);
+        _patchedAdditionalFiles = additional;
+        _patchedAnalyzerConfigFiles = analyzerConfigs;
         _views.Clear();
         _unfinished = null;
         // Reopen the projects that were loaded, so the next check does not pay for a cold load it did not ask for.
@@ -187,11 +221,46 @@ internal sealed class WorkspaceSync
         var additional = ChangedAdditionalFiles().ToHashSet();
         paths.UnionWith(additional);
         paths.UnionWith(_patchedAdditionalFiles);
+        // A custom AnalyzerConfig document is patched the same way, so its edited options reach the
+        // analyzers in the current view and its HEAD options stay in the baseline.
+        var analyzerConfigs = ChangedAnalyzerConfigFiles().ToHashSet();
+        paths.UnionWith(analyzerConfigs);
+        paths.UnionWith(_patchedAnalyzerConfigFiles);
         await _views.PatchAsync(paths, cancellationToken).ConfigureAwait(false);
         _patchedAdditionalFiles = additional;
+        _patchedAnalyzerConfigFiles = analyzerConfigs;
     }
 
     /// <summary>The additional files that differ from HEAD, in no particular order.</summary>
     private IReadOnlyList<RepoPath> ChangedAdditionalFiles() =>
         [.. _tracker.NonSources.Where(_projects.Graph.IsAdditionalFile)];
+
+    /// <summary>The custom analyzer config files in the views or named by the graph that differ from HEAD, in no particular order.</summary>
+    private IReadOnlyList<RepoPath> ChangedAnalyzerConfigFiles() =>
+        [.. _views.AnalyzerConfigFiles()
+            .Concat(_projects.Graph.Projects.SelectMany(p => p.AnalyzerConfigFiles))
+            .Distinct()
+            .Where(AnalyzerConfigDiffersFromHead)];
+
+    private bool AnalyzerConfigDiffersFromHead(RepoPath path)
+    {
+        if (PathRules.IsBuildOutputPath(path))
+            return false;
+        if (_tracker.NonSources.Contains(path))
+            return true;
+        var head = _tracker.ReadHead(path);
+        var exists = File.Exists(path.Absolute);
+        if (!exists)
+            return head is not null;
+        if (head is null)
+            return true;
+        try
+        {
+            return !Fuse.Paths.SharedRead.AllBytes(path.Absolute).AsSpan().SequenceEqual(head);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
 }

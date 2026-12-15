@@ -69,6 +69,7 @@ internal static class LastTestResults
     /// </summary>
     internal static void Write(RepoRoot root, IEnumerable<(string Project, string Name, TestRunSummary Outcome)> runs)
     {
+        string? temp = null;
         try
         {
             var ordered = runs.ToList();
@@ -98,7 +99,7 @@ internal static class LastTestResults
 
             Directory.CreateDirectory(root.StateDirectory);
             var path = Path.Combine(root.StateDirectory, FileName);
-            var temp = path + ".fuse-tmp";
+            temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             File.WriteAllText(temp, new JsonObject { ["version"] = Version, ["projects"] = projects }.ToJsonString());
             File.Move(temp, path, overwrite: true);
         }
@@ -106,7 +107,8 @@ internal static class LastTestResults
         {
             try
             {
-                File.Delete(Path.Combine(root.StateDirectory, FileName + ".fuse-tmp"));
+                if (temp is not null)
+                    File.Delete(temp);
             }
             catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
             {
@@ -131,6 +133,7 @@ internal static class LastTestResults
     /// <param name="problems">The builds and runs that ended without results, as answered.</param>
     internal static void WriteRun(RepoRoot root, string treeHash, string fullHash, string assetsHash, string planKey, DateTime finishedUtc, double seconds, string summary, TestRunSummary aggregate, IReadOnlyList<(string Project, string Name, TestRunSummary Outcome)> runs, IReadOnlyList<OperationResult> problems)
     {
+        string? temp = null;
         try
         {
             var flattened = new List<(int Run, TestRecord Record)>();
@@ -200,7 +203,7 @@ internal static class LastTestResults
 
             Directory.CreateDirectory(root.StateDirectory);
             var path = Path.Combine(root.StateDirectory, RunFileName);
-            var temp = path + ".fuse-tmp";
+            temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             File.WriteAllText(temp, record.ToJsonString());
             File.Move(temp, path, overwrite: true);
         }
@@ -208,7 +211,8 @@ internal static class LastTestResults
         {
             try
             {
-                File.Delete(Path.Combine(root.StateDirectory, RunFileName + ".fuse-tmp"));
+                if (temp is not null)
+                    File.Delete(temp);
             }
             catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
             {

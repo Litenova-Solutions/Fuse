@@ -12,6 +12,10 @@ namespace Fuse.Protocol.Analysis;
 /// <param name="Bisect">Optional delta-bisect outcome separating the maximal green subset from failing candidates.</param>
 /// <param name="TestOutput">Optional shadow test run summary when <c>--test</c> ran on a clean combined fork.</param>
 /// <param name="TestsPassed">True when combined shadow tests passed, false when they failed, or null when not run.</param>
+/// <param name="OmittedTestProjects">How many affected test projects a shadow test run did not reach; zero when every affected project was reached, as chunked runs reach them all.</param>
+/// <param name="UnpreparedTestProjects">How many affected test projects no shadow run could be prepared for.</param>
+/// <param name="SubsetLabel">The label of a landed subset, <c>greedy-green</c> when a bisect green subset is what a caller lands, or null when no subset is landed.</param>
+/// <param name="UnclassifiedCandidates">The candidates a bisect left unclassified when its evaluation budget ran out, or null when none were left.</param>
 internal sealed record JudgeReport(
     string Mode,
     bool Clean,
@@ -21,7 +25,11 @@ internal sealed record JudgeReport(
     string[]? Conflicts = null,
     JudgeBisectReport? Bisect = null,
     string? TestOutput = null,
-    bool? TestsPassed = null)
+    bool? TestsPassed = null,
+    int OmittedTestProjects = 0,
+    int UnpreparedTestProjects = 0,
+    string? SubsetLabel = null,
+    string[]? UnclassifiedCandidates = null)
 {
     /// <summary>Ranked per-candidate evaluation results. Empty when none were evaluated.</summary>
     public CandidateVerdict[] Verdicts { get; init; } = Verdicts ?? [];

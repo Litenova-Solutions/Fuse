@@ -15,6 +15,15 @@ internal sealed class ProcessRunner : IProcessRunner
     /// <summary>The variables MSBuild Locator sets to point a process at one SDK's MSBuild.</summary>
     internal static readonly string[] MsBuildLocatorVariables = ["MSBUILD_EXE_PATH", "MSBuildExtensionsPath", "MSBuildSDKsPath"];
 
+    /// <summary>Node.js environment variables scrubbed when <see cref="ProcessLaunchOptions.ScrubNodeVariables"/> is set.</summary>
+    internal static readonly string[] NodeScrubVariables = ["NODE_OPTIONS", "NODE_PATH"];
+
+    /// <summary>Default cap on captured child stdout and stderr, in UTF-8 bytes: 16 MB.</summary>
+    internal const int DefaultMaxCapturedOutputBytes = 16 * 1024 * 1024;
+
+    /// <summary>Truncation marker appended once when child output exceeds the capture limit.</summary>
+    internal const string TruncationMarker = "[output truncated after capture limit]";
+
     /// <summary>How long a run waits for a process tree it killed on inactivity to exit before answering without it.</summary>
     private static readonly TimeSpan KillGrace = TimeSpan.FromSeconds(10);
 
@@ -80,18 +89,23 @@ internal sealed class ProcessRunner : IProcessRunner
         // global.json of the directory it runs in, which can name another SDK, for example in another worktree.
         foreach (var variable in MsBuildLocatorVariables)
             psi.Environment.Remove(variable);
+        if (launchOptions?.ScrubNodeVariables == true)
+            ScrubVariables(psi.Environment, NodeScrubVariables);
         if (launchOptions?.EnvironmentOverrides is { } overrides)
         {
             foreach (var (key, value) in overrides)
                 psi.Environment[key] = value;
         }
 
-        var output = new StringBuilder();
+        var maxBytes = launchOptions?.MaxCapturedOutputBytes is > 0
+            ? launchOptions.MaxCapturedOutputBytes.Value
+            : DefaultMaxCapturedOutputBytes;
+        var capture = new OutputCapture(maxBytes);
         // When the last output line arrived, in Environment.TickCount64 milliseconds; every line renews the timeout.
         var lastOutput = Environment.TickCount64;
         using var process = new Process { StartInfo = psi };
-        process.OutputDataReceived += (_, e) => Append(output, e.Data, ref lastOutput);
-        process.ErrorDataReceived += (_, e) => Append(output, e.Data, ref lastOutput);
+        process.OutputDataReceived += (_, e) => Append(capture, e.Data, ref lastOutput);
+        process.ErrorDataReceived += (_, e) => Append(capture, e.Data, ref lastOutput);
         IDisposable? containment = null;
         try
         {
@@ -172,8 +186,7 @@ internal sealed class ProcessRunner : IProcessRunner
             }
 
             // WaitForExitAsync returns after the output streams reach end of file, so the buffer is complete.
-            lock (output)
-                return new ProcessResult(process.HasExited ? process.ExitCode : -1, output.ToString()) { TimedOut = timedOut };
+            return new ProcessResult(process.HasExited ? process.ExitCode : -1, capture.Snapshot()) { TimedOut = timedOut };
         }
         finally
         {
@@ -208,12 +221,86 @@ internal sealed class ProcessRunner : IProcessRunner
         }
     }
 
-    private static void Append(StringBuilder output, string? line, ref long lastOutput)
+    private static void ScrubVariables(IDictionary<string, string?> environment, string[] names)
+    {
+        var keys = environment.Keys.ToList();
+        foreach (var key in keys)
+        {
+            foreach (var name in names)
+            {
+                if (key.Equals(name, StringComparison.OrdinalIgnoreCase))
+                {
+                    environment.Remove(key);
+                    break;
+                }
+            }
+        }
+    }
+
+    private static void Append(OutputCapture capture, string? line, ref long lastOutput)
     {
         if (line is null)
             return;
         Volatile.Write(ref lastOutput, Environment.TickCount64);
-        lock (output)
-            output.Append(line).Append('\n');
+        capture.AppendLine(line);
+    }
+
+    private sealed class OutputCapture(int maxBytes)
+    {
+        private readonly Lock _gate = new();
+        private readonly StringBuilder _buffer = new();
+        private int _bytes;
+        private bool _truncated;
+
+        public void AppendLine(string line)
+        {
+            lock (_gate)
+            {
+                if (_truncated)
+                    return;
+                var lineBytes = Encoding.UTF8.GetByteCount(line) + 1;
+                if (_bytes + lineBytes > maxBytes)
+                {
+                    var remaining = maxBytes - _bytes;
+                    if (remaining > 0 && line.Length > 0)
+                    {
+                        var take = PrefixLengthWithinBytes(line, remaining);
+                        if (take > 0)
+                            _buffer.Append(line, 0, take).Append('\n');
+                    }
+
+                    _buffer.Append(TruncationMarker).Append('\n');
+                    _bytes = maxBytes;
+                    _truncated = true;
+                    return;
+                }
+
+                _buffer.Append(line).Append('\n');
+                _bytes += lineBytes;
+            }
+        }
+
+        public string Snapshot()
+        {
+            lock (_gate)
+                return _buffer.ToString();
+        }
+
+        private static int PrefixLengthWithinBytes(string text, int maxByteCount)
+        {
+            var bytes = 0;
+            var i = 0;
+            while (i < text.Length)
+            {
+                var step = char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]) ? 2 : 1;
+                var charBytes = Encoding.UTF8.GetByteCount(text.AsSpan(i, step));
+                if (bytes + charBytes > maxByteCount)
+                    break;
+                bytes += charBytes;
+                i += step;
+            }
+
+            return i;
+        }
     }
 }

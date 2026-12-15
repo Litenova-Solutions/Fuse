@@ -8,6 +8,8 @@ using Fuse.Check.Model;
 using Fuse.Check.Sessions;
 using Fuse.Failures;
 using Fuse.Graph;
+using Fuse.Identity;
+using Fuse.Languages;
 using Fuse.Paths;
 using Fuse.Telemetry;
 using Fuse.Workspace.Generations;
@@ -20,8 +22,8 @@ namespace Fuse.Check.Pipeline;
 ///     Reports the errors the working tree has that HEAD does not, in the targets and in every file a declaration change
 ///     can reach, including files in dependent projects. It composes the steps below in order and records each as a
 ///     <see cref="Phase"/>. It is safe to call concurrently: each call pins a <see cref="Generation"/> and holds a
-///     <see cref="CheckContext"/> of its own, and the engine still calls it one request at a time behind its request
-///     lock in this wave.
+///     <see cref="CheckContext"/> of its own, and the engine calls it from its scheduler reader pool, so several
+///     checks run at once.
 /// </summary>
 /// <remarks>
 ///     The check grows only as far as the change requires:
@@ -75,6 +77,7 @@ internal sealed class Checker
     private readonly SpanChecker _spanChecker;
     private readonly KeptCheck _kept = new();
     private readonly Func<int> _innerParallelism;
+    private readonly IFrontendBackend? _frontend;
 
     /// <summary>Drops every kept answer, for the memory budget's shed order; a later check binds again.</summary>
     public void ClearKeptAnswers() => _kept.Clear();
@@ -88,18 +91,23 @@ internal sealed class Checker
     /// <param name="workspace">The repository's projects and views.</param>
     /// <param name="sessions">Which sessions wrote each changed file; a check answered to a session reads it.</param>
     /// <param name="innerParallelism">Optional adaptive degree-of-parallelism provider; defaults to <see cref="Environment.ProcessorCount"/>.</param>
-    public Checker(RepoWorkspace workspace, SessionEdits sessions, Func<int>? innerParallelism = null)
+    /// <param name="frontend">Optional frontend backend checking the frontend files a scope covers, or null to check C# only. A repository without frontend roots never calls it.</param>
+    public Checker(RepoWorkspace workspace, SessionEdits sessions, Func<int>? innerParallelism = null, IFrontendBackend? frontend = null)
     {
+        _frontend = frontend;
         _workspace = workspace;
         _innerParallelism = innerParallelism ?? (() => Environment.ProcessorCount);
         _targets = new TargetResolver(workspace);
-        _introduced = new IntroducedErrors(workspace, _innerParallelism);
-        _reach = new ChangeReach(workspace);
-        _candidates = new CandidateBinding(workspace, _introduced);
+        // One selector plans a project's analyzers for the span check and (through the collector) the file check,
+        // so a plan probed on one path is not probed again on the other.
+        var analyzers = new AnalyzerSelector(() => workspace.ConfigurationGeneration, workspace.Log);
+        _introduced = new IntroducedErrors(workspace, _innerParallelism, analyzers);
+        _reach = new ChangeReach(workspace, _innerParallelism);
+        _candidates = new CandidateBinding(workspace, _introduced, _innerParallelism);
         _sessions = sessions;
         _attribution = new SessionAttribution(workspace, _introduced, sessions, _innerParallelism);
         _generated = new GeneratedSource(workspace.Root);
-        _spanChecker = new SpanChecker(workspace.Root, () => workspace.ConfigurationGeneration, workspace.Log);
+        _spanChecker = new SpanChecker(workspace.Root, analyzers);
     }
 
     /// <param name="scope">The files to check, or every change since HEAD.</param>
@@ -153,12 +161,6 @@ internal sealed class Checker
                 // The writer published a generation that holds the reached project this pin lacked. The next
                 // attempt pins it and answers from it alone.
             }
-            finally
-            {
-                // The check ends here: what it built over HEAD goes, and a later check reads HEAD's errors from
-                // the store the finished results were written to.
-                _introduced.ReleaseBaseline();
-            }
         }
     }
 
@@ -166,6 +168,20 @@ internal sealed class Checker
     {
         var context = new CheckContext(analyzers, reuse: scope is CheckScope.AllChanges);
         _introduced.BeginContext(context);
+        try
+        {
+            return await CheckOnceWithContextAsync(scope, session, analyzers, phases, options, maxReported, pinned, context, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            // The check ends here: release this context's baseline pins so a later check reads HEAD's errors
+            // from the store once no other concurrent check still pins that baseline generation.
+            _introduced.ReleaseBaseline(context);
+        }
+    }
+
+    private async Task<CheckResult> CheckOnceWithContextAsync(CheckScope scope, string? session, AnalyzerRun analyzers, PhaseTimes phases, CheckOptions options, int maxReported, Generation? pinned, CheckContext context, CancellationToken cancellationToken)
+    {
         var syncing = phases.Start();
         IReadOnlyList<RepoPath> known = scope is CheckScope.NamedPaths scoped ? ScopeExpansion.RecentlyWritten(_workspace.Root, scoped.Named) : TargetResolver.NamedPaths(scope);
         // The caller may hand the generation it just synced for this request (pinned), and the check then answers
@@ -182,13 +198,33 @@ internal sealed class Checker
         // changed files under its registration's patterns and the files the writers record credits it with. The
         // reach of declaration changes in those files into the rest of the repository stays whole, so a break the
         // session caused elsewhere is still reported. With none of its own files changed, the answer is clean.
+        // The frontend files this scope covers: every changed frontend source for a check of every change, the
+        // named frontend files for a file scope. Empty without a frontend backend or frontend roots, so a .NET
+        // repository's check runs exactly as it did before frontend checking existed.
+        var frontendFiles = FrontendFilesOf(scope, generation);
         HashSet<RepoPath>? sessionKeep = null;
         if (scope is CheckScope.AllChanges && session is not null && _sessions.RegistrationFor(session) is { } registration)
         {
             sessionKeep = SessionKeep(generation, session, registration);
+            foreach (var file in frontendFiles)
+            {
+                if (registration.Patterns.Any(pattern => PathPattern.Matches(pattern, file.Relative)))
+                    sessionKeep.Add(file);
+            }
+
+            foreach (var (path, writers) in _sessions.WritersOf(frontendFiles))
+            {
+                if (writers.Any(writer => _sessions.IsOwnEdit(writer, session)))
+                    sessionKeep.Add(path);
+            }
+
             if (sessionKeep.Count == 0)
                 return NoTargets with { NonCSharpChanged = generation.NonSourceChanged, NonCSharpSample = [.. generation.NonSourceSample.Select(p => p.Relative)] };
         }
+
+        var scopedFrontendFiles = sessionKeep is null
+            ? frontendFiles
+            : [.. frontendFiles.Where(file => sessionKeep.Contains(file))];
 
         var targets = scope is CheckScope.NamedPaths pathScope
             ? ScopeExpansion.Expand(_workspace, generation, pathScope.Named)
@@ -198,12 +234,15 @@ internal sealed class Checker
         var additionalFiles = ChangedAdditionalFiles(generation);
         var additionalOwners = scope is CheckScope.AllChanges ? ChangedAdditionalOwners(generation, additionalFiles) : [];
         // Named files that are all outside every project, or not C# sources, would check nothing and read as a pass.
-        if (targets.Count == 0 && scope is CheckScope.Files { Paths.Count: > 0 } named)
+        // A named frontend file checks through the frontend backend instead, so it is not refused here.
+        if (targets.Count == 0 && scopedFrontendFiles.Count == 0 && scope is CheckScope.Files { Paths.Count: > 0 } named)
             throw new FuseException(ErrorCode.InvalidPath, ErrorMessages.NothingToCheck([.. named.Paths.Select(p => p.Relative)]));
-        if (targets.Count == 0 && scope is CheckScope.NamedPaths)
+        if (targets.Count == 0 && scopedFrontendFiles.Count == 0 && scope is CheckScope.NamedPaths)
             throw new FuseException(ErrorCode.InvalidPath, ErrorMessages.NothingToCheck([.. scopedPaths]));
-        if (targets.Count == 0 && additionalOwners.Count == 0)
+        if (targets.Count == 0 && additionalOwners.Count == 0 && scopedFrontendFiles.Count == 0)
             return NoTargets with { NonCSharpChanged = generation.NonSourceChanged, NonCSharpSample = [.. generation.NonSourceSample.Select(p => p.Relative)] };
+        if (targets.Count == 0 && additionalOwners.Count == 0)
+            return await FrontendOnlyResultAsync(scopedFrontendFiles, sessionKeep, generation, scopedPaths, maxReported, cancellationToken).ConfigureAwait(false);
 
         // The sync above has folded in every edit, so what the pinned generation holds keys the answer a repeat of
         // this check gets. A check of every change answers from a kept answer only when its views hold the tree on
@@ -226,13 +265,26 @@ internal sealed class Checker
                 _workspace.Log($"check: {unreadable} changed file(s) could not be read from disk, so this answer is not kept");
             }
         }
-        // Past the bound the kept answer costs more hashing than it saves; the check runs as usual.
-        var changedFiles = generation.Changed.Count + additionalFiles.Count;
+        // Past the bound the kept answer costs more hashing than it saves; the check runs as usual. A check answered
+        // to a registered session keys only by its kept files and their dependency closure, so an edit in an
+        // unrelated sibling project does not stale the answer a swarm of sessions on one tree keeps re-asking for.
+        List<RepoPath> changedForLimit = sessionKeep is not null
+            ? KeptFilesFor(generation, sessionKeep, additionalFiles)
+            : [.. generation.Changed.Concat(additionalFiles).Distinct()];
+        // A changed frontend file is in neither Changed nor the analyzer configs, so the kept key hashes it
+        // explicitly: editing it must stale a kept answer that carries its frontend errors.
+        if (scopedFrontendFiles.Count > 0)
+            changedForLimit = [.. changedForLimit.Concat(scopedFrontendFiles).Distinct()];
         string? keptKey = null;
-        if (changedFiles > KeptCheck.MaxChangedFiles)
-            _workspace.Log($"check: kept answer skipped, {changedFiles} changed file(s) past {KeptCheck.MaxChangedFiles}");
+        if (changedForLimit.Count > KeptCheck.MaxChangedFiles)
+            _workspace.Log($"check: kept answer skipped, {changedForLimit.Count} changed file(s) past {KeptCheck.MaxChangedFiles}");
         else if (fresh)
-            keptKey = KeptKeyFor(scope, session, analyzers, options, maxReported, generation);
+        {
+            List<RepoPath> keptFiles = sessionKeep is not null
+                ? changedForLimit
+                : [.. changedForLimit.Concat(AnalyzerConfigFilesOf(generation)).Distinct()];
+            keptKey = KeptKeyFor(scope, session, analyzers, options, maxReported, generation, keptFiles);
+        }
         if (keptKey is not null && _kept.TryGet(keptKey, out var kept))
         {
             _workspace.Log("check: kept answer");
@@ -331,16 +383,14 @@ internal sealed class Checker
             filesChecked = bound.FilesChecked;
             wholeProjects = bound.CheckedWholeProjects;
             if (wholeProjects)
-            {
-                if (reach is Reach.Broad broad)
-                    wholeCauses.AddRange(BroadCauses(broad, reached));
-                else
-                    wholeCauses.AddRange(bound.WholeProjectCauses);
-            }
+                wholeCauses.AddRange(bound.WholeProjectCauses);
         }
 
         var root = _workspace.Root;
         var graph = generation.Graph;
+        var (frontendErrors, frontendChecked, frontendAdvisory) = await FrontendErrorsAsync(scopedFrontendFiles, generation, cancellationToken).ConfigureAwait(false);
+        errors.AddRange(frontendErrors);
+        filesChecked += frontendChecked;
         var ordered = errors.Distinct()
             .OrderBy(d => d.Path, StringComparer.Ordinal).ThenBy(d => d.Line).ThenBy(d => d.Column)
             .ToList();
@@ -376,7 +426,7 @@ internal sealed class Checker
         var reused = context.TakeReused();
         _workspace.Log($"check: binding {compilerMs} ms, analyzers {analyzerMs} ms (summed over files); {targets.Count} target(s) in {targetsMs} ms, {changedTargets.Count} with declaration changes, {filesChecked} file(s) bound{(reused > 0 ? $" ({reused} with errors reused from an earlier check)" : "")}, {timer.ElapsedMilliseconds} ms total{(wholeProjects ? WholeProjectsLog(wholeCauses) : "")}{(leftToOthers > 0 ? $", {leftToOthers} error(s) left to other sessions" : "")}{(notAttributed > 0 ? $", {notAttributed} file(s) not attributed" : "")}{(unfinished > 0 ? $", analyzers unfinished in {unfinished}" : "")}{(leftOut.Count > 0 ? $", left out {string.Join(", ", leftOut)}" : "")}{SessionCounts(generation)}");
         _introduced.LogBaseline(context);
-        var reported = CauseLines.Attach(ordered, reach, root, targets, _sessions.WritersOf(generation.Changed));
+        var reported = CauseLines.Attach(ordered, reach, root, targets, FoldedWriters(generation));
         reported = [.. reported.Take(maxReported == 0 ? MaxReported : maxReported)];
         reported = await _generated.AttachAsync(generation.Current, reported, cancellationToken).ConfigureAwait(false);
         if (options.IncludeRepairBrief && reported.Count > 0)
@@ -400,9 +450,138 @@ internal sealed class Checker
             NonCSharpChanged = generation.NonSourceChanged,
             NonCSharpSample = [.. generation.NonSourceSample.Select(p => p.Relative)],
         };
-        if (keptKey is not null)
+        // An answer taken while the frontend backend named a missing prerequisite proved nothing about the
+        // frontend files, so it is not kept: the next check asks again once the prerequisite is installed.
+        if (keptKey is not null && frontendAdvisory is null)
             _kept.Keep(keptKey, result);
         return result;
+    }
+
+    /// <summary>The frontend files <paramref name="scope"/> covers, or none without a backend or frontend roots.</summary>
+    /// <param name="scope">The files to check, or every change since HEAD.</param>
+    /// <param name="generation">The pinned generation whose changed non-sources hold the changed frontend files.</param>
+    /// <returns>The frontend source files to check through the backend, in path order where the scope orders them.</returns>
+    private List<RepoPath> FrontendFilesOf(CheckScope scope, Generation generation)
+    {
+        if (_frontend is null || generation.Graph.FrontendRoots.Count == 0)
+            return [];
+
+        return scope switch
+        {
+            CheckScope.AllChanges => [.. generation.NonSources.Where(path => PathRules.IsFrontendSource(path.Absolute))],
+            CheckScope.Files files => [.. files.Paths.Where(path => PathRules.IsFrontendSource(path.Absolute) && File.Exists(path.Absolute))],
+            CheckScope.NamedPaths named => NamedFrontendFiles(named.Named),
+            _ => [],
+        };
+    }
+
+    /// <summary>The explicit frontend files the named paths hold; directories and globs stay with the C# scope expansion.</summary>
+    /// <param name="specs">The path specs as named.</param>
+    /// <returns>The named frontend files that exist, in the order named.</returns>
+    private List<RepoPath> NamedFrontendFiles(IReadOnlyList<string> specs)
+    {
+        var files = new List<RepoPath>();
+        foreach (var spec in specs)
+        {
+            if (string.IsNullOrWhiteSpace(spec) || spec.Contains('*') || spec.Contains('?'))
+                continue;
+            RepoPath path;
+            try
+            {
+                path = _workspace.Root.PathOfNamed(spec);
+            }
+            catch (Exception e) when (e is ArgumentException or PathTooLongException or NotSupportedException)
+            {
+                continue;
+            }
+
+            if (PathRules.IsFrontendSource(path.Absolute) && File.Exists(path.Absolute) && !files.Contains(path))
+                files.Add(path);
+        }
+
+        return files;
+    }
+
+    /// <summary>The introduced frontend errors of <paramref name="files"/>: the type check and the lint, merged.</summary>
+    /// <param name="files">The frontend files to check.</param>
+    /// <param name="generation">The pinned generation whose graph names the frontend roots.</param>
+    /// <param name="cancellationToken">Cancels the backend calls.</param>
+    /// <returns>The errors, how many files the backend checked, and its prerequisite advisory when it named one.</returns>
+    private async Task<(List<CompilerError> Errors, int FilesChecked, string? Advisory)> FrontendErrorsAsync(
+        IReadOnlyList<RepoPath> files,
+        Generation generation,
+        CancellationToken cancellationToken)
+    {
+        if (_frontend is null || files.Count == 0)
+            return ([], 0, null);
+
+        var root = _workspace.Root;
+        var check = await _frontend.CheckFilesAsync(root, generation.Graph, files, overlays: null, cancellationToken).ConfigureAwait(false);
+        var lint = await _frontend.LintFilesAsync(root, generation.Graph, files, applyFix: false, cancellationToken).ConfigureAwait(false);
+        foreach (var advisory in new[] { check.PrerequisiteAdvisory, lint.PrerequisiteAdvisory }.OfType<string>().Distinct(StringComparer.Ordinal))
+            _workspace.Log($"check: frontend: {advisory}");
+        foreach (var warning in check.Warnings.Concat(lint.Warnings).Distinct(StringComparer.Ordinal))
+            _workspace.Log($"check: frontend: {warning}");
+
+        var errors = new List<CompilerError>(check.Errors.Count + lint.Errors.Count);
+        errors.AddRange(check.Errors);
+        errors.AddRange(lint.Errors);
+        return (errors, check.FilesChecked + lint.FilesChecked, check.PrerequisiteAdvisory ?? lint.PrerequisiteAdvisory);
+    }
+
+    /// <summary>Answers a check whose scope covers frontend files and no C# target, from the backend alone.</summary>
+    /// <param name="files">The frontend files to check, already scoped to the session when one is registered.</param>
+    /// <param name="sessionKeep">The registered session's kept files, restricting its errors, or null.</param>
+    /// <param name="generation">The pinned generation.</param>
+    /// <param name="scopedPaths">The paths a scoped check was scoped to, carried onto the answer.</param>
+    /// <param name="maxReported">How many errors the answer holds at most; 0 keeps the default cap.</param>
+    /// <param name="cancellationToken">Cancels the backend calls.</param>
+    /// <returns>The frontend-only check result.</returns>
+    private async Task<CheckResult> FrontendOnlyResultAsync(
+        IReadOnlyList<RepoPath> files,
+        HashSet<RepoPath>? sessionKeep,
+        Generation generation,
+        IReadOnlyList<string> scopedPaths,
+        int maxReported,
+        CancellationToken cancellationToken)
+    {
+        var (errors, checkedCount, _) = await FrontendErrorsAsync(files, generation, cancellationToken).ConfigureAwait(false);
+        var ordered = errors.Distinct()
+            .OrderBy(d => d.Path, StringComparer.Ordinal).ThenBy(d => d.Line).ThenBy(d => d.Column)
+            .ToList();
+        if (sessionKeep is not null)
+        {
+            var keep = sessionKeep.Select(path => path.Relative).ToHashSet(StringComparer.Ordinal);
+            ordered = [.. ordered.Where(error => keep.Contains(error.Path))];
+        }
+
+        var root = _workspace.Root;
+        var graph = generation.Graph;
+        var projects = ordered
+            .Select(d => graph.OwnersOf(root.PathOf(d.Path)) is [var owner, ..] ? owner.Name : null)
+            .OfType<string>()
+            .Distinct()
+            .ToArray();
+        var reported = ordered
+            .Take(maxReported == 0 ? MaxReported : maxReported)
+            .Select(error => new IntroducedError(error))
+            .ToList();
+        _workspace.Log($"check: frontend only, {checkedCount} file(s) checked, {ordered.Count} error(s)");
+        return new CheckResult(
+            reported,
+            checkedCount,
+            projects,
+            [],
+            0,
+            false,
+            ordered.Count,
+            ordered.Select(d => d.Path).Distinct(StringComparer.Ordinal).Count(),
+            0)
+        {
+            ScopedPaths = scopedPaths,
+            NonCSharpChanged = generation.NonSourceChanged,
+            NonCSharpSample = [.. generation.NonSourceSample.Select(p => p.Relative)],
+        };
     }
 
     /// <summary>
@@ -446,10 +625,58 @@ internal sealed class Checker
     public void SaveSearchIndex() => _reach.SaveIndex();
 
     /// <summary>
-    ///     The key the kept answer for this check is kept under, from the pinned generation, or null when no answer is
-    ///     kept for it because a changed file cannot be read. The check runs as usual then.
+    ///     The changed files a registered session's kept key hashes: its kept files, every other changed file
+    ///     (sources and additional files) owned by those files' projects, the projects they reference and the
+    ///     projects that reference them transitively, plus the analyzer config files of those projects. An edit
+    ///     outside that closure cannot change the answer.
     /// </summary>
-    private string? KeptKeyFor(CheckScope scope, string? session, AnalyzerRun analyzers, CheckOptions options, int maxReported, Generation generation)
+    internal static List<RepoPath> KeptFilesFor(Generation generation, HashSet<RepoPath> sessionKeep, IReadOnlyList<RepoPath> additionalFiles)
+    {
+        var graph = generation.Graph;
+        var closure = new HashSet<RepoPath>();
+        foreach (var owner in OwnersOf(graph, sessionKeep))
+        {
+            closure.Add(owner.Path);
+            foreach (var referenced in graph.ClosureOf(owner))
+                closure.Add(referenced.Path);
+            foreach (var dependent in graph.DependentsOf(owner))
+                closure.Add(dependent.Path);
+        }
+
+        bool InClosure(RepoPath path) =>
+            sessionKeep.Contains(path) || graph.OwnersOf(path).Any(owner => closure.Contains(owner.Path));
+        var files = new HashSet<RepoPath>();
+        foreach (var path in generation.Changed)
+        {
+            if (InClosure(path))
+                files.Add(path);
+        }
+
+        foreach (var path in additionalFiles)
+        {
+            if (InClosure(path))
+                files.Add(path);
+        }
+
+        foreach (var project in graph.Projects)
+        {
+            if (!closure.Contains(project.Path))
+                continue;
+            foreach (var config in project.AnalyzerConfigFiles)
+            {
+                if (!PathRules.IsBuildOutputPath(config))
+                    files.Add(config);
+            }
+        }
+
+        return [.. files];
+    }
+
+    /// <summary>Every non-generated analyzer config file named by any project in <paramref name="generation"/>, in path order.</summary>
+    internal static IEnumerable<RepoPath> AnalyzerConfigFilesOf(Generation generation) =>
+        generation.Graph.Projects.SelectMany(p => p.AnalyzerConfigFiles).Where(config => !PathRules.IsBuildOutputPath(config)).Distinct();
+
+    private string? KeptKeyFor(CheckScope scope, string? session, AnalyzerRun analyzers, CheckOptions options, int maxReported, Generation generation, IReadOnlyList<RepoPath> keptFiles)
     {
         var scopeKey = scope switch
         {
@@ -472,7 +699,7 @@ internal sealed class Checker
             generation.ConfigurationGeneration,
             generation.BaselineGeneration,
             _sessions.RecordsHash(),
-            generation.Changed.Concat(ChangedAdditionalFiles(generation)).Select(path => (path.Relative, path.Absolute)));
+            keptFiles.Select(path => (path.Relative, path.Absolute)));
     }
 
     private async Task<List<RepoPath>> ChangedTargetsAsync(List<RepoPath> targets, Generation generation, CancellationToken cancellationToken)
@@ -499,11 +726,44 @@ internal sealed class Checker
     }
 
     /// <summary>
+    ///     Which sessions wrote each changed file, with a stopped subagent's edits folded onto its parent session:
+    ///     a stopped subagent writes no more, so its work is its parent's (<see cref="SessionEdits.IsOwnEdit"/>).
+    ///     A subagent still running keeps its own name.
+    /// </summary>
+    private Dictionary<RepoPath, IReadOnlySet<string>> FoldedWriters(Generation generation)
+    {
+        var folded = new Dictionary<RepoPath, IReadOnlySet<string>>();
+        foreach (var (path, writers) in _sessions.WritersOf(generation.Changed))
+        {
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var writer in writers)
+            {
+                var name = SessionId.DisplayNameOf(writer);
+                var slash = name.IndexOf('/');
+                names.Add(slash > 0 && _sessions.IsOwnEdit(writer, name[..slash]) ? name[..slash] : writer);
+            }
+
+            folded[path] = names;
+        }
+
+        return folded;
+    }
+
+    /// <summary>
     ///     The changed files a check of every change answered to <paramref name="session"/> starts from: the changed
     ///     files under <paramref name="registration"/>'s patterns and the changed files the writers record credits the
     ///     session with, by either spelling of its name.
     /// </summary>
-    private HashSet<RepoPath> SessionKeep(Generation generation, string session, RegisteredSession registration)
+    private HashSet<RepoPath> SessionKeep(Generation generation, string session, RegisteredSession registration) =>
+        SessionKeepFiles(generation, session, registration, _sessions);
+
+    /// <summary>
+    ///     The changed files a check of every change answered to <paramref name="session"/> starts from: the changed
+    ///     files under <paramref name="registration"/>'s patterns and the changed files <paramref name="sessions"/>
+    ///     credits the session with, by either spelling of its name. Shared with the router's coalesce key, which
+    ///     scopes by the same files.
+    /// </summary>
+    internal static HashSet<RepoPath> SessionKeepFiles(Generation generation, string session, RegisteredSession registration, SessionEdits sessions)
     {
         var keep = new HashSet<RepoPath>();
         foreach (var path in generation.Changed)
@@ -512,9 +772,9 @@ internal sealed class Checker
                 keep.Add(path);
         }
 
-        foreach (var (path, sessions) in _sessions.WritersOf(generation.Changed))
+        foreach (var (path, writers) in sessions.WritersOf(generation.Changed))
         {
-            if (sessions.Any(writer => _sessions.IsOwnEdit(writer, session)))
+            if (writers.Any(writer => sessions.IsOwnEdit(writer, session)))
                 keep.Add(path);
         }
 
@@ -686,19 +946,6 @@ internal sealed class Checker
             if (_workspace.LoadFailureOf(node) is { } failure)
                 throw new FuseException(ErrorCode.LoadFailed, $"could not load {node.Path.Relative}: {failure}");
         }
-    }
-
-    private static IReadOnlyList<WholeProjectCause> BroadCauses(Reach.Broad broad, IReadOnlyList<ProjectNode> reached)
-    {
-        var pairs = (broad.BroadCauses ?? [])
-            .Select(b => (File: b.File.Relative, Cause: b.Cause is Cause.Removed ? $"removed: {b.Cause.Declaration}" : $"changed: {b.Cause.Declaration}"))
-            .Distinct()
-            .OrderBy(p => p.File, StringComparer.Ordinal)
-            .ThenBy(p => p.Cause, StringComparer.Ordinal)
-            .ToList();
-        var files = pairs.Select(p => p.File).Distinct(StringComparer.Ordinal).ToList();
-        var causes = pairs.Select(p => p.Cause).Distinct(StringComparer.Ordinal).ToList();
-        return [.. reached.OrderBy(n => n.Name, StringComparer.Ordinal).Select(n => new WholeProjectCause(n.Name, files, causes))];
     }
 
     private static string WholeCause(WholeProjectCause cause)

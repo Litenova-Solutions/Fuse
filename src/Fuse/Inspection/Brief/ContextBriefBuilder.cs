@@ -1,6 +1,8 @@
+using System.Buffers;
 using System.Text;
 using System.Text.Json;
 using System.Xml.Linq;
+using Fuse.Contracts.Model;
 using Fuse.Failures;
 using Fuse.Graph;
 using Fuse.Paths;
@@ -12,12 +14,15 @@ namespace Fuse.Inspection.Brief;
 
 /// <summary>
 ///     Builds the deterministic, token-budgeted context pack <c>fuse brief</c> answers with: the files a slice
-///     owns, the projects that own them with their target frameworks and direct references, the referenced surface
-///     outlines of external types ranked by reference frequency, the test fixtures of the owning test projects, and
-///     the active guard boundaries the slice touches. Owned files and project metadata always fit first; referenced
-///     symbols and then test fixtures fill the remaining byte budget in rank order, and any entry that does not fit
-///     is omitted and reported through <see cref="SliceContextBrief.Truncated"/>. The builder reads only the pinned
-///     generation and the loaded solution; it writes nothing.
+///     owns (C# project sources and frontend sources), the projects that own them with their target frameworks and
+///     direct references, the frontend packages the slice intersects, the referenced surface outlines of external
+///     types ranked by reference frequency, the ranked cross-stack contract surface the slice intersects, the test
+///     fixtures of the owning test projects, and the active guard boundaries the slice touches. Owned files and
+///     project metadata always fit first; referenced symbols, then contract surface entries, then test fixtures fill
+///     the remaining byte budget in rank order, and any entry that does not fit is omitted and reported through
+///     <see cref="SliceContextBrief.Truncated"/>. <see cref="SliceContextBrief.UsedBytes"/> is the exact larger of the
+///     text and JSON serializations of the pack, so the budget holds in either form. The builder reads only the
+///     pinned generation and the loaded solution; it writes nothing.
 /// </summary>
 internal static class ContextBriefBuilder
 {
@@ -32,7 +37,9 @@ internal static class ContextBriefBuilder
 
     private const int MaxSymbolMembers = 64;
     private const int MaxFixtureMembers = 24;
-    private const int HeaderAllowanceBytes = 96;
+
+    private static readonly string[] CSharpFilePatterns = ["*.cs", "*.csx"];
+    private static readonly string[] FrontendFilePatterns = ["*.ts", "*.tsx", "*.mts", "*.cts", "*.js", "*.jsx", "*.mjs", "*.cjs", "*.svelte"];
 
     /// <summary>Builds a brief for <paramref name="paths"/> with no active guard patterns.</summary>
     /// <param name="workspace">The warm workspace that loads the owning projects.</param>
@@ -65,10 +72,14 @@ internal static class ContextBriefBuilder
     ///     because the guard store itself lives in the engine layer.
     /// </param>
     /// <param name="cancellationToken">Cancels the build.</param>
+    /// <param name="contracts">
+    ///     The cross-stack contract index for the generation, or null when none was built. When present, the ranked
+    ///     contract surface intersecting the slice joins the pack within the same byte budget.
+    /// </param>
     /// <returns>The context pack for the slice.</returns>
     /// <exception cref="FuseException">
-    ///     The budget is outside its range, a path is empty, invalid, outside the repository, or names no C# file,
-    ///     or no named file is owned by a project.
+    ///     The budget is outside its range, a path is empty, invalid, outside the repository, or names no C# or
+    ///     frontend file, or no named C# file is owned by a project.
     /// </exception>
     public static async Task<SliceContextBrief> BuildAsync(
         RepoWorkspace workspace,
@@ -76,7 +87,8 @@ internal static class ContextBriefBuilder
         IReadOnlyList<string> paths,
         int budgetBytes,
         IReadOnlyList<string>? activeGuardPatterns,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        ContractIndex? contracts = null)
     {
         ArgumentNullException.ThrowIfNull(workspace);
         ArgumentNullException.ThrowIfNull(generation);
@@ -129,64 +141,116 @@ internal static class ContextBriefBuilder
             .Order(StringComparer.Ordinal)
             .ToArray();
 
-        var used = HeaderAllowanceBytes;
-        foreach (var line in BaselineLines(ownedFiles, owners, targetFrameworks, directReferences, allowed, disallowed, guards))
-            used += LineCost(line);
-        var truncated = used > budgetBytes;
+        var data = new RenderData(
+            budgetBytes,
+            [.. ownedFiles.Select(path => path.Relative)],
+            [.. owners.Select(project => project.Name)],
+            targetFrameworks,
+            directReferences,
+            allowed,
+            disallowed,
+            [.. resolved.FrontendRoots.Select(root => root.Relative)],
+            guards,
+            [],
+            [],
+            null);
+        var omitted = false;
 
         var includedSymbols = new List<BriefSymbolEntry>();
         foreach (var symbol in symbols)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var cost = EntryCost(symbol.File, symbol.Symbol, symbol.Project, symbol.Members)
-                       + (includedSymbols.Count == 0 ? LineCost("  referenced symbols:") : 0);
-            if (used + cost <= budgetBytes)
-            {
-                used += cost;
+            var trial = data with { ReferencedSymbols = [.. includedSymbols, symbol] };
+            if (MeasureOf(trial, budgetBytes, omitted).Used <= budgetBytes)
                 includedSymbols.Add(symbol);
-            }
             else
-            {
-                truncated = true;
-            }
+                omitted = true;
         }
+
+        data = data with { ReferencedSymbols = includedSymbols };
+
+        var includedSurface = new List<string>();
+        foreach (var entry in ContractSurfaceOf(contracts, ownedFiles))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var trial = data with { ContractSurface = [.. includedSurface, entry] };
+            if (MeasureOf(trial, budgetBytes, omitted).Used <= budgetBytes)
+                includedSurface.Add(entry);
+            else
+                omitted = true;
+        }
+
+        if (includedSurface.Count > 0)
+            data = data with { ContractSurface = includedSurface };
 
         var includedFixtures = new List<BriefTestFixture>();
         foreach (var fixture in fixtures)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var cost = EntryCost(fixture.File, fixture.TypeName, fixture.Project, fixture.Members)
-                       + (includedFixtures.Count == 0 ? LineCost("  test fixtures:") : 0);
-            if (used + cost <= budgetBytes)
-            {
-                used += cost;
+            var trial = data with { TestFixtures = [.. includedFixtures, fixture] };
+            if (MeasureOf(trial, budgetBytes, omitted).Used <= budgetBytes)
                 includedFixtures.Add(fixture);
+            else
+                omitted = true;
+        }
+
+        data = data with { TestFixtures = includedFixtures };
+        var measured = MeasureOf(data, budgetBytes, omitted);
+
+        // Entries admitted before the first omission were measured without the truncation note the final
+        // rendering carries, which can push the pack past its budget. Drop the lowest-priority entries
+        // until it fits; when the baseline alone exceeds the budget, no entry remains to drop.
+        while (measured.Used > budgetBytes)
+        {
+            if (includedFixtures.Count > 0)
+            {
+                includedFixtures.RemoveAt(includedFixtures.Count - 1);
+                data = data with { TestFixtures = includedFixtures };
+            }
+            else if (includedSurface.Count > 0)
+            {
+                includedSurface.RemoveAt(includedSurface.Count - 1);
+                data = data with { ContractSurface = includedSurface.Count > 0 ? includedSurface : null };
+            }
+            else if (includedSymbols.Count > 0)
+            {
+                includedSymbols.RemoveAt(includedSymbols.Count - 1);
+                data = data with { ReferencedSymbols = includedSymbols };
             }
             else
             {
-                truncated = true;
+                break;
             }
+
+            omitted = true;
+            measured = MeasureOf(data, budgetBytes, omitted);
         }
 
         return new SliceContextBrief(
             budgetBytes,
-            used,
-            truncated,
-            OwnedFiles: [.. ownedFiles.Select(path => path.Relative)],
-            OwningProjects: [.. owners.Select(project => project.Name)],
-            TargetFrameworks: targetFrameworks,
-            ProjectReferences: directReferences,
-            AllowedDependencies: allowed,
-            DisallowedDependencies: disallowed,
-            ActiveGuards: guards,
-            ReferencedSymbols: includedSymbols,
-            TestFixtures: includedFixtures);
+            measured.Used,
+            measured.Truncated,
+            OwnedFiles: data.OwnedFiles,
+            OwningProjects: data.OwningProjects,
+            TargetFrameworks: data.TargetFrameworks,
+            ProjectReferences: data.ProjectReferences,
+            AllowedDependencies: data.AllowedDependencies,
+            DisallowedDependencies: data.DisallowedDependencies,
+            ActiveGuards: data.ActiveGuards,
+            ReferencedSymbols: data.ReferencedSymbols,
+            TestFixtures: data.TestFixtures,
+            ContractSurface: data.ContractSurface,
+            FrontendRoots: data.FrontendRoots);
     }
 
     /// <summary>The owned files a slice scope resolves to, with the projects that own them.</summary>
-    /// <param name="Files">De-duplicated C# files owned by at least one project, sorted by relative path.</param>
+    /// <param name="Files">De-duplicated C# files owned by at least one project and frontend files under a frontend package, sorted by relative path.</param>
     /// <param name="Owners">Those projects, de-duplicated and sorted by project path.</param>
-    private sealed record ResolvedSlice(IReadOnlyList<RepoPath> Files, IReadOnlyList<ProjectNode> Owners);
+    /// <param name="FrontendRoots">Frontend package directories holding at least one owned frontend file, sorted by relative path.</param>
+    private sealed record ResolvedSlice(
+        IReadOnlyList<RepoPath> Files,
+        IReadOnlyList<ProjectNode> Owners,
+        IReadOnlyList<RepoPath> FrontendRoots);
 
     /// <summary>
     ///     Expands files, directories, glob patterns, and <c>.csproj</c> files into the C# files they cover and
@@ -225,7 +289,7 @@ internal static class ContextBriefBuilder
         foreach (var file in union.OrderBy(path => path.Relative, StringComparer.Ordinal))
         {
             var fileOwners = graph.OwnersOf(file);
-            if (fileOwners.Count == 0)
+            if (fileOwners.Count == 0 && !IsFrontendFile(file))
                 continue;
             files.Add(file);
             foreach (var owner in fileOwners)
@@ -239,11 +303,16 @@ internal static class ContextBriefBuilder
         {
             throw new FuseException(
                 ErrorCode.InvalidPath,
-                $"\"{paths[0]}\" named in the brief is not owned by any project in this repository; a brief covers project sources");
+                $"\"{paths[0]}\" named in the brief is not owned by any project in this repository and is not a frontend source; a brief covers project sources and frontend sources");
         }
 
         owners.Sort((left, right) => StringComparer.Ordinal.Compare(left.Path.Relative, right.Path.Relative));
-        return new ResolvedSlice(files, owners);
+        var frontendRoots = graph.FrontendRoots
+            .Where(root => files.Any(file => file.IsUnder(root.RootDirectory)))
+            .Select(root => root.RootDirectory)
+            .OrderBy(root => root.Relative, StringComparer.Ordinal)
+            .ToArray();
+        return new ResolvedSlice(files, owners, frontendRoots);
     }
 
     /// <summary>
@@ -286,17 +355,17 @@ internal static class ContextBriefBuilder
         return path;
     }
 
-    /// <summary>The C# files under the directory <paramref name="spec"/> names, skipping ignore rules and build output.</summary>
+    /// <summary>The C# and frontend files under the directory <paramref name="spec"/> names, skipping ignore rules and build output.</summary>
     private static List<RepoPath> FromDirectory(RepoRoot root, string spec)
     {
         var directory = InsideRepo(root, spec);
         var ignore = FuseIgnore.Read(root);
         var matched = new List<RepoPath>();
-        foreach (var extension in new[] { "*.cs", "*.csx" })
+        foreach (var pattern in CSharpFilePatterns.Concat(FrontendFilePatterns))
         {
-            foreach (var file in Directory.EnumerateFiles(directory.Absolute, extension, SearchOption.AllDirectories))
+            foreach (var file in Directory.EnumerateFiles(directory.Absolute, pattern, SearchOption.AllDirectories))
             {
-                if (PathRules.IsBuildOutput(root.Path, file))
+                if (PathRules.IsBuildOutput(root.Path, file) || IsSkippedFrontendTree(root, file))
                     continue;
                 var path = root.PathOf(file);
                 if (!ignore.Ignores(path))
@@ -308,10 +377,19 @@ internal static class ContextBriefBuilder
         {
             throw new FuseException(
                 ErrorCode.InvalidPath,
-                $"\"{DisplayOf(root, spec)}\" named in the brief matches no C# file in this repository");
+                $"\"{DisplayOf(root, spec)}\" named in the brief matches no C# or frontend file in this repository");
         }
 
         return matched;
+    }
+
+    /// <summary>True for a file under a frontend tree a brief never covers: installed packages or generated SvelteKit types.</summary>
+    private static bool IsSkippedFrontendTree(RepoRoot root, string absolute)
+    {
+        var relative = Path.GetRelativePath(root.Path, absolute);
+        return relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            .Any(segment => segment.Equals("node_modules", StringComparison.OrdinalIgnoreCase)
+                            || segment.Equals(".svelte-kit", StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>The C# files of the evaluated projects that <paramref name="spec"/>'s pattern matches.</summary>
@@ -333,11 +411,40 @@ internal static class ContextBriefBuilder
             .Distinct()
             .OrderBy(path => path.Relative, StringComparer.Ordinal)
             .ToList();
+        var ignore = FuseIgnore.Read(root);
+        var frontendMatched = graph.FrontendRoots
+            .SelectMany(frontend => FrontendFilesUnder(root, frontend, ignore))
+            .Where(path => PathPattern.Matches(pattern, path.Relative))
+            .Distinct()
+            .OrderBy(path => path.Relative, StringComparer.Ordinal)
+            .ToList();
+        matched.AddRange(frontendMatched.Where(path => !matched.Contains(path)));
         if (matched.Count == 0)
         {
             throw new FuseException(
                 ErrorCode.InvalidPath,
-                $"\"{DisplayOf(root, spec)}\" named in the brief matches no C# file in this repository");
+                $"\"{DisplayOf(root, spec)}\" named in the brief matches no C# or frontend file in this repository");
+        }
+
+        return matched;
+    }
+
+    /// <summary>The frontend sources under one package directory, skipping ignored, build-output, and skipped trees.</summary>
+    private static List<RepoPath> FrontendFilesUnder(RepoRoot root, FrontendNode package, FuseIgnore ignore)
+    {
+        var matched = new List<RepoPath>();
+        if (!Directory.Exists(package.RootDirectory.Absolute))
+            return matched;
+        foreach (var pattern in FrontendFilePatterns)
+        {
+            foreach (var file in Directory.EnumerateFiles(package.RootDirectory.Absolute, pattern, SearchOption.AllDirectories))
+            {
+                if (PathRules.IsBuildOutput(root.Path, file) || IsSkippedFrontendTree(root, file))
+                    continue;
+                var path = root.PathOf(file);
+                if (!ignore.Ignores(path))
+                    matched.Add(path);
+            }
         }
 
         return matched;
@@ -365,11 +472,24 @@ internal static class ContextBriefBuilder
             return;
         }
 
+        if (IsFrontendFile(path))
+        {
+            if (!File.Exists(path.Absolute))
+            {
+                throw new FuseException(
+                    ErrorCode.InvalidPath,
+                    $"\"{DisplayOf(root, spec)}\" named in the brief matches no frontend file in this repository");
+            }
+
+            union.Add(path);
+            return;
+        }
+
         if (!IsCSharpFile(path))
         {
             throw new FuseException(
                 ErrorCode.InvalidPath,
-                $"\"{DisplayOf(root, spec)}\" named in the brief is not a C# file; a brief covers C# sources and .csproj projects");
+                $"\"{DisplayOf(root, spec)}\" named in the brief is not a C# or frontend file; a brief covers C# sources, frontend sources, and .csproj projects");
         }
 
         if (!File.Exists(path.Absolute))
@@ -400,6 +520,9 @@ internal static class ContextBriefBuilder
     private static bool IsCSharpFile(RepoPath path) =>
         path.Absolute.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
         || path.Absolute.EndsWith(".csx", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>True for a frontend source file the TypeScript, JavaScript, or Svelte tooling reads.</summary>
+    private static bool IsFrontendFile(RepoPath path) => PathRules.IsFrontendSource(path.Absolute);
 
     /// <summary>Every loaded document by repository path; the first project holding a file wins.</summary>
     private static Dictionary<RepoPath, Document> DocumentsOf(Solution solution, RepoRoot root)
@@ -901,38 +1024,265 @@ internal static class ContextBriefBuilder
         }
     }
 
+    /// <summary>
+    ///     The ranked cross-stack contract surface entries intersecting the owned files, following contract edges
+    ///     from the owned files to the files they reach until no edge adds a file.
+    /// </summary>
+    /// <param name="contracts">The contract index, or null when none was built.</param>
+    /// <param name="ownedFiles">The files the slice owns.</param>
+    private static List<string> ContractSurfaceOf(ContractIndex? contracts, IReadOnlyList<RepoPath> ownedFiles)
+    {
+        if (contracts is null)
+            return [];
+
+        var reached = new HashSet<string>(ownedFiles.Select(file => file.Relative), StringComparer.OrdinalIgnoreCase);
+        var frontier = new HashSet<string>(reached, StringComparer.OrdinalIgnoreCase);
+        while (frontier.Count > 0)
+        {
+            var next = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var edge in contracts.Edges)
+            {
+                if (frontier.Contains(edge.SourcePath) && reached.Add(edge.TargetPath))
+                    next.Add(edge.TargetPath);
+                if (frontier.Contains(edge.TargetPath) && reached.Add(edge.SourcePath))
+                    next.Add(edge.SourcePath);
+            }
+
+            frontier = next;
+        }
+
+        var lines = new List<string>();
+        if (!contracts.IsComplete)
+            lines.Add("contract indexing incomplete: the contract surface may be partial");
+
+        foreach (var edge in contracts.Edges
+                     .Where(edge => reached.Contains(edge.SourcePath) || reached.Contains(edge.TargetPath))
+                     .OrderByDescending(edge => edge.Confidence)
+                     .ThenBy(edge => edge.SourcePath, StringComparer.Ordinal)
+                     .ThenBy(edge => edge.Relation, StringComparer.Ordinal)
+                     .ThenBy(edge => edge.TargetPath, StringComparer.Ordinal))
+        {
+            var confidence = (int)Math.Round(edge.Confidence * 100);
+            lines.Add($"{edge.SourceKind} {edge.SourcePath} {edge.Relation} {edge.TargetKind} {edge.TargetPath} ({edge.Provenance}, confidence {confidence}%)");
+        }
+
+        foreach (var operation in contracts.Operations
+                     .Where(operation => reached.Contains(operation.DocumentPath))
+                     .OrderBy(operation => operation.Method, StringComparer.Ordinal)
+                     .ThenBy(operation => operation.NormalizedRoute, StringComparer.Ordinal)
+                     .ThenBy(operation => operation.DocumentPath, StringComparer.Ordinal))
+        {
+            lines.Add(operation.OperationId is { Length: > 0 } operationId
+                ? $"{operation.Method} {operation.NormalizedRoute} ({operation.DocumentPath}, {operationId})"
+                : $"{operation.Method} {operation.NormalizedRoute} ({operation.DocumentPath})");
+        }
+
+        foreach (var change in contracts.Changes
+                     .Where(change => reached.Contains(change.Key) || reached.Any(file => change.Key.Contains(file, StringComparison.OrdinalIgnoreCase)))
+                     .OrderByDescending(change => change.IsBreaking)
+                     .ThenBy(change => change.Kind, StringComparer.Ordinal)
+                     .ThenBy(change => change.Key, StringComparer.Ordinal))
+        {
+            lines.Add(change.IsBreaking
+                ? $"breaking {change.Kind} {change.Key}: {change.Summary} ({change.Provenance})"
+                : $"{change.Kind} {change.Key}: {change.Summary} ({change.Provenance})");
+        }
+
+        return [.. lines.Distinct(StringComparer.Ordinal)];
+    }
+
+    /// <summary>The exact size of one rendering of the pack: the larger of its text and JSON byte counts, at a fixed point over the used-byte count and truncation flag each rendering carries.</summary>
+    /// <param name="data">The pack lists to measure.</param>
+    /// <param name="budgetBytes">The byte budget the truncated flag answers against.</param>
+    /// <param name="omittedAny">True when an earlier entry was already omitted for the budget.</param>
+    private static (int Used, bool Truncated) MeasureOf(RenderData data, int budgetBytes, bool omittedAny)
+    {
+        var used = 0;
+        var truncated = omittedAny;
+        for (var iteration = 0; iteration < 8; iteration++)
+        {
+            var next = Math.Max(
+                Encoding.UTF8.GetByteCount(TextOf(data, used, truncated)),
+                JsonBytesOf(data, used, truncated));
+            var nextTruncated = omittedAny || next > budgetBytes;
+            if (next == used && nextTruncated == truncated)
+                return (next, nextTruncated);
+            used = next;
+            truncated = nextTruncated;
+        }
+
+        return (used, truncated);
+    }
+
+    /// <summary>
+    ///     The text rendering of the pack, line for line the form the brief renderer prints: the header, the baseline
+    ///     lines, the truncation note, then the referenced symbols, test fixtures, and contract surface sections.
+    /// </summary>
+    /// <param name="data">The pack lists to render.</param>
+    /// <param name="usedBytes">The used-byte count the header carries.</param>
+    /// <param name="truncated">Whether the header and note carry the truncation mark.</param>
+    private static string TextOf(RenderData data, int usedBytes, bool truncated)
+    {
+        var text = new StringBuilder();
+        text.Append(
+            $"fuse: {data.OwnedFiles.Count} owned file(s), {data.OwningProjects.Count} owning project(s), {data.ReferencedSymbols.Count} referenced symbol(s), {data.TestFixtures.Count} test fixture(s) ({usedBytes} of {data.BudgetBytes} bytes{(truncated ? ", truncated" : "")})");
+        foreach (var line in BaselineLines(data))
+            text.Append('\n').Append(line);
+        if (truncated)
+            text.Append("\nlower-priority symbols, contract surface entries, and fixtures were omitted to stay within the budget");
+
+        if (data.ReferencedSymbols.Count > 0)
+        {
+            text.Append("\n  referenced symbols:");
+            foreach (var symbol in data.ReferencedSymbols)
+            {
+                text.Append($"\n  {symbol.Symbol} ({symbol.Project}, {symbol.File})");
+                foreach (var member in symbol.Members)
+                    text.Append($"\n    {member}");
+            }
+        }
+
+        if (data.TestFixtures.Count > 0)
+        {
+            text.Append("\n  test fixtures:");
+            foreach (var fixture in data.TestFixtures)
+            {
+                text.Append($"\n  {fixture.TypeName} ({fixture.Project}, {fixture.File})");
+                foreach (var member in fixture.Members)
+                    text.Append($"\n    {member}");
+            }
+        }
+
+        if (data.ContractSurface is { Count: > 0 })
+        {
+            text.Append("\n  contract surface:");
+            foreach (var entry in data.ContractSurface)
+                text.Append($"\n    {entry}");
+        }
+
+        return text.ToString();
+    }
+
     /// <summary>The baseline lines every brief carries: owned files and project metadata, guards included.</summary>
-    private static IEnumerable<string> BaselineLines(
-        IReadOnlyList<RepoPath> ownedFiles,
-        IReadOnlyList<ProjectNode> owners,
-        IReadOnlyList<string> targetFrameworks,
-        IReadOnlyList<string> directReferences,
-        IReadOnlyList<string> allowed,
-        IReadOnlyList<string> disallowed,
-        string[] guards)
+    /// <param name="data">The pack lists to render.</param>
+    private static IEnumerable<string> BaselineLines(RenderData data)
     {
-        foreach (var file in ownedFiles)
-            yield return "  " + file.Relative;
-        yield return "  owning projects: " + string.Join(", ", owners.Select(project => project.Name));
-        yield return "  target frameworks: " + string.Join(", ", targetFrameworks);
-        yield return "  project references: " + string.Join(", ", directReferences);
-        yield return "  allowed dependencies: " + string.Join(", ", allowed);
-        yield return "  disallowed dependencies: " + string.Join(", ", disallowed);
-        if (guards.Length > 0)
-            yield return "  active guards: " + string.Join(", ", guards);
+        foreach (var file in data.OwnedFiles)
+            yield return "  " + file;
+        if (data.OwningProjects.Count > 0)
+            yield return "  owning projects: " + string.Join(", ", data.OwningProjects);
+        if (data.TargetFrameworks.Count > 0)
+            yield return "  target frameworks: " + string.Join(", ", data.TargetFrameworks);
+        if (data.ProjectReferences.Count > 0)
+            yield return "  project references: " + string.Join(", ", data.ProjectReferences);
+        if (data.AllowedDependencies.Count > 0)
+            yield return "  allowed dependencies: " + string.Join(", ", data.AllowedDependencies);
+        if (data.DisallowedDependencies.Count > 0)
+            yield return "  disallowed dependencies: " + string.Join(", ", data.DisallowedDependencies);
+        if (data.FrontendRoots.Count > 0)
+            yield return "  frontend roots: " + string.Join(", ", data.FrontendRoots);
+        if (data.ActiveGuards.Count > 0)
+            yield return "  active guards: " + string.Join(", ", data.ActiveGuards);
     }
 
-    /// <summary>The byte cost of one rendered entry: its header line and its member lines, each with its newline.</summary>
-    private static int EntryCost(string file, string name, string project, IReadOnlyList<string> members)
+    /// <summary>
+    ///     The byte count of the JSON serialization of the pack, written property by property in the wire order with
+    ///     the default JSON encoder, so the count matches the serialization the client receives byte for byte.
+    /// </summary>
+    /// <param name="data">The pack lists to measure.</param>
+    /// <param name="usedBytes">The used-byte count the report carries.</param>
+    /// <param name="truncated">Whether the report carries the truncation flag.</param>
+    private static int JsonBytesOf(RenderData data, int usedBytes, bool truncated)
     {
-        var cost = LineCost($"  {name} ({project}, {file})");
-        foreach (var member in members)
-            cost += LineCost("    " + member);
-        return cost;
+        var buffer = new ArrayBufferWriter<byte>();
+        using (var json = new Utf8JsonWriter(buffer))
+        {
+            json.WriteStartObject();
+            json.WriteNumber("budgetBytes", data.BudgetBytes);
+            json.WriteNumber("usedBytes", usedBytes);
+            json.WriteBoolean("truncated", truncated);
+            WriteStringArray(json, "ownedFiles", data.OwnedFiles);
+            WriteStringArray(json, "owningProjects", data.OwningProjects);
+            WriteStringArray(json, "projectReferences", data.ProjectReferences);
+            WriteStringArray(json, "activeGuards", data.ActiveGuards);
+            json.WritePropertyName("referencedSymbols");
+            json.WriteStartArray();
+            foreach (var symbol in data.ReferencedSymbols)
+            {
+                json.WriteStartObject();
+                json.WriteString("symbol", symbol.Symbol ?? "");
+                json.WriteString("project", symbol.Project ?? "");
+                json.WriteString("file", symbol.File ?? "");
+                json.WriteNumber("referenceCount", symbol.ReferenceCount);
+                WriteStringArray(json, "members", symbol.Members);
+                json.WriteEndObject();
+            }
+
+            json.WriteEndArray();
+            json.WritePropertyName("testFixtures");
+            json.WriteStartArray();
+            foreach (var fixture in data.TestFixtures)
+            {
+                json.WriteStartObject();
+                json.WriteString("typeName", fixture.TypeName ?? "");
+                json.WriteString("project", fixture.Project ?? "");
+                json.WriteString("file", fixture.File ?? "");
+                WriteStringArray(json, "members", fixture.Members);
+                json.WriteEndObject();
+            }
+
+            json.WriteEndArray();
+            WriteStringArray(json, "targetFrameworks", data.TargetFrameworks);
+            WriteStringArray(json, "allowedDependencies", data.AllowedDependencies);
+            WriteStringArray(json, "disallowedDependencies", data.DisallowedDependencies);
+            if (data.ContractSurface is not null)
+                WriteStringArray(json, "contractSurface", data.ContractSurface);
+            WriteStringArray(json, "frontendRoots", data.FrontendRoots);
+            json.WriteEndObject();
+        }
+
+        return buffer.WrittenCount;
     }
 
-    /// <summary>The byte cost of one rendered line: its UTF-8 bytes plus the newline.</summary>
-    private static int LineCost(string line) => Encoding.UTF8.GetByteCount(line) + 1;
+    /// <summary>Writes one string-array property.</summary>
+    /// <param name="json">The writer to write to.</param>
+    /// <param name="name">The property name.</param>
+    /// <param name="values">The values to write.</param>
+    private static void WriteStringArray(Utf8JsonWriter json, string name, IReadOnlyList<string> values)
+    {
+        json.WritePropertyName(name);
+        json.WriteStartArray();
+        foreach (var value in values)
+            json.WriteStringValue(value ?? "");
+        json.WriteEndArray();
+    }
+
+    /// <summary>The pack lists one rendering measures: every list the text and JSON forms carry, beside the budget.</summary>
+    /// <param name="BudgetBytes">Requested byte budget.</param>
+    /// <param name="OwnedFiles">Repository-relative files the slice owns.</param>
+    /// <param name="OwningProjects">Projects owning the matched C# files.</param>
+    /// <param name="TargetFrameworks">One entry per owning project naming its target frameworks.</param>
+    /// <param name="ProjectReferences">Direct project references available to the owning projects.</param>
+    /// <param name="AllowedDependencies">Projects a worker in this slice may reference.</param>
+    /// <param name="DisallowedDependencies">Projects outside the slice that are neither owners nor allowed dependencies.</param>
+    /// <param name="FrontendRoots">Repository-relative directories of frontend packages intersecting the slice.</param>
+    /// <param name="ActiveGuards">Active frozen guard patterns intersecting the slice.</param>
+    /// <param name="ReferencedSymbols">Compact outlines of external types referenced by the slice.</param>
+    /// <param name="TestFixtures">Public and internal test helpers and base classes in the owning test projects.</param>
+    /// <param name="ContractSurface">Ranked cross-stack contract entries intersecting the slice, or null when the pack names none.</param>
+    private sealed record RenderData(
+        int BudgetBytes,
+        IReadOnlyList<string> OwnedFiles,
+        IReadOnlyList<string> OwningProjects,
+        IReadOnlyList<string> TargetFrameworks,
+        IReadOnlyList<string> ProjectReferences,
+        IReadOnlyList<string> AllowedDependencies,
+        IReadOnlyList<string> DisallowedDependencies,
+        IReadOnlyList<string> FrontendRoots,
+        IReadOnlyList<string> ActiveGuards,
+        List<BriefSymbolEntry> ReferencedSymbols,
+        List<BriefTestFixture> TestFixtures,
+        List<string>? ContractSurface);
 }
 
 

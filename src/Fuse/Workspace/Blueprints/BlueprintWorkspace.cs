@@ -231,7 +231,17 @@ internal sealed class BlueprintWorkspace : IDisposable
             var recorded = false;
             foreach (var variant in variants)
             {
-                if (blueprint.KnownSources.TryGetValue(variant.Identity.ProjectPath, out var sources))
+                // Each variant's known sources are its own: a source excluded for one target framework
+                // must not read as known for another. A blueprint that keyed them by project path alone
+                // still reads, with that key serving every variant of the project.
+                List<string>? sources = null;
+                if (blueprint.KnownSources.TryGetValue(
+                        CompilationBlueprint.VariantKey(variant.Identity.ProjectPath, variant.Identity.TargetFramework),
+                        out var byVariant))
+                    sources = byVariant;
+                else if (blueprint.KnownSources.TryGetValue(variant.Identity.ProjectPath, out var byPathOnly))
+                    sources = byPathOnly;
+                if (sources is not null)
                 {
                     recorded = true;
                     foreach (var relative in sources)

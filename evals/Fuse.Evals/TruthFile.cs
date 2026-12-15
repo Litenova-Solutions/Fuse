@@ -17,10 +17,25 @@ namespace Fuse.Evals;
 internal sealed class TruthFile
 {
     /// <summary>Changed by hand when the file's meaning changes in a way the generator hash does not see.</summary>
-    public const int FormatVersion = 1;
+    public const int FormatVersion = 2;
 
-    /// <summary>The evals source files whose content decides the cases and the truth answers.</summary>
-    public static readonly string[] GeneratorFiles = ["BehaviorMutator.cs", "CompileMutator.cs", "CasePlanner.cs", "TruthRunner.cs", "SolutionInfo.cs", "TruthFile.cs"];
+    /// <summary>
+    ///     The source files whose content decides the cases and the truth answers, as paths from the Fuse root: the
+    ///     evals files that draw the cases and run the truth side, and the product parsers the truth side reads its
+    ///     answers through, so a parser change starts a new truth file instead of merging stale answers.
+    /// </summary>
+    public static readonly string[] GeneratorFiles =
+    [
+        "evals/Fuse.Evals/BehaviorMutator.cs",
+        "evals/Fuse.Evals/CompileMutator.cs",
+        "evals/Fuse.Evals/CasePlanner.cs",
+        "evals/Fuse.Evals/TruthRunner.cs",
+        "evals/Fuse.Evals/SolutionInfo.cs",
+        "evals/Fuse.Evals/TruthFile.cs",
+        "src/Fuse/Dotnet/Build/BuildOutputParser.cs",
+        "src/Fuse/Dotnet/Test/TrxReader.cs",
+        "src/Fuse/Dotnet/Test/TestingPlatformOutput.cs",
+    ];
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
@@ -54,7 +69,8 @@ internal sealed class TruthFile
         foreach (var name in GeneratorFiles)
         {
             // Line endings depend on the checkout, not on the code, so they are left out of the hash.
-            source.Append(name).Append('\n').Append(File.ReadAllText(Path.Combine(fuseRoot, "evals", "Fuse.Evals", name)).Replace("\r", "", StringComparison.Ordinal));
+            var path = Path.Combine(fuseRoot, name.Replace('/', Path.DirectorySeparatorChar));
+            source.Append(name).Append('\n').Append(File.ReadAllText(path).Replace("\r", "", StringComparison.Ordinal));
         }
 
         var generator = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(source.ToString())))[..12];

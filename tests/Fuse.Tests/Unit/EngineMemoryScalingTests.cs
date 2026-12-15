@@ -3,6 +3,7 @@ using Fuse.Client;
 using Fuse.Engine.Routing;
 using Fuse.Engine.Scheduling;
 using Fuse.Telemetry;
+using Fuse.Tests.Fixtures;
 namespace Fuse.Tests.Unit;
 
 /// <summary>
@@ -120,10 +121,10 @@ public class EngineMemoryScalingTests
     }
 
     [Fact]
-    public void ResolveDefaultCeilingBytes_falls_back_to_2_GB_when_physical_ram_is_unknown()
+    public void ResolveDefaultCeilingBytes_falls_back_to_1_GB_when_physical_ram_is_unknown()
     {
-        Assert.Equal(2 * Gb, MemoryBudget.ResolveDefaultCeilingBytes(_ => null, 0));
-        Assert.Equal(2 * Gb, MemoryBudget.ResolveDefaultCeilingBytes(_ => null, -5));
+        Assert.Equal(1 * Gb, MemoryBudget.ResolveDefaultCeilingBytes(_ => null, 0));
+        Assert.Equal(1 * Gb, MemoryBudget.ResolveDefaultCeilingBytes(_ => null, -5));
     }
 
     [Fact]
@@ -147,16 +148,16 @@ public class EngineMemoryScalingTests
             [MemoryBudget.ShedStep.Background, MemoryBudget.ShedStep.KeptAnswersAndCaches, MemoryBudget.ShedStep.SessionViews],
             MachineBudget(load: 880, total: 1000, someAvg10: 0).Assess().Shed);
         Assert.Equal(
-            [MemoryBudget.ShedStep.Background, MemoryBudget.ShedStep.KeptAnswersAndCaches, MemoryBudget.ShedStep.SessionViews],
+            [MemoryBudget.ShedStep.Background, MemoryBudget.ShedStep.KeptAnswersAndCaches, MemoryBudget.ShedStep.SessionViews, MemoryBudget.ShedStep.FrontendWorkers],
             MachineBudget(load: 919, total: 1000, someAvg10: 0).Assess().Shed);
         Assert.Equal(
-            [MemoryBudget.ShedStep.Background, MemoryBudget.ShedStep.KeptAnswersAndCaches, MemoryBudget.ShedStep.SessionViews, MemoryBudget.ShedStep.HeadCompilations],
+            [MemoryBudget.ShedStep.Background, MemoryBudget.ShedStep.KeptAnswersAndCaches, MemoryBudget.ShedStep.SessionViews, MemoryBudget.ShedStep.FrontendWorkers, MemoryBudget.ShedStep.HeadCompilations],
             MachineBudget(load: 920, total: 1000, someAvg10: 0).Assess().Shed);
         Assert.Equal(
-            [MemoryBudget.ShedStep.Background, MemoryBudget.ShedStep.KeptAnswersAndCaches, MemoryBudget.ShedStep.SessionViews, MemoryBudget.ShedStep.HeadCompilations],
+            [MemoryBudget.ShedStep.Background, MemoryBudget.ShedStep.KeptAnswersAndCaches, MemoryBudget.ShedStep.SessionViews, MemoryBudget.ShedStep.FrontendWorkers, MemoryBudget.ShedStep.HeadCompilations],
             MachineBudget(load: 949, total: 1000, someAvg10: 0).Assess().Shed);
         Assert.Equal(
-            [MemoryBudget.ShedStep.Background, MemoryBudget.ShedStep.KeptAnswersAndCaches, MemoryBudget.ShedStep.SessionViews, MemoryBudget.ShedStep.HeadCompilations, MemoryBudget.ShedStep.IdleConeProjects],
+            [MemoryBudget.ShedStep.Background, MemoryBudget.ShedStep.KeptAnswersAndCaches, MemoryBudget.ShedStep.SessionViews, MemoryBudget.ShedStep.FrontendWorkers, MemoryBudget.ShedStep.HeadCompilations, MemoryBudget.ShedStep.IdleConeProjects],
             MachineBudget(load: 950, total: 1000, someAvg10: 0).Assess().Shed);
         Assert.False(MachineBudget(load: 990, total: 1000, someAvg10: 0).Assess().IsPastCeiling);
     }
@@ -172,12 +173,12 @@ public class EngineMemoryScalingTests
             [MemoryBudget.ShedStep.Background],
             MachineBudget(load: 500, total: 1000, someAvg10: 24.9).Assess().Shed);
         Assert.Equal(
-            [MemoryBudget.ShedStep.Background, MemoryBudget.ShedStep.KeptAnswersAndCaches, MemoryBudget.ShedStep.SessionViews],
+            [MemoryBudget.ShedStep.Background, MemoryBudget.ShedStep.KeptAnswersAndCaches, MemoryBudget.ShedStep.SessionViews, MemoryBudget.ShedStep.FrontendWorkers],
             MachineBudget(load: 500, total: 1000, someAvg10: 25.0).Assess().Shed);
 
         var extreme = MachineBudget(load: 500, total: 1000, someAvg10: 100.0).Assess();
         Assert.Equal(
-            [MemoryBudget.ShedStep.Background, MemoryBudget.ShedStep.KeptAnswersAndCaches, MemoryBudget.ShedStep.SessionViews],
+            [MemoryBudget.ShedStep.Background, MemoryBudget.ShedStep.KeptAnswersAndCaches, MemoryBudget.ShedStep.SessionViews, MemoryBudget.ShedStep.FrontendWorkers],
             extreme.Shed);
         Assert.False(extreme.IsPastCeiling);
     }
@@ -200,7 +201,7 @@ public class EngineMemoryScalingTests
             osSnapshot: () => new OsMemorySnapshot(100, 1000, 900),
             memoryPressure: () => new OsMemoryPressure(30.0, 0, 0, 0));
         Assert.Equal(
-            [MemoryBudget.ShedStep.Background, MemoryBudget.ShedStep.KeptAnswersAndCaches, MemoryBudget.ShedStep.SessionViews],
+            [MemoryBudget.ShedStep.Background, MemoryBudget.ShedStep.KeptAnswersAndCaches, MemoryBudget.ShedStep.SessionViews, MemoryBudget.ShedStep.FrontendWorkers],
             byPressure.Assess().Shed);
     }
 
@@ -208,38 +209,46 @@ public class EngineMemoryScalingTests
     public void Ceiling_pressure_still_sheds_in_the_fixed_order_and_refuses_at_the_ceiling()
     {
         var workingSet = 699L;
+        var time = new FakeTimeProvider();
         var budget = new MemoryBudget(
             ceilingBytes: 1000,
             workingSet: () => workingSet,
             memoryLoad: () => 0,
             totalAvailable: () => 0,
+            timeProvider: time,
             memoryPressure: () => OsMemoryPressure.None);
         Assert.Empty(budget.Assess().Shed);
 
+        time.Advance(TimeSpan.FromMilliseconds(251));
         workingSet = 700;
         Assert.Equal([MemoryBudget.ShedStep.Background], budget.Assess().Shed);
 
+        time.Advance(TimeSpan.FromMilliseconds(251));
         workingSet = 800;
         Assert.Equal(
             [MemoryBudget.ShedStep.Background, MemoryBudget.ShedStep.KeptAnswersAndCaches],
             budget.Assess().Shed);
 
+        time.Advance(TimeSpan.FromMilliseconds(251));
         workingSet = 850;
         Assert.Equal(
             [MemoryBudget.ShedStep.Background, MemoryBudget.ShedStep.KeptAnswersAndCaches, MemoryBudget.ShedStep.SessionViews],
             budget.Assess().Shed);
 
+        time.Advance(TimeSpan.FromMilliseconds(251));
         workingSet = 900;
         Assert.Equal(
-            [MemoryBudget.ShedStep.Background, MemoryBudget.ShedStep.KeptAnswersAndCaches, MemoryBudget.ShedStep.SessionViews, MemoryBudget.ShedStep.HeadCompilations],
+            [MemoryBudget.ShedStep.Background, MemoryBudget.ShedStep.KeptAnswersAndCaches, MemoryBudget.ShedStep.SessionViews, MemoryBudget.ShedStep.FrontendWorkers, MemoryBudget.ShedStep.HeadCompilations],
             budget.Assess().Shed);
 
+        time.Advance(TimeSpan.FromMilliseconds(251));
         workingSet = 950;
         Assert.Equal(
-            [MemoryBudget.ShedStep.Background, MemoryBudget.ShedStep.KeptAnswersAndCaches, MemoryBudget.ShedStep.SessionViews, MemoryBudget.ShedStep.HeadCompilations, MemoryBudget.ShedStep.IdleConeProjects],
+            [MemoryBudget.ShedStep.Background, MemoryBudget.ShedStep.KeptAnswersAndCaches, MemoryBudget.ShedStep.SessionViews, MemoryBudget.ShedStep.FrontendWorkers, MemoryBudget.ShedStep.HeadCompilations, MemoryBudget.ShedStep.IdleConeProjects],
             budget.Assess().Shed);
         Assert.False(budget.Assess().IsPastCeiling);
 
+        time.Advance(TimeSpan.FromMilliseconds(251));
         workingSet = 1000;
         Assert.True(budget.Assess().IsPastCeiling);
     }

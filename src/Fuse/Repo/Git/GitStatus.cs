@@ -20,7 +20,7 @@ internal static class GitStatus
         // read from the repository, not from git's spelling of it.
         var result = await ProcessRunner.RunAsync(
             "git",
-            ["-c", "core.quotepath=off", "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames", "--ignored=no"],
+            ["--no-optional-locks", "-c", "core.quotepath=off", "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames", "--ignored=no"],
             root.Path,
             cancellationToken).ConfigureAwait(false);
         if (result.ExitCode != 0)
@@ -49,6 +49,7 @@ internal static class GitStatus
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
         };
+        psi.ArgumentList.Add("--no-optional-locks");
         psi.ArgumentList.Add("check-ignore");
         psi.ArgumentList.Add("--stdin");
         psi.ArgumentList.Add("-z");
@@ -63,7 +64,11 @@ internal static class GitStatus
             return [];
         }
 
+        // Both output streams drain while the input is written: a git that fills its error pipe blocks, and a git
+        // that exits before reading its input breaks the write. The first is waited out; the second fails open, so
+        // a change is counted rather than hidden.
         var reading = process.StandardOutput.ReadToEndAsync(cancellationToken);
+        var errors = process.StandardError.ReadToEndAsync(cancellationToken);
         try
         {
             var input = Encoding.UTF8.GetBytes(string.Join('\0', candidates.Select(p => p.Relative)) + '\0');
@@ -83,9 +88,22 @@ internal static class GitStatus
 
             throw;
         }
+        catch (IOException)
+        {
+            return [];
+        }
 
         if (process.ExitCode is not (0 or 1))
             return [];
+        try
+        {
+            _ = await errors.ConfigureAwait(false);
+        }
+        catch (IOException)
+        {
+            // The error output is not read; a drain that fails loses nothing the answer needs.
+        }
+
         var output = await reading.ConfigureAwait(false);
         var ignored = new HashSet<RepoPath>();
         foreach (var relative in output.Split('\0', StringSplitOptions.RemoveEmptyEntries))

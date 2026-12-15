@@ -29,6 +29,8 @@ Run `fuse init` once. After that, the harness, the program your agent runs in (C
 - **Short output.** A check prints at most 20 errors, and a test run prints at most 10 failures, plus one summary line. When the edit is clean, Fuse prints nothing at all.
 - **Made for subagents.** All agents and git worktrees in a repository share one engine, with a separate working-tree view for each. Builds through Fuse take turns, so parallel builds do not fail on locked files.
 - **Made for judges and workers.** A judge uses `fuse partition` to split files into conflict-free waves and `fuse brief` to hand each worker a token-budgeted context pack, `fuse session guard` to freeze declaration changes under contract paths, and `fuse watch --all --json` to follow every session. Workers register their paths as sessions, repair routine compiler errors with `fuse fix --apply` or `fuse gate --autofix`, and finish with `fuse gate --session <name>`; the orchestrator runs its final check with `FUSE_SESSION=judge`. The judge evaluates patches or worktrees in memory with `fuse judge --combine` (with AST 3-way merge, `--bisect`, and `--test`) or `--race`.
+- **Frontend checks.** TypeScript, JavaScript, Svelte 5 and SvelteKit files are checked against HEAD like C#, with warm ESLint and Vitest workers, frontend outlines and references, and cross-stack contracts linking ASP.NET Core endpoints, committed OpenAPI documents and generated TypeScript clients. A frontend check needs Node.js 20 or later and your installed packages; a repository with no frontend code starts no Node.js process. See [Frontend and contracts](https://fuse.codes/docs/frontend).
+- **Plans and swarms.** `fuse plan` compiles a task into conflict-free slices in dependency waves, claims each slice into a managed worktree slot with its brief, and records the plan in a persistent ledger. `fuse swarm verify` judges a finished wave in memory, and `fuse swarm land` lands the verified subset in preview first, writing your main tree only with `--apply`. See [Planning and landing swarms](https://fuse.codes/docs/planning).
 - **Safe.** If Fuse cannot answer, the hook stays silent and the agent carries on. Fuse never edits your code except when you explicitly run `fuse refactor --apply`, `fuse fix --apply`, or `fuse gate --autofix`. It runs locally and has no telemetry.
 - **No configuration.** `fuse init` is the only setup.
 
@@ -38,7 +40,7 @@ Run `fuse init` once. After that, the harness, the program your agent runs in (C
 - **Memory pressure.** Fuse sheds transient caches as memory runs short. `fuse slim` asks a running engine to release memory without starting one.
 - **A slow first check across projects.** The first edit that affects other projects has to load them. On Jellyfin (40 projects), that took up to 84.8 s. The median signature edit took 133 ms.
 - **Many agents, one engine.** Checks and test plans from several sessions run at the same time on pinned generations, each answered about its own edits. A worker without hooks sets `FUSE_SESSION` to its name; the orchestrator sets `FUSE_SESSION=judge` for its final check after the workers finish. A judge can `fuse watch --all --json` every session and route errors by `causedBy`.
-- **Not a full build.** Fuse checks C# only and picks tests by reading the code, so a few cases still need `fuse build` or `fuse test --all --solution <solution>`. [Limits](https://fuse.codes/docs/limits) lists them.
+- **Not a full build.** Fuse checks C# and frontend sources and picks tests by reading the code, so a few cases still need `fuse build` or `fuse test --all --solution <solution>`. [Limits](https://fuse.codes/docs/limits) lists them.
 
 ## Supported harnesses
 
@@ -61,6 +63,7 @@ Run `fuse init` once. After that, the harness, the program your agent runs in (C
 
 - Install the .NET 10 SDK.
 - Use a git repository with at least one commit.
+- For TypeScript or Svelte code, install Node.js 20 or later and the frontend package dependencies. A .NET-only repository needs neither.
 - Restore your projects. Fuse never runs `dotnet restore` on its own.
 
 ### Install
@@ -82,7 +85,7 @@ fuse init
 ```text
 wrote .claude/settings.json
 wrote .gitignore
-fuse: hooks registered by Fuse 7.3.0; after each edit your agent gets the compiler errors the edit introduced, `dotnet test` runs the affected tests, and `dotnet build` prints only its errors
+fuse: hooks registered by Fuse 8.0.0; after each edit your agent gets the compiler errors the edit introduced, `dotnet test` runs the affected tests, and `dotnet build` prints only its errors
 ```
 
 That is the whole setup. The agent now hears from Fuse only when an edit introduced an error.
@@ -113,6 +116,12 @@ fuse: 2 error(s) introduced in 2 file(s) (App, Lib.Tests) in <seconds> s; Lib de
 | `fuse judge (--combine \| --race) <patch-or-worktree...> [--bisect] [--test] [--json]` | Evaluates candidate patches or worktrees in memory. `--combine` applies them with AST 3-way merge (`--bisect` isolates the maximal green subset on failure, `--test` shadow-tests a clean combined fork); `--race` scores each independently and ranks the results |
 | `fuse brief <paths...> [--budget <bytes>] [--json]` | Prints a deterministic, token-budgeted context pack for a worker slice: owned files, project metadata, active guards, ranked external symbol outlines, and owning test fixtures |
 | `fuse partition [paths...] [--workers <n>] [--emit-sessions <file>] [--emit-guards <file>] [--json]` | Partitions C# files into conflict-free parallel waves and slices, lifting shared contracts to Wave 0 and optionally writing `sessions.tsv` and `guards.tsv` |
+| `fuse plan compile [<planId>] [scopes...] [--workers <n>] [--scope <path>] [--json]` | Compiles a multi-agent plan of conflict-free slices in dependency waves and records it in the plan ledger |
+| `fuse plan validate\|status\|next\|teardown <planId> [--json]` | Validates a plan, reports slice states (with `--rework <sliceId>` detail), claims the next ready slice into a managed worktree slot with its brief, or tears its pool down |
+| `fuse plan release <planId> <sliceId> [--reason <text>] [--json]` | Releases a claimed slice back to ready and releases its slot overlay |
+| `fuse swarm verify <planId> [--wave <n>] [--test] [--bisect] [--json]` | Judges the claimed slices of a wave together in memory and marks each verified or queued for rework |
+| `fuse swarm land <planId> [--wave <n>] [--apply] [--force] [--json]` | Previews by default, or with `--apply` writes a verified wave's landed subset to the main working tree |
+| `fuse worktree list\|prune [--plan <planId>] [--force] [--json]` | Lists managed worktree pool slots, or prunes slots a crash left behind |
 | `fuse graph [--json]` | Prints project references, coupling clusters and test ownership |
 | `fuse impact <paths...> [--json]` | Prints the projects, files and test projects the named paths affect |
 | `fuse outline <paths...> [--project <name>] [--types] [--json]` | Prints a compact C# outline of the named files, directories, globs or project: namespaces, types and member signatures with attributes, XML doc summaries and 1-based line numbers, without method bodies. `--types` prints one line per type |

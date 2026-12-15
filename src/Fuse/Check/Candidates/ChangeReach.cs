@@ -3,6 +3,7 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using Fuse.Changes;
 using Fuse.Changes.Model;
+using Fuse.Check.Diagnostics;
 using Fuse.Check.Model;
 using Fuse.Graph;
 using Fuse.Paths;
@@ -46,7 +47,9 @@ namespace Fuse.Check.Candidates;
 ///         </item>
 ///         <item>
 ///             A changed type header, delegate, global using or assembly attribute can break code that never names it,
-///             so the reach is <see cref="Reach.Broad"/> and the caller re-checks every file in the reached projects.
+///             so the reach is <see cref="Reach.Broad"/> over that cause's owning project and its transitive
+///             dependents only, never over an unrelated sibling project in the same batch. Files a precise change
+///             in the same batch reaches stay candidates beside the broad cone's files.
 ///         </item>
 ///     </list>
 /// </remarks>
@@ -57,16 +60,18 @@ internal sealed class ChangeReach
 
     private readonly RepoWorkspace _workspace;
     private readonly SymbolReferenceFinder _finder;
+    private readonly Func<int>? _innerParallelism;
 
-    public ChangeReach(RepoWorkspace workspace)
-        : this(workspace, new SyntaxTokenIndex(workspace.Root, workspace.Log))
+    public ChangeReach(RepoWorkspace workspace, Func<int>? innerParallelism = null)
+        : this(workspace, new SyntaxTokenIndex(workspace.Root, workspace.Log), innerParallelism)
     {
     }
 
-    public ChangeReach(RepoWorkspace workspace, SyntaxTokenIndex tokenIndex)
+    public ChangeReach(RepoWorkspace workspace, SyntaxTokenIndex tokenIndex, Func<int>? innerParallelism = null)
     {
         _workspace = workspace;
-        _finder = new SymbolReferenceFinder(workspace.Root, tokenIndex);
+        _innerParallelism = innerParallelism;
+        _finder = new SymbolReferenceFinder(workspace.Root, tokenIndex, innerParallelism);
     }
 
     /// <summary>Syntax token and inheritance index used to narrow symbol searches.</summary>
@@ -134,7 +139,6 @@ internal sealed class ChangeReach
         var seen = new HashSet<(DeclarationKey Key, Cause Cause)>();
         var broadCauses = new List<(RepoPath File, Cause Cause)>();
         var causeFiles = new Dictionary<Cause, RepoPath>();
-        var isBroad = false;
         foreach (var path in paths.OrderBy(p => p.Absolute, StringComparer.Ordinal))
         {
             if (!path.Absolute.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
@@ -142,12 +146,8 @@ internal sealed class ChangeReach
                 // A Razor component or view is used by its file name.
                 var name = Path.GetFileNameWithoutExtension(path.Absolute);
                 var razorCause = new Cause.Changed(name);
-                if (!isBroad)
-                {
-                    routes.Add(new Route.ByName(name, razorCause));
-                    causeFiles.TryAdd(razorCause, path);
-                }
-
+                routes.Add(new Route.ByName(name, razorCause));
+                causeFiles.TryAdd(razorCause, path);
                 continue;
             }
 
@@ -156,7 +156,6 @@ internal sealed class ChangeReach
                 var changes = SurfaceDiff.Compare(version.Before, version.After);
                 if (changes.HasBroadChange)
                 {
-                    isBroad = true;
                     foreach (var broad in changes.Changes)
                     {
                         if (IsBroadChange(broad, version))
@@ -166,8 +165,6 @@ internal sealed class ChangeReach
                     continue;
                 }
 
-                if (isBroad)
-                    continue;
                 foreach (var change in changes.Changes)
                 {
                     var cause = CauseOf(change);
@@ -176,7 +173,6 @@ internal sealed class ChangeReach
                     causeFiles.TryAdd(cause, path);
                     if (!await AddRoutesAsync(routes, change, cause, version, cancellationToken).ConfigureAwait(false))
                     {
-                        isBroad = true;
                         broadCauses.Add((path, cause));
                         break;
                     }
@@ -184,8 +180,27 @@ internal sealed class ChangeReach
             }
         }
 
-        if (isBroad)
-            return Broad(projects, broadCauses);
+        if (broadCauses.Count > 0)
+        {
+            // Each broad cause widens only to its own cone; a precise change in the same batch still contributes
+            // the files it reaches, searched here, instead of widening the broad cone to its sibling projects.
+            var files = ConeFiles(reached, generation, broadCauses);
+            if (routes.Count > 0)
+            {
+                var preciseCauses = await CausesAsync(routes, projects, generation, cancellationToken).ConfigureAwait(false);
+                foreach (var file in preciseCauses.Keys)
+                    files.Add(file);
+                // The precise causes ride in BroadCauses with their declaring files, so whole-project causes
+                // filter by each cause's origin cone in a mixed batch instead of naming every reached project.
+                foreach (var cause in preciseCauses.Values.SelectMany(v => v).Distinct())
+                {
+                    if (causeFiles.TryGetValue(cause, out var origin) && !broadCauses.Contains((origin, cause)))
+                        broadCauses.Add((origin, cause));
+                }
+            }
+
+            return new Reach.Broad(files, broadCauses);
+        }
         var causes = await CausesAsync(routes, projects, generation, cancellationToken).ConfigureAwait(false);
         return new Reach.Precise(causes.ToDictionary(c => c.Key, c => c.Value[0]), causes, causeFiles);
     }
@@ -340,7 +355,7 @@ internal sealed class ChangeReach
             var routeHits = new ConcurrentBag<(int Index, List<RepoPath> Files)>();
             await Parallel.ForEachAsync(
                 workItems,
-                new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = cancellationToken },
+                new ParallelOptions { MaxDegreeOfParallelism = IntroducedErrors.ResolveInnerParallelism(_innerParallelism), CancellationToken = cancellationToken },
                 async (item, ct) =>
                 {
                     var files = new List<RepoPath>();
@@ -407,9 +422,56 @@ internal sealed class ChangeReach
         return change is DeclarationChange.Changed { Key: DeclarationKey.NamedType };
     }
 
-    /// <summary>Every source file of <paramref name="projects"/>, for a change that a reference search cannot bound.</summary>
-    private Reach.Broad Broad(IReadOnlyList<Project> projects, IReadOnlyList<(RepoPath File, Cause Cause)> broadCauses) =>
-        new(projects.SelectMany(p => p.Documents).Select(d => d.FilePath).OfType<string>().Select(_workspace.Root.PathOf).ToHashSet(), broadCauses);
+    /// <summary>
+    ///     The project-file paths of the cone of one broad cause: the projects that own <paramref name="causeFile"/>
+    ///     and every project that transitively depends on them. A cause file no project owns widens to all of
+    ///     <paramref name="reached"/>, so a check never misses a file because ownership cannot be read.
+    /// </summary>
+    internal static HashSet<RepoPath> ConePaths(RepoGraph graph, RepoPath causeFile, IReadOnlyList<ProjectNode> reached)
+    {
+        var cone = new HashSet<RepoPath>();
+        var owners = graph.OwnersOf(causeFile);
+        if (owners.Count == 0)
+        {
+            foreach (var node in reached)
+                cone.Add(node.Path);
+            return cone;
+        }
+
+        foreach (var owner in owners)
+        {
+            cone.Add(owner.Path);
+            foreach (var dependent in graph.DependentsOf(owner))
+                cone.Add(dependent.Path);
+        }
+
+        return cone;
+    }
+
+    /// <summary>Every source file in the cone of each of <paramref name="broadCauses"/>, for changes a reference search cannot bound.</summary>
+    private HashSet<RepoPath> ConeFiles(IReadOnlyList<ProjectNode> reached, Generation generation, IReadOnlyList<(RepoPath File, Cause Cause)> broadCauses)
+    {
+        var cone = new HashSet<RepoPath>();
+        foreach (var (file, _) in broadCauses)
+            cone.UnionWith(ConePaths(generation.Graph, file, reached));
+        if (cone.Count == 0)
+        {
+            foreach (var node in reached)
+                cone.Add(node.Path);
+        }
+
+        var files = new HashSet<RepoPath>();
+        foreach (var node in reached.Where(n => cone.Contains(n.Path)))
+        {
+            foreach (var project in RepoWorkspace.ProjectsFor(generation.Current, node))
+            {
+                foreach (var path in project.Documents.Select(d => d.FilePath).OfType<string>())
+                    files.Add(_workspace.Root.PathOf(path));
+            }
+        }
+
+        return files;
+    }
 
     /// <summary>
     ///     The file at HEAD and in the working tree, once for each project that compiles it: HEAD's from the baseline's

@@ -45,7 +45,7 @@
       "url": "https://fuse.codes/docs/harnesses",
       "mainEntityOfPage": "https://fuse.codes/docs/harnesses",
       "inLanguage": "en",
-      "dateModified": "2026-12-10",
+      "dateModified": "2026-12-15",
       "image": "https://fuse.codes/assets/og.png",
       "isPartOf": {
         "@type": "WebSite",
@@ -163,6 +163,7 @@
     </table>
     </div>
     <p>Because the harness runs these hooks, your agent needs neither to know that Fuse exists nor to remember to call it. Fuse answers it only when an edit introduced an error or when a project needs a restore. For the detail of each event, see <a href="commands#fuse-hook">Commands</a>.</p>
+    <p>Checking TypeScript and Svelte files runs a Node sidecar inside the engine, so it needs Node 20 or newer on <code>PATH</code> and the repository's <code>typescript</code> and <code>svelte</code> packages installed; without them those files stay advisory only (<a href="frontend">Frontend and contracts</a>). <code>fuse init</code> registers the same hooks either way.</p>
     <p>A command that the pre-shell hook rewrote names the rewrite on standard error before it runs:</p>
     <pre class="out" data-label="Output"><code>fuse: dotnet test routed to fuse test (tests affected by your changes; fuse test --all runs every test)
 fuse: dotnet build routed to fuse build (first 20 errors; fuse build --all-errors for every error)</code></pre>
@@ -557,7 +558,7 @@ muse plugins approve fuse</code></pre>
 }</code></pre>
 
     <h2 id="other-mcp-hosts">Other MCP hosts <a class="anchor" href="#other-mcp-hosts" aria-label="Link to this section">#</a></h2>
-    <p>Any MCP host can run the same server as the command <code>fuse</code> with the argument <code>mcp</code>, over standard input and output and with the repository as its working directory. The server finds the repository from its working directory on every call, so an MCP host that starts servers elsewhere has to set the directory, as <code>cwd</code> does above. For the tools, their arguments and a transcript of a session, see <a href="commands#fuse-mcp">Commands</a>.</p>
+    <p>Any MCP host can run the same server as the command <code>fuse</code> with the argument <code>mcp</code>, over standard input and output and with the repository as its working directory. The server finds the repository from its working directory on every call, so an MCP host that starts servers elsewhere has to set the directory, as <code>cwd</code> does above. The server serves 12 tools: 6 read-only (<code>fuse_check</code>, <code>fuse_inspect</code>, <code>fuse_refactor_preview</code>, <code>fuse_status</code>, <code>fuse_judge</code> and <code>fuse_plan</code>), which a host can auto-approve, and 6 mutating (<code>fuse_test</code>, <code>fuse_build</code>, <code>fuse_refactor_apply</code>, <code>fuse_session</code>, <code>fuse_gate</code> and <code>fuse_swarm</code>), which write files, register sessions or claim and land plan slices. Every tool takes an optional <code>root</code>, accepted only inside the server's repository or under a host-announced MCP Root, and tools that act for one writer take an optional <code>session</code>. For the tools, their arguments and a transcript of a session, see <a href="commands#fuse-mcp">Commands</a>.</p>
 
     <h2 id="running-fuse-init-again">Running fuse init again <a class="anchor" href="#running-fuse-init-again" aria-label="Link to this section">#</a></h2>
     <p>Run <code>fuse init</code> again after you update Fuse, so the settings and the OpenCode plugin match the installed version. Run it again after you add a harness's folder to the repository. It updates those files in place:</p>
@@ -668,7 +669,7 @@ muse plugins approve fuse</code></pre>
 
     <nav class="pager" aria-label="Previous and next page">
       <a href="getting-started"><span>Previous</span>Getting started</a>
-      <a class="next-page" href="parallel-agents"><span>Next</span>Subagents and parallel agents</a>
+      <a class="next-page" href="frontend"><span>Next</span>Frontend and contracts</a>
     </nav>
     </main>
 
@@ -678,7 +679,9 @@ muse plugins approve fuse</code></pre>
         <li><a href="./">Overview</a></li>
         <li><a href="getting-started">Getting started</a></li>
         <li><a href="harnesses" aria-current="page">Connect your agent</a></li>
+        <li><a href="frontend">Frontend and contracts</a></li>
         <li><a href="parallel-agents">Subagents and parallel agents</a></li>
+        <li><a href="planning">Planning and landing swarms</a></li>
         <li><a href="best-practices">Best practices</a></li>
       </ul>
       <h2>Understand</h2>

@@ -28,6 +28,7 @@ internal static class BatchTransform
     /// <param name="scopeProjectIds">The owning and dependent project ids loaded for the batch.</param>
     /// <param name="command">The ordered child operations.</param>
     /// <param name="cancellationToken">Cancels waiting for Roslyn.</param>
+    /// <param name="innerParallelism">The degree of parallelism the move caller scans and updates run at, or null for one loop per logical core.</param>
     /// <returns>The net transformed solution, moves, deletes, conflicts, and old names for advisory scanning.</returns>
     /// <exception cref="FuseException">The batch exceeds <see cref="MaxOperations"/> or a step names an invalid target.</exception>
     internal static async Task<TransformStepResult> ApplyAsync(
@@ -37,7 +38,8 @@ internal static class BatchTransform
         IReadOnlySet<ProjectId> scopeProjectIds,
         RefactorCommand.Batch command,
         CancellationToken cancellationToken,
-        SyntaxTokenIndex? tokenIndex = null)
+        SyntaxTokenIndex? tokenIndex = null,
+        Func<int>? innerParallelism = null)
     {
         ArgumentNullException.ThrowIfNull(solution);
         ArgumentNullException.ThrowIfNull(root);
@@ -65,7 +67,7 @@ internal static class BatchTransform
         {
             cancellationToken.ThrowIfCancellationRequested();
             var remapped = RemapCommand(operation, root, currentByOriginal);
-            var step = await RunOneAsync(working, root, graph, scopeProjectIds, remapped, tokenIndex, cancellationToken).ConfigureAwait(false);
+            var step = await RunOneAsync(working, root, graph, scopeProjectIds, remapped, tokenIndex, cancellationToken, innerParallelism).ConfigureAwait(false);
             working = await RelocateUnmovedDocumentsAsync(step.Solution, step.Moves, cancellationToken).ConfigureAwait(false);
 
             foreach (var (source, target) in step.Moves)
@@ -159,10 +161,11 @@ internal static class BatchTransform
         IReadOnlySet<ProjectId> scopeProjectIds,
         RefactorCommand command,
         SyntaxTokenIndex? tokenIndex,
-        CancellationToken cancellationToken) => command switch
+        CancellationToken cancellationToken,
+        Func<int>? innerParallelism = null) => command switch
         {
             RefactorCommand.Rename rename => RenameTransform.ApplyAsync(working, root, graph, scopeProjectIds, rename, cancellationToken),
-            RefactorCommand.Move move => MoveTransform.ApplyAsync(working, root, graph, scopeProjectIds, move, cancellationToken, tokenIndex),
+            RefactorCommand.Move move => MoveTransform.ApplyAsync(working, root, graph, scopeProjectIds, move, cancellationToken, tokenIndex, innerParallelism),
             RefactorCommand.AdjustNamespaces adjust => AdjustNamespacesTransform.ApplyAsync(working, root, graph, scopeProjectIds, adjust, cancellationToken, tokenIndex),
             RefactorCommand.FixUsings fix => FixUsingsTransform.ApplyAsync(working, root, fix.Paths, cancellationToken),
             _ => throw new UnreachableException($"batch leaf command cannot be {command.GetType().Name}"),

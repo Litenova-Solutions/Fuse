@@ -21,13 +21,15 @@ public class SwarmConcurrencyTests
     public async Task Thirty_five_parallel_artifacts_builds_all_succeed_without_collisions()
     {
         using var repo = FixtureRepo.CreateStandard();
+        using var isolation = new SlotIsolation();
         try
         {
             // Every worker starts its client before any answer is awaited, so the builds overlap instead of
             // queueing behind the test. Each build is isolated under its own artifacts path, admitted
-            // machine-wide, and verified or built without taking another worker's output files.
+            // machine-wide through the isolated slots folder, and verified or built without taking another
+            // worker's output files.
             var clients = Enumerable.Range(0, Workers)
-                .Select(_ => FuseProcess.Start(repo.Path, "build", "Lib/Lib.csproj", "--parallel-artifacts"))
+                .Select(_ => isolation.Start(repo.Path, "build", "Lib/Lib.csproj", "--parallel-artifacts"))
                 .ToList();
             var results = await Task.WhenAll(clients.Select(c => c.WaitAsync(TimeSpan.FromMinutes(10))));
 
@@ -56,13 +58,14 @@ public class SwarmConcurrencyTests
     public async Task Parallel_artifacts_builds_and_checks_at_once_all_answer()
     {
         using var repo = FixtureRepo.CreateStandard();
+        using var isolation = new SlotIsolation();
         try
         {
             var builds = Enumerable.Range(0, 8)
-                .Select(_ => FuseProcess.Start(repo.Path, "build", "Lib/Lib.csproj", "--parallel-artifacts"))
+                .Select(_ => isolation.Start(repo.Path, "build", "Lib/Lib.csproj", "--parallel-artifacts"))
                 .ToList();
             var checks = Enumerable.Range(0, 8)
-                .Select(_ => FuseProcess.Start(repo.Path, "check"))
+                .Select(_ => isolation.Start(repo.Path, "check"))
                 .ToList();
 
             var buildResults = await Task.WhenAll(builds.Select(c => c.WaitAsync(TimeSpan.FromMinutes(10))));
@@ -84,19 +87,19 @@ public class SwarmConcurrencyTests
     public async Task A_build_waits_for_a_machine_wide_admission_slot_and_says_so_once()
     {
         using var repo = FixtureRepo.CreateStandard();
+        using var isolation = new SlotIsolation();
         var held = new List<FileStream>();
         try
         {
-            // Admission holds at most eight machine-wide slots, so holding every slot file leaves the build
-            // client nothing to take. A slot another process already holds cannot be opened here either, and
-            // either way the client is refused the slot it probes for.
-            Directory.CreateDirectory(BuildAdmissionGate.SlotsDirectory);
+            // Admission holds at most eight slots, so holding every slot file in the isolated folder leaves
+            // the build client nothing to take there, without ever locking the machine's real build slots.
+            Directory.CreateDirectory(isolation.SlotsDirectory);
             for (var slot = 0; slot < 8; slot++)
             {
                 try
                 {
                     held.Add(new FileStream(
-                        Path.Combine(BuildAdmissionGate.SlotsDirectory, $"slot-{slot}.lock"),
+                        Path.Combine(isolation.SlotsDirectory, $"slot-{slot}.lock"),
                         FileMode.OpenOrCreate,
                         FileAccess.ReadWrite,
                         FileShare.None));
@@ -109,11 +112,18 @@ public class SwarmConcurrencyTests
 
             // A solution build with isolated artifacts takes the admission path: it names no single project,
             // so warm verification does not answer for it and the client admits its own build first.
-            await using var waiting = FuseProcess.Start(repo.Path, "build", "--parallel-artifacts");
-            var announced = await WaitForAsync(
-                () => waiting.StderrSoFar.Contains(BuildAdmissionGate.WaitingLine, StringComparison.Ordinal),
-                TimeSpan.FromMinutes(2));
-            Assert.True(announced, $"a client that waited for admission said nothing; its stderr was: {waiting.StderrSoFar}");
+            await using var waiting = isolation.Start(repo.Path, "build", "--parallel-artifacts");
+            try
+            {
+                await WaitFor.WaitForAsync(
+                    () => waiting.StderrSoFar.Contains(BuildAdmissionGate.WaitingLine, StringComparison.Ordinal),
+                    TimeSpan.FromMinutes(2),
+                    TestContext.Current.CancellationToken);
+            }
+            catch (TimeoutException e)
+            {
+                throw new InvalidOperationException($"a client that waited for admission said nothing; its stderr was: {waiting.StderrSoFar}", e);
+            }
 
             // Saying it waits is not enough: while every slot is held the client must not build.
             await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
@@ -143,16 +153,71 @@ public class SwarmConcurrencyTests
             Assert.DoesNotContain(id, output, StringComparison.Ordinal);
     }
 
-    private static async Task<bool> WaitForAsync(Func<bool> condition, TimeSpan timeout)
+    /// <summary>
+    ///     Points build admission at a throwaway slots folder for one test, so no test here ever locks the
+    ///     machine's real build slots. This process goes through <see cref="BuildAdmissionGate.SlotsDirectoryOverride"/>;
+    ///     every fuse client the test spawns goes through the environment it inherits, redirected only for the
+    ///     moment of the start and restored as soon as the client is running, so no other test running alongside
+    ///     sees the redirect. The folder named is the one a spawned client computes as its slots folder from the
+    ///     redirected local application data folder, on each operating system.
+    /// </summary>
+    private sealed class SlotIsolation : IDisposable
     {
-        var deadline = DateTime.UtcNow + timeout;
-        while (DateTime.UtcNow < deadline)
+        private readonly Dictionary<string, string?> _savedEnvironment = [];
+        private readonly string? _savedOverride = BuildAdmissionGate.SlotsDirectoryOverride;
+        private bool _disposed;
+
+        public SlotIsolation()
         {
-            if (condition())
-                return true;
-            await Task.Delay(100);
+            Root = Path.Combine(Path.GetTempPath(), "fuse-build-slots-" + Guid.NewGuid().ToString("N"));
+            SlotsDirectory = Path.Combine(Root, "fuse", "build-slots");
+            BuildAdmissionGate.SlotsDirectoryOverride = SlotsDirectory;
+            // The variables that move a spawned client's local application data folder to Root, per operating system.
+            string[] variables = OperatingSystem.IsWindows() ? ["LOCALAPPDATA"] : ["XDG_DATA_HOME"];
+            foreach (var variable in variables)
+                _savedEnvironment[variable] = Environment.GetEnvironmentVariable(variable);
         }
 
-        return condition();
+        /// <summary>The throwaway local application data folder every spawned client runs its state under.</summary>
+        public string Root { get; }
+
+        /// <summary>The slots folder a spawned client probes, under <see cref="Root"/>.</summary>
+        public string SlotsDirectory { get; }
+
+        /// <summary>Starts a fuse client with the redirected environment, restored as soon as it is running.</summary>
+        public FuseProcess.Client Start(string workingDirectory, params string[] arguments)
+        {
+            ApplyEnvironment();
+            try
+            {
+                return FuseProcess.Start(workingDirectory, arguments);
+            }
+            finally
+            {
+                RestoreEnvironment();
+            }
+        }
+
+        public void Dispose()
+        {
+            if (_disposed)
+                return;
+            _disposed = true;
+            BuildAdmissionGate.SlotsDirectoryOverride = _savedOverride;
+            RestoreEnvironment();
+            WorktreeHarness.DeleteWithRetries(Root);
+        }
+
+        private void ApplyEnvironment()
+        {
+            foreach (var variable in _savedEnvironment.Keys)
+                Environment.SetEnvironmentVariable(variable, Root);
+        }
+
+        private void RestoreEnvironment()
+        {
+            foreach (var (variable, value) in _savedEnvironment)
+                Environment.SetEnvironmentVariable(variable, value);
+        }
     }
 }

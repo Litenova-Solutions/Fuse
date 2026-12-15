@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Fuse.Check.Enrichment;
 using Fuse.Paths;
 using Fuse.Refactor.Model;
@@ -22,6 +23,9 @@ internal static class MissingUsingFixer
 
     private const string MissingNameId = "CS0103";
 
+    /// <summary>The global usings of each compilation already scanned, keyed by that compilation so a repeated fix in one compilation does not re-scan every syntax tree.</summary>
+    private static readonly ConditionalWeakTable<Compilation, IReadOnlySet<string>> GlobalUsingsByCompilation = [];
+
     /// <summary>
     /// Adds every unambiguous missing using of the targeted documents to the in-memory solution.
     /// </summary>
@@ -37,59 +41,10 @@ internal static class MissingUsingFixer
         ArgumentNullException.ThrowIfNull(targetPaths);
         var conflicts = new List<RefactorConflict>();
         var working = solution;
-        var documents = ResolveDocuments(working, root, targetPaths, conflicts);
+        var documents = AutoFixPlanner.ResolveDocuments(working, root, targetPaths, conflicts, "usings");
         foreach (var id in documents)
             working = await AddMissingUsingsAsync(working, root, id, conflicts, cancellationToken).ConfigureAwait(false);
         return new TransformStepResult(working, [], [], conflicts, []);
-    }
-
-    /// <summary>The ids of the C# documents the targets address, recording a conflict for paths outside the root.</summary>
-    /// <param name="solution">The solution whose documents to resolve.</param>
-    /// <param name="root">The repository that owns the targets.</param>
-    /// <param name="targets">C# files or directories, as canonical repository paths.</param>
-    /// <param name="conflicts">Collects one conflict per path outside the repository root.</param>
-    private static List<DocumentId> ResolveDocuments(Solution solution, RepoRoot root, IReadOnlyList<RepoPath> targets, List<RefactorConflict> conflicts)
-    {
-        var self = root.PathOf(root.Path);
-        var ids = new List<DocumentId>();
-        var seen = new HashSet<DocumentId>();
-        foreach (var target in targets)
-        {
-            if (!target.Matches(self.Absolute) && !target.IsUnder(self))
-            {
-                conflicts.Add(new RefactorConflict(
-                    RefactorConflictKind.OutOfRepository,
-                    target,
-                    "Path '" + target.Relative + "' lies outside the repository root, so its usings were left unchanged."));
-                continue;
-            }
-
-            if (target.Absolute.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
-            {
-                foreach (var id in solution.GetDocumentIdsWithFilePath(target.Absolute))
-                {
-                    if (seen.Add(id))
-                        ids.Add(id);
-                }
-            }
-            else if (Directory.Exists(target.Absolute))
-            {
-                foreach (var project in solution.Projects)
-                {
-                    foreach (var document in project.Documents)
-                    {
-                        if (document.FilePath is null || !target.Encloses(document.FilePath))
-                            continue;
-                        if (!document.FilePath.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
-                            continue;
-                        if (seen.Add(document.Id))
-                            ids.Add(document.Id);
-                    }
-                }
-            }
-        }
-
-        return ids;
     }
 
     /// <summary>The solution with the unambiguous missing usings of one document added.</summary>
@@ -116,14 +71,16 @@ internal static class MissingUsingFixer
         var currentTree = model.SyntaxTree;
         var currentCompilation = model.Compilation;
         var baselineErrors = ErrorCounts(diagnostics);
-        HashSet<string>? globalUsings = null;
+        // The added usings are never global, so the first compilation's global set stays true for every name tried here.
+        var globalsCompilation = currentCompilation;
+        IReadOnlySet<string>? globalUsings = null;
         foreach (var name in wanted)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var updated = UsingDirectiveManager.AddUsing(currentRoot, name);
             if (ReferenceEquals(updated, currentRoot))
                 continue;
-            globalUsings ??= await GlobalUsingsOfAsync(currentCompilation, cancellationToken).ConfigureAwait(false);
+            globalUsings ??= await GlobalUsingsOfAsync(globalsCompilation, cancellationToken).ConfigureAwait(false);
             if (globalUsings.Contains(name))
                 continue;
             var updatedTree = currentTree.WithRootAndOptions(updated, currentTree.Options);
@@ -222,9 +179,11 @@ internal static class MissingUsingFixer
         return directive.Substring(Prefix.Length, directive.Length - Prefix.Length - 1).Trim();
     }
 
-    /// <summary>Every namespace imported globally across the compilation's syntax trees.</summary>
-    private static async Task<HashSet<string>> GlobalUsingsOfAsync(Compilation compilation, CancellationToken cancellationToken)
+    /// <summary>Every namespace imported globally across the compilation's syntax trees, scanned once per compilation and then kept in the weak cache.</summary>
+    private static async Task<IReadOnlySet<string>> GlobalUsingsOfAsync(Compilation compilation, CancellationToken cancellationToken)
     {
+        if (GlobalUsingsByCompilation.TryGetValue(compilation, out var cached))
+            return cached;
         var globals = new HashSet<string>(StringComparer.Ordinal);
         foreach (var tree in compilation.SyntaxTrees)
         {
@@ -240,6 +199,7 @@ internal static class MissingUsingFixer
             }
         }
 
+        GlobalUsingsByCompilation.TryAdd(compilation, globals);
         return globals;
     }
 

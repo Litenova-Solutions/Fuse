@@ -15,7 +15,7 @@ namespace Fuse.Tests.Engine;
 public class WorkspaceSyncTests
 {
     [Fact]
-    public async Task More_than_300_changed_files_reload_without_evaluating_and_reopen_the_loaded_projects()
+    public async Task More_than_300_changed_files_patch_the_diff_without_evaluating_and_keep_the_loaded_projects_open()
     {
         using var repo = FixtureRepo.CreateStandard();
         var log = new ConcurrentQueue<string>();
@@ -32,9 +32,10 @@ public class WorkspaceSyncTests
         var reported = Enumerable.Range(0, 301).Select(i => repo.PathOf($"Lib/Generated/G{i}.cs")).Append(repo.PathOf("Lib/Calc.cs")).ToList();
         await workspace.SyncAsync(reported, TestContext.Current.CancellationToken);
 
-        Assert.Contains("reloading: Reload trigger=302 changed files", log);
+        Assert.Contains("incremental patch: Reload trigger=302 changed files (302 path(s))", log);
+        Assert.DoesNotContain(log, l => l.StartsWith("reloading:", StringComparison.Ordinal));
         Assert.Single(log, l => l.StartsWith("evaluated ", StringComparison.Ordinal));
-        Assert.Equal(generation + 1, workspace.ConfigurationGeneration);
+        Assert.Equal(generation, workspace.ConfigurationGeneration);
         Assert.True(workspace.IsLoaded(lib));
         var report = await CheckAsync(checker, repo, "Lib/Calc.cs");
         Assert.Equal("CS0103", Assert.Single(report.Errors).Error.Id);
@@ -176,7 +177,7 @@ public class WorkspaceSyncTests
     }
 
     [Fact]
-    public async Task A_reload_cut_short_while_it_reopens_the_projects_leaves_the_reopened_one_in_both_views()
+    public async Task A_reevaluation_cut_short_while_it_reopens_the_projects_leaves_the_reopened_one_in_both_views()
     {
         using var repo = FixtureRepo.CreateStandard();
         using var cut = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
@@ -196,12 +197,15 @@ public class WorkspaceSyncTests
         Assert.Empty((await CheckAsync(checker, repo, "Lib/Calc.cs")).Errors);
         Assert.Empty((await CheckAsync(checker, repo, "Multi/Shape.cs")).Errors);
 
+        // A moved HEAD re-evaluates the projects and reopens the loaded ones; a Reload only patches its
+        // diff into the open projects, so cancelling during a reopen is met on this path.
+        repo.Replace("Lib/Calc.cs", "a * b;", "a * b + 1;");
+        repo.Commit("move HEAD");
         armed = true;
-        var reported = Enumerable.Range(0, 301).Select(i => repo.PathOf($"Lib/Generated/G{i}.cs")).ToList();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => workspace.SyncAsync(reported, cut.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => workspace.SyncAsync([], cut.Token));
 
         Assert.True(reopened is "Lib" or "Multi", $"reopened {reopened}");
-        var (file, before, after) = reopened == "Lib" ? ("Lib/Calc.cs", "a * b;", "a * undefinedValue;") : ("Multi/Shape.cs", "=> count;", "=> undefinedCount;");
+        var (file, before, after) = reopened == "Lib" ? ("Lib/Calc.cs", "a * b + 1;", "a * undefinedValue;") : ("Multi/Shape.cs", "=> count;", "=> undefinedCount;");
         repo.Replace(file, before, after);
         var report = await CheckAsync(checker, repo, file);
         Assert.Equal("CS0103", Assert.Single(report.Errors).Error.Id);

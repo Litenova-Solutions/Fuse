@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Fuse.Graph;
-using Fuse.Inspection.Partition;
+using Fuse.Planning;
 using Fuse.Operations;
 using Fuse.Operations.Swarm;
 using Fuse.Protocol.Analysis;

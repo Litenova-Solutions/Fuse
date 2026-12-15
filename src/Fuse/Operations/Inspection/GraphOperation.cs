@@ -60,6 +60,15 @@ internal static class GraphOperation
         foreach (var owner in report.TestOwners)
             sb.Append($"\n  tests {owner.TestProject}: {string.Join(", ", owner.CoveredProjects)}");
 
+        foreach (var root in report.FrontendRoots)
+            sb.Append($"\n  [frontend] {root.Name} ({root.RootDirectory}, {root.PackageManager}, tests={root.TestRunner})");
+
+        foreach (var edge in report.CrossStackEdges)
+            sb.Append($"\n  contract {edge.SourcePath} -> {edge.TargetPath} ({edge.Relation}, {edge.Provenance}, {edge.Confidence:0.00})");
+
+        if (report.FrontendRoots.Length > 0 || report.CrossStackEdges.Length > 0)
+            sb.Append($"\n  contracts: complete={report.ContractsComplete}, artifact={report.HasCommittedArtifact}");
+
         return new OperationResult(Outcome.Clean, sb.ToString());
     }
 

@@ -12,14 +12,8 @@ namespace Fuse.Engine.Scheduling;
 /// </summary>
 internal sealed class MemoryBudget
 {
-    /// <summary>Minimum ceiling one engine holds to, in bytes: 768 MB.</summary>
-    private const long MinCeilingBytes = 768L * 1024 * 1024;
-
-    /// <summary>Maximum ceiling one engine holds to, in bytes: 16 GB.</summary>
-    private const long MaxCeilingBytes = 16L * 1024 * 1024 * 1024;
-
-    /// <summary>Ceiling one engine holds to when physical RAM cannot be read, in bytes: 2 GB.</summary>
-    private const long FallbackCeilingBytes = 2L * 1024 * 1024 * 1024;
+    /// <summary>How long one assessment is reused before the readers run again, so a request boundary reads the OS once, not per shed check.</summary>
+    private static readonly TimeSpan AssessmentCacheDuration = TimeSpan.FromMilliseconds(250);
 
     /// <summary>Minimum total memory (64 MB) considered a real machine rather than a synthetic unit-test fixture.</summary>
     private const long RealMachineFloorBytes = 64L * 1024 * 1024;
@@ -33,6 +27,12 @@ internal sealed class MemoryBudget
 
     /// <summary>True when the load and the total come from the OS/GC together, so one snapshot reads both.</summary>
     private readonly bool _sharedMemoryInfo;
+
+    /// <summary>Guards storing the cached assessment; readers outside it may recompute the same assessment twice, which is harmless.</summary>
+    private readonly Lock _assessmentCacheLock = new();
+
+    private Assessment? _cachedAssessment;
+    private long _cachedAtUtcTicks;
 
     /// <summary>
     ///     Creates a budget with <paramref name="ceilingBytes"/>, or the resolved default ceiling when it is not
@@ -58,27 +58,46 @@ internal sealed class MemoryBudget
     }
 
     /// <summary>
-    ///     The default ceiling in bytes: the explicitly configured GC heap hard limit when the process environment
-    ///     sets one, otherwise 25 percent of physical RAM clamped between 768 MB and 16 GB, falling back to 2 GB
-    ///     when physical RAM cannot be read.
+    ///     The default ceiling in bytes, resolved by <see cref="MachineMemoryBudget.ResolveEngineCeilingBytes"/> for
+    ///     one engine: the explicitly configured GC heap hard limit when the process environment sets one, otherwise
+    ///     25 percent of physical RAM clamped between 768 MB and 16 GB, falling back to 1 GB when physical RAM
+    ///     cannot be read.
     /// </summary>
     /// <param name="getVariable">Reads an environment variable by name, or the process environment when null.</param>
     /// <param name="totalPhysicalBytes">Total physical memory in bytes, or the live reading when null.</param>
-    public static long ResolveDefaultCeilingBytes(Func<string, string?>? getVariable = null, long? totalPhysicalBytes = null)
+    /// <param name="activeEngineCount">Engines live on the machine the ceiling is shared across, at least 1.</param>
+    public static long ResolveDefaultCeilingBytes(Func<string, string?>? getVariable = null, long? totalPhysicalBytes = null, int activeEngineCount = 1)
     {
-        if (OsMemoryReader.TryReadConfiguredHeapHardLimitBytes(getVariable, totalPhysicalBytes) is { } configured)
-            return configured;
         var total = totalPhysicalBytes ?? OsMemoryReader.ReadPhysicalMemoryBytes();
-        if (total <= 0)
-            return FallbackCeilingBytes;
-        return Math.Clamp(total / 4, MinCeilingBytes, MaxCeilingBytes);
+        var configured = OsMemoryReader.TryReadConfiguredHeapHardLimitBytes(getVariable, total);
+        return MachineMemoryBudget.ResolveEngineCeilingBytes(total, activeEngineCount, configuredHardLimit: configured);
     }
 
     /// <summary>The ceiling in bytes, past which a request is answered Busy.</summary>
     public long CeilingBytes { get; }
 
-    /// <summary>What the engine holds now, against the ceiling and the machine.</summary>
+    /// <summary>
+    ///     What the engine holds now, against the ceiling and the machine. One assessment is reused for
+    ///     <see cref="AssessmentCacheDuration"/>, so the several shed checks at one request boundary read the
+    ///     operating system once; the next assessment after the window reads it again.
+    /// </summary>
     public Assessment Assess()
+    {
+        var cached = _cachedAssessment;
+        if (cached is not null
+            && _timeProvider.GetUtcNow().UtcTicks - Interlocked.Read(ref _cachedAtUtcTicks) < AssessmentCacheDuration.Ticks)
+            return cached;
+        var computed = AssessCore();
+        lock (_assessmentCacheLock)
+        {
+            _cachedAssessment = computed;
+            Interlocked.Exchange(ref _cachedAtUtcTicks, _timeProvider.GetUtcNow().UtcTicks);
+        }
+
+        return computed;
+    }
+
+    private Assessment AssessCore()
     {
         var workingSet = _workingSet();
         long load;
@@ -99,36 +118,47 @@ internal sealed class MemoryBudget
         var byCeiling = CeilingBytes == 0 ? 0 : (double)workingSet / CeilingBytes;
         var byMachine = total > 0 ? (double)load / total : 0;
         // High machine-wide memory load (including non-Fuse processes) and kernel memory pressure trigger
-        // progressive shedding of background work, caches, views and idle cone projects, while IsPastCeiling
-        // remains gated on this engine's own ceiling so other programs never force one engine to refuse its
-        // callers with Busy.
+        // progressive shedding of background work, caches, views, frontend workers and idle cone projects, while
+        // IsPastCeiling remains gated on this engine's own ceiling so other programs never force one engine to
+        // refuse its callers with Busy. Linux PSI full stalls (FullAvg10 at or past 5 percent) shed exactly as
+        // elevated some stalls do, and further full stalls shed each later step.
         var shed = new List<ShedStep>();
-        if (byCeiling >= 0.70 || byMachine >= 0.85 || pressure.SomeAvg10 >= 15.0)
+        if (byCeiling >= 0.70 || byMachine >= 0.85 || pressure.SomeAvg10 >= 15.0 || pressure.FullAvg10 >= 5.0)
             shed.Add(ShedStep.Background);
-        if (byCeiling >= 0.80 || byMachine >= 0.88 || pressure.SomeAvg10 >= 25.0)
+        if (byCeiling >= 0.80 || byMachine >= 0.88 || pressure.SomeAvg10 >= 25.0 || pressure.FullAvg10 >= 10.0)
             shed.Add(ShedStep.KeptAnswersAndCaches);
-        if (byCeiling >= 0.85 || byMachine >= 0.88 || pressure.SomeAvg10 >= 25.0)
+        if (byCeiling >= 0.85 || byMachine >= 0.88 || pressure.SomeAvg10 >= 25.0 || pressure.FullAvg10 >= 10.0)
             shed.Add(ShedStep.SessionViews);
-        if (byCeiling >= 0.90 || byMachine >= 0.92)
+        if (byCeiling >= 0.88 || byMachine >= 0.90 || pressure.SomeAvg10 >= 25.0 || pressure.FullAvg10 >= 10.0)
+            shed.Add(ShedStep.FrontendWorkers);
+        if (byCeiling >= 0.90 || byMachine >= 0.92 || pressure.FullAvg10 >= 15.0)
             shed.Add(ShedStep.HeadCompilations);
-        if (byCeiling >= 0.95 || byMachine >= 0.95)
+        if (byCeiling >= 0.95 || byMachine >= 0.95 || pressure.FullAvg10 >= 20.0)
             shed.Add(ShedStep.IdleConeProjects);
         return new Assessment(workingSet, CeilingBytes, load, total, byCeiling >= 1.0, shed);
     }
 
     /// <summary>
-    ///     Records this engine's working set and idle time in <paramref name="stateDirectory"/>, as
-    ///     <c>engine-memory.txt</c>, for the machine budget. A record that cannot be written is skipped.
+    ///     Records this engine's working set, its sidecars' RSS and its idle time in <paramref name="stateDirectory"/>,
+    ///     as <c>engine-memory.txt</c>, for the machine budget, by one atomic temporary file and rename so a reader
+    ///     never sees half a record. A record that cannot be written is skipped.
     /// </summary>
-    public void Record(string stateDirectory, TimeSpan idle)
+    /// <param name="stateDirectory">The repository state directory holding the record.</param>
+    /// <param name="idle">How long the engine has served no request.</param>
+    /// <param name="sidecarRssBytes">Aggregate RSS of engine-owned sidecar processes in bytes, or 0 when it owns none.</param>
+    public void Record(string stateDirectory, TimeSpan idle, long sidecarRssBytes = 0)
     {
         try
         {
-            Directory.CreateDirectory(stateDirectory);
             var snapshot = Assess();
-            File.WriteAllText(
+            MachineMemoryBudget.AtomicWriteEngineRecord(
                 Path.Combine(stateDirectory, LocalState.EngineMemoryFile),
-                $"{Environment.ProcessId}\t{snapshot.WorkingSetBytes}\t{(long)idle.TotalMilliseconds}\t{_timeProvider.GetUtcNow().UtcTicks}");
+                new EngineMemoryRecord(
+                    Environment.ProcessId,
+                    snapshot.WorkingSetBytes,
+                    (long)idle.TotalMilliseconds,
+                    _timeProvider.GetUtcNow().UtcTicks,
+                    Math.Max(0, sidecarRssBytes)));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -153,18 +183,13 @@ internal sealed class MemoryBudget
             {
                 if (!File.Exists(file))
                     continue;
-                var parts = File.ReadAllText(file).Split('\t');
-                if (parts.Length != 4
-                    || !int.TryParse(parts[0], out var pid)
-                    || !long.TryParse(parts[1], out var workingSet)
-                    || !long.TryParse(parts[2], out var idleMs)
-                    || !long.TryParse(parts[3], out var ticks))
+                if (!MachineMemoryBudget.TryParseEngineRecord(File.ReadAllText(file), out var parsed))
                     continue;
-                if (now.UtcTicks - ticks > TimeSpan.FromMinutes(1).Ticks)
+                if (now.UtcTicks - parsed.TimestampUtcTicks > TimeSpan.FromMinutes(1).Ticks)
                     continue;
-                if (pid <= 0 || workingSet < 0 || idleMs < 0)
+                if (parsed.ProcessId <= 0 || parsed.WorkingSetBytes < 0 || parsed.IdleMs < 0)
                     continue;
-                records.Add(new EngineRecord(pid, workingSet, TimeSpan.FromMilliseconds(idleMs)));
+                records.Add(new EngineRecord(parsed.ProcessId, parsed.WorkingSetBytes, TimeSpan.FromMilliseconds(parsed.IdleMs), parsed.SidecarRssBytes));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
@@ -247,7 +272,7 @@ internal sealed class MemoryBudget
         totalAvailable > 0 && EffectiveMachineLoad(engines, memoryLoadBytes) > totalAvailable * 0.7;
 
     private static long EffectiveMachineLoad(IReadOnlyList<EngineRecord> engines, long memoryLoadBytes) =>
-        Math.Max(engines.Sum(e => e.WorkingSetBytes), Math.Max(0, memoryLoadBytes));
+        Math.Max(engines.Sum(e => e.WorkingSetBytes + e.SidecarRssBytes), Math.Max(0, memoryLoadBytes));
 
     /// <summary>
     ///     True when <paramref name="pid"/> yields first: it has been idle at least as long as every other engine,
@@ -284,7 +309,10 @@ internal sealed class MemoryBudget
         /// <summary>Session views go after them.</summary>
         SessionViews,
 
-        /// <summary>HEAD compilations go after session views.</summary>
+        /// <summary>Frontend sidecar workers go after session views.</summary>
+        FrontendWorkers,
+
+        /// <summary>HEAD compilations go after frontend workers.</summary>
         HeadCompilations,
 
         /// <summary>Idle cone projects go last, before the ceiling refuses a request.</summary>
@@ -300,9 +328,10 @@ internal sealed class MemoryBudget
     /// <param name="Shed">The shed steps for this pressure, in the order they are taken.</param>
     internal sealed record Assessment(long WorkingSetBytes, long CeilingBytes, long MemoryLoadBytes, long TotalAvailableBytes, bool IsPastCeiling, IReadOnlyList<ShedStep> Shed);
 
-    /// <summary>One engine's record on the machine: its process, its working set and how long it has been idle.</summary>
+    /// <summary>One engine's record on the machine: its process, its working set, its sidecars' RSS and how long it has been idle.</summary>
     /// <param name="Pid">The engine process's id.</param>
     /// <param name="WorkingSetBytes">Its working set in bytes.</param>
     /// <param name="Idle">How long it has served no request.</param>
-    internal sealed record EngineRecord(int Pid, long WorkingSetBytes, TimeSpan Idle);
+    /// <param name="SidecarRssBytes">Aggregate RSS of its sidecar processes in bytes, or 0 when it owns none.</param>
+    internal sealed record EngineRecord(int Pid, long WorkingSetBytes, TimeSpan Idle, long SidecarRssBytes = 0);
 }

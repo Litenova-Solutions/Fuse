@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Fuse: Faster .NET Build and Test Loop for AI Coding Agents</title>
-<meta name="description" content="Fuse speeds up dotnet build and dotnet test for AI coding agents: it checks each edit 3.4x to 16.9x faster than dotnet build and runs only the affected tests.">
+<title>Fuse: Faster .NET and TypeScript Build and Test Loop for AI Coding Agents</title>
+<meta name="description" content="Fuse speeds up dotnet build and dotnet test for AI coding agents: it checks each edit 3.4x to 16.9x faster than dotnet build and runs only the affected tests, and checks TypeScript and Svelte files too.">
 <link rel="canonical" href="https://fuse.codes/">
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
 <meta name="author" content="Litenova Solutions">
@@ -13,19 +13,19 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Fuse">
 <meta property="og:locale" content="en_US">
-<meta property="og:title" content="Fuse: Faster .NET Build and Test Loop for AI Coding Agents">
-<meta property="og:description" content="Fuse speeds up dotnet build and dotnet test for AI coding agents: it checks each edit 3.4x to 16.9x faster than dotnet build and runs only the affected tests.">
+<meta property="og:title" content="Fuse: Faster .NET and TypeScript Build and Test Loop for AI Coding Agents">
+<meta property="og:description" content="Fuse speeds up dotnet build and dotnet test for AI coding agents: it checks each edit 3.4x to 16.9x faster than dotnet build and runs only the affected tests, and checks TypeScript and Svelte files too.">
 <meta property="og:url" content="https://fuse.codes/">
 <meta property="og:image" content="https://fuse.codes/assets/og.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="The Fuse icon and name above the text: Faster .NET build and test loop for AI coding agents. Checks each edit 3.4x to 16.9x faster than dotnet build. dotnet tool install -g Fuse.">
+<meta property="og:image:alt" content="The Fuse icon and name above the text: Faster .NET and TypeScript build and test loop for AI coding agents. Checks each edit 3.4x to 16.9x faster than dotnet build. dotnet tool install -g Fuse.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Fuse: Faster .NET Build and Test Loop for AI Coding Agents">
-<meta name="twitter:description" content="Fuse speeds up dotnet build and dotnet test for AI coding agents: it checks each edit 3.4x to 16.9x faster than dotnet build and runs only the affected tests.">
+<meta name="twitter:title" content="Fuse: Faster .NET and TypeScript Build and Test Loop for AI Coding Agents">
+<meta name="twitter:description" content="Fuse speeds up dotnet build and dotnet test for AI coding agents: it checks each edit 3.4x to 16.9x faster than dotnet build and runs only the affected tests, and checks TypeScript and Svelte files too.">
 <meta name="twitter:image" content="https://fuse.codes/assets/og.png">
-<meta name="twitter:image:alt" content="The Fuse icon and name above the text: Faster .NET build and test loop for AI coding agents. Checks each edit 3.4x to 16.9x faster than dotnet build. dotnet tool install -g Fuse.">
+<meta name="twitter:image:alt" content="The Fuse icon and name above the text: Faster .NET and TypeScript build and test loop for AI coding agents. Checks each edit 3.4x to 16.9x faster than dotnet build. dotnet tool install -g Fuse.">
 <link rel="icon" href="assets/favicon.png" type="image/png" sizes="48x48">
 <link rel="icon" href="assets/fuse-icon.svg" type="image/svg+xml" sizes="any">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
@@ -49,7 +49,7 @@
       "@id": "https://fuse.codes/#website",
       "url": "https://fuse.codes/",
       "name": "Fuse",
-      "description": "Faster .NET build and test loop for AI coding agents.",
+      "description": "Faster .NET and TypeScript build and test loop for AI coding agents.",
       "inLanguage": "en",
       "publisher": { "@id": "https://fuse.codes/#publisher" }
     },
@@ -67,18 +67,18 @@
         "height": 630
       },
       "inLanguage": "en",
-      "dateModified": "2026-12-05"
+      "dateModified": "2026-12-15"
     },
     {
       "@type": "SoftwareApplication",
       "@id": "https://fuse.codes/#software",
       "name": "Fuse",
       "url": "https://fuse.codes/",
-      "description": "Fuse makes dotnet build and dotnet test faster for AI coding agents. It keeps the solution loaded, reports the compiler errors each edit caused 3.4x to 16.9x faster than dotnet build, and runs only the affected tests.",
+      "description": "Fuse makes dotnet build and dotnet test faster for AI coding agents. It keeps the solution loaded, reports the compiler errors each edit caused 3.4x to 16.9x faster than dotnet build, and runs only the affected tests, checks TypeScript and Svelte files, and plans, verifies and lands parallel agent waves.",
       "applicationCategory": "DeveloperApplication",
       "applicationSubCategory": ".NET developer tool",
-      "softwareVersion": "7.2.0",
-      "releaseNotes": "https://fuse.codes/docs/changelog#v7-2-0",
+      "softwareVersion": "8.0.0",
+      "releaseNotes": "https://fuse.codes/docs/changelog#v8-0-0",
       "installUrl": "https://www.nuget.org/packages/Fuse",
       "operatingSystem": "Windows, Linux, macOS",
       "softwareRequirements": ".NET 10 SDK",
@@ -93,11 +93,11 @@
       "featureList": [
         "Reports the compiler errors an edit introduced, including breaks in dependent projects",
         "Runs only the tests a change can reach and prints only failures",
-        "Outlines C# files, finds every reference to a symbol, and refactors code only after the result compiles",
+        "Outlines C# and TypeScript and Svelte files, finds every reference to a symbol, and refactors code only after the result compiles",
         "Shares one engine across a repository's git worktrees, with a separate working-tree view for each, and makes their builds take turns",
-        "Gives judges and workers gate, judge, graph, impact, session guard, session list, watch, batch and slim commands",
+        "Gives judges and workers plan, swarm verify and swarm land alongside gate, judge, graph, impact, session guard, session list, watch, batch and slim commands",
         "Runs through hooks in Claude Code, Cursor, Gemini CLI, Codex, GitHub Copilot CLI, OpenCode and Muse Code",
-        "Serves the same operations plus navigation and refactoring as 5 MCP tools for MCP hosts that run no hooks",
+        "Serves the same operations plus navigation, refactoring, planning and swarm landing as 12 MCP tools, 6 read-only and 6 mutating, for MCP hosts that run no hooks",
         "Runs locally with no telemetry"
       ],
       "author": { "@id": "https://fuse.codes/#publisher" },
@@ -131,12 +131,12 @@
 
   <main id="main" tabindex="-1">
     <section class="hero">
-      <a class="release" href="docs/changelog#v7-2-0"><b>v7.2.0</b>Latest release: see what changed</a>
-      <h1>Faster .NET Build and Test Loop for AI Coding Agents</h1>
+      <a class="release" href="docs/changelog#v8-0-0"><b>v8.0.0</b>Latest release: see what changed</a>
+      <h1>Faster .NET and TypeScript Build and Test Loop for AI Coding Agents</h1>
       <ul class="tags" aria-label="Requirements and license">
-        <li>.NET 10 SDK</li><li>C#</li><li>Open Source</li><li>Apache-2.0</li><li>Runs Locally</li>
+        <li>.NET 10 SDK</li><li>C# and TypeScript</li><li>Open Source</li><li>Apache-2.0</li><li>Runs Locally</li>
       </ul>
-      <p>After every change, AI agents wait for <code>dotnet build</code> and <code>dotnet test</code>. Fuse keeps your solution loaded in memory, checks each edit <b>3.4x&nbsp;to&nbsp;16.9x faster</b> and runs only the affected tests.</p>
+      <p>After every change, AI agents wait for <code>dotnet build</code> and <code>dotnet test</code>. Fuse keeps your solution loaded in memory, checks each edit <b>3.4x&nbsp;to&nbsp;16.9x faster</b> and runs only the affected tests, and checks TypeScript and Svelte files too. Version 8 also indexes cross-stack contracts between .NET endpoints and generated clients, and plans, verifies and lands parallel agent waves with <code>fuse plan</code> and <code>fuse swarm verify</code> and <code>land</code>.</p>
       <div class="install">
         <p class="label">Install the tool:</p>
         <div class="cmd"><span><span class="dim">$ </span>dotnet tool install -g Fuse</span><button type="button" data-copy="dotnet tool install -g Fuse" aria-label="Copy dotnet tool install -g Fuse">Copy</button></div>

@@ -31,59 +31,10 @@ internal static class TypoMemberFixer
         ArgumentNullException.ThrowIfNull(targetPaths);
         var conflicts = new List<RefactorConflict>();
         var working = solution;
-        var documents = ResolveDocuments(working, root, targetPaths, conflicts);
+        var documents = AutoFixPlanner.ResolveDocuments(working, root, targetPaths, conflicts, "members");
         foreach (var id in documents)
             working = await RewriteTyposAsync(working, id, cancellationToken).ConfigureAwait(false);
         return new TransformStepResult(working, [], [], conflicts, []);
-    }
-
-    /// <summary>The ids of the C# documents the targets address, recording a conflict for paths outside the root.</summary>
-    /// <param name="solution">The solution whose documents to resolve.</param>
-    /// <param name="root">The repository that owns the targets.</param>
-    /// <param name="targets">C# files or directories, as canonical repository paths.</param>
-    /// <param name="conflicts">Collects one conflict per path outside the repository root.</param>
-    private static List<DocumentId> ResolveDocuments(Solution solution, RepoRoot root, IReadOnlyList<RepoPath> targets, List<RefactorConflict> conflicts)
-    {
-        var self = root.PathOf(root.Path);
-        var ids = new List<DocumentId>();
-        var seen = new HashSet<DocumentId>();
-        foreach (var target in targets)
-        {
-            if (!target.Matches(self.Absolute) && !target.IsUnder(self))
-            {
-                conflicts.Add(new RefactorConflict(
-                    RefactorConflictKind.OutOfRepository,
-                    target,
-                    "Path '" + target.Relative + "' lies outside the repository root, so its members were left unchanged."));
-                continue;
-            }
-
-            if (target.Absolute.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
-            {
-                foreach (var id in solution.GetDocumentIdsWithFilePath(target.Absolute))
-                {
-                    if (seen.Add(id))
-                        ids.Add(id);
-                }
-            }
-            else if (Directory.Exists(target.Absolute))
-            {
-                foreach (var project in solution.Projects)
-                {
-                    foreach (var document in project.Documents)
-                    {
-                        if (document.FilePath is null || !target.Encloses(document.FilePath))
-                            continue;
-                        if (!document.FilePath.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
-                            continue;
-                        if (seen.Add(document.Id))
-                            ids.Add(document.Id);
-                    }
-                }
-            }
-        }
-
-        return ids;
     }
 
     /// <summary>The solution with every verified member typo of one document rewritten.</summary>
@@ -102,16 +53,40 @@ internal static class TypoMemberFixer
         var currentRoot = compilationUnit;
         var currentTree = model.SyntaxTree;
         var currentCompilation = model.Compilation;
+        // Diagnostics are fetched once per compilation state and batched: every missing member of that state is
+        // rewritten as one verified batch, and the verification's diagnostics carry into the next state.
+        IReadOnlyList<Diagnostic>? carried = null;
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var currentModel = currentCompilation.GetSemanticModel(currentTree);
-            var diagnostics = currentModel.GetDiagnostics(cancellationToken: cancellationToken);
+            var diagnostics = carried ?? currentModel.GetDiagnostics(cancellationToken: cancellationToken);
+            carried = null;
             var baseline = ErrorCounts(diagnostics);
+            var missing = diagnostics
+                .Where(d => d.Severity == DiagnosticSeverity.Error && IsMissingMember(d))
+                .OrderBy(d => d.Location.SourceSpan.Start)
+                .ToList();
+            if (missing.Count == 0)
+                break;
+            if (ApplyBatch(currentRoot, currentModel, missing, cancellationToken) is { } batchRoot
+                && !ReferenceEquals(batchRoot, currentRoot))
+            {
+                var batchTree = currentTree.WithRootAndOptions(batchRoot, currentTree.Options);
+                var batchCompilation = currentCompilation.ReplaceSyntaxTree(currentTree, batchTree);
+                var batchDiagnostics = batchCompilation.GetSemanticModel(batchTree).GetDiagnostics(cancellationToken: cancellationToken);
+                if (IsVerifiedReduction(baseline, batchDiagnostics))
+                {
+                    currentTree = batchTree;
+                    currentRoot = batchRoot;
+                    currentCompilation = batchCompilation;
+                    carried = batchDiagnostics;
+                    continue;
+                }
+            }
+
             var progressed = false;
-            foreach (var diagnostic in diagnostics
-                         .Where(d => d.Severity == DiagnosticSeverity.Error && IsMissingMember(d))
-                         .OrderBy(d => d.Location.SourceSpan.Start))
+            foreach (var diagnostic in missing)
             {
                 var candidate = RewriteCandidate(currentRoot, currentModel, diagnostic, cancellationToken);
                 if (candidate is null)
@@ -124,6 +99,7 @@ internal static class TypoMemberFixer
                 currentTree = updatedTree;
                 currentRoot = (CompilationUnitSyntax)updatedTree.GetRoot(cancellationToken);
                 currentCompilation = updatedCompilation;
+                carried = afterDiagnostics;
                 progressed = true;
                 break;
             }
@@ -135,12 +111,46 @@ internal static class TypoMemberFixer
         return ReferenceEquals(currentRoot, compilationUnit) ? working : working.WithDocumentSyntaxRoot(id, currentRoot);
     }
 
+    /// <summary>Applies every unambiguous rewrite of one diagnostics snapshot as one root, right to left so the spans of the rewrites still ahead stay valid, or null when no rewrite applies.</summary>
+    /// <param name="root">The compilation unit holding the typos, which every candidate is resolved against.</param>
+    /// <param name="model">The semantic model of the unit.</param>
+    /// <param name="missing">The missing-member diagnostics of the snapshot, in document order.</param>
+    /// <param name="cancellationToken">Stops waiting for Roslyn.</param>
+    private static CompilationUnitSyntax? ApplyBatch(CompilationUnitSyntax root, SemanticModel model, IReadOnlyList<Diagnostic> missing, CancellationToken cancellationToken)
+    {
+        var current = root;
+        foreach (var diagnostic in missing.OrderByDescending(d => d.Location.SourceSpan.Start))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (TryGetReplacement(root, model, diagnostic, cancellationToken) is not { } replacement)
+                continue;
+            var token = FindToken(current, replacement.NameToken.Span.Start);
+            if (token.Parent is null || !string.Equals(token.ValueText, replacement.NameToken.ValueText, StringComparison.Ordinal))
+                continue;
+            current = ApplyReplacement(current, token, replacement.Replacement);
+        }
+
+        return ReferenceEquals(current, root) ? null : current;
+    }
+
     /// <summary>The compilation unit with one diagnostic's identifier rewritten, or null when no single candidate matches.</summary>
     /// <param name="root">The compilation unit holding the typo.</param>
     /// <param name="model">The semantic model of the unit.</param>
     /// <param name="diagnostic">The missing-member diagnostic to fix.</param>
     /// <param name="cancellationToken">Stops waiting for Roslyn.</param>
     private static CompilationUnitSyntax? RewriteCandidate(CompilationUnitSyntax root, SemanticModel model, Diagnostic diagnostic, CancellationToken cancellationToken)
+    {
+        if (TryGetReplacement(root, model, diagnostic, cancellationToken) is not { } replacement)
+            return null;
+        return ApplyReplacement(root, replacement.NameToken, replacement.Replacement);
+    }
+
+    /// <summary>The name token and its one high-confidence replacement for one diagnostic, or null when no single candidate matches.</summary>
+    /// <param name="root">The compilation unit holding the typo.</param>
+    /// <param name="model">The semantic model of the unit.</param>
+    /// <param name="diagnostic">The missing-member diagnostic to fix.</param>
+    /// <param name="cancellationToken">Stops waiting for Roslyn.</param>
+    private static (SyntaxToken NameToken, string Replacement)? TryGetReplacement(CompilationUnitSyntax root, SemanticModel model, Diagnostic diagnostic, CancellationToken cancellationToken)
     {
         var resolved = ResolveReceiver(model, root, diagnostic, cancellationToken);
         if (resolved is null)
@@ -164,7 +174,15 @@ internal static class TypoMemberFixer
 
         if (names.Count != 1)
             return null;
-        var replacement = names.Single();
+        return (nameToken, names.Single());
+    }
+
+    /// <summary>The compilation unit with <paramref name="nameToken"/> replaced by <paramref name="replacement"/>, escaped when it is a keyword.</summary>
+    /// <param name="root">The compilation unit holding the token.</param>
+    /// <param name="nameToken">The written identifier token.</param>
+    /// <param name="replacement">The existing member name to write.</param>
+    private static CompilationUnitSyntax ApplyReplacement(CompilationUnitSyntax root, SyntaxToken nameToken, string replacement)
+    {
         var escaped = SyntaxFacts.GetKeywordKind(replacement) != SyntaxKind.None ? "@" + replacement : replacement;
         var newToken = SyntaxFactory.Identifier(nameToken.LeadingTrivia, escaped, nameToken.TrailingTrivia);
         return (CompilationUnitSyntax)root.ReplaceToken(nameToken, newToken);

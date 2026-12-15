@@ -6,10 +6,14 @@ namespace Fuse.Judge.Merge;
 ///     forks the shared solution with exactly the named candidates, in the order named, and answers whether that
 ///     fork introduces no error, with the first error when it does not. The search spends at most twice the
 ///     candidate count in evaluations. A greedy pass admits each candidate that keeps the growing subset clean; a
-///     retry pass then offers each rejected candidate to the finished subset, so a candidate a later candidate
-///     makes clean still joins it. What remains rejected is classified while the bound allows: a solo evaluation
+///     retry loop then offers each rejected candidate to the finished subset again and again until a whole pass
+///     admits nobody, so a candidate a later candidate makes clean still joins it, however long the chain that
+///     makes it clean is. What remains rejected is classified while the bound allows: a solo evaluation
 ///     separates the candidate that fails on its own from the one that only fails with a partner, and a pair
-///     evaluation against each subset member names that partner.
+///     evaluation against each subset member names that partner. A candidate the bound leaves unclassified is
+///     listed in <see cref="BisectOutcome.UnclassifiedCandidates"/>, never with a reason the evaluations did not earn. Subsets are
+///     index sets throughout: the cache, the green subset, and the rejected set hold candidate indexes, never
+///     names, so two candidates that share a name stay two candidates.
 /// </summary>
 internal static class DeltaBisector
 {
@@ -31,94 +35,154 @@ internal static class DeltaBisector
         var evaluations = 0;
         var cache = new Dictionary<string, (bool Clean, string? FirstError)>(StringComparer.Ordinal);
 
-        async Task<(bool Clean, string? FirstError)?> EvaluateAsync(IReadOnlyList<int> subset)
+        async Task<(bool Clean, string? FirstError)?> EvaluateAsync(IEnumerable<int> subset)
         {
-            if (subset.Count == 0)
+            var sorted = subset.OrderBy(index => index).ToList();
+            if (sorted.Count == 0)
                 return (true, null);
-            var key = string.Join(",", subset);
+            var key = string.Join(",", sorted);
             if (cache.TryGetValue(key, out var known))
                 return known;
             if (evaluations >= budget)
                 return null;
             cancellationToken.ThrowIfCancellationRequested();
             evaluations++;
-            var result = await evaluateSubsetAsync([.. subset.Select(index => candidateNames[index])], cancellationToken).ConfigureAwait(false);
+            var result = await evaluateSubsetAsync([.. sorted.Select(index => candidateNames[index])], cancellationToken).ConfigureAwait(false);
             cache[key] = result;
             return result;
         }
 
-        var green = new List<int>();
-        var rejected = new List<int>();
+        var green = new HashSet<int>();
+        var rejected = new HashSet<int>();
         var reasons = new Dictionary<int, string>();
+        var unclassified = new HashSet<int>();
+
+        void Reject(int index, (bool Clean, string? FirstError)? result, string fallback)
+        {
+            rejected.Add(index);
+            if (result?.FirstError is { Length: > 0 } firstError)
+            {
+                reasons[index] = firstError;
+                unclassified.Remove(index);
+            }
+            else if (result is null)
+            {
+                reasons.TryAdd(index, fallback);
+                unclassified.Add(index);
+            }
+            else
+            {
+                reasons[index] = fallback;
+            }
+        }
+
         for (var i = 0; i < candidateNames.Count; i++)
         {
-            var result = await EvaluateAsync(new List<int>(green) { i }).ConfigureAwait(false);
+            var trial = new List<int>(green) { i };
+            var result = await EvaluateAsync(trial).ConfigureAwait(false);
             if (result is { } evaluated && evaluated.Clean)
             {
                 green.Add(i);
                 continue;
             }
 
-            rejected.Add(i);
-            reasons[i] = "introduces errors with the candidates before it";
-            if (result?.FirstError is { Length: > 0 } firstError)
-                reasons[i] = firstError;
+            Reject(i, result, "introduces errors with the candidates before it");
         }
 
-        foreach (var i in rejected.ToArray())
+        // Retry to a fixpoint: a candidate admitted in one pass can make an earlier rejection clean in the next,
+        // so passes repeat while the previous pass admitted somebody. The evaluation bound still caps the work:
+        // past it, evaluations answer null and the candidate stays unclassified below.
+        var progress = true;
+        while (progress && rejected.Count > 0)
         {
-            var trial = green.Concat([i]).OrderBy(index => index).ToList();
-            var result = await EvaluateAsync(trial).ConfigureAwait(false);
-            if (result is { } evaluated && evaluated.Clean)
+            progress = false;
+            foreach (var i in rejected.OrderBy(index => index).ToArray())
             {
-                green = trial;
-                rejected.Remove(i);
-                reasons.Remove(i);
+                if (!rejected.Contains(i))
+                    continue;
+                var trial = new List<int>(green) { i };
+                var result = await EvaluateAsync(trial).ConfigureAwait(false);
+                if (result is { } evaluated && evaluated.Clean)
+                {
+                    green.Add(i);
+                    rejected.Remove(i);
+                    reasons.Remove(i);
+                    unclassified.Remove(i);
+                    progress = true;
+                    continue;
+                }
+
+                if (result?.FirstError is { Length: > 0 } retryError)
+                {
+                    reasons[i] = retryError;
+                    unclassified.Remove(i);
+                }
+                else if (result is null)
+                {
+                    unclassified.Add(i);
+                }
+            }
+        }
+
+        foreach (var i in rejected.OrderBy(index => index).ToArray())
+        {
+            if (reasons.TryGetValue(i, out var reason) && NamesAnyOtherCandidate(reason, i, candidateNames))
+            {
+                unclassified.Remove(i);
                 continue;
             }
 
-            if (result?.FirstError is { Length: > 0 } retryError)
-                reasons[i] = retryError;
-        }
-
-        foreach (var i in rejected.ToArray())
-        {
-            if (NamesAnyOtherCandidate(reasons[i], i, candidateNames))
-                continue;
             var solo = await EvaluateAsync([i]).ConfigureAwait(false);
             if (solo is null)
+            {
+                unclassified.Add(i);
                 continue;
+            }
+
             if (!solo.Value.Clean)
             {
                 reasons[i] = solo.Value.FirstError is { Length: > 0 } soloError ? soloError : "introduces errors on its own";
+                unclassified.Remove(i);
                 continue;
             }
 
-            foreach (var partner in green)
+            var classified = false;
+            var budgetExhausted = false;
+            foreach (var partner in green.OrderBy(index => index))
             {
-                var pair = new[] { partner, i }.OrderBy(index => index).ToList();
-                var pairResult = await EvaluateAsync(pair).ConfigureAwait(false);
+                var pairResult = await EvaluateAsync([partner, i]).ConfigureAwait(false);
                 if (pairResult is null)
+                {
+                    budgetExhausted = true;
                     break;
+                }
+
                 if (pairResult.Value.Clean)
                     continue;
                 reasons[i] = PairReason(pairResult.Value.FirstError, partner, candidateNames);
+                classified = true;
                 break;
             }
+
+            if (classified)
+                unclassified.Remove(i);
+            else if (budgetExhausted)
+                unclassified.Add(i);
         }
 
         var failureReasons = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var i in rejected)
+        foreach (var i in rejected.OrderBy(index => index))
         {
-            if (string.IsNullOrWhiteSpace(reasons[i]))
-                reasons[i] = "introduces errors with the other candidates";
-            failureReasons.TryAdd(candidateNames[i], reasons[i]);
+            if (!reasons.TryGetValue(i, out var reason) || string.IsNullOrWhiteSpace(reason))
+                reason = "introduces errors with the other candidates";
+            failureReasons.TryAdd(candidateNames[i], reason);
         }
 
         return new BisectOutcome(
-            [.. green.Select(index => candidateNames[index])],
-            [.. rejected.Select(index => candidateNames[index])],
-            failureReasons);
+            [.. green.OrderBy(index => index).Select(index => candidateNames[index])],
+            [.. rejected.OrderBy(index => index).Select(index => candidateNames[index])],
+            failureReasons,
+            [.. rejected.OrderBy(index => index).Where(unclassified.Contains).Select(index => candidateNames[index])]);
     }
 
     /// <summary>The reason for a candidate that compiles on its own but not with the named partner.</summary>

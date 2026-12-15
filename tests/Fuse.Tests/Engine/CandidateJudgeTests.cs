@@ -156,14 +156,14 @@ public class CandidateJudgeTests
         Assert.Equal(ErrorCode.InvalidPath, countError.Code);
         Assert.Contains($"more than the {JudgeLimits.MaxCandidates}", countError.Message, StringComparison.Ordinal);
 
-        var big = new string('x', 1024 * 1024 + 1);
+        var big = new string('x', JudgeLimits.MaxDiffBytes + 1);
         var sizeError = await Assert.ThrowsAsync<FuseException>(() => service.RunAsync(
             [new JudgeCandidate("big", big)],
             JudgeMode.Race,
             TestBudget,
             TestContext.Current.CancellationToken));
         Assert.Equal(ErrorCode.InvalidPath, sizeError.Code);
-        Assert.Contains("more than the 1 MB", sizeError.Message, StringComparison.Ordinal);
+        Assert.Contains($"more than the {JudgeLimits.MaxDiffBytes / (1024 * 1024)} MB", sizeError.Message, StringComparison.Ordinal);
 
         var chunk = new string('y', 900 * 1024);
         var heavyCount = (int)(JudgeLimits.MaxTotalDiffBytes / (900 * 1024)) + 2;

@@ -272,72 +272,83 @@ internal sealed partial class DynamicTestMap
         ArgumentNullException.ThrowIfNull(root);
         RefreshFromDisk();
 
-        var matches = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
-        if (_maps.IsEmpty)
-        {
-            testsByProject = new Dictionary<string, IReadOnlySet<string>>();
-            return false;
-        }
-
         var methodKeys = SymbolMethodKeys(symbol);
         var typeKeys = SymbolTypeKeys(symbol);
         var normalizedFile = sourceRelativePath is null ? null : CoverageMapStore.NormalizeRelativeFile(sourceRelativePath, root);
 
-        foreach (var (project, map) in _maps)
+        // The project maps' dictionaries are mutated only under _gate (recording, pruning, refresh), so the
+        // whole lookup runs under the same lock: reading them unlocked raced a concurrent recording into a
+        // collection-modified failure or a torn read.
+        lock (_gate)
         {
-            var foundForProject = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var key in methodKeys)
+            var matches = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+            if (_maps.IsEmpty)
             {
-                if (map.Methods.TryGetValue(key, out var tests))
-                    foundForProject.UnionWith(tests);
+                testsByProject = new Dictionary<string, IReadOnlySet<string>>();
+                return false;
             }
 
-            if (foundForProject.Count == 0 && symbol is INamedTypeSymbol or IFieldSymbol or IEventSymbol)
+            foreach (var (project, map) in _maps)
             {
-                foreach (var key in typeKeys)
+                var foundForProject = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var key in methodKeys)
                 {
-                    if (map.Types.TryGetValue(key, out var tests))
+                    if (map.Methods.TryGetValue(key, out var tests))
                         foundForProject.UnionWith(tests);
                 }
+
+                if (foundForProject.Count == 0 && symbol is INamedTypeSymbol or IFieldSymbol or IEventSymbol)
+                {
+                    foreach (var key in typeKeys)
+                    {
+                        if (map.Types.TryGetValue(key, out var tests))
+                            foundForProject.UnionWith(tests);
+                    }
+                }
+
+                if (foundForProject.Count == 0 && normalizedFile is not null && map.Files.TryGetValue(normalizedFile, out var fileTests))
+                    foundForProject.UnionWith(fileTests);
+
+                if (foundForProject.Count > 0)
+                    matches[project] = foundForProject;
             }
 
-            if (foundForProject.Count == 0 && normalizedFile is not null && map.Files.TryGetValue(normalizedFile, out var fileTests))
-                foundForProject.UnionWith(fileTests);
-
-            if (foundForProject.Count > 0)
-                matches[project] = foundForProject;
+            testsByProject = matches.ToDictionary(kv => kv.Key, kv => (IReadOnlySet<string>)kv.Value, StringComparer.OrdinalIgnoreCase);
+            return matches.Count > 0;
         }
-
-        testsByProject = matches.ToDictionary(kv => kv.Key, kv => (IReadOnlySet<string>)kv.Value, StringComparer.OrdinalIgnoreCase);
-        return matches.Count > 0;
     }
 
     /// <summary>Resolves dynamic test hits by type name or source file for class-level <see cref="TypeWalk"/> fallback.</summary>
     public bool TryResolveForType(string typeName, string? sourceRelativePath, RepoRoot root, out IReadOnlyDictionary<string, IReadOnlySet<string>> testsByProject)
     {
         RefreshFromDisk();
-        var matches = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
-        if (_maps.IsEmpty)
-        {
-            testsByProject = new Dictionary<string, IReadOnlySet<string>>();
-            return false;
-        }
-
         var normalizedType = CoverageMapStore.NormalizeKey(typeName);
         var normalizedFile = sourceRelativePath is null ? null : CoverageMapStore.NormalizeRelativeFile(sourceRelativePath, root);
-        foreach (var (project, map) in _maps)
-        {
-            var found = new HashSet<string>(StringComparer.Ordinal);
-            if (normalizedType.Length > 0 && map.Types.TryGetValue(normalizedType, out var typeTests))
-                found.UnionWith(typeTests);
-            if (found.Count == 0 && normalizedFile is not null && map.Files.TryGetValue(normalizedFile, out var fileTests))
-                found.UnionWith(fileTests);
-            if (found.Count > 0)
-                matches[project] = found;
-        }
 
-        testsByProject = matches.ToDictionary(kv => kv.Key, kv => (IReadOnlySet<string>)kv.Value, StringComparer.OrdinalIgnoreCase);
-        return matches.Count > 0;
+        // Under _gate with the symbol lookup: the maps' dictionaries change only under that lock.
+        lock (_gate)
+        {
+            var matches = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+            if (_maps.IsEmpty)
+            {
+                testsByProject = new Dictionary<string, IReadOnlySet<string>>();
+                return false;
+            }
+
+            foreach (var (project, map) in _maps)
+            {
+                var found = new HashSet<string>(StringComparer.Ordinal);
+                if (normalizedType.Length > 0 && map.Types.TryGetValue(normalizedType, out var typeTests))
+                    found.UnionWith(typeTests);
+                if (found.Count == 0 && normalizedFile is not null && map.Files.TryGetValue(normalizedFile, out var fileTests))
+                    found.UnionWith(fileTests);
+                if (found.Count > 0)
+                    matches[project] = found;
+            }
+
+            testsByProject = matches.ToDictionary(kv => kv.Key, kv => (IReadOnlySet<string>)kv.Value, StringComparer.OrdinalIgnoreCase);
+            return matches.Count > 0;
+        }
     }
 
     /// <summary>Returns canonical lookup keys for a Roslyn symbol matching both documentation IDs and CLR reflection names.</summary>

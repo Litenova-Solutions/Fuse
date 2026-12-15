@@ -78,19 +78,54 @@ internal sealed class InProcessEngine : IAsyncDisposable
         return (result, phases.All);
     }
 
-    /// <summary>Checks every change since HEAD, the way the Stop hook does, after letting file events arrive.</summary>
+    /// <summary>Checks every change since HEAD, the way the Stop hook does, after the workspace settles on the changed set.</summary>
     public async Task<CheckResult> CheckAllAsync()
     {
-        await Task.Delay(400, TestContext.Current.CancellationToken);
+        await WaitForStableGenerationAsync();
         return await Checker.CheckAsync(new CheckScope.AllChanges(), PhaseTimes.None, TestContext.Current.CancellationToken);
     }
 
-    /// <summary>Checks every change since HEAD answered to <paramref name="session"/>, the way the stop hook of a harness that names the session does.</summary>
+    /// <summary>Checks every change since HEAD answered to <paramref name="session"/>, the way the stop hook of a harness that names the session does, after the workspace settles on the changed set.</summary>
     public async Task<CheckResult> CheckAllAsSessionAsync(string session)
     {
-        await Task.Delay(400, TestContext.Current.CancellationToken);
+        await WaitForStableGenerationAsync();
         return await Checker.CheckAsync(new CheckScope.AllChanges(), session, PhaseTimes.None, TestContext.Current.CancellationToken);
     }
+
+    /// <summary>
+    ///     Waits until two workspace syncs that confirm the changed set against disk publish the same HEAD, changed
+    ///     sources and changed non-sources, so the check that follows reads the whole working tree as it is now rather
+    ///     than a watcher backlog that is still arriving. This replaces the fixed 400 ms sleep the check-all helpers
+    ///     used to take on trust.
+    /// </summary>
+    private async Task WaitForStableGenerationAsync()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        string? previous = null;
+        try
+        {
+            await WaitFor.WaitForAsync(async () =>
+            {
+                var generation = await Workspace.SyncAndPinAsync([], cancellationToken, confirmWithDisk: true);
+                var signature = GenerationSignature(generation);
+                if (signature == previous)
+                    return true;
+                previous = signature;
+                return false;
+            }, WaitFor.DefaultTimeout, cancellationToken);
+        }
+        catch (TimeoutException e)
+        {
+            throw new TimeoutException("the workspace changed set never settled on two consecutive syncs", e);
+        }
+    }
+
+    /// <summary>The HEAD, changed sources and changed non-sources of a generation, as one comparable key.</summary>
+    private static string GenerationSignature(Generation generation) =>
+        generation.Head + "\n"
+        + string.Join("\n", generation.Changed.Select(path => path.Relative)) + "\n"
+        + string.Join("\n", generation.NonSources.Select(path => path.Relative)) + "\n"
+        + generation.NonSourceChanged;
 
     /// <summary>The scope of the given repository-relative files, as the engine has it once it has read a hook's request.</summary>
     public CheckScope.Files Files(params string[] files) => new([.. files.Select(Repo.PathOf)]);

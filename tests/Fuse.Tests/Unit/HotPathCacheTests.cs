@@ -65,12 +65,14 @@ public class HotPathCacheTests
         {
             var file = Path.Combine(directory, "Calc.cs");
             File.WriteAllText(file, "class Calc {}\n");
+            // Settle the write past the 2-second mtime guard so the kept hash is trusted on matching length and stamp.
+            var stamp = DateTime.UtcNow.AddSeconds(-10);
+            File.SetLastWriteTimeUtc(file, stamp);
             var keyed = new[] { ("Calc.cs", file) };
 
             var first = KeptCheck.KeyFor("all", 0, null, true, "head", 1, 1, "records", keyed);
-            var stamp = File.GetLastWriteTimeUtc(file);
 
-            // The same length under the same stamp answers from the kept hash, though the bytes differ.
+            // The same length under the same settled stamp answers from the kept hash, though the bytes differ.
             File.WriteAllText(file, "class Xalc {}\n");
             File.SetLastWriteTimeUtc(file, stamp);
             Assert.Equal(first, KeptCheck.KeyFor("all", 0, null, true, "head", 1, 1, "records", keyed));

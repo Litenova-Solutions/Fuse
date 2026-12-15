@@ -65,4 +65,13 @@ internal sealed record CheckReport(
 
     /// <summary>How many lines <see cref="LargestTargetFile"/> holds, or null when it names none.</summary>
     public int? LargestTargetLines { get; init; }
+
+    /// <summary>How long the check waited for a reader, in milliseconds; 0 when the answer carries no phase times.</summary>
+    public long QueueMs { get; init; }
+
+    /// <summary>How long folding the changed files into the views took, in milliseconds; 0 when the answer carries no phase times.</summary>
+    public long SyncMs { get; init; }
+
+    /// <summary>How long the analyzers ran while binding the targets, in milliseconds; 0 when the answer carries no phase times.</summary>
+    public long AnalyzerMs { get; init; }
 }

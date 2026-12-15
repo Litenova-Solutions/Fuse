@@ -27,6 +27,19 @@ internal static class CommandUsage
                                     print a token-budgeted, compiler-distilled context pack for a worker slice
           fuse partition [paths...] [--workers <n>] [--emit-sessions <file>] [--emit-guards <file>] [--json]
                                     partition files into conflict-free parallel worker slices and topological waves
+          fuse plan compile [<planId>] [scopes...] [--workers <n>] [--scope <path>] [--json]
+                                    compile a multi-agent plan of conflict-free slices in dependency waves
+          fuse plan validate|status|next|teardown <planId> [--json]
+                                    validate a plan, report its slice states, claim the next ready slice into a
+                                    managed worktree slot (with its brief), or tear its pool down
+          fuse plan release <planId> <sliceId> [--reason <text>] [--json]
+                                    release a claimed slice back to ready and release its slot overlay
+          fuse swarm verify <planId> [--wave <n>] [--test] [--bisect] [--json]
+                                    judge all claimed slices in a wave in memory and mark them verified or rework
+          fuse swarm land <planId> [--wave <n>] [--apply] [--force] [--json]
+                                    preview or atomically land a verified wave into the main working tree
+          fuse worktree list|prune [--plan <planId>] [--force] [--json]
+                                    list managed worktree pool slots, or prune the slots a crash left behind
           fuse graph [--json]       print the project DAG, coupling clusters, and test ownership map
           fuse impact <paths...> [--json]
                                     print projects, files, and test projects affected by the named paths
@@ -49,7 +62,7 @@ internal static class CommandUsage
           fuse watch (--session <name> | --all) [--json]
                                     stream check answers and guard violations as the engine produces them
           fuse stop [--all]         stop this repository's engine (--all: every engine); the next command starts one
-          fuse mcp                  stdio MCP server (fuse_check, fuse_test, fuse_build, fuse_inspect, fuse_refactor)
+          fuse mcp                  stdio MCP server (12 tools: 6 read-only, 6 read-write)
           fuse hook <harness> <event>   the command registered hooks run
         """;
 
@@ -132,6 +145,51 @@ internal static class CommandUsage
           --emit-sessions <file>  write name<TAB>pattern lines for fuse session begin --from
           --emit-guards <file>    write guard<TAB>pattern lines for shared contract files
           --json                  print the PartitionReport JSON object
+        """;
+
+    internal const string Plan = """
+        fuse plan compile [<planId>] [scopes...] [--workers <n>] [--scope <path>] [--json]
+        fuse plan validate <planId> [--json]
+        fuse plan status <planId> [--rework <sliceId>] [--json]
+        fuse plan next <planId> [--budget <bytes>] [--json]
+        fuse plan release <planId> <sliceId> [--reason <text>] [--json]
+        fuse plan teardown <planId> [--reason <text>] [--json]
+          manage a multi-agent plan: compile scoped files into conflict-free slices in dependency waves, validate
+          the compiled plan, report each slice state, claim the next ready slice into a managed worktree slot, or
+          release or tear it down. next prints the slice id, worktree path, session name, owned files and a brief
+          derived from the slot overlay.
+          --workers <n>     maximum parallel worker slices per wave, compile only (1 to 256; default 4)
+          --scope <path>    a path scope to partition, compile only (repeatable; empty: the whole repository)
+          --rework <id>     status only: the slice whose rework errors and conflict partners to report
+          --budget <bytes>  next only: maximum brief size in bytes (2048 to 131072; default 16384)
+          --reason <text>   release and teardown only: recorded with the ledger event
+          --json            print the PlanReport JSON object (next: the claim object)
+        """;
+
+    internal const string Swarm = """
+        fuse swarm verify <planId> [--wave <n>] [--test] [--bisect] [--json]
+        fuse swarm land <planId> [--wave <n>] [--apply] [--force] [--json]
+          verify and land multi-agent swarm waves from a compiled plan.
+          verify judges all claimed slices in the wave in memory, marks clean slices verified, and marks
+          blamed slices for rework. land previews (default) or atomically writes (--apply) a verified wave's
+          merged diff into the main working tree, checking HEAD and clean-tree preconditions.
+          --wave <n>  wave number (default: lowest wave with claimed or verified slices)
+          --test      verify only: shadow-test the clean combined fork in memory
+          --bisect    verify only: isolate failing slices when combined verification fails
+          --apply     land only: write the verified wave to the main working tree (preview by default)
+          --force     land only: allow landing when unrelated uncommitted changes exist on main
+          --json      print the structured verification or landing JSON report
+        """;
+
+    internal const string Worktree = """
+        fuse worktree list|prune [--plan <planId>] [--force] [--json]
+          list the managed worktree pool slots of a plan (or of every plan), reconciled against git worktree list,
+          or prune the slots a crash left behind. Pool worktrees live under Fuse local state, never in the main
+          working tree; a claimed slot is reset at its next claim, and prune removes a registered slot only with
+          --force. Every removal releases the slot engine overlay first.
+          --plan <planId>  the plan whose pool to name (default: every plan pool)
+          --force          prune only: also remove registered slots
+          --json           print the slot list or prune result as one JSON object
         """;
 
     internal const string Graph = """
@@ -234,7 +292,8 @@ internal static class CommandUsage
 
     internal const string Mcp = """
         fuse mcp
-          stdio MCP server (fuse_check, fuse_test, fuse_build, fuse_inspect, fuse_refactor) for MCP hosts.
+          stdio MCP server (12 tools: fuse_check, fuse_inspect, fuse_refactor_preview, fuse_status, fuse_judge,
+          fuse_plan, fuse_test, fuse_build, fuse_refactor_apply, fuse_session, fuse_gate, fuse_swarm) for MCP hosts.
         """;
 
     internal const string Engine = """

@@ -10,11 +10,15 @@ namespace Fuse.Operations.Navigation;
 /// <param name="IncludeImplementations">True to expand implementations, overrides, and derived types with <c>--implementations</c>.</param>
 /// <param name="MaxReferences">How many references to show, from 1 to <see cref="MaxReferencesLimit"/>.</param>
 /// <param name="Json">True for the <see cref="SymbolRefsReport"/> JSON object instead of text.</param>
+/// <param name="Callers">True to show only call references, with <c>--callers</c>.</param>
+/// <param name="Kind">The one reference kind to show, with <c>--kind</c>, or null for every kind.</param>
 internal sealed record RefsArguments(
     SymbolTargetSpec Target,
     bool IncludeImplementations,
     int MaxReferences,
-    bool Json)
+    bool Json,
+    bool Callers = false,
+    string? Kind = null)
 {
     /// <summary>The references shown when <c>--max</c> is not passed.</summary>
     internal const int DefaultMaxReferences = 100;
@@ -35,6 +39,8 @@ internal sealed record RefsArguments(
         var implementations = false;
         var maxReferences = DefaultMaxReferences;
         var json = false;
+        var callers = false;
+        string? kind = null;
         for (var i = 0; i < args.Length; i++)
         {
             var token = args[i];
@@ -49,6 +55,21 @@ internal sealed record RefsArguments(
             if (token == "--json")
             {
                 json = true;
+                continue;
+            }
+
+            if (token == "--callers")
+            {
+                callers = true;
+                continue;
+            }
+
+            if (token == "--kind" || token.StartsWith("--kind=", StringComparison.Ordinal))
+            {
+                var text = TakeValue(token, "--kind", args, ref i);
+                if (string.IsNullOrWhiteSpace(text))
+                    return Refused("fuse: --kind takes a reference kind such as call, read, write, type, base, attribute, using, or cref");
+                kind = text.Trim();
                 continue;
             }
 
@@ -92,7 +113,9 @@ internal sealed record RefsArguments(
 
         if (target is null)
             return Refused("fuse: refs takes --at <path:line:col> or --symbol <qualified-name>; give one to name the symbol");
-        return new ParseResult<RefsArguments>.Parsed(new RefsArguments(target, implementations, maxReferences, json));
+        if (callers && kind is not null)
+            return Refused("fuse: refs takes --callers or --kind, not both; --callers already asks for the call kind");
+        return new ParseResult<RefsArguments>.Parsed(new RefsArguments(target, implementations, maxReferences, json, callers, kind));
     }
 
     /// <summary>Whether <paramref name="token"/> asks for help, which the command answers before parsing.</summary>

@@ -45,7 +45,7 @@
       "url": "https://fuse.codes/docs/messages",
       "mainEntityOfPage": "https://fuse.codes/docs/messages",
       "inLanguage": "en",
-      "dateModified": "2026-12-10",
+      "dateModified": "2026-12-15",
       "image": "https://fuse.codes/assets/og.png",
       "isPartOf": {
         "@type": "WebSite",
@@ -360,6 +360,7 @@ fuse: running without the per-repository build lock: &lt;reason&gt;</code></pre>
     <ul>
       <li><code>fuse: note: &lt;count&gt; uncommitted files since HEAD (past &lt;limit&gt;, kept-answer caching is skipped); commit completed work to keep checks fast</code>: 500 or more uncommitted files, so commit completed work to keep checks fast.</li>
       <li><code>fuse: note: &lt;n&gt; session(s) are active (&lt;names&gt;); pass --session &lt;name&gt; or set FUSE_SESSION=judge to isolate results</code>: other sessions are registered while you run without one, so pass <code>--session</code> or set <code>FUSE_SESSION=judge</code> for an integration check.</li>
+      <li><code>fuse: note: this repository holds frontend projects; fuse gate --test runs .NET tests only, so its frontend tests did not run</code>: a gate ran with <code>--test</code> in a repository that also holds frontend projects, so run the frontend tests with their own runner (<a href="frontend">Frontend and contracts</a>).</li>
       <li><code>fuse: note: session(s) &lt;names&gt; have been open for over 2 hours; run 'fuse session end &lt;name&gt;' if finished</code>: a session has been open for over 2 hours, so end it with <code>fuse session end &lt;name&gt;</code> when it is finished.</li>
       <li><code>fuse: note: shadow run skipped for &lt;project&gt; (&lt;file&gt; walks parent directories from AppContext.BaseDirectory); use [CallerFilePath] for faster test runs</code>: a test run skipped the shadow copy because the project walks parent directories, so use <code>[CallerFilePath]</code> to find the repository root.</li>
       <li><code>fuse: note: &lt;count&gt; analyzer(s) did not finish within the 60s budget; check their CompilationStart and AdditionalFiles cost</code>: analyzers did not finish within the 60-second budget, so keep the analyzer incremental and check its compilation start and <code>AdditionalFiles</code> cost, or run <code>fuse build</code> to run every analyzer.</li>
@@ -378,7 +379,9 @@ fuse: running without the per-repository build lock: &lt;reason&gt;</code></pre>
         <li><a href="./">Overview</a></li>
         <li><a href="getting-started">Getting started</a></li>
         <li><a href="harnesses">Connect your agent</a></li>
+        <li><a href="frontend">Frontend and contracts</a></li>
         <li><a href="parallel-agents">Subagents and parallel agents</a></li>
+        <li><a href="planning">Planning and landing swarms</a></li>
         <li><a href="best-practices">Best practices</a></li>
       </ul>
       <h2>Understand</h2>

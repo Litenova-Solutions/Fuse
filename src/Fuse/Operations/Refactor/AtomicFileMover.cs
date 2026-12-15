@@ -48,7 +48,7 @@ internal static class AtomicFileMover
         ArgumentNullException.ThrowIfNull(content);
         var folder = Path.GetDirectoryName(path) ?? throw new InvalidOperationException($"the file path has no directory: {path}");
         Directory.CreateDirectory(folder);
-        var temp = path + ".fuse-tmp";
+        var temp = path + "." + Guid.NewGuid().ToString("N") + ".fuse-tmp";
         try
         {
             File.WriteAllBytes(temp, content);
@@ -162,14 +162,20 @@ internal static class AtomicFileMover
             _moves.Add((source, target));
         }
 
-        /// <summary>Restores every noted file and move in reverse order. Never throws; a file that resists stays as it is.</summary>
-        public void RollBack()
+        /// <summary>
+        ///     Restores every noted file and move in reverse order, each written file atomically through a
+        ///     temporary file. Never throws; a file that resists stays as it is and is named in the answer, so
+        ///     the caller reports an incomplete rollback instead of claiming every change was undone.
+        /// </summary>
+        /// <returns>The paths that could not be restored to where and what they were, in restore order.</returns>
+        public IReadOnlyList<string> RollBack()
         {
+            var unrestored = new List<string>();
             for (var i = _writes.Count - 1; i >= 0; i--)
             {
+                var (path, original) = _writes[i];
                 try
                 {
-                    var (path, original) = _writes[i];
                     if (original is null)
                     {
                         if (File.Exists(path))
@@ -177,30 +183,32 @@ internal static class AtomicFileMover
                     }
                     else
                     {
-                        if (Path.GetDirectoryName(path) is { } folder)
-                            Directory.CreateDirectory(folder);
-                        File.WriteAllBytes(path, original);
+                        WriteAtomically(path, original);
                     }
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
                     // One file that resists never stops the rest from being restored.
+                    unrestored.Add(path);
                 }
             }
 
             for (var i = _moves.Count - 1; i >= 0; i--)
             {
+                var (source, target) = _moves[i];
                 try
                 {
-                    var (source, target) = _moves[i];
                     if (File.Exists(target) || Directory.Exists(target))
                         MoveAtomically(target, source);
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
                     // One file that resists never stops the rest from being restored.
+                    unrestored.Add(source);
                 }
             }
+
+            return unrestored;
         }
     }
 }

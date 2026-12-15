@@ -45,7 +45,7 @@
       "url": "https://fuse.codes/docs/ai-policy",
       "mainEntityOfPage": "https://fuse.codes/docs/ai-policy",
       "inLanguage": "en",
-      "dateModified": "2026-11-28",
+      "dateModified": "2026-12-15",
       "image": "https://fuse.codes/assets/og.png",
       "isPartOf": {
         "@type": "WebSite",
@@ -151,7 +151,8 @@
     <h2 id="autonomous-agents">Autonomous agents <a class="anchor" href="#autonomous-agents" aria-label="Link to this section">#</a></h2>
     <p>An agent must not open issues, pull requests, or comments until a person has reviewed them. Maintainers close a contribution like that without review.</p>
 
-    <h2 id="issues-and-security-reports">Issues and security reports <a class="anchor" href="#issues-and-security-reports" aria-label="Link to this section">#</a></h2>
+        <p>The MCP server splits its 12 tools the same way. The 6 read-only tools (<code>fuse_check</code>, <code>fuse_inspect</code>, <code>fuse_refactor_preview</code>, <code>fuse_status</code>, <code>fuse_judge</code> and <code>fuse_plan</code>) never write, so a host may auto-approve them. The 6 mutating tools need approval because they write files, register sessions, or, for <code>fuse_swarm</code>, claim slices into worktree slots and land verified waves; its <code>land</code> mode touches the main working tree only with <code>apply: true</code>.</p>
+<h2 id="issues-and-security-reports">Issues and security reports <a class="anchor" href="#issues-and-security-reports" aria-label="Link to this section">#</a></h2>
     <p>Reproduce a bug before you report it. Include the output of <code>fuse --version</code> and the output Fuse printed, copied from your terminal rather than described by a tool. Do not submit a vulnerability report that an AI tool produced unless you have confirmed the vulnerability yourself. <a href="https://github.com/Litenova-Solutions/Fuse/blob/main/SECURITY.md">Security</a> describes how to report one.</p>
 
     <h2 id="agents-working-in-this-repository">Agents working in this repository <a class="anchor" href="#agents-working-in-this-repository" aria-label="Link to this section">#</a></h2>
@@ -171,7 +172,9 @@
         <li><a href="./">Overview</a></li>
         <li><a href="getting-started">Getting started</a></li>
         <li><a href="harnesses">Connect your agent</a></li>
+        <li><a href="frontend">Frontend and contracts</a></li>
         <li><a href="parallel-agents">Subagents and parallel agents</a></li>
+        <li><a href="planning">Planning and landing swarms</a></li>
         <li><a href="best-practices">Best practices</a></li>
       </ul>
       <h2>Understand</h2>

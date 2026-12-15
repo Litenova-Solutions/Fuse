@@ -1,3 +1,4 @@
+using Fuse.Dotnet.Processes;
 using Fuse.Operations;
 using Fuse.Operations.Build;
 using Fuse.Operations.Build.Admission;

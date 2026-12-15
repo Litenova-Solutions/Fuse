@@ -1,5 +1,3 @@
-using System.Diagnostics;
-using System.Globalization;
 using Fuse.Identity;
 using Fuse.Paths;
 using Fuse.Protocol.Analysis;
@@ -7,16 +5,17 @@ namespace Fuse.Operations.Session;
 
 /// <summary>
 ///     Reads the live session registrations from the registrations file in the state directory, as the engine reads it:
-///     one line per registration with the expiry ticks, the name, the patterns and a trailing <c>pid:</c> field. This
-///     layer may not use the check layer that owns the file, so it reads the documented line format here instead.
+///     one line per registration with the expiry ticks, the name, the patterns and a trailing process field
+///     (<c>pid:&lt;n&gt;</c> or <c>pid:&lt;n&gt;@&lt;startTicks&gt;</c>). This layer may not use the check layer that owns
+///     the file, so it reads the documented line format here instead.
 /// </summary>
 internal static class SessionRegistrationReader
 {
-    /// <summary>The most registrations that are live at once, as the engine holds.</summary>
-    private const int MaxLiveRegistrations = 64;
+    /// <summary>The most registrations that are live at once, as the engine holds, sourced from <see cref="SessionId.MaxLiveRegistrations"/>.</summary>
+    private const int MaxLiveRegistrations = SessionId.MaxLiveRegistrations;
 
-    /// <summary>The most patterns one registration holds, as the engine holds.</summary>
-    private const int MaxPatternsPerRegistration = 32;
+    /// <summary>The most patterns one registration holds, as the engine holds, sourced from <see cref="SessionId.MaxPatternsPerRegistration"/>.</summary>
+    private const int MaxPatternsPerRegistration = SessionId.MaxPatternsPerRegistration;
 
     /// <summary>The file the registrations are kept in, as the engine keeps it.</summary>
     internal static string FilePath(RepoRoot root) => Path.Combine(root.StateDirectory, "registered-sessions.tsv");
@@ -70,12 +69,16 @@ internal static class SessionRegistrationReader
         if (parts.Length < 3 || !long.TryParse(parts[0], out var ticks) || ticks < 0 || ticks > 3155378975999999999L || !SessionId.IsValidRegistrationName(parts[1]))
             return null;
         int? pid = null;
+        long? startTicks = null;
         var named = parts[2..];
         if (named.Length > 0 && named[^1].StartsWith("pid:", StringComparison.Ordinal))
         {
-            var text = named[^1]["pid:".Length..];
+            var token = named[^1];
             named = named[..^1];
-            pid = int.TryParse(text, CultureInfo.InvariantCulture, out var parsed) && parsed > 0 ? parsed : -1;
+            if (!ProcessIdentity.TryParseToken(token, out var identity))
+                return null;
+            pid = identity.Pid;
+            startTicks = identity.StartTimeTicks;
         }
 
         var patterns = new List<string>(named.Length);
@@ -86,25 +89,11 @@ internal static class SessionRegistrationReader
             patterns.Add(clean);
         }
 
-        if (pid is -1 || patterns.Count == 0 || patterns.Count > MaxPatternsPerRegistration)
+        if (patterns.Count == 0 || patterns.Count > MaxPatternsPerRegistration)
             return null;
         var expires = new DateTimeOffset(ticks, TimeSpan.Zero);
-        if (expires <= now || (pid is { } tied && !IsRunning(tied)))
+        if (expires <= now || (pid is { } tied && !ProcessIdentity.IsAlive(new ProcessIdentity(tied, startTicks))))
             return null;
         return new ReportedSession(parts[1], [.. patterns], pid, expires);
-    }
-
-    /// <summary>Whether the process <paramref name="pid"/> names is running. A process that has no entry, or one whose state cannot be read, has exited.</summary>
-    private static bool IsRunning(int pid)
-    {
-        try
-        {
-            using var process = Process.GetProcessById(pid);
-            return !process.HasExited;
-        }
-        catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
-        {
-            return false;
-        }
     }
 }

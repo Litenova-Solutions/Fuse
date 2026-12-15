@@ -2,7 +2,8 @@ namespace Fuse.Paths;
 
 /// <summary>
 ///     A file or directory of the repository, by its absolute path. Two values are equal when they name the same entry
-///     the way the file system compares paths: ignoring case on Windows, ordinally elsewhere. So a
+///     the way the volume holding the repository compares paths, probed once for its root: ignoring case on a
+///     case-insensitive volume, ordinally on a case-sensitive one. So a
 ///     <see cref="HashSet{T}"/> or <see cref="Dictionary{TKey, TValue}"/> of paths needs no comparer.
 /// </summary>
 /// <remarks>
@@ -21,20 +22,25 @@ internal readonly struct RepoPath : IEquatable<RepoPath>
 {
     private readonly RepoRoot _root;
     private readonly int _hash;
+    private readonly string? _relative;
 
     /// <summary>Only <see cref="RepoRoot.PathOf"/> calls this, with the absolute path it has already canonicalized.</summary>
     internal RepoPath(RepoRoot root, string absolute)
     {
         _root = root;
         Absolute = absolute;
-        _hash = absolute.GetHashCode(Comparison);
+        _hash = absolute.GetHashCode(EffectiveComparison);
+        _relative = Path.GetRelativePath(root.Path, absolute).Replace('\\', '/');
     }
 
     /// <summary>
-    ///     How the file system compares two spellings of a path: ignoring case on Windows, ordinally elsewhere. Code outside
-    ///     <c>Fuse.Paths</c> compares <see cref="RepoPath"/> values instead of strings.
+    ///     How the operating system's usual volume compares two spellings of a path, for code that holds no
+    ///     <see cref="RepoRoot"/> to ask. A value of this struct compares by its own root's probed volume instead.
     /// </summary>
     internal static StringComparison Comparison => OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+    /// <summary>How this value's root volume compares two spellings of a path.</summary>
+    private StringComparison EffectiveComparison => _root?.PathComparison ?? Comparison;
 
     /// <summary>The repository root that produced this path.</summary>
     internal RepoRoot Root => _root;
@@ -42,8 +48,11 @@ internal readonly struct RepoPath : IEquatable<RepoPath>
     /// <summary>The absolute path, in the spelling the root gave it. File system, Roslyn and MSBuild calls take this.</summary>
     public string Absolute { get; }
 
-    /// <summary>The path relative to the repository root with forward slashes, as git and the wire write it.</summary>
-    public string Relative => Path.GetRelativePath(_root.Path, Absolute).Replace('\\', '/');
+    /// <summary>
+    ///     The path relative to the repository root with forward slashes, as git and the wire write it. It is computed
+    ///     once when the value is created, because paths are read by relative form far more often than they are made.
+    /// </summary>
+    public string Relative => _relative ?? Path.GetRelativePath(_root.Path, Absolute).Replace('\\', '/');
 
     /// <summary>The last segment of the path: the file name with its extension, or the directory name.</summary>
     public string FileName => Path.GetFileName(Absolute);
@@ -69,7 +78,7 @@ internal readonly struct RepoPath : IEquatable<RepoPath>
             length--;
         return absolute.Length > length
                && IsSeparator(absolute[length])
-               && absolute.AsSpan(0, length).Equals(Absolute.AsSpan(0, length), Comparison);
+               && absolute.AsSpan(0, length).Equals(Absolute.AsSpan(0, length), EffectiveComparison);
     }
 
     /// <summary>
@@ -77,9 +86,9 @@ internal readonly struct RepoPath : IEquatable<RepoPath>
     ///     It canonicalizes nothing, so it is for a path Roslyn or MSBuild reports, which keeps the spelling the evaluation
     ///     gave the project; <see cref="RepoRoot.PathOf"/> turns any other spelling into a value to compare.
     /// </summary>
-    public bool Matches(string? absolute) => string.Equals(Absolute, absolute, Comparison);
+    public bool Matches(string? absolute) => string.Equals(Absolute, absolute, EffectiveComparison);
 
-    public bool Equals(RepoPath other) => _hash == other._hash && string.Equals(Absolute, other.Absolute, Comparison);
+    public bool Equals(RepoPath other) => _hash == other._hash && string.Equals(Absolute, other.Absolute, EffectiveComparison);
 
     public override bool Equals(object? obj) => obj is RepoPath other && Equals(other);
 

@@ -335,7 +335,7 @@ internal sealed class ProjectLoader : IDisposable
                     else
                     {
                         blueprint = extracted;
-                        if (blueprint is null || !blueprint.Covers(_root, stillMissing.SelectMany(Graph.ClosureOf), allowZeroRestore: false))
+                        if (blueprint is null || !blueprint.Covers(_root, stillMissing.SelectMany(Graph.ClosureOf), allowZeroRestore: false, expectedVariants: BlueprintEvaluator.ExpectedVariants(stillMissing.SelectMany(Graph.ClosureOf))))
                         {
                             // The cache lost coverage between the lock-free extraction and the lock (a reset
                             // unloaded projects, or a concurrent writer replaced the file): extract the remainder.
@@ -347,7 +347,7 @@ internal sealed class ProjectLoader : IDisposable
                         }
                     }
 
-                    if (blueprint is not null && blueprint.Covers(_root, stillMissing.SelectMany(Graph.ClosureOf), allowZeroRestore: reusableZeroRestore is not null))
+                    if (blueprint is not null && blueprint.Covers(_root, stillMissing.SelectMany(Graph.ClosureOf), allowZeroRestore: reusableZeroRestore is not null, expectedVariants: BlueprintEvaluator.ExpectedVariants(stillMissing.SelectMany(Graph.ClosureOf))))
                     {
                         // One project at a time, so a request that stops waiting in the middle leaves the rest
                         // unloaded for the next request instead of opening the whole batch.

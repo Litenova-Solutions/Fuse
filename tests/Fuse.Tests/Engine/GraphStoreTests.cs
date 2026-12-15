@@ -148,7 +148,7 @@ public class GraphStoreTests
         Assert.NotNull(stored);
         var version = stored["Version"];
         Assert.NotNull(version);
-        Assert.Equal(3, version.GetValue<int>());
+        Assert.Equal(4, version.GetValue<int>());
 
         // A graph written by Fuse 7.1.0 carries version 2 and no root namespace: it is another graph, not this one.
         stored["Version"] = 2;
@@ -162,7 +162,7 @@ public class GraphStoreTests
         Assert.NotNull(rewritten);
         var rewrittenVersion = rewritten["Version"];
         Assert.NotNull(rewrittenVersion);
-        Assert.Equal(3, rewrittenVersion.GetValue<int>());
+        Assert.Equal(4, rewrittenVersion.GetValue<int>());
     }
 
     [Fact]
@@ -216,6 +216,7 @@ public class GraphStoreTests
             Assert.Equal(project.Framework, stored.Framework);
             Assert.Equal(project.RequiresContainerRuntime, stored.RequiresContainerRuntime);
             Assert.Equal(project.TargetPaths, stored.TargetPaths);
+            Assert.Equal(project.TargetFrameworks, stored.TargetFrameworks);
             Assert.Equal(project.RunSettings, stored.RunSettings);
         }
     }

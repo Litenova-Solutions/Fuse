@@ -31,6 +31,7 @@ internal sealed class BaselineWarmer
     private readonly Lock _scheduling = new();
 
     private Task _running = Task.CompletedTask;
+    private bool _reschedule;
 
     /// <summary>The generation <see cref="_warmedProjects"/> belongs to. Only the one running warm reads and writes both.</summary>
     private int _warmedGeneration = -1;
@@ -75,10 +76,35 @@ internal sealed class BaselineWarmer
     {
         lock (_scheduling)
         {
-            if (!_running.IsCompleted || shutdown.IsCancellationRequested)
+            if (shutdown.IsCancellationRequested)
                 return;
+            if (!_running.IsCompleted)
+            {
+                _reschedule = true;
+                return;
+            }
+
+            _reschedule = false;
             // RunAsync checks the token between projects, so Task.Run is not given it.
-            _running = Task.Run(() => RunAsync(shutdown), CancellationToken.None);
+            _running = Task.Run(() => RunLoopAsync(shutdown), CancellationToken.None);
+        }
+    }
+
+    private async Task RunLoopAsync(CancellationToken shutdown)
+    {
+        while (!shutdown.IsCancellationRequested)
+        {
+            await RunAsync(shutdown).ConfigureAwait(false);
+            lock (_scheduling)
+            {
+                if (!_reschedule || shutdown.IsCancellationRequested)
+                {
+                    _reschedule = false;
+                    return;
+                }
+
+                _reschedule = false;
+            }
         }
     }
 

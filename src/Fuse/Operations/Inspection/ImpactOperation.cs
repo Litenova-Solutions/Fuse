@@ -69,6 +69,12 @@ internal static class ImpactOperation
             sb.Append($"\n  affected files: {report.AffectedFiles.Length}");
         if (report.BroadReach)
             sb.Append("\n  broad reach: true");
+        if (report.FrontendRoots.Length > 0)
+            sb.Append($"\n  frontend roots: {string.Join(", ", report.FrontendRoots)}");
+        foreach (var edge in report.CrossStackEdges)
+            sb.Append($"\n  contract {edge.SourcePath} -> {edge.TargetPath} ({edge.Relation}, {edge.Provenance}, {edge.Confidence:0.00})");
+        if (report.FrontendRoots.Length > 0 || report.CrossStackEdges.Length > 0)
+            sb.Append($"\n  contracts: complete={report.ContractsComplete}, artifact={report.HasCommittedArtifact}");
 
         return new OperationResult(Outcome.Clean, sb.ToString());
     }

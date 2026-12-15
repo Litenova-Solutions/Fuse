@@ -82,7 +82,7 @@ internal static class SettingsFile
     public static WrittenFile WriteText(RepoRoot root, string path, string content)
     {
         var relative = root.PathOf(path).Relative;
-        var temp = path + ".fuse-tmp";
+        var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
             if (File.Exists(path) && File.ReadAllText(path) == content)

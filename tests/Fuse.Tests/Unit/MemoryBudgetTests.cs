@@ -1,4 +1,5 @@
 using Fuse.Engine.Scheduling;
+using Fuse.Tests.Fixtures;
 namespace Fuse.Tests.Unit;
 
 /// <summary>
@@ -24,16 +25,19 @@ public class MemoryBudgetTests
     public void Pressure_sheds_in_the_fixed_order()
     {
         var workingSet = 750L;
-        var budget = new MemoryBudget(ceilingBytes: 1000, workingSet: () => workingSet, memoryLoad: () => 0, totalAvailable: () => 0);
+        var time = new FakeTimeProvider();
+        var budget = new MemoryBudget(ceilingBytes: 1000, workingSet: () => workingSet, memoryLoad: () => 0, totalAvailable: () => 0, timeProvider: time);
 
         Assert.Equal([MemoryBudget.ShedStep.Background], budget.Assess().Shed);
 
+        time.Advance(TimeSpan.FromMilliseconds(251));
         workingSet = 960;
         Assert.Equal(
-            [MemoryBudget.ShedStep.Background, MemoryBudget.ShedStep.KeptAnswersAndCaches, MemoryBudget.ShedStep.SessionViews, MemoryBudget.ShedStep.HeadCompilations, MemoryBudget.ShedStep.IdleConeProjects],
+            [MemoryBudget.ShedStep.Background, MemoryBudget.ShedStep.KeptAnswersAndCaches, MemoryBudget.ShedStep.SessionViews, MemoryBudget.ShedStep.FrontendWorkers, MemoryBudget.ShedStep.HeadCompilations, MemoryBudget.ShedStep.IdleConeProjects],
             budget.Assess().Shed);
         Assert.False(budget.Assess().IsPastCeiling);
 
+        time.Advance(TimeSpan.FromMilliseconds(251));
         workingSet = 1000;
         Assert.True(budget.Assess().IsPastCeiling);
     }
@@ -41,7 +45,7 @@ public class MemoryBudgetTests
     [Fact]
     public void A_full_machine_sheds_caches_views_and_idle_projects_without_refusing_callers()
     {
-        var budget = new MemoryBudget(ceilingBytes: 100 * 1024 * 1024, workingSet: () => 1024, memoryLoad: () => 960, totalAvailable: () => 1000);
+        var budget = new MemoryBudget(ceilingBytes: 100 * 1024 * 1024, workingSet: () => 1024, memoryLoad: () => 960, totalAvailable: () => 1000, timeProvider: new FakeTimeProvider());
 
         var snapshot = budget.Assess();
 
@@ -50,6 +54,7 @@ public class MemoryBudgetTests
                 MemoryBudget.ShedStep.Background,
                 MemoryBudget.ShedStep.KeptAnswersAndCaches,
                 MemoryBudget.ShedStep.SessionViews,
+                MemoryBudget.ShedStep.FrontendWorkers,
                 MemoryBudget.ShedStep.HeadCompilations,
                 MemoryBudget.ShedStep.IdleConeProjects,
             ],
@@ -61,16 +66,26 @@ public class MemoryBudgetTests
     [Fact]
     public void Machine_memory_pressure_sheds_progressively_by_load_ratio()
     {
-        Assert.Empty(new MemoryBudget(ceilingBytes: 100_000_000, workingSet: () => 1024, memoryLoad: () => 840, totalAvailable: () => 1000).Assess().Shed);
-        Assert.Equal(
-            [MemoryBudget.ShedStep.Background],
-            new MemoryBudget(ceilingBytes: 100_000_000, workingSet: () => 1024, memoryLoad: () => 850, totalAvailable: () => 1000).Assess().Shed);
+        var load = 840L;
+        var time = new FakeTimeProvider();
+        var budget = new MemoryBudget(ceilingBytes: 100_000_000, workingSet: () => 1024, memoryLoad: () => load, totalAvailable: () => 1000, timeProvider: time);
+        Assert.Empty(budget.Assess().Shed);
+
+        time.Advance(TimeSpan.FromMilliseconds(251));
+        load = 850;
+        Assert.Equal([MemoryBudget.ShedStep.Background], budget.Assess().Shed);
+
+        time.Advance(TimeSpan.FromMilliseconds(251));
+        load = 890;
         Assert.Equal(
             [MemoryBudget.ShedStep.Background, MemoryBudget.ShedStep.KeptAnswersAndCaches, MemoryBudget.ShedStep.SessionViews],
-            new MemoryBudget(ceilingBytes: 100_000_000, workingSet: () => 1024, memoryLoad: () => 890, totalAvailable: () => 1000).Assess().Shed);
+            budget.Assess().Shed);
+
+        time.Advance(TimeSpan.FromMilliseconds(251));
+        load = 920;
         Assert.Equal(
-            [MemoryBudget.ShedStep.Background, MemoryBudget.ShedStep.KeptAnswersAndCaches, MemoryBudget.ShedStep.SessionViews, MemoryBudget.ShedStep.HeadCompilations],
-            new MemoryBudget(ceilingBytes: 100_000_000, workingSet: () => 1024, memoryLoad: () => 920, totalAvailable: () => 1000).Assess().Shed);
+            [MemoryBudget.ShedStep.Background, MemoryBudget.ShedStep.KeptAnswersAndCaches, MemoryBudget.ShedStep.SessionViews, MemoryBudget.ShedStep.FrontendWorkers, MemoryBudget.ShedStep.HeadCompilations],
+            budget.Assess().Shed);
     }
 
     [Fact]

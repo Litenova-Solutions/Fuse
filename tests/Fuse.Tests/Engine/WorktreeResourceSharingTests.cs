@@ -1,5 +1,3 @@
-using System.Diagnostics;
-using Fuse.Paths;
 using Fuse.Tests.Fixtures;
 using Fuse.Workspace.Blueprints;
 using Fuse.Workspace.Generations;
@@ -20,21 +18,15 @@ public class WorktreeResourceSharingTests
         var metadataAfterPrimary = cache.MetadataCount;
         Assert.True(metadataAfterPrimary > 0, "loading the primary App project caches its metadata references");
 
-        var worktreeDirs = new List<string>();
-        var worktreeRoots = new List<RepoRoot>();
+        var worktrees = new List<WorktreeHarness>();
         try
         {
             for (var i = 0; i < 4; i++)
-            {
-                var dir = Path.Combine(Path.GetTempPath(), "fuse-wt-share-" + Guid.NewGuid().ToString("N"));
-                RunGit(engine.Repo.Root.Path, "worktree", "add", "--detach", dir);
-                worktreeDirs.Add(dir);
-                worktreeRoots.Add(RepoRoot.Find(dir)!);
-            }
+                worktrees.Add(WorktreeHarness.Add(engine.Repo, "share"));
 
             var overlays = new List<WorktreeOverlay> { workspace.PrimaryOverlay };
-            foreach (var root in worktreeRoots)
-                overlays.Add(await workspace.RegisterWorktreeAsync(root, cancellationToken));
+            foreach (var worktree in worktrees)
+                overlays.Add(await worktree.RegisterAsync(workspace, cancellationToken));
 
             foreach (var overlay in overlays)
                 Assert.Same(cache, overlay.ResourceCache);
@@ -57,10 +49,8 @@ public class WorktreeResourceSharingTests
         }
         finally
         {
-            foreach (var root in worktreeRoots)
-                workspace.UnregisterWorktree(root);
-            foreach (var dir in worktreeDirs)
-                CleanupWorktree(engine.Repo.Root.Path, dir);
+            foreach (var worktree in worktrees)
+                worktree.Dispose();
         }
     }
 
@@ -81,44 +71,5 @@ public class WorktreeResourceSharingTests
         using var own = new RepoWorkspace(repo.Root, _ => { });
         await own.InitializeAsync(cancellationToken);
         Assert.NotSame(primary.ResourceCache, own.ResourceCache);
-    }
-
-    private static void RunGit(string workingDirectory, params string[] arguments)
-    {
-        var psi = new ProcessStartInfo("git")
-        {
-            WorkingDirectory = workingDirectory,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-        foreach (var argument in arguments)
-            psi.ArgumentList.Add(argument);
-        using var process = Process.Start(psi)!;
-        var stdout = process.StandardOutput.ReadToEnd();
-        var stderr = process.StandardError.ReadToEnd();
-        process.WaitForExit();
-        if (process.ExitCode != 0)
-            throw new InvalidOperationException($"git {string.Join(' ', arguments)} failed: {stderr}{stdout}");
-    }
-
-    private static void CleanupWorktree(string repoPath, string worktreeDir)
-    {
-        if (!Directory.Exists(worktreeDir))
-            return;
-        try
-        {
-            RunGit(repoPath, "worktree", "remove", "--force", worktreeDir);
-        }
-        catch
-        {
-            try
-            {
-                Directory.Delete(worktreeDir, recursive: true);
-            }
-            catch
-            {
-            }
-        }
     }
 }

@@ -1,3 +1,4 @@
+using Fuse.Contracts.Model;
 using Fuse.Graph;
 using Fuse.Paths;
 using Fuse.Repo.Tracking;
@@ -8,7 +9,9 @@ namespace Fuse.Inspection;
 internal static class GraphAnalysis
 {
     /// <summary>Builds a deterministic report from the graph in <paramref name="generation"/>.</summary>
-    public static ProjectGraph Build(Generation generation)
+    /// <param name="generation">The pinned generation whose graph the report reads.</param>
+    /// <param name="contracts">The cross-stack contract index for the generation, or null when none was built. Frontend roots are reported either way; cross-stack edges and the committed-artifact flag come from the index.</param>
+    public static ProjectGraph Build(Generation generation, ContractIndex? contracts = null)
     {
         var graph = generation.Graph;
         var projects = graph.Projects
@@ -23,11 +26,47 @@ internal static class GraphAnalysis
                 NamesOf(graph.ClosureOf(project).Where(covered => !covered.IsTest))))
             .ToArray();
 
+        var frontendRoots = graph.FrontendRoots
+            .OrderBy(root => root.PackageJsonPath.Relative, StringComparer.Ordinal)
+            .Select(root => new ProjectGraph.FrontendRoot(
+                root.Name,
+                root.RootDirectory.Relative,
+                root.PackageJsonPath.Relative,
+                root.PackageManager,
+                NamesOf(root.TsConfigPaths),
+                root.HasTypeScript,
+                root.HasSvelte,
+                root.HasSvelteKit,
+                root.TestRunner,
+                NamesOf(root.OpenApiArtifacts)))
+            .ToArray();
+        var edges = contracts is null
+            ? []
+            : contracts.Edges
+                .OrderBy(edge => edge.SourcePath, StringComparer.Ordinal)
+                .ThenBy(edge => edge.Relation, StringComparer.Ordinal)
+                .ThenBy(edge => edge.TargetPath, StringComparer.Ordinal)
+                .ThenBy(edge => edge.SourceKind, StringComparer.Ordinal)
+                .ThenBy(edge => edge.TargetKind, StringComparer.Ordinal)
+                .Select(edge => new ProjectGraph.CrossStackEdge(
+                    edge.SourceKind,
+                    edge.SourcePath,
+                    edge.TargetKind,
+                    edge.TargetPath,
+                    edge.Relation,
+                    edge.Provenance.ToString(),
+                    edge.Confidence))
+                .ToArray();
+
         return new ProjectGraph(
             TreeStamp.Of(generation.Changed.Select(path => (path.Relative, path.Absolute))),
             projects,
             CouplingClusters(graph),
-            owners);
+            owners,
+            frontendRoots,
+            edges,
+            ContractsComplete: contracts?.IsComplete ?? frontendRoots.Length == 0,
+            HasCommittedArtifact: contracts?.HasCommittedArtifact ?? frontendRoots.Any(root => root.OpenApiArtifacts.Length > 0));
     }
 
     private static GraphProject ReportProject(RepoGraph graph, ProjectNode project) =>

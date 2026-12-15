@@ -45,7 +45,7 @@
       "url": "https://fuse.codes/docs/troubleshooting",
       "mainEntityOfPage": "https://fuse.codes/docs/troubleshooting",
       "inLanguage": "en",
-      "dateModified": "2026-12-10",
+      "dateModified": "2026-12-15",
       "image": "https://fuse.codes/assets/og.png",
       "isPartOf": {
         "@type": "WebSite",
@@ -147,6 +147,9 @@
         <li><a href="#a-command-in-the-build-fails">A command in the build fails</a></li>
         <li><a href="#a-locked-file">A locked file</a></li>
         <li><a href="#an-error-about-generated-code">An error about generated code</a></li>
+        <li><a href="#a-frontend-file-is-not-checked">A TypeScript or Svelte file is not checked</a></li>
+        <li><a href="#a-worktree-slot-is-left-behind">A plan or worktree slot is left behind</a></li>
+        <li><a href="#swarm-land-refuses">fuse swarm land refuses</a></li>
         <li><a href="#reading-fuse-status">Reading fuse status</a></li>
         <li><a href="#where-the-logs-are">Where the logs are</a></li>
         <li><a href="#reading-engine-log">Reading engine.log</a></li>
@@ -272,6 +275,15 @@
     <p>The error is about a type or member that a file the build generates declares. Fuse reads that file as the last build wrote it (<a href="how-it-works#check">errors about generated code</a>).</p>
     <p>When you changed the code the file is generated from, such as an API's controllers, run <code>fuse build</code>, which writes the file again. The next check reads the new file.</p>
     <p>If the error remains after the build, it is a real error in the code that uses the generated file.</p>
+
+    <h2 id="a-frontend-file-is-not-checked">A TypeScript or Svelte file is not checked <a class="anchor" href="#a-frontend-file-is-not-checked" aria-label="Link to this section">#</a></h2>
+    <p>Frontend checking runs a Node sidecar inside the engine from the repository's own installed packages. It stays advisory, with a note instead of errors, when Node 20 or newer is not on <code>PATH</code>, when the <code>typescript</code> or <code>svelte</code> package is not installed, or when the file sits outside every frontend root. A plain <code>.js</code> or <code>.jsx</code> file is checked only when a <code>tsconfig.json</code> or <code>jsconfig.json</code> covers it with <code>allowJs</code> and <code>checkJs</code>. In a SvelteKit repository, route files also need <code>svelte-kit sync</code> after routes change, or the generated types are stale and Fuse says so. What to do: install Node 20 or newer and the repository's packages, then check again (<a href="frontend">Frontend and contracts</a>). A <code>fuse gate --test</code> note says the same for tests: the gate runs .NET tests only, so run the frontend tests with Vitest yourself.</p>
+
+    <h2 id="a-worktree-slot-is-left-behind">A plan or worktree slot is left behind <a class="anchor" href="#a-worktree-slot-is-left-behind" aria-label="Link to this section">#</a></h2>
+    <p>Pool worktrees live under Fuse local state, outside your main tree. <code>fuse plan status &lt;planId&gt;</code> names each slice's state and slot, and <code>fuse worktree list</code> reconciles the pool against <code>git worktree list</code>. A slot a crash left behind can be pruned with <code>fuse worktree prune</code>; removing a registered slot needs <code>--force</code>, and every removal releases the slot's engine overlay first. A claimed slot is reset at its next claim, so leftover edits there never leak into the next slice. What to do: end the plan with <code>fuse plan teardown &lt;planId&gt;</code> when its waves are done, and prune only slots no live worker is using (<a href="planning">Planning and landing swarms</a>).</p>
+
+    <h2 id="swarm-land-refuses">fuse swarm land refuses <a class="anchor" href="#swarm-land-refuses" aria-label="Link to this section">#</a></h2>
+    <p>Landing is strict on purpose, and a refusal writes nothing to the main tree. The usual causes: a slice in the wave is not verified yet, so run <code>fuse swarm verify</code> first; the combined fork left a test project omitted or unprepared, so run its tests or prepare the project and verify again; HEAD moved since the plan compiled, so verify the wave again on the new base; the main tree holds uncommitted changes Fuse cannot tell apart from the wave, so land with <code>--force</code> only when those changes are truly unrelated; or a contract change is stale, with a data-transfer type changed but its committed OpenAPI artifact or generated TypeScript client not updated, so update all three and verify again. What to do: read the refusal, fix that one cause, and re-run verify before land (<a href="planning">Planning and landing swarms</a>).</p>
 
     <h2 id="reading-fuse-status">Reading fuse status <a class="anchor" href="#reading-fuse-status" aria-label="Link to this section">#</a></h2>
     <p><code>fuse status</code> reports whether an engine runs for the repository and how many files differ from HEAD. It never starts an engine to do so. It prints three lines: the engine, the tree, and the large-tree limits. Read them this way:</p>
@@ -415,7 +427,9 @@
         <li><a href="./">Overview</a></li>
         <li><a href="getting-started">Getting started</a></li>
         <li><a href="harnesses">Connect your agent</a></li>
+        <li><a href="frontend">Frontend and contracts</a></li>
         <li><a href="parallel-agents">Subagents and parallel agents</a></li>
+        <li><a href="planning">Planning and landing swarms</a></li>
         <li><a href="best-practices">Best practices</a></li>
       </ul>
       <h2>Understand</h2>

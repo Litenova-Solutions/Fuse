@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Fuse.Dotnet.Processes;
 using Fuse.Dotnet.Test;
 using Fuse.Engine.Scheduling;
+using Fuse.Identity;
 using Fuse.Paths;
 using Fuse.Telemetry;
 using Fuse.Testing.Model;
@@ -37,6 +38,9 @@ internal sealed class SpeculativeTestWarmer : IDisposable
     /// <summary>The most failures one stored verdict carries.</summary>
     private const int MaxStoredFailures = 20;
 
+    /// <summary>The most session fingerprints remembered as warmed, sourced from <see cref="PlanLimits.MaxSpeculativeCacheEntries"/>; past it the fingerprint warmed longest ago is forgotten and may warm again.</summary>
+    internal const int MaxWarmedFingerprints = PlanLimits.MaxSpeculativeCacheEntries;
+
     private readonly Scheduler _scheduler;
     private readonly MemoryBudget _budget;
     private readonly Func<TestScope, CancellationToken, Task<TestPlanResult>> _plan;
@@ -51,6 +55,7 @@ internal sealed class SpeculativeTestWarmer : IDisposable
     private readonly TimeSpan _executionTimeout;
     private readonly Lock _lock = new();
     private readonly HashSet<string> _warmed = new(StringComparer.Ordinal);
+    private readonly List<string> _warmedOrder = [];
     private Task _running = Task.CompletedTask;
     private CancellationTokenSource? _current;
     private bool _disposed;
@@ -130,6 +135,16 @@ internal sealed class SpeculativeTestWarmer : IDisposable
     /// <summary>True while a speculative warm runs.</summary>
     public bool IsRunning => !_running.IsCompleted;
 
+    /// <summary>How many session fingerprints are remembered as warmed now.</summary>
+    internal int WarmedCount
+    {
+        get
+        {
+            lock (_lock)
+                return _warmed.Count;
+        }
+    }
+
     /// <summary>
     ///     Starts a speculative warm for <paramref name="session"/> when its finished check introduced no error
     ///     (<paramref name="errorCount"/> is 0), the memory budget sheds no background work, and the host memory
@@ -157,6 +172,14 @@ internal sealed class SpeculativeTestWarmer : IDisposable
         {
             if (_disposed || !_running.IsCompleted || !_warmed.Add(fingerprint))
                 return false;
+            _warmedOrder.Add(fingerprint);
+            while (_warmed.Count > MaxWarmedFingerprints)
+            {
+                var oldest = _warmedOrder[0];
+                _warmedOrder.RemoveAt(0);
+                _warmed.Remove(oldest);
+            }
+
             // RunAsync checks the token between runs, so Task.Run is not given it.
             _running = Task.Run(() => RunAsync(session, fingerprint, shutdown), CancellationToken.None);
         }
@@ -424,10 +447,19 @@ internal sealed class SpeculativeTestWarmer : IDisposable
                 if (ReferenceEquals(_current, warmSource))
                     _current = null;
                 if (!keepFingerprint && stored == 0)
+                {
                     _warmed.Remove(fingerprint);
+                    _warmedOrder.Remove(fingerprint);
+                }
             }
         }
     }
+
+    /// <summary>
+    ///     The full 32-character GUID naming one run's results folder, unique per run so two speculative runs never
+    ///     write results into one folder.
+    /// </summary>
+    internal static string NewResultsDirectoryName() => Guid.NewGuid().ToString("N");
 
     /// <summary>True when the graph needs a container runtime for <paramref name="project"/>, or when the workspace is gone and no run may start.</summary>
     private static bool IsContainerDependent(RepoWorkspace workspace, RepoPath project)
@@ -483,7 +515,7 @@ internal sealed class SpeculativeTestWarmer : IDisposable
         }
 
         using var held = hold;
-        var results = Path.Combine(root.StateDirectory, "results", Guid.NewGuid().ToString("N")[..8]);
+        var results = Path.Combine(root.StateDirectory, "results", NewResultsDirectoryName());
         try
         {
             Directory.CreateDirectory(results);

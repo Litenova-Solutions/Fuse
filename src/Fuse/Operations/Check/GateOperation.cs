@@ -9,6 +9,7 @@ using Fuse.Operations.Test;
 using Fuse.Paths;
 using Fuse.Protocol.Analysis;
 using Fuse.Protocol.Check;
+using Fuse.Repo.Tracking;
 namespace Fuse.Operations.Check;
 
 /// <summary>
@@ -16,15 +17,30 @@ namespace Fuse.Operations.Check;
 ///     <c>--brief</c> repair packets); with <c>--autofix</c> and introduced errors present, applies one verified
 ///     auto-fix plan for the session's files and checks again, so the answer carries only the errors that remain.
 ///     When clean and <c>--test</c> is set, runs affected tests with fail-fast <c>--max-failures</c>. Exits 0 when
-///     green, 1 when errors or test failures remain, 2 when refused.
+///     green, 1 when errors or test failures remain, 2 when refused. The check stage carries frontend type and
+///     lint errors the engine finds; the test stage runs .NET tests only, and a repository holding frontend
+///     projects says so in a note instead of reading as frontend-green.
 /// </summary>
 internal static partial class GateOperation
 {
     internal const string Usage = "usage: fuse gate [--session <name>] [--brief] [--autofix] [--test] [--max-failures <n>] [--json]";
 
+    /// <summary>How long a gate may run before its text answer names its phase times without <c>--brief</c>.</summary>
+    internal const long SlowGateMs = 5000;
+
     internal sealed record GateArguments(string? Session, bool Brief, bool Autofix, bool RunTests, int MaxFailures, bool Json);
 
-    public static ParseResult<GateArguments> Parse(IReadOnlyList<string> args)
+    public static ParseResult<GateArguments> Parse(IReadOnlyList<string> args) => Parse(args, null);
+
+    /// <summary>
+    ///     Parses <c>fuse gate</c>'s arguments. <paramref name="environmentSessionRaw"/> is the
+    ///     <c>FUSE_SESSION</c> value in the caller's environment, passed in so the parse stays pure: when no
+    ///     <c>--session</c> names the session and the environment value names none a session can be recorded
+    ///     under, the parse is refused instead of quietly running unattributed, as <c>fuse test</c> refuses it.
+    /// </summary>
+    /// <param name="args">The words after <c>gate</c>.</param>
+    /// <param name="environmentSessionRaw">The raw <c>FUSE_SESSION</c> environment value, or null when unset.</param>
+    public static ParseResult<GateArguments> Parse(IReadOnlyList<string> args, string? environmentSessionRaw)
     {
         string? session = null;
         var brief = false;
@@ -86,6 +102,15 @@ internal static partial class GateOperation
             return new ParseResult<GateArguments>.Refused($"fuse: '{token}' is not a fuse gate option\n{Usage}");
         }
 
+        // With no --session, FUSE_SESSION in the environment names the session. A value this build cannot record
+        // a session under is refused on the command line, where the caller can fix it; hooks keep failing open.
+        if (session is null && environmentSessionRaw is { Length: > 0 })
+        {
+            if (SessionOperation.SessionFromValue(environmentSessionRaw) is null)
+                return new ParseResult<GateArguments>.Refused("fuse: FUSE_SESSION names no session this build can record; unset FUSE_SESSION or set it to the session's name");
+            session = environmentSessionRaw;
+        }
+
         return new ParseResult<GateArguments>.Parsed(new GateArguments(session, brief, autofix, runTests, maxFailures, json));
     }
 
@@ -97,13 +122,13 @@ internal static partial class GateOperation
         CancellationToken cancellationToken)
     {
         var watch = Stopwatch.StartNew();
-        var parsed = Parse(args);
+        var parsed = Parse(args, Environment.GetEnvironmentVariable(SessionOperation.SessionVariable));
         if (parsed is ParseResult<GateArguments>.Refused refused)
             return new OperationResult(Outcome.Unanswered, refused.Message);
         var arguments = ((ParseResult<GateArguments>.Parsed)parsed).Value;
 
         var session = arguments.Session ?? SessionOperation.EnvironmentSession;
-        var (checkResult, checkResponse) = await RunGateCheckAsync(root, session, arguments.Brief, arguments.Json, cancellationToken).ConfigureAwait(false);
+        var (checkResult, checkResponse, checkMs) = await RunGateCheckAsync(root, session, arguments.Brief, arguments.Json, cancellationToken).ConfigureAwait(false);
 
         var checkReport = (checkResponse as EngineResponse.CheckAnswered)?.Report;
         // The check answer already prints its own note; the gate keeps at most one note over its stages.
@@ -117,29 +142,50 @@ internal static partial class GateOperation
             var fixText = Advisories.WithoutNotes(fixResult.Text);
             var fixNotes = new List<string>(Advisories.NoteLines(fixResult.Text));
             if (fixResult.Outcome == Outcome.Unanswered)
-                return GateAnswer(arguments, watch, fixResult, null, fixText, null, null, fixNotes);
+                return GateAnswer(arguments, watch, fixResult, null, fixText, null, null, fixNotes, checkMs);
 
-            var (recheckResult, recheckResponse) = await RunGateCheckAsync(root, session, arguments.Brief, arguments.Json, cancellationToken).ConfigureAwait(false);
+            var (recheckResult, recheckResponse, recheckMs) = await RunGateCheckAsync(root, session, arguments.Brief, arguments.Json, cancellationToken).ConfigureAwait(false);
             var recheckReport = (recheckResponse as EngineResponse.CheckAnswered)?.Report;
             var recheckText = Advisories.WithoutNotes(recheckResult.Text);
             fixNotes.AddRange(Advisories.NoteLines(recheckResult.Text));
             if (recheckResult.Outcome != Outcome.Clean || !arguments.RunTests)
-                return GateAnswer(arguments, watch, recheckResult, recheckReport, recheckText, null, fixText, fixNotes);
+                return GateAnswer(arguments, watch, recheckResult, recheckReport, recheckText, null, fixText, fixNotes, recheckMs);
 
             var retestResult = await TestOperation.RunAsync(new TestInvocation(root, workingDirectory, [], false, session, arguments.Json ? null : live, false, false, false, ErrorLimit.FromCount(arguments.MaxFailures)), cancellationToken).ConfigureAwait(false);
             fixNotes.AddRange(Advisories.NoteLines(retestResult.Text));
-            return GateAnswer(arguments, watch, retestResult, recheckReport, recheckText, Advisories.WithoutNotes(retestResult.Text), fixText, fixNotes);
+            return GateAnswer(arguments, watch, retestResult, recheckReport, recheckText, Advisories.WithoutNotes(retestResult.Text), fixText, fixNotes, recheckMs, await FrontendTestNoteAsync(root, cancellationToken).ConfigureAwait(false));
         }
 
         var notes = new List<string>(Advisories.NoteLines(checkResult.Text));
         if (checkResult.Outcome != Outcome.Clean)
-            return GateAnswer(arguments, watch, checkResult, checkReport, checkText, null, null, notes);
+            return GateAnswer(arguments, watch, checkResult, checkReport, checkText, null, null, notes, checkMs);
         if (!arguments.RunTests)
-            return GateAnswer(arguments, watch, checkResult, checkReport, checkText, null, null, notes);
+            return GateAnswer(arguments, watch, checkResult, checkReport, checkText, null, null, notes, checkMs);
 
         var testResult = await TestOperation.RunAsync(new TestInvocation(root, workingDirectory, [], false, session, arguments.Json ? null : live, false, false, false, ErrorLimit.FromCount(arguments.MaxFailures)), cancellationToken).ConfigureAwait(false);
         notes.AddRange(Advisories.NoteLines(testResult.Text));
-        return GateAnswer(arguments, watch, testResult, checkReport, checkText, Advisories.WithoutNotes(testResult.Text), null, notes);
+        return GateAnswer(arguments, watch, testResult, checkReport, checkText, Advisories.WithoutNotes(testResult.Text), null, notes, checkMs, await FrontendTestNoteAsync(root, cancellationToken).ConfigureAwait(false));
+    }
+
+    /// <summary>What a <c>--test</c> gate says when the repository holds frontend projects its .NET test stage cannot run.</summary>
+    internal const string FrontendTestNoteText = "fuse: note: this repository holds frontend projects; fuse gate --test runs .NET tests only, so its frontend tests did not run";
+
+    /// <summary>The frontend test note for <paramref name="root"/>, or null when the repository holds no frontend project.</summary>
+    /// <param name="root">The repository the gate ran in.</param>
+    /// <param name="cancellationToken">Cancels the probe.</param>
+    /// <returns>The note text, or null.</returns>
+    private static async Task<string?> FrontendTestNoteAsync(RepoRoot root, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await RepoProbe.HasFrontendProjectsAsync(root, cancellationToken).ConfigureAwait(false)
+                ? FrontendTestNoteText
+                : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     /// <summary>One gate check over every changed file, stamped for the command line.</summary>
@@ -148,14 +194,16 @@ internal static partial class GateOperation
     /// <param name="brief">True to attach repair packets to the errors.</param>
     /// <param name="json">True when the gate answers as JSON, which asks the engine for every error.</param>
     /// <param name="cancellationToken">Cancels the check.</param>
-    /// <returns>The rendered check and the engine response it came from.</returns>
-    private static async Task<(OperationResult Result, EngineResponse Response)> RunGateCheckAsync(
+    /// <returns>The rendered check, the engine response it came from, and how long the check call took.</returns>
+    private static async Task<(OperationResult Result, EngineResponse Response, long CheckMs)> RunGateCheckAsync(
         RepoRoot root,
         string? session,
         bool brief,
         bool json,
-        CancellationToken cancellationToken) =>
-        await CheckOperation.RunAsync(
+        CancellationToken cancellationToken)
+    {
+        var timer = Stopwatch.StartNew();
+        var (result, response) = await CheckOperation.RunAsync(
             root,
             new CheckInvocation(
                 Files: null,
@@ -171,6 +219,8 @@ internal static partial class GateOperation
                 OnBusy: BusyNotice.For()),
             TimeSpan.FromMinutes(10),
             cancellationToken).ConfigureAwait(false);
+        return (result, response, timer.ElapsedMilliseconds);
+    }
 
     /// <summary>
     ///     The gate answer over its stages with at most one note: the highest priority note any stage printed,
@@ -186,11 +236,24 @@ internal static partial class GateOperation
         string checkText,
         string? testText,
         string? autoFixText,
-        List<string> notes)
+        List<string> notes,
+        long checkMs,
+        string? frontendNote = null)
     {
         var note = Advisories.TopNote(notes);
-        string[] advisories = note is null ? [] : [note];
+        string[] advisories = note is null
+            ? frontendNote is null ? [] : [frontendNote]
+            : frontendNote is null ? [note] : [note, frontendNote];
         var failedCheck = testText is null && result.Outcome != Outcome.Clean;
+        // The engine's queue, sync and analyzer times ride on the check report; bind is what measured check
+        // time leaves for them, or the whole check time when the report carries no phase times.
+        var queueMs = checkReport?.QueueMs ?? 0;
+        var syncMs = checkReport?.SyncMs ?? 0;
+        var analyzerMs = checkReport?.AnalyzerMs ?? 0;
+        var bindMs = queueMs + syncMs + analyzerMs == 0
+            ? checkMs
+            : Math.Max(0, checkMs - queueMs - syncMs - analyzerMs);
+        var elapsedMs = watch.ElapsedMilliseconds;
         if (arguments.Json)
         {
             var payload = new GateJsonReport(
@@ -201,10 +264,14 @@ internal static partial class GateOperation
                 Errors: failedCheck ? (checkReport?.Errors ?? []) : [],
                 CheckOutput: checkText,
                 TestOutput: testText,
-                ElapsedMs: watch.ElapsedMilliseconds)
+                ElapsedMs: elapsedMs)
             {
                 Advisories = advisories,
                 AutoFixOutput = autoFixText,
+                QueueMs = queueMs,
+                SyncMs = syncMs,
+                BindMs = bindMs,
+                AnalyzerMs = analyzerMs,
             };
             return new OperationResult(result.Outcome, JsonSerializer.Serialize(payload, GateJson.Default.GateJsonReport));
         }
@@ -212,8 +279,12 @@ internal static partial class GateOperation
         var text = testText is null ? checkText : checkText + "\n" + testText;
         if (autoFixText is not null)
             text = autoFixText + "\n" + text;
+        if (arguments.Brief || elapsedMs >= SlowGateMs)
+            text += $"\ngate phases: queue {queueMs} ms, sync {syncMs} ms, bind {bindMs} ms, analyzers {analyzerMs} ms, total {elapsedMs} ms";
         if (note is not null)
             text += "\n" + note;
+        if (frontendNote is not null)
+            text += "\n" + frontendNote;
         return result with { Text = text };
     }
 
@@ -227,11 +298,23 @@ internal static partial class GateOperation
         string? TestOutput,
         long ElapsedMs)
     {
-        /// <summary>The notes the gate kept, at most one, in priority order. A line without it reads as none.</summary>
+        /// <summary>The notes the gate kept: at most one by priority, plus the frontend test note when it applies. A line without it reads as none.</summary>
         public string[] Advisories { get; init; } = [];
 
         /// <summary>The auto-fix stage output, present only when <c>--autofix</c> ran it.</summary>
         public string? AutoFixOutput { get; init; }
+
+        /// <summary>How long the check waited for the engine, in milliseconds.</summary>
+        public long QueueMs { get; init; }
+
+        /// <summary>How long folding the changed files into the views took, in milliseconds.</summary>
+        public long SyncMs { get; init; }
+
+        /// <summary>How long the check call bound targets and candidates, in milliseconds.</summary>
+        public long BindMs { get; init; }
+
+        /// <summary>How long the analyzers ran for the check, in milliseconds.</summary>
+        public long AnalyzerMs { get; init; }
     }
 
     [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, UseStringEnumConverter = true)]

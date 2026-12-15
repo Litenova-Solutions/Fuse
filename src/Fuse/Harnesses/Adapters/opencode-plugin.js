@@ -10,12 +10,16 @@ const EDIT_TOOLS = new Set(["edit", "write", "multiedit", "patch", "apply_patch"
 const SHELL_TOOLS = new Set(["shell", "bash"]);
 const PATCH_HEADER_RE = /^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$/gm;
 
-// The same rule as PathRules.IsSource: the files the compiler reads as sources.
-const SOURCE_EXTENSIONS = [".cs", ".razor", ".cshtml"];
+// The same rule as PathRules.IsAnySource: C# and Razor sources, and frontend sources (TypeScript, JavaScript,
+// Svelte components and .svelte.* rune modules, which the .ts/.js endings already cover).
+const ANY_SOURCE_EXTENSIONS = [
+  ".cs", ".razor", ".cshtml",
+  ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".svelte",
+];
 
-function isSourceFile(file) {
+function isAnySourceFile(file) {
   const lower = file.toLowerCase();
-  return SOURCE_EXTENSIONS.some((ext) => lower.endsWith(ext));
+  return ANY_SOURCE_EXTENSIONS.some((ext) => lower.endsWith(ext));
 }
 
 const pipeCache = new Map();
@@ -181,13 +185,16 @@ const rewrite = async (cwd, sessionID, input) => {
 // working tree. A subagent runs in a child session with an id of its own.
 const check = async (cwd, sessionID, input) => {
   const edited = extractEditedFiles(cwd, input);
-  const sourceFiles = edited.filter(isSourceFile);
+  const sourceFiles = edited.filter(isAnySourceFile);
   if (edited.length > 0 && sourceFiles.length === 0) return null;
 
   const payload = { cwd, tool_input: input };
   if (typeof sessionID === "string" && sessionID) payload.session_id = sessionID;
   const session = typeof payload.session_id === "string" ? `opencode:${payload.session_id}` : undefined;
   const cached = pipeCache.get(cwd)?.info;
+  // Every wait here is bounded (50s pipe, 60s hook fallback, 300s stop below) and the pipe request does not wait
+  // for a cold load, so a first frontend edit whose sidecar is still starting answers nothing here and leaves the
+  // stop check to report it; it never hangs the tool call past those bounds.
   if (cached && sourceFiles.length > 0) {
     const req = {
       request: "CheckFiles",

@@ -16,9 +16,6 @@ namespace Fuse.Workspace.Generations;
 /// </summary>
 internal sealed class WorktreeOverlay : IDisposable
 {
-    /// <summary>The most known paths a sync may carry for its deltas to refresh only those paths.</summary>
-    private const int MaxIncrementalDeltaPaths = 32;
-
     private readonly Action<string> _log;
     private readonly SemaphoreSlim _writer = new(1, 1);
     private readonly Lock _deltaLock = new();
@@ -144,9 +141,10 @@ internal sealed class WorktreeOverlay : IDisposable
 
     /// <summary>Syncs the overlay under the writer lock and pins the generation that sync published.</summary>
     /// <remarks>
-    ///     A sync whose known paths are the only paths that entered or left the changed set, with HEAD and the
-    ///     project configuration held through the sync, refreshes only those paths. Any other sync rereads every
-    ///     changed file, as a moved HEAD or a project reload can change any delta.
+    ///     A sync whose known paths are the only paths that entered or left the changed set, or a pathless sync
+    ///     that moves only a few paths in or out of the changed set, with HEAD and the project configuration held
+    ///     through the sync, refreshes only those paths. Any other sync rereads every changed file, as a moved
+    ///     HEAD or a project reload can change any delta.
     /// </remarks>
     public async Task<Generation> SyncAndPinAsync(IEnumerable<RepoPath> knownPaths, CancellationToken cancellationToken, bool confirmWithDisk = false)
     {
@@ -327,18 +325,43 @@ internal sealed class WorktreeOverlay : IDisposable
     public Task<TransientBaseline> BuildTransientBaselineAsync(IReadOnlyCollection<ProjectNode> projects, CancellationToken cancellationToken) =>
         Views.BuildTransientBaselineAsync(projects, cancellationToken);
 
-    /// <summary>Drops session views and any cached baseline compilations while trimming transient delta entries.</summary>
+    /// <summary>
+    ///     Drops session views and any cached baseline compilations while trimming transient delta entries,
+    ///     under the writer lock, so a yield never runs against views a sync is publishing.
+    /// </summary>
     public void TrimTransientCaches(bool clearSessionViews = true, bool dropCompiledBaseline = true)
     {
-        Views.ClearTransientCaches(clearSessionViews, dropCompiledBaseline);
-        ReleaseIdle();
+        _writer.Wait();
+        try
+        {
+            Views.ClearTransientCaches(clearSessionViews, dropCompiledBaseline);
+            ReleaseIdleCore();
+        }
+        finally
+        {
+            _writer.Release();
+        }
     }
 
     /// <summary>
     ///     Drops the shared HEAD texts and the metadata references no live project holds, and the delta entries of
     ///     files that match HEAD again, so an idle engine returns that memory; the next load reads them again.
+    ///     Runs under the writer lock, so an idle release never runs against views a sync is publishing.
     /// </summary>
     public void ReleaseIdle()
+    {
+        _writer.Wait();
+        try
+        {
+            ReleaseIdleCore();
+        }
+        finally
+        {
+            _writer.Release();
+        }
+    }
+
+    private void ReleaseIdleCore()
     {
         Projects.TrimCaches();
         lock (_deltaLock)
@@ -357,9 +380,12 @@ internal sealed class WorktreeOverlay : IDisposable
     public Task<Solution> CurrentWithHeadContentAsync(IEnumerable<RepoPath> paths, CancellationToken cancellationToken) =>
         Views.CurrentWithHeadContentAsync(paths, cancellationToken);
 
-    /// <summary>Derives a view from <paramref name="generation"/> with <paramref name="paths"/> at HEAD content.</summary>
+    /// <summary>
+    ///     Derives a view from <paramref name="generation"/> with <paramref name="paths"/> at the content of
+    ///     <see cref="Generation.Head"/>, the HEAD the generation was published at, even when HEAD has moved since.
+    /// </summary>
     public Task<Solution> CurrentWithHeadContentAsync(Generation generation, IEnumerable<RepoPath> paths, CancellationToken cancellationToken) =>
-        Views.CurrentWithHeadContentAsync(generation.Current, paths, cancellationToken);
+        Views.CurrentWithHeadContentAsync(generation.Current, generation.Head, paths, cancellationToken);
 
     private HashSet<RepoPath> GetDirtyPaths()
     {
@@ -394,26 +420,40 @@ internal sealed class WorktreeOverlay : IDisposable
     }
 
     /// <summary>
-    ///     The known paths whose deltas a refresh of only those paths reaches, or null when any delta needs the
-    ///     full refresh. Only a small known set qualifies, only when HEAD and the project configuration held
-    ///     through the sync, and only when every path that entered or left the changed set is one the caller
-    ///     named. A named path outside both sets refreshed nothing before and refreshes nothing now, so it is
-    ///     left out; a named path that left the changed set stays in, so its stale delta is removed.
+    ///     The paths whose deltas a refresh of only those paths reaches, or null when any delta needs the
+    ///     full refresh. With known paths named, the refresh qualifies whenever HEAD and the project
+    ///     configuration held through the sync and every path that entered or left the changed set is one the
+    ///     caller named, however many paths were named: refreshing the named paths reads each changed file
+    ///     once, as the full refresh would, and leaves every unchanged dirty file unread. A named path
+    ///     outside both sets refreshed nothing before and refreshes nothing now, so it is left out; a named
+    ///     path that left the changed set stays in, so its stale delta is removed. Without known paths, the
+    ///     paths that entered or left the changed set are the refresh set, under the same HEAD and
+    ///     configuration hold, again at any size: a dirty tree of thousands of files re-reads only its diff.
     /// </summary>
-    private IReadOnlyCollection<RepoPath>? IncrementalDeltaRefreshPaths(
+    private List<RepoPath>? IncrementalDeltaRefreshPaths(
         IReadOnlyCollection<RepoPath> known,
         HashSet<RepoPath> dirtyBefore,
         string? headBefore,
         int configurationBefore)
     {
-        if (known.Count == 0 || known.Count > MaxIncrementalDeltaPaths)
-            return null;
         if (!string.Equals(Tracker.Head, headBefore, StringComparison.Ordinal))
             return null;
         if (Projects.ConfigurationGeneration != configurationBefore)
             return null;
-        var knownSet = new HashSet<RepoPath>(known);
         var changedSet = new HashSet<RepoPath>(Tracker.Changed);
+        if (known.Count == 0)
+        {
+            var enteredOrLeft = new List<RepoPath>();
+            foreach (var path in changedSet)
+                if (!dirtyBefore.Contains(path))
+                    enteredOrLeft.Add(path);
+            foreach (var path in dirtyBefore)
+                if (!changedSet.Contains(path))
+                    enteredOrLeft.Add(path);
+            return enteredOrLeft;
+        }
+
+        var knownSet = new HashSet<RepoPath>(known);
         foreach (var path in changedSet)
             if (!dirtyBefore.Contains(path) && !knownSet.Contains(path))
                 return null;
@@ -483,6 +523,9 @@ internal sealed class WorktreeOverlay : IDisposable
         }
     }
 
+    /// <summary>The next generation number, claimed atomically so concurrent publishers never take the same one.</summary>
+    private long NextGenerationNumber() => Interlocked.Increment(ref _generationNumber) - 1;
+
     private Generation PublishLocked()
     {
         var current = Views.Current;
@@ -509,7 +552,7 @@ internal sealed class WorktreeOverlay : IDisposable
             return published;
 
         var next = new Generation(
-            _generationNumber++,
+            NextGenerationNumber(),
             head,
             current,
             sourceCurrent,
@@ -531,7 +574,7 @@ internal sealed class WorktreeOverlay : IDisposable
         var empty = new AdhocWorkspace().CurrentSolution;
         var graph = Projects.Graph ?? throw new InvalidOperationException("project graph is not evaluated.");
         var next = new Generation(
-            _generationNumber++,
+            NextGenerationNumber(),
             Tracker.Head,
             (Solution?)Views.Current ?? empty,
             Views.TrySourceCurrent ?? empty,

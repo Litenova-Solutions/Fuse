@@ -70,7 +70,7 @@ internal sealed partial class CoverageMapStore
         {
             Directory.CreateDirectory(_directory);
             var file = FileFor(map.TestProject);
-            var temp = file + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
+            var temp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
             var payload = new StoredProjectMap(
                 FormatVersion,
                 map.TestProject,

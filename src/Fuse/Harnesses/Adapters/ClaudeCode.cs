@@ -6,8 +6,11 @@ namespace Fuse.Harnesses.Adapters;
 
 /// <summary>
 ///     Claude Code. Its hooks go in <c>.claude/settings.json</c>, in the nested format, where <c>fuse init</c> also gives
-///     <c>fuse build</c>, <c>fuse test</c>, <c>fuse outline</c> and <c>fuse refs</c> the permissions the user already
-///     gave <c>dotnet build</c> and <c>dotnet test</c>.
+///     <c>fuse build</c> and <c>fuse test</c> the permissions the user already gave <c>dotnet build</c> and
+///     <c>dotnet test</c>, and gives the read-only <c>fuse outline</c>, <c>fuse refs</c>, <c>fuse check</c>,
+///     <c>fuse gate</c>, <c>fuse brief</c>, <c>fuse partition</c>, <c>fuse plan</c> and <c>fuse status</c> the same
+///     permissions, so the planning and gate commands a multi-agent workflow uses most never prompt after the user
+///     allowed the dotnet commands they replace.
 /// </summary>
 internal sealed class ClaudeCode : Harness
 {
@@ -45,14 +48,14 @@ internal sealed class ClaudeCode : Harness
                     allow.Add((JsonNode)$"Bash(fuse {verb}:*)");
             }
 
-            // Outlines and reference lookups never edit files, so a user who already lets the agent run dotnet
-            // commands without asking gets them without asking too. Refactoring stays on normal confirmation
-            // because --apply edits files.
+            // Outlines, reference lookups and the other read-only commands never edit files, so a user who already
+            // lets the agent run dotnet commands without asking gets them without asking too. Refactoring stays on
+            // normal confirmation because --apply edits files.
             if (rules.Any(r => r is "Bash(dotnet:*)" or "Bash(dotnet *)"
                     || r.StartsWith("Bash(dotnet build", StringComparison.Ordinal)
                     || r.StartsWith("Bash(dotnet test", StringComparison.Ordinal)))
             {
-                foreach (var verb in new[] { "outline", "refs" })
+                foreach (var verb in ReadOnlyVerbs)
                 {
                     if (!rules.Contains($"Bash(fuse {verb}:*)"))
                         allow.Add((JsonNode)$"Bash(fuse {verb}:*)");
@@ -63,14 +66,17 @@ internal sealed class ClaudeCode : Harness
         return SettingsFile.Write(root, path, settings);
     }
 
-    /// <summary>Also removes the <c>fuse build</c>, <c>fuse test</c>, <c>fuse outline</c> and <c>fuse refs</c> permissions, which name commands that are gone with Fuse.</summary>
+    /// <summary>The read-only <c>fuse</c> verbs <see cref="RegisterHooks"/> grants beside <c>build</c> and <c>test</c>.</summary>
+    private static readonly string[] ReadOnlyVerbs = ["outline", "refs", "check", "gate", "brief", "partition", "plan", "status"];
+
+    /// <summary>Also removes every <c>fuse</c> permission <see cref="RegisterHooks"/> grants, which name commands that are gone with Fuse.</summary>
     public override WrittenFile? RemoveHooks(RepoRoot root) =>
         RemoveFromSettings(root, Path.Combine(".claude", "settings.json"), settings =>
         {
             var removed = RemoveNestedHooks(settings);
             if (settings["permissions"]?["allow"] is JsonArray allow)
             {
-                foreach (var rule in allow.Where(r => r is JsonValue value && value.TryGetValue<string>(out var text) && text is "Bash(fuse build:*)" or "Bash(fuse test:*)" or "Bash(fuse outline:*)" or "Bash(fuse refs:*)").ToList())
+                foreach (var rule in allow.Where(r => r is JsonValue value && value.TryGetValue<string>(out var text) && IsFuseGrant(text)).ToList())
                 {
                     allow.Remove(rule);
                     removed = true;
@@ -99,6 +105,11 @@ internal sealed class ClaudeCode : Harness
 
     public override HookAnswer AllowStop() => HookAnswer.None;
 
+
+    /// <summary>True when <paramref name="text"/> is a <c>fuse</c> permission <see cref="RegisterHooks"/> grants.</summary>
+    private static bool IsFuseGrant(string text) =>
+        text is "Bash(fuse build:*)" or "Bash(fuse test:*)"
+        || ReadOnlyVerbs.Any(verb => text == $"Bash(fuse {verb}:*)");
 
     private static JsonObject WithCommand(JsonElement? input, string command)
     {

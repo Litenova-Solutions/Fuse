@@ -41,7 +41,7 @@ internal static partial class StatusOperation
             // A pipe's socket file without a listener is left behind by a killed engine: no engine runs. The probe
             // runs only after the engine did not answer, because a probe connection takes the engine's waiting pipe
             // instance and would delay the request itself.
-            silentEngine = engine is null && EngineClient.PipeHasListener(root.PipeName);
+            silentEngine = engine is null && await EngineClient.PipeHasListenerAsync(root.PipeName, cancellationToken).ConfigureAwait(false);
         }
 
         string tree;

@@ -1,3 +1,4 @@
+using Fuse.Identity;
 using Fuse.Paths;
 namespace Fuse.Engine.Background;
 
@@ -15,8 +16,8 @@ internal sealed class BackgroundCheck : IDisposable
     /// <summary>How long schedules gather before a run starts, so a burst of edits is one re-check per session.</summary>
     private static readonly TimeSpan DefaultDebounce = TimeSpan.FromMilliseconds(500);
 
-    /// <summary>The most sessions a run remembers it checked; past it the memory goes and a later run checks a session again.</summary>
-    private const int MaxCheckedSessions = 128;
+    /// <summary>The most sessions a run remembers it checked, sourced from <see cref="PlanLimits.MaxBackgroundQueueEntries"/>; past it the session used longest ago is forgotten and a later run checks it again.</summary>
+    internal const int MaxCheckedSessions = PlanLimits.MaxBackgroundQueueEntries;
 
     private readonly Func<IReadOnlyList<SessionFiles>> _sessions;
     private readonly Func<SessionFiles, string?> _keyFor;
@@ -28,6 +29,8 @@ internal sealed class BackgroundCheck : IDisposable
     private readonly TimeProvider _timeProvider;
     private readonly Lock _lock = new();
     private readonly Dictionary<string, (long Generation, string Files)> _checked = new(StringComparer.Ordinal);
+    private readonly List<string> _checkedOrder = [];
+    private long _cursor;
     private long _pending = -1;
     private long _running = -1;
     private DateTimeOffset _scheduledAt;
@@ -188,31 +191,50 @@ internal sealed class BackgroundCheck : IDisposable
 
             try
             {
-                foreach (var session in _sessions())
+                var live = _sessions();
+                // Round-robin: a run starts after the session the last run finished on, so a run cancelled
+                // partway through still covers every live session over the next runs instead of starving the tail.
+                var start = 0;
+                lock (_lock)
                 {
+                    if (live.Count > 0)
+                        start = (int)(_cursor % live.Count);
+                }
+
+                for (var offset = 0; offset < live.Count; offset++)
+                {
+                    var index = (start + offset) % live.Count;
+                    var session = live[index];
                     source.Token.ThrowIfCancellationRequested();
                     var files = string.Join(",", session.Files.Select(f => f.Relative).Order(StringComparer.Ordinal));
                     lock (_lock)
                     {
                         if (_checked.TryGetValue(session.Session, out var last) && last.Generation >= session.Generation && last.Files == files)
+                        {
+                            _cursor = index + 1;
                             continue;
+                        }
                     }
 
                     var key = _keyFor(session);
                     if (key is not null && _answers.TryGet(key, out _))
                     {
                         MarkChecked(session, files);
+                        lock (_lock)
+                            _cursor = index + 1;
                         continue;
                     }
 
                     await _check(session, source.Token).ConfigureAwait(false);
                     MarkChecked(session, files);
+                    lock (_lock)
+                        _cursor = index + 1;
                     NotifyWarmer(session);
                 }
             }
-            catch (OperationCanceledException) when (source.IsCancellationRequested)
+            catch (OperationCanceledException)
             {
-                // A newer generation cancelled this run and is already scheduled; the loop covers its sessions.
+                // A newer generation or foreground preemption cancelled this run; leave the session unchecked so the next schedule covers it.
             }
             catch (Exception e)
             {
@@ -259,9 +281,15 @@ internal sealed class BackgroundCheck : IDisposable
     {
         lock (_lock)
         {
-            if (!_checked.ContainsKey(session.Session) && _checked.Count >= MaxCheckedSessions)
-                _checked.Clear();
+            _checkedOrder.Remove(session.Session);
+            _checkedOrder.Add(session.Session);
             _checked[session.Session] = (session.Generation, files);
+            while (_checked.Count > MaxCheckedSessions)
+            {
+                var oldest = _checkedOrder[0];
+                _checkedOrder.RemoveAt(0);
+                _checked.Remove(oldest);
+            }
         }
     }
 

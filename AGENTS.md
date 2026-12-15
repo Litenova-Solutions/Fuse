@@ -1,6 +1,6 @@
 # Fuse: contributor and agent guide
 
-Fuse is one .NET tool (`fuse`) that keeps a warm Roslyn compilation of a repository and gives coding agents the errors their edits introduced, affected-test runs, and compact build output, through agent hooks and a three-tool MCP server. [README.md](README.md) describes the product, [site/docs/index.html](site/docs/index.html) indexes the documentation, and [site/docs/how-it-works.html](site/docs/how-it-works.html) describes how it works.
+Fuse is one .NET tool (`fuse`) that keeps a warm Roslyn compilation of a repository and gives coding agents the errors their edits introduced, affected-test runs, and compact build output, through agent hooks and a twelve-tool MCP server. [README.md](README.md) describes the product, [site/docs/index.html](site/docs/index.html) indexes the documentation, and [site/docs/how-it-works.html](site/docs/how-it-works.html) describes how it works.
 
 ## Layout
 
@@ -11,7 +11,10 @@ Fuse is one .NET tool (`fuse`) that keeps a warm Roslyn compilation of a reposit
   - `Client/`: finds, starts and calls the engine (`IEngineTransport`).
   - `Protocol/`: the pipe's request and response records.
   - `Engine/`: the engine process: pipe server, request routing, scheduling, background work, mapping results to `Protocol`.
-  - `Check/`, `Testing/`, `Judge/`, `Inspection/`: the check algorithm, test selection, candidate judging, and graph and impact reports, in stage folders, with a `Model/` folder read first where there is one.
+  - `Check/`, `Testing/`, `Judge/`, `Inspection/`, `Navigation/`, `Refactor/`: the check algorithm, test selection, candidate judging, graph and impact reports, syntax-only outlining and reference lookup, and verified refactoring and auto-fix plans, in stage folders, with a `Model/` folder read first where there is one.
+  - `Languages/`: the multi-language frontend seam (`IFrontendBackend`, `Model/`, `Frontend/`).
+  - `Contracts/`: cross-stack ASP.NET Core, OpenAPI, and generated TypeScript client contract indexing (`Model/`).
+  - `Planning/`: multi-agent wave partitioning, glob overlap proof, pattern compression, and persistent plan ledger (`Model/`).
   - `Changes/`: which declarations differ between HEAD and the working tree.
   - `Workspace/`: the current and baseline Roslyn solutions.
   - `Repo/`, `Graph/`, `Dotnet/`: git and the working tree, MSBuild evaluation, child processes (`IProcessRunner`) and their output parsers.
@@ -43,9 +46,9 @@ Tests generate real git repositories and restore them, so the first run needs Nu
 - The product answers from the working tree as it is on disk, compared with HEAD. Never report an error that already existed at HEAD as introduced.
 - A hook must never break the agent's session: `fuse hook` reports only introduced errors and missing restores, and every internal failure exits 0 with no output and logs to `hook.log` in the state directory.
 - No configuration knobs. A behavior that needs a setting is a behavior to decide, not to expose.
-- The engine never writes the working tree and never runs `dotnet restore` on its own. Its state (logs, shadow test output) lives in the user's local application data, never in the repository.
+- The engine never writes the working tree and never runs `dotnet restore` or a package-manager install on its own. Its state (logs, shadow test output, plan ledgers, worktree pools) lives in the user's local application data, never in the repository. Working-tree and pool writes happen only in client `Operations/` under explicit commands (`fuse refactor --apply`, `fuse fix --apply`, `fuse gate --autofix`, `fuse plan next` and `teardown`, `fuse swarm land --apply` on the main tree).
 - The pipe protocol needs no versioning by hand: every request carries `EngineVersion.Build`, and an engine from another build restarts.
-- Child processes take argument lists, never shell strings. Variable-length lists (paths, filters) are bounded or chunked.
+- Child processes take argument lists, never shell strings. Variable-length lists (paths, filters) are bounded or chunked. Node.js sidecars run under build containment with `NODE_OPTIONS` and `NODE_PATH` scrubbed, from embedded workers extracted into the engine state folder, never from a file in the repository.
 - Evals run on GitHub Actions, never on a developer's machine: add the `evals` label to the pull request (latency and analyzers), or start the Evals workflow from the Actions tab with the repositories and suites to run. Commit the result files from the run's artifacts. A local machine runs other work and differs from the runners, so its numbers are not comparable and are never quoted.
 - Iterate with targeted runs, through the GitHub CLI. While a change is in progress, rerun only what it can affect: `gh workflow run ci.yml --ref <branch> -f filter="--filter-class <class> ..." -f os='["ubuntu-latest"]'` for the test classes it touches, and `gh workflow run evals.yml --ref <branch> -f repos='["<repo>"]' -f suites='["<suite>"]'` (with `-f latency_parts='["main"]'` for one latency part) for the eval that measures it. The full CI run and the full eval set run once the targeted runs pass. A failing job's engine logs are in its artifact (`engine-logs/`), so read them before running it again. When a run is slow, split it: rebalance the CI shards in `.github/workflows/ci.yml` and the truth shards in `evals.yml` so no job waits on one long tail, within the 20 concurrent jobs the repository gets.
 - Numbers quoted in docs come from files in `evals/results`. Counts are quoted exactly. Times, sizes and percentages are rounded half up for display: seconds to two decimals below 10 s and one decimal from 10 s, milliseconds and megabytes to whole numbers, percentages to at most one decimal. Each benchmark table names the result files it comes from.

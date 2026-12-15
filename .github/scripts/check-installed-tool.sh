@@ -68,7 +68,55 @@ tools_list=$( { printf '%s\n' \
     '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' \
     '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
     '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'; sleep 5; } | "$fuse" mcp)
-case "$tools_list" in *fuse_check*) ;; *) echo "check: the MCP server listed '$tools_list'"; exit 1 ;; esac
+for expected_tool in fuse_check fuse_inspect fuse_refactor_preview fuse_status fuse_judge fuse_plan fuse_test fuse_build fuse_refactor_apply fuse_session fuse_gate fuse_swarm; do
+    case "$tools_list" in *"$expected_tool"*) ;; *) echo "check: the MCP server did not list '$expected_tool': '$tools_list'"; exit 1 ;; esac
+done
+
+# Smoke-test a frontend-only repository: fuse init, embedded worker extraction, and fuse status/outline/check.
+if command -v node >/dev/null 2>&1; then
+    fe_repo="$work/frontend-repo"
+    mkdir -p "$fe_repo/src"
+    (
+        cd "$fe_repo"
+        git init -q
+        git config user.email "ci@fuse.invalid"
+        git config user.name "Fuse CI"
+        printf '{"name":"fe-smoke","private":true}\n' > package.json
+        printf '{"compilerOptions":{"strict":true,"noEmit":true}}\n' > tsconfig.json
+        printf 'export function add(a: number, b: number): number { return a + b; }\n' > src/math.ts
+        mkdir -p .claude node_modules
+        printf 'node_modules/\n' > .gitignore
+        git add -A && git commit -qm init
+        "$fuse" init >/dev/null
+        status_out=$("$fuse" status)
+        echo "$status_out"
+        outline_out=$("$fuse" outline src/math.ts)
+        echo "$outline_out"
+        case "$outline_out" in *add*) ;; *) echo "check: frontend fuse outline did not report 'add': $outline_out"; exit 1 ;; esac
+        # Trigger an edit and check (engine extracts embedded .mjs workers on startup or frontend request).
+        printf 'export function add(a: number, b: number): number { return a + b + 1; }\n' > src/math.ts
+        set +e
+        fe_out=$("$fuse" check 2>&1)
+        fe_code=$?
+        set -e
+        echo "$fe_out"
+        if [ "$fe_code" != "0" ] && [ "$fe_code" != "1" ] && [ "$fe_code" != "2" ]; then
+            echo "check: frontend fuse check exited unexpectedly with $fe_code"
+            exit 1
+        fi
+        "$fuse" stop >/dev/null || true
+    )
+    worker_found=0
+    for w in "${LOCALAPPDATA:-/nonexistent}"/fuse/workers/*/frontend-worker.mjs \
+        "$HOME"/.local/share/fuse/workers/*/frontend-worker.mjs \
+        "$HOME/Library/Application Support"/fuse/workers/*/frontend-worker.mjs; do
+        if [ -f "$w" ]; then worker_found=1; break; fi
+    done
+    if [ "$worker_found" != "1" ]; then
+        echo "check: embedded frontend-worker.mjs was not extracted to Fuse local state"
+        exit 1
+    fi
+fi
 
 # One engine served every call: an engine that saw a request of another build id would have restarted.
 repo_path=$(pwd -P)

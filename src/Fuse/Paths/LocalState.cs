@@ -21,9 +21,29 @@ internal static partial class LocalState
     private static readonly TimeSpan StateGrace = TimeSpan.FromDays(1);
 
     /// <summary>The folder holding Fuse's local state: <c>fuse</c> in the user's local application data.</summary>
-    public static string BaseDirectory { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create),
-        "fuse");
+    public static string BaseDirectory { get; } = Path.Combine(ResolveLocalApplicationData(), "fuse");
+
+    private static string ResolveLocalApplicationData()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            if (Environment.GetEnvironmentVariable("LOCALAPPDATA") is { Length: > 0 } localAppData && Path.IsPathRooted(localAppData))
+            {
+                System.IO.Directory.CreateDirectory(localAppData);
+                return localAppData;
+            }
+        }
+        else if (OperatingSystem.IsMacOS())
+        {
+            if (Environment.GetEnvironmentVariable("XDG_DATA_HOME") is { Length: > 0 } xdgDataHome && Path.IsPathRooted(xdgDataHome))
+            {
+                System.IO.Directory.CreateDirectory(xdgDataHome);
+                return xdgDataHome;
+            }
+        }
+
+        return Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create);
+    }
 
     /// <summary>The folder holding one engine copy per build.</summary>
     public static string EngineCopies => Path.Combine(BaseDirectory, "engine");

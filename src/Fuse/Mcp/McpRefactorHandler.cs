@@ -13,31 +13,34 @@ using Fuse.Protocol.Swarm;
 namespace Fuse.Mcp;
 
 /// <summary>
-///     <c>fuse_refactor</c>: the MCP tool that plans a semantic refactoring or a deterministic auto-fix in the
-///     engine and previews it, or applies it to the working tree when <c>apply</c> is true. It reads the tool's
-///     JSON arguments as the command line reads its tokens, so the text and the refusals are the command's. A plan
-///     is applied only when it is clean; <c>allow_errors</c> is never read over MCP.
+///     <c>fuse_refactor_preview</c> and <c>fuse_refactor_apply</c>: the MCP tools that plan a semantic refactoring
+///     or a deterministic auto-fix in the engine. The preview tool only previews, so a host can auto-approve it; the
+///     apply tool writes a clean plan to the working tree. Neither reads an <c>apply</c> argument: which tool the
+///     call names decides. It reads the tool's JSON arguments as the command line reads its tokens, so the text and
+///     the refusals are the command's. A plan is applied only when it is clean; <c>allow_errors</c> is never read over MCP.
 /// </summary>
 internal static class McpRefactorHandler
 {
     /// <summary>How long planning waits for the engine before the call reports it did not answer.</summary>
     private static readonly TimeSpan PlanTimeout = TimeSpan.FromMinutes(10);
 
-    /// <summary>Answers one <c>fuse_refactor</c> call for the repository at <paramref name="root"/>.</summary>
+    /// <summary>Answers one <c>fuse_refactor_preview</c> or <c>fuse_refactor_apply</c> call for the repository at <paramref name="root"/>.</summary>
     /// <param name="arguments">The tool call's JSON arguments, keyed by name.</param>
     /// <param name="root">The repository the engine plans in and the apply writes to.</param>
+    /// <param name="apply">True when the call named the apply tool and a clean plan is written to the working tree.</param>
     /// <param name="cancellationToken">Cancels the wait for the plan.</param>
     /// <returns>The preview, the applied summary, or the refusal that names the arguments it cannot read.</returns>
     internal static async Task<OperationResult> CallAsync(
         IReadOnlyDictionary<string, JsonElement> arguments,
         RepoRoot root,
+        bool apply,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(arguments);
         ArgumentNullException.ThrowIfNull(root);
+        var toolName = apply ? "fuse_refactor_apply" : "fuse_refactor_preview";
         var operation = StringArgument(arguments, "operation")?.Trim();
         var diff = IsTrue(arguments, "diff");
-        var apply = IsTrue(arguments, "apply");
         RefactorOpSpec spec;
         switch (operation)
         {
@@ -75,14 +78,15 @@ internal static class McpRefactorHandler
             case "autofix":
                 return await AutoFixAsync(arguments, root, diff, apply, cancellationToken).ConfigureAwait(false);
             case null:
-                return Refused("fuse: operation takes \"rename\", \"move\", \"adjust_namespaces\", \"fix_usings\", \"batch\" or \"autofix\"; give one to choose what fuse_refactor plans");
+                return Refused($"fuse: operation takes \"rename\", \"move\", \"adjust_namespaces\", \"fix_usings\", \"batch\" or \"autofix\"; give one to choose what {toolName} plans");
             default:
                 return Refused($"fuse: operation takes \"rename\", \"move\", \"adjust_namespaces\", \"fix_usings\", \"batch\" or \"autofix\", not \"{operation}\"");
         }
 
-        // The session in the environment names the caller for conflict checks, and the apply credits its paths
-        // to that session, exactly as fuse refactor does.
-        var request = new EngineRequest.PlanRefactor(new RefactorPlanRequest(spec, SessionOperation.EnvironmentSession, diff));
+        // The session the call names, or the session in the environment, names the caller for conflict checks,
+        // and the apply credits its paths to that session, exactly as fuse refactor does.
+        var session = McpSchemaValidator.SessionValue(arguments) ?? SessionOperation.EnvironmentSession;
+        var request = new EngineRequest.PlanRefactor(new RefactorPlanRequest(spec, session, diff));
         var response = await EngineClient.SendAsync(root, request, PlanTimeout, cancellationToken).ConfigureAwait(false);
         if (response is not EngineResponse.RefactorPlanned planned)
             return OperationResult.Unanswered(response, "refactor plan");
@@ -112,17 +116,7 @@ internal static class McpRefactorHandler
         bool apply,
         CancellationToken cancellationToken)
     {
-        string? session;
-        if (arguments.TryGetValue("session", out var named) && named.ValueKind != JsonValueKind.Null)
-        {
-            if (named.ValueKind != JsonValueKind.String)
-                return Refused("fuse: session takes a session name");
-            session = named.GetString();
-        }
-        else
-        {
-            session = SessionOperation.EnvironmentSession;
-        }
+        var session = McpSchemaValidator.SessionValue(arguments) ?? SessionOperation.EnvironmentSession;
 
         switch (PathsArgument(arguments, root))
         {

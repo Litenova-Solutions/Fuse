@@ -10,6 +10,11 @@ namespace Fuse.Protocol.Swarm;
 /// <param name="ActiveGuards">Active frozen contract guard rules intersecting or referenced by this slice.</param>
 /// <param name="ReferencedSymbols">Compact outlines of external types/interfaces referenced by the slice, ranked by reference frequency.</param>
 /// <param name="TestFixtures">Public and internal test helpers and base classes found in owning test projects.</param>
+/// <param name="TargetFrameworks">One entry per owning project naming its target frameworks, such as <c>Lib: net10.0</c>.</param>
+/// <param name="AllowedDependencies">Projects a worker in this slice may reference: the owning projects' direct project references.</param>
+/// <param name="DisallowedDependencies">Projects outside the slice that are neither owners nor allowed dependencies.</param>
+/// <param name="ContractSurface">Cross-stack contract entries intersecting the slice, or null when the brief names none.</param>
+/// <param name="FrontendRoots">Repository-relative directories of frontend packages intersecting the slice.</param>
 internal sealed record BriefReport(
     int BudgetBytes,
     int UsedBytes,
@@ -19,7 +24,12 @@ internal sealed record BriefReport(
     string[]? ProjectReferences = null,
     string[]? ActiveGuards = null,
     BriefReport.SymbolEntry[]? ReferencedSymbols = null,
-    BriefReport.TestFixtureEntry[]? TestFixtures = null)
+    BriefReport.TestFixtureEntry[]? TestFixtures = null,
+    string[]? TargetFrameworks = null,
+    string[]? AllowedDependencies = null,
+    string[]? DisallowedDependencies = null,
+    string[]? ContractSurface = null,
+    string[]? FrontendRoots = null)
 {
     /// <summary>Matched C# source files.</summary>
     public string[] OwnedFiles { get; init; } = OwnedFiles ?? [];
@@ -38,6 +48,21 @@ internal sealed record BriefReport(
 
     /// <summary>Test fixtures and helpers in owning test projects.</summary>
     public TestFixtureEntry[] TestFixtures { get; init; } = TestFixtures ?? [];
+
+    /// <summary>One entry per owning project naming its target frameworks.</summary>
+    public string[] TargetFrameworks { get; init; } = TargetFrameworks ?? [];
+
+    /// <summary>Projects a worker in this slice may reference.</summary>
+    public string[] AllowedDependencies { get; init; } = AllowedDependencies ?? [];
+
+    /// <summary>Projects outside the slice that are neither owners nor allowed dependencies.</summary>
+    public string[] DisallowedDependencies { get; init; } = DisallowedDependencies ?? [];
+
+    /// <summary>Cross-stack contract entries intersecting the slice, or null when the brief names none.</summary>
+    public string[]? ContractSurface { get; init; } = ContractSurface;
+
+    /// <summary>Repository-relative directories of frontend packages intersecting the slice.</summary>
+    public string[] FrontendRoots { get; init; } = FrontendRoots ?? [];
 
     /// <summary>One external type or interface outline referenced by the slice.</summary>
     /// <param name="Symbol">Fully qualified type name.</param>

@@ -18,6 +18,8 @@ namespace Fuse.Inspection.Brief;
 /// <param name="ActiveGuards">Active frozen guard patterns intersecting the slice or a type it references.</param>
 /// <param name="ReferencedSymbols">Compact outlines of external types referenced by the slice, ranked by reference frequency.</param>
 /// <param name="TestFixtures">Public and internal test helpers and base classes in the owning test projects.</param>
+/// <param name="ContractSurface">Ranked cross-stack contract entries intersecting the slice, or null when the brief names none.</param>
+/// <param name="FrontendRoots">Repository-relative directories of frontend packages intersecting the slice.</param>
 internal sealed record SliceContextBrief(
     int BudgetBytes,
     int UsedBytes,
@@ -30,7 +32,9 @@ internal sealed record SliceContextBrief(
     IReadOnlyList<string>? DisallowedDependencies = null,
     IReadOnlyList<string>? ActiveGuards = null,
     IReadOnlyList<BriefSymbolEntry>? ReferencedSymbols = null,
-    IReadOnlyList<BriefTestFixture>? TestFixtures = null)
+    IReadOnlyList<BriefTestFixture>? TestFixtures = null,
+    IReadOnlyList<string>? ContractSurface = null,
+    IReadOnlyList<string>? FrontendRoots = null)
 {
     /// <summary>Repository-relative C# files matched by the slice scope.</summary>
     public IReadOnlyList<string> OwnedFiles { get; init; } = OwnedFiles ?? [];
@@ -58,4 +62,10 @@ internal sealed record SliceContextBrief(
 
     /// <summary>Public and internal test helpers and base classes in the owning test projects.</summary>
     public IReadOnlyList<BriefTestFixture> TestFixtures { get; init; } = TestFixtures ?? [];
+
+    /// <summary>Ranked cross-stack contract entries intersecting the slice, or null when the brief names none.</summary>
+    public IReadOnlyList<string>? ContractSurface { get; init; } = ContractSurface;
+
+    /// <summary>Repository-relative directories of frontend packages intersecting the slice.</summary>
+    public IReadOnlyList<string> FrontendRoots { get; init; } = FrontendRoots ?? [];
 }

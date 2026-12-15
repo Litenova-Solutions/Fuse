@@ -1,12 +1,16 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Text;
 using Fuse.Check.Candidates;
 using Fuse.Check.Diagnostics;
 using Fuse.Check.Enrichment;
 using Fuse.Check.Model;
+using Fuse.Check.Sessions;
+using Fuse.Contracts.Model;
 using Fuse.Failures;
 using Fuse.Judge.Merge;
 using Fuse.Judge.Model;
+using Fuse.Languages;
 using Fuse.Paths;
 using Fuse.Workspace.Generations;
 using Fuse.Workspace.Views;
@@ -16,7 +20,11 @@ namespace Fuse.Judge;
 /// <summary>
 ///     Scores candidate unified diffs in memory. Each candidate is applied to a fork of the current solution without
 ///     writing disk, the fork is checked for the errors it introduces compared with the baseline, and the candidates
-///     are ranked (race) or checked applied together with overlaps reported (combine).
+///     are ranked (race) or checked applied together with overlaps reported (combine). Frontend files a candidate
+///     touches join the same verdicts through the optional frontend backend: their merged texts are checked as
+///     overlays, and an overlap merges through the backend instead of the Roslyn merger. When a contract index is
+///     supplied, a candidate set that modifies an endpoint-referenced DTO or OpenAPI artifact without updating the
+///     tracked artifact and generated client is refused with a named stale-contract conflict instead of a clean verdict.
 /// </summary>
 internal sealed class CandidateJudge
 {
@@ -25,13 +33,43 @@ internal sealed class CandidateJudge
 
     private readonly RepoWorkspace _workspace;
     private readonly RepoRoot _root;
+    private readonly SessionEdits? _sessions;
+    private readonly Func<int>? _innerParallelism;
+    private readonly IFrontendBackend? _frontend;
+
+    /// <summary>The generation and green-subset fork each verdict was judged with, keyed by the verdict instance.</summary>
+    private readonly ConditionalWeakTable<JudgeVerdict, JudgedExtras> _judged = [];
 
     /// <param name="workspace">The repository's projects and views.</param>
     /// <param name="root">The repository, which turns a diff's paths into values.</param>
-    public CandidateJudge(RepoWorkspace workspace, RepoRoot root)
+    /// <param name="sessions">The sessions that wrote the working tree's files, whose writer map joins the candidates' own for the <c>CausedBy</c> each error carries, or null when no session is recorded.</param>
+    /// <param name="innerParallelism">The degree of parallelism one judging loop runs at, read at every loop, or null for one loop per logical core. The engine passes its scheduler's inner parallelism here.</param>
+    /// <param name="frontend">Optional frontend backend scoring the TypeScript, JavaScript, and Svelte files a candidate touches, or null to score C# only. Without it a candidate touching only frontend files conflicts instead of scoring clean.</param>
+    public CandidateJudge(RepoWorkspace workspace, RepoRoot root, SessionEdits? sessions = null, Func<int>? innerParallelism = null, IFrontendBackend? frontend = null)
     {
         _workspace = workspace;
         _root = root;
+        _sessions = sessions;
+        _innerParallelism = innerParallelism;
+        _frontend = frontend;
+    }
+
+    /// <summary>
+    ///     What judging <paramref name="verdict"/> ran against: the generation it pinned and, for a combine whose
+    ///     bisect split off a proper green subset, the fork holding exactly that subset. A verdict this judge did
+    ///     not produce answers nulls throughout. The generation and the green fork stay in this weak table rather
+    ///     than on <see cref="JudgeVerdict"/> because a generation lives in <c>Fuse.Workspace</c>, which the
+    ///     <c>Fuse.Judge.Model</c> dependency row may not use; the green subset's touched paths, which name only
+    ///     foundation paths, also ride on the verdict itself.
+    /// </summary>
+    /// <param name="verdict">The verdict a judge run returned.</param>
+    /// <returns>The judged generation and green-subset fork, or nulls when the verdict carries neither.</returns>
+    internal (Generation? Generation, Solution? GreenSubsetSolution, IReadOnlyList<RepoPath>? GreenSubsetTouched) JudgedExtrasOf(JudgeVerdict verdict)
+    {
+        ArgumentNullException.ThrowIfNull(verdict);
+        return _judged.TryGetValue(verdict, out var extras)
+            ? (extras.Generation, extras.GreenSubsetSolution, extras.GreenSubsetTouched)
+            : (null, null, null);
     }
 
     /// <param name="candidates">The candidates to score, with the names their verdicts are ranked under.</param>
@@ -46,22 +84,51 @@ internal sealed class CandidateJudge
     /// <param name="budget">How many candidates the call scores and how many bytes of diff it holds.</param>
     /// <param name="bisect">True to split a combine into the maximal green subset and the failing candidates, in memory.</param>
     /// <param name="cancellationToken">Cancels the scoring.</param>
-    public async Task<JudgeVerdict> RunAsync(IReadOnlyList<JudgeCandidate> candidates, JudgeMode mode, JudgeBudget budget, bool bisect, CancellationToken cancellationToken)
+    public Task<JudgeVerdict> RunAsync(IReadOnlyList<JudgeCandidate> candidates, JudgeMode mode, JudgeBudget budget, bool bisect, CancellationToken cancellationToken) =>
+        RunAsync(candidates, mode, budget, bisect, worktreeRoots: null, cancellationToken);
+
+    /// <summary>
+    ///     Scores the candidates against one worktree's overlay. <paramref name="worktreeRoots"/> names, per
+    ///     candidate, the worktree its diff came from, or null for a patch file judged against this repository's
+    ///     primary worktree. A set naming more than one worktree is refused before anything is scored: a diff
+    ///     from one worktree applied to another's files would score files that are not the candidate's.
+    /// </summary>
+    /// <param name="candidates">The candidates to score, with the names their verdicts are ranked under.</param>
+    /// <param name="mode">Whether to race or combine the candidates.</param>
+    /// <param name="budget">How many candidates the call scores and how many bytes of diff it holds.</param>
+    /// <param name="bisect">True to split a combine into the maximal green subset and the failing candidates, in memory.</param>
+    /// <param name="worktreeRoots">One worktree root per candidate, or null throughout for patch files.</param>
+    /// <param name="cancellationToken">Cancels the scoring.</param>
+    /// <param name="contracts">The cross-stack contract index for the judged generation, or null when none was built. When present, stale DTO, artifact, or generated-client triples refuse clean instead of scoring clean.</param>
+    /// <exception cref="FuseException">The candidates name different worktrees, or a root is not a worktree of this repository.</exception>
+    public async Task<JudgeVerdict> RunAsync(
+        IReadOnlyList<JudgeCandidate> candidates,
+        JudgeMode mode,
+        JudgeBudget budget,
+        bool bisect,
+        IReadOnlyList<string?>? worktreeRoots,
+        CancellationToken cancellationToken,
+        ContractIndex? contracts = null)
     {
         ThrowWhenPastBounds(candidates, budget);
-        var prepared = candidates.Select(Prepare).ToList();
+        var (judgeRoot, overlay) = await ResolveWorktreeAsync(candidates, worktreeRoots, cancellationToken).ConfigureAwait(false);
+        var prepared = candidates.Select(candidate => Prepare(candidate, judgeRoot, _frontend is not null)).ToList();
         var touched = prepared.SelectMany(p => p.Files).SelectMany(f => f.Target is { } target ? new[] { f.Path, target } : new[] { f.Path }).Distinct().ToList();
-        var generation = await _workspace.SyncAndPinAsync([], cancellationToken).ConfigureAwait(false);
-        generation = await EnsureTouchLoadedAsync(generation, touched, cancellationToken).ConfigureAwait(false);
+        var generation = overlay is not null
+            ? await overlay.SyncAndPinAsync([], cancellationToken).ConfigureAwait(false)
+            : await _workspace.SyncAndPinAsync([], cancellationToken).ConfigureAwait(false);
+        generation = await EnsureTouchLoadedAsync(generation, touched, overlay, cancellationToken).ConfigureAwait(false);
         var bases = await ForkChecker.ReadBasesAsync(generation, touched, cancellationToken).ConfigureAwait(false);
-        var introduced = new IntroducedErrors(_workspace);
-        var reacher = new ChangeReach(_workspace);
-        var binding = new CandidateBinding(_workspace, introduced);
+        FillFrontendBases(bases, touched);
+        var sessionWriters = _sessions?.WritersOf(touched) ?? new Dictionary<RepoPath, IReadOnlySet<string>>();
+        var introduced = new IntroducedErrors(_workspace, _innerParallelism);
+        var reacher = new ChangeReach(_workspace, _innerParallelism);
+        var binding = new CandidateBinding(_workspace, introduced, _innerParallelism);
         try
         {
             return mode == JudgeMode.Combine
-                ? await CombineAsync(prepared, generation, bases, introduced, reacher, binding, bisect, cancellationToken).ConfigureAwait(false)
-                : await RaceAsync(prepared, generation, bases, introduced, reacher, binding, cancellationToken).ConfigureAwait(false);
+                ? await CombineAsync(prepared, judgeRoot, sessionWriters, generation, bases, introduced, reacher, binding, bisect, contracts, cancellationToken).ConfigureAwait(false)
+                : await RaceAsync(prepared, judgeRoot, sessionWriters, generation, bases, introduced, reacher, binding, contracts, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -69,23 +136,94 @@ internal sealed class CandidateJudge
         }
     }
 
+    /// <summary>
+    ///     The root and overlay one candidate set judges against: the primary worktree when no candidate names a
+    ///     root or every candidate names this repository's primary root, the single named worktree's overlay when
+    ///     they all name the same other worktree of this repository.
+    /// </summary>
+    /// <exception cref="FuseException">The candidates name different worktrees, roots do not line up with candidates, or a root belongs to another repository.</exception>
+    private async Task<(RepoRoot Root, WorktreeOverlay? Overlay)> ResolveWorktreeAsync(
+        IReadOnlyList<JudgeCandidate> candidates,
+        IReadOnlyList<string?>? worktreeRoots,
+        CancellationToken cancellationToken)
+    {
+        if (worktreeRoots is null || candidates.Count == 0)
+            return (_root, null);
+        if (worktreeRoots.Count != candidates.Count)
+            throw new FuseException(ErrorCode.InvalidPath, "one worktree root must be named per candidate; name them again");
+
+        var comparer = StringComparer.FromComparison(_root.PathComparison);
+        string Normalize(string path) => Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        List<string> effective;
+        try
+        {
+            effective = worktreeRoots
+                .Select(root => string.IsNullOrWhiteSpace(root) ? Normalize(_root.Path) : Normalize(root))
+                .ToList();
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            throw new FuseException(ErrorCode.InvalidPath, "a worktree root named for the candidates is not a valid path; name the worktree again");
+        }
+        var distinct = effective.Distinct(comparer).ToList();
+        if (distinct.Count > 1)
+        {
+            var named = string.Join(", ", candidates.Zip(effective, (candidate, root) => $"'{candidate.Name}' from '{root}'"));
+            throw new FuseException(ErrorCode.InvalidPath, $"the candidates come from different worktrees ({named}); judge candidates from one worktree at a time");
+        }
+
+        var single = distinct[0];
+        if (PathRules.SamePath(single, _root.Path))
+            return (_root, null);
+
+        RepoRoot? targetRoot;
+        try
+        {
+            targetRoot = RepoRoot.Find(single);
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            throw new FuseException(ErrorCode.InvalidPath, $"'{single}' is not a valid worktree path; name the worktree again");
+        }
+
+        if (targetRoot is null)
+            throw new FuseException(ErrorCode.InvalidPath, $"'{single}' is not inside a git worktree; name a worktree of this repository");
+
+        var overlay = _workspace.GetWorktree(targetRoot);
+        if (overlay is not null)
+            return (targetRoot, overlay);
+        try
+        {
+            overlay = await _workspace.RegisterWorktreeAsync(targetRoot, cancellationToken).ConfigureAwait(false);
+        }
+        catch (ArgumentException)
+        {
+            throw new FuseException(ErrorCode.InvalidPath, $"'{single}' belongs to a different repository; name a worktree of this repository");
+        }
+
+        return (targetRoot, overlay);
+    }
+
     /// <summary>Scores each candidate on its own fork and ranks the verdicts.</summary>
     private async Task<JudgeVerdict> RaceAsync(
         IReadOnlyList<PreparedCandidate> prepared,
+        RepoRoot judgeRoot,
+        IReadOnlyDictionary<RepoPath, IReadOnlySet<string>> sessionWriters,
         Generation generation,
         IReadOnlyDictionary<RepoPath, string?> bases,
         IntroducedErrors introduced,
         ChangeReach reacher,
         CandidateBinding binding,
+        ContractIndex? contracts,
         CancellationToken cancellationToken)
     {
         var verdicts = new CandidateScore[prepared.Count];
         await Parallel.ForEachAsync(
             prepared.Select((candidate, index) => (candidate, index)),
-            new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = cancellationToken },
+            new ParallelOptions { MaxDegreeOfParallelism = IntroducedErrors.ResolveInnerParallelism(_innerParallelism), CancellationToken = cancellationToken },
             async (item, ct) =>
             {
-                verdicts[item.index] = await RaceOneAsync(item.candidate, generation, bases, introduced, reacher, binding, ct).ConfigureAwait(false);
+                verdicts[item.index] = await RaceOneAsync(item.candidate, judgeRoot, sessionWriters, generation, bases, introduced, reacher, binding, contracts, ct).ConfigureAwait(false);
             }).ConfigureAwait(false);
 
         var ranked = verdicts
@@ -99,17 +237,22 @@ internal sealed class CandidateJudge
         var winner = ranked.FirstOrDefault(v => v.ConflictReason is null);
         var clean = ranked.Count == 0 || (winner is not null && winner.ErrorCount == 0);
         _workspace.Log($"judge: race scored {prepared.Count} candidate(s), winner {(winner is null ? "none" : winner.Name)}");
-        return new JudgeVerdict("race", clean, RaceSummary(prepared.Count, ranked, winner), winner?.Name, [.. ranked], []);
+        var verdict = new JudgeVerdict("race", clean, RaceSummary(prepared.Count, ranked, winner), winner?.Name, [.. ranked], []);
+        _judged.Add(verdict, new JudgedExtras(generation, null, null));
+        return verdict;
     }
 
     /// <summary>Scores one candidate: its fork's introduced errors, or why its patch does not apply.</summary>
     private async Task<CandidateScore> RaceOneAsync(
         PreparedCandidate prepared,
+        RepoRoot judgeRoot,
+        IReadOnlyDictionary<RepoPath, IReadOnlySet<string>> sessionWriters,
         Generation generation,
         IReadOnlyDictionary<RepoPath, string?> bases,
         IntroducedErrors introduced,
         ChangeReach reacher,
         CandidateBinding binding,
+        ContractIndex? contracts,
         CancellationToken cancellationToken)
     {
         var timer = Stopwatch.StartNew();
@@ -122,11 +265,23 @@ internal sealed class CandidateJudge
         var affectedIds = AffectedIds(generation, affectedPaths);
         var unsummarized = ViewSummaryApplicator.UnsummarizeForProjects(generation.Current, generation.SourceCurrent, affectedIds);
         var unsummarizedBaseline = ViewSummaryApplicator.UnsummarizeForProjects(generation.Baseline, generation.SourceBaseline, affectedIds);
-        var (fork, touched) = await ForkChecker.ForkAsync(unsummarized, generation.Graph, buffers, cancellationToken).ConfigureAwait(false);
+        var (fork, touched) = await ForkChecker.ForkAsync(unsummarized, generation.Graph, CSharpBuffers(buffers), cancellationToken).ConfigureAwait(false);
         var owned = touched.Where(p => generation.Graph.OwnersOf(p).Count > 0).ToList();
-        var (errors, reach, breaks) = await ForkChecker.CheckForkAsync(fork, generation with { Baseline = unsummarizedBaseline }, owned, introduced, reacher, binding, cancellationToken).ConfigureAwait(false);
+        var (errors, reach, breaks) = await ForkChecker.CheckForkAsync(fork, generation with { Baseline = unsummarizedBaseline }, owned, introduced, reacher, binding, cancellationToken, _innerParallelism).ConfigureAwait(false);
+        var (frontendErrors, frontendUnverifiable) = await FrontendErrorsForAsync([prepared], buffers, judgeRoot, generation, cancellationToken).ConfigureAwait(false);
+        if (frontendUnverifiable is not null)
+            return Conflicted(prepared.Spec.Name, frontendUnverifiable, timer);
+        errors.AddRange(frontendErrors);
         var ordered = errors.Distinct().OrderBy(e => e.Path, StringComparer.Ordinal).ThenBy(e => e.Line).ThenBy(e => e.Column).ToList();
-        var reported = CauseLines.Attach(ordered, reach, _root, owned).Take(MaxReportedErrors).Select(Score).ToArray();
+        if (ordered.Count == 0)
+        {
+            var stale = StaleConflictsOf(contracts, [prepared], judgeRoot);
+            if (stale.Count > 0)
+                return Conflicted(prepared.Spec.Name, stale[0], timer);
+        }
+
+        var writers = WriterMap([prepared], sessionWriters);
+        var reported = CauseLines.Attach(ordered, reach, judgeRoot, owned, writers).Take(MaxReportedErrors).Select(Score).ToArray();
         return new CandidateScore(
             prepared.Spec.Name,
             Rank: 0,
@@ -146,12 +301,15 @@ internal sealed class CandidateJudge
     /// </summary>
     private async Task<JudgeVerdict> CombineAsync(
         IReadOnlyList<PreparedCandidate> prepared,
+        RepoRoot judgeRoot,
+        IReadOnlyDictionary<RepoPath, IReadOnlySet<string>> sessionWriters,
         Generation generation,
         IReadOnlyDictionary<RepoPath, string?> bases,
         IntroducedErrors introduced,
         ChangeReach reacher,
         CandidateBinding binding,
         bool bisect,
+        ContractIndex? contracts,
         CancellationToken cancellationToken)
     {
         var timer = Stopwatch.StartNew();
@@ -165,7 +323,7 @@ internal sealed class CandidateJudge
             if (conflict is null)
             {
                 var trial = new Dictionary<RepoPath, string?>(buffers);
-                conflict = ApplyWithMerge(prepared[i], trial, bases, claims, creators);
+                conflict = await ApplyWithMergeAsync(prepared[i], trial, bases, claims, creators, judgeRoot, cancellationToken).ConfigureAwait(false);
                 if (conflict is null)
                 {
                     buffers = trial;
@@ -181,17 +339,26 @@ internal sealed class CandidateJudge
         var combinedIds = AffectedIds(generation, combinedPaths);
         var combinedBase = ViewSummaryApplicator.UnsummarizeForProjects(generation.Current, generation.SourceCurrent, combinedIds);
         var combinedBaseline = ViewSummaryApplicator.UnsummarizeForProjects(generation.Baseline, generation.SourceBaseline, combinedIds);
-        var (fork, touched) = await ForkChecker.ForkAsync(combinedBase, generation.Graph, buffers, cancellationToken).ConfigureAwait(false);
+        var (fork, touched) = await ForkChecker.ForkAsync(combinedBase, generation.Graph, CSharpBuffers(buffers), cancellationToken).ConfigureAwait(false);
         var owned = touched.Where(p => generation.Graph.OwnersOf(p).Count > 0).ToList();
-        var (errors, reach, breaks) = await ForkChecker.CheckForkAsync(fork, generation with { Baseline = combinedBaseline }, owned, introduced, reacher, binding, cancellationToken).ConfigureAwait(false);
+        var (errors, reach, breaks) = await ForkChecker.CheckForkAsync(fork, generation with { Baseline = combinedBaseline }, owned, introduced, reacher, binding, cancellationToken, _innerParallelism).ConfigureAwait(false);
+        var applied = prepared.Where((_, index) => !conflictByIndex.ContainsKey(index)).ToList();
+        var (frontendErrors, frontendUnverifiable) = await FrontendErrorsForAsync(applied, buffers, judgeRoot, generation, cancellationToken).ConfigureAwait(false);
+        errors.AddRange(frontendErrors);
         var ordered = errors.Distinct().OrderBy(e => e.Path, StringComparer.Ordinal).ThenBy(e => e.Line).ThenBy(e => e.Column).ToList();
-        var reported = CauseLines.Attach(ordered, reach, _root, owned).Take(MaxReportedErrors).Select(Score).ToArray();
+        var reported = CauseLines.Attach(ordered, reach, judgeRoot, owned, WriterMap(prepared, sessionWriters)).Take(MaxReportedErrors).Select(Score).ToArray();
         var ranked = new List<CandidateScore>(prepared.Count);
         for (var i = 0; i < prepared.Count; i++)
         {
             if (conflictByIndex.TryGetValue(i, out var conflicted))
             {
                 ranked.Add(conflicted with { Rank = i + 1 });
+                continue;
+            }
+
+            if (frontendUnverifiable is not null)
+            {
+                ranked.Add(Conflicted(prepared[i].Spec.Name, frontendUnverifiable, timer) with { Rank = i + 1 });
                 continue;
             }
 
@@ -206,30 +373,86 @@ internal sealed class CandidateJudge
                 Errors: reported));
         }
 
-        var conflicts = ranked.Where(v => v.ConflictReason is not null).Select(v => $"{v.Name}: {v.ConflictReason}").ToArray();
+        var mergeConflicts = ranked.Where(v => v.ConflictReason is not null).Select(v => $"{v.Name}: {v.ConflictReason}").ToArray();
+        var staleConflicts = StaleConflictsOf(contracts, applied, judgeRoot);
+        var conflicts = mergeConflicts.Concat(staleConflicts).ToArray();
         var clean = ordered.Count == 0 && conflicts.Length == 0;
         _workspace.Log($"judge: combine scored {prepared.Count} candidate(s), {conflicts.Length} conflict(s)");
         BisectOutcome? bisectOutcome = null;
-        if (prepared.Count > 0 && (bisect || (prepared.Count >= 2 && ordered.Count > 0)))
+        if (prepared.Count > 0 && (bisect || (prepared.Count >= 2 && ordered.Count > 0) || staleConflicts.Count > 0))
         {
             bisectOutcome = await DeltaBisector.BisectAsync(
                 [.. prepared.Select(candidate => candidate.Spec.Name)],
-                (names, ct) => EvaluateSubsetAsync(ResolveSubset(prepared, names), generation, bases, introduced, reacher, binding, ct),
+                (names, ct) => EvaluateSubsetAsync(ResolveSubset(prepared, names), judgeRoot, generation, bases, introduced, reacher, binding, contracts, ct),
                 cancellationToken).ConfigureAwait(false);
             _workspace.Log($"judge: combine bisect green {bisectOutcome.GreenSubset.Count} candidate(s), failing {bisectOutcome.FailingCandidates.Count}");
         }
 
-        return new JudgeVerdict("combine", clean, CombineSummary(prepared.Count, ordered.Count, conflicts.Length), null, [.. ranked], conflicts, bisectOutcome, fork, owned);
+        // A bisect that split off a proper green subset keeps that subset's own fork beside the verdict, beside
+        // the judged generation, so a caller can shadow-test or land exactly the green subset. The touched paths
+        // ride on the verdict itself; the generation and the fork solution stay in the weak table above.
+        Solution? greenFork = null;
+        IReadOnlyList<RepoPath>? greenTouched = null;
+        if (bisectOutcome is not null && bisectOutcome.GreenSubset.Count > 0 && bisectOutcome.GreenSubset.Count < prepared.Count)
+        {
+            (greenFork, greenTouched) = await TryGreenForkAsync(ResolveSubset(prepared, bisectOutcome.GreenSubset), judgeRoot, generation, bases, contracts, cancellationToken).ConfigureAwait(false);
+            if (greenFork is null)
+                greenTouched = null;
+        }
+
+        var verdict = new JudgeVerdict("combine", clean, CombineSummary(prepared.Count, ordered.Count, conflicts.Length), null, [.. ranked], conflicts, bisectOutcome, fork, owned, greenTouched);
+
+        _judged.Add(verdict, new JudgedExtras(generation, greenFork, greenTouched));
+        return verdict;
+    }
+
+    /// <summary>Forks exactly one subset's candidates, or answers no fork when a candidate in it does not apply.</summary>
+    private async Task<(Solution? Fork, List<RepoPath> Owned)> TryGreenForkAsync(
+        IReadOnlyList<PreparedCandidate> subset,
+        RepoRoot judgeRoot,
+        Generation generation,
+        IReadOnlyDictionary<RepoPath, string?> bases,
+        ContractIndex? contracts,
+        CancellationToken cancellationToken)
+    {
+        if (StaleConflictsOf(contracts, subset, judgeRoot).Count > 0)
+            return (null, []);
+        var buffers = new Dictionary<RepoPath, string?>(bases);
+        var claims = new Dictionary<RepoPath, List<ClaimedRange>>();
+        var creators = new Dictionary<RepoPath, string>();
+        foreach (var candidate in subset)
+        {
+            if (candidate.Conflict is not null)
+                return (null, []);
+            if (await ApplyWithMergeAsync(candidate, buffers, bases, claims, creators, judgeRoot, cancellationToken).ConfigureAwait(false) is not null)
+                return (null, []);
+            ClaimRanges(candidate, claims, creators);
+        }
+
+        var paths = subset.SelectMany(p => p.Files.SelectMany(f => f.Target is { } target ? new[] { f.Path, target } : new[] { f.Path })).ToList();
+        var ids = AffectedIds(generation, paths);
+        var combinedBase = ViewSummaryApplicator.UnsummarizeForProjects(generation.Current, generation.SourceCurrent, ids);
+        var (fork, touched) = await ForkChecker.ForkAsync(combinedBase, generation.Graph, CSharpBuffers(buffers), cancellationToken).ConfigureAwait(false);
+        var owned = touched.Where(p => generation.Graph.OwnersOf(p).Count > 0).ToList();
+        foreach (var (path, text) in buffers)
+        {
+            if (IsFrontendFile(path) && !string.Equals(text, bases.GetValueOrDefault(path), StringComparison.Ordinal) && !owned.Contains(path))
+                owned.Add(path);
+        }
+
+        return (fork, owned);
     }
 
     /// <summary>Checks one subset of the candidates on its own fork for the bisect: clean when it applies and introduces no error, else the first conflict or error.</summary>
-    private static async Task<(bool Clean, string? FirstError)> EvaluateSubsetAsync(
+    private async Task<(bool Clean, string? FirstError)> EvaluateSubsetAsync(
         IReadOnlyList<PreparedCandidate> subset,
+        RepoRoot judgeRoot,
         Generation generation,
         IReadOnlyDictionary<RepoPath, string?> bases,
         IntroducedErrors introduced,
         ChangeReach reacher,
         CandidateBinding binding,
+        ContractIndex? contracts,
         CancellationToken cancellationToken)
     {
         var buffers = new Dictionary<RepoPath, string?>(bases);
@@ -239,7 +462,7 @@ internal sealed class CandidateJudge
         {
             if (candidate.Conflict is not null)
                 return (false, candidate.Conflict);
-            var conflict = ApplyWithMerge(candidate, buffers, bases, claims, creators);
+            var conflict = await ApplyWithMergeAsync(candidate, buffers, bases, claims, creators, judgeRoot, cancellationToken).ConfigureAwait(false);
             if (conflict is not null)
                 return (false, conflict);
             ClaimRanges(candidate, claims, creators);
@@ -247,17 +470,82 @@ internal sealed class CandidateJudge
 
         if (subset.Count == 0)
             return (true, null);
+        if (StaleConflictsOf(contracts, subset, judgeRoot) is { Count: > 0 } stale)
+            return (false, stale[0]);
         var paths = subset.SelectMany(p => p.Files.SelectMany(f => f.Target is { } target ? new[] { f.Path, target } : new[] { f.Path })).ToList();
         var ids = AffectedIds(generation, paths);
         var combinedBase = ViewSummaryApplicator.UnsummarizeForProjects(generation.Current, generation.SourceCurrent, ids);
         var combinedBaseline = ViewSummaryApplicator.UnsummarizeForProjects(generation.Baseline, generation.SourceBaseline, ids);
-        var (fork, touched) = await ForkChecker.ForkAsync(combinedBase, generation.Graph, buffers, cancellationToken).ConfigureAwait(false);
+        var (fork, touched) = await ForkChecker.ForkAsync(combinedBase, generation.Graph, CSharpBuffers(buffers), cancellationToken).ConfigureAwait(false);
         var owned = touched.Where(p => generation.Graph.OwnersOf(p).Count > 0).ToList();
-        var (errors, _, _) = await ForkChecker.CheckForkAsync(fork, generation with { Baseline = combinedBaseline }, owned, introduced, reacher, binding, cancellationToken).ConfigureAwait(false);
+        var (errors, _, _) = await ForkChecker.CheckForkAsync(fork, generation with { Baseline = combinedBaseline }, owned, introduced, reacher, binding, cancellationToken, _innerParallelism).ConfigureAwait(false);
         if (errors.Count == 0)
+        {
+            var (frontendErrors, frontendUnverifiable) = await FrontendErrorsForAsync(subset, buffers, judgeRoot, generation, cancellationToken).ConfigureAwait(false);
+            if (frontendUnverifiable is not null)
+                return (false, frontendUnverifiable);
+            if (frontendErrors.Count > 0)
+            {
+                var firstFrontend = frontendErrors.Distinct().OrderBy(e => e.Path, StringComparer.Ordinal).ThenBy(e => e.Line).ThenBy(e => e.Column).First();
+                return (false, firstFrontend.ToString());
+            }
+
             return (true, null);
+        }
+
         var first = errors.Distinct().OrderBy(e => e.Path, StringComparer.Ordinal).ThenBy(e => e.Line).ThenBy(e => e.Column).First();
         return (false, first.ToString());
+    }
+
+    /// <summary>
+    ///     The named stale-contract conflicts for one candidate set: every path a candidate diff touches, scorable
+    ///     source or not (an OpenAPI artifact update is not a source file but still clears a stale artifact), read
+    ///     against the index. Empty when no index was supplied or the touched paths keep the triple current.
+    /// </summary>
+    /// <param name="contracts">The contract index, or null when none was built.</param>
+    /// <param name="candidates">The candidates whose diffs the conflicts answer for.</param>
+    /// <param name="judgeRoot">The root the diff paths resolve against.</param>
+    private static IReadOnlyList<string> StaleConflictsOf(
+        ContractIndex? contracts,
+        IReadOnlyList<PreparedCandidate> candidates,
+        RepoRoot judgeRoot)
+    {
+        if (contracts is null || candidates.Count == 0)
+            return [];
+
+        var touched = new HashSet<RepoPath>();
+        foreach (var candidate in candidates)
+        {
+            foreach (var file in candidate.Files)
+            {
+                touched.Add(file.Path);
+                if (file.Target is { } target)
+                    touched.Add(target);
+            }
+
+            var (patches, parseError) = UnifiedDiff.Parse(candidate.Spec.Diff);
+            if (parseError is not null)
+                continue;
+            foreach (var patch in patches)
+            {
+                foreach (var raw in new[] { patch.Path, patch.NewPath })
+                {
+                    if (raw == "/dev/null" || raw.Length == 0)
+                        continue;
+                    try
+                    {
+                        var path = judgeRoot.PathOf(raw);
+                        if (judgeRoot.Contains(path.Absolute))
+                            touched.Add(path);
+                    }
+                    catch (Exception e) when (e is ArgumentException or PathTooLongException)
+                    {
+                    }
+                }
+            }
+        }
+
+        return touched.Count == 0 ? [] : contracts.StaleContractConflicts(touched);
     }
 
     /// <summary>The prepared candidates a named subset holds, in candidate order, each name taken as many times as the subset names it.</summary>
@@ -279,30 +567,56 @@ internal sealed class CandidateJudge
         return subset;
     }
 
-    /// <summary>Parses one candidate diff into the source files it touches, or the reason it cannot be scored.</summary>
-    private PreparedCandidate Prepare(JudgeCandidate candidate)
+    /// <summary>
+    ///     Parses one candidate diff into the source files it touches, or the reason it cannot be scored. A diff
+    ///     that touches a file which changes how the project builds (a project file) or a binary source file
+    ///     conflicts the whole candidate: scoring the rest as if that file were unchanged could call the
+    ///     candidate clean when it is not.
+    /// </summary>
+    private static PreparedCandidate Prepare(JudgeCandidate candidate, RepoRoot root, bool includeFrontend)
     {
         var (patches, parseError) = UnifiedDiff.Parse(candidate.Diff);
         if (parseError is not null)
             return new PreparedCandidate(candidate, [], parseError);
+
+        foreach (var patch in patches)
+        {
+            foreach (var path in new[] { patch.OldPath, patch.NewPath })
+            {
+                if (path != "/dev/null" && PathRules.IsProjectFile(path))
+                    return new PreparedCandidate(candidate, [], $"the diff touches '{path}', which the judge cannot be scored in memory; remove it from the candidate and judge the rest");
+            }
+        }
+
+        foreach (var line in candidate.Diff.Split('\n'))
+        {
+            if (!line.StartsWith("Binary files ", StringComparison.Ordinal))
+                continue;
+            foreach (var path in BinaryStubPaths(line))
+            {
+                if (PathRules.IsProjectFile(path) || PathRules.IsSource(path) || (includeFrontend && PathRules.IsFrontendSource(path)))
+                    return new PreparedCandidate(candidate, [], $"the diff touches '{path}', which the judge cannot be scored in memory; remove it from the candidate and judge the rest");
+            }
+        }
+
         var files = new List<PatchedFile>();
         foreach (var patch in patches)
         {
-            if (!PathRules.IsSource(patch.Path))
+            if (!PathRules.IsSource(patch.Path) && !(includeFrontend && PathRules.IsFrontendSource(patch.Path)))
                 continue;
             RepoPath path;
             RepoPath? target;
             try
             {
-                path = _root.PathOf(patch.Path);
-                target = !patch.IsNew && !patch.IsDeleted && patch.NewPath != patch.OldPath ? _root.PathOf(patch.NewPath) : null;
+                path = root.PathOf(patch.Path);
+                target = !patch.IsNew && !patch.IsDeleted && patch.NewPath != patch.OldPath ? root.PathOf(patch.NewPath) : null;
             }
             catch (Exception e) when (e is ArgumentException or PathTooLongException)
             {
                 return new PreparedCandidate(candidate, [], $"'{patch.Path}' is not a valid path: {e.Message}");
             }
 
-            if (!_root.Contains(path.Absolute) || (target is not null && !_root.Contains(target.Value.Absolute)))
+            if (!root.Contains(path.Absolute) || (target is not null && !root.Contains(target.Value.Absolute)))
                 continue;
             files.Add(new PatchedFile(patch, path, target));
         }
@@ -311,6 +625,64 @@ internal sealed class CandidateJudge
         if (files.Count == 0)
             return new PreparedCandidate(candidate, [], "the diff touches no source file in this repository");
         return new PreparedCandidate(candidate, files, null);
+    }
+
+    /// <summary>The paths a git binary stub names, without their <c>a/</c> and <c>b/</c> prefixes and without <c>/dev/null</c>.</summary>
+    private static IEnumerable<string> BinaryStubPaths(string line)
+    {
+        var body = line["Binary files ".Length..];
+        var differ = body.EndsWith(" differ", StringComparison.Ordinal) ? body[..^" differ".Length] : body;
+        var split = differ.IndexOf(" and ", StringComparison.Ordinal);
+        if (split < 0)
+            yield break;
+        foreach (var part in new[] { differ[..split], differ[(split + " and ".Length)..] })
+        {
+            var path = part.StartsWith("a/", StringComparison.Ordinal) || part.StartsWith("b/", StringComparison.Ordinal) ? part[2..] : part;
+            if (path.Length > 0 && path != "/dev/null")
+                yield return path;
+        }
+    }
+
+    /// <summary>
+    ///     The writer map for one fork: each applied candidate wrote the files it touches under its own name,
+    ///     joined with the sessions that wrote the working tree's files. A cause file exactly one writer wrote
+    ///     names that writer as the <c>CausedBy</c> of the errors it causes; a file several writers wrote names none.
+    /// </summary>
+    private static Dictionary<RepoPath, IReadOnlySet<string>> WriterMap(
+        IEnumerable<PreparedCandidate> applied,
+        IReadOnlyDictionary<RepoPath, IReadOnlySet<string>> sessionWriters)
+    {
+        var map = new Dictionary<RepoPath, HashSet<string>>();
+        foreach (var candidate in applied)
+        {
+            if (candidate.Conflict is not null)
+                continue;
+            foreach (var file in candidate.Files)
+            {
+                AddWriter(map, file.Path, candidate.Spec.Name);
+                if (file.Target is { } target)
+                    AddWriter(map, target, candidate.Spec.Name);
+            }
+        }
+
+        foreach (var (path, writers) in sessionWriters)
+        {
+            foreach (var writer in writers)
+                AddWriter(map, path, writer);
+        }
+
+        var result = new Dictionary<RepoPath, IReadOnlySet<string>>(map.Count);
+        foreach (var (path, writers) in map)
+            result[path] = writers;
+        return result;
+    }
+
+    /// <summary>Adds one writer to one path's writer set.</summary>
+    private static void AddWriter(Dictionary<RepoPath, HashSet<string>> map, RepoPath path, string writer)
+    {
+        if (!map.TryGetValue(path, out var writers))
+            map[path] = writers = new HashSet<string>(StringComparer.Ordinal);
+        writers.Add(writer);
     }
 
     /// <summary>Refuses a request past the candidate bounds, before anything is parsed.</summary>
@@ -324,7 +696,7 @@ internal sealed class CandidateJudge
         {
             var bytes = Encoding.UTF8.GetByteCount(candidate.Diff);
             if (bytes > budget.MaxDiffBytes)
-                throw new FuseException(ErrorCode.InvalidPath, $"the diff of '{candidate.Name}' holds {bytes} bytes, more than the 1 MB a candidate holds; shorten the diff");
+                throw new FuseException(ErrorCode.InvalidPath, $"the diff of '{candidate.Name}' holds {bytes} bytes, more than the {budget.MaxDiffBytes / (1024 * 1024)} MB a candidate holds; shorten the diff");
             totalBytes += bytes;
             if (totalBytes > budget.MaxTotalDiffBytes)
                 throw new FuseException(ErrorCode.InvalidPath, $"the candidates hold {totalBytes} bytes of diff, more than the {budget.MaxTotalDiffBytes / (1024 * 1024)} MB a judge call scores; name fewer or shorten the diffs");
@@ -346,14 +718,17 @@ internal sealed class CandidateJudge
         return ids;
     }
 
-    /// <summary>Pins a generation with the touched files' owners and their dependents loaded, so every fork binds from it.</summary>
-    private async Task<Generation> EnsureTouchLoadedAsync(Generation generation, IReadOnlyList<RepoPath> touched, CancellationToken cancellationToken)
+    /// <summary>Pins a generation with the touched files' owners and their dependents loaded, so every fork binds from it. An overlay generation loads through its own overlay; the primary through the workspace.</summary>
+    private async Task<Generation> EnsureTouchLoadedAsync(Generation generation, IReadOnlyList<RepoPath> touched, WorktreeOverlay? overlay, CancellationToken cancellationToken)
     {
         var owners = touched.SelectMany(generation.Graph.OwnersOf).DistinctBy(n => n.Path).ToList();
         if (owners.Count == 0)
             return generation;
         var dependents = owners.SelectMany(generation.Graph.DependentsOf).DistinctBy(n => n.Path).Where(n => !owners.Any(o => o.Path == n.Path)).ToList();
-        return await _workspace.EnsureLoadedAndPinAsync(owners.Concat(dependents), cancellationToken).ConfigureAwait(false);
+        var load = owners.Concat(dependents);
+        return overlay is not null
+            ? await overlay.EnsureLoadedAndPinAsync(load, cancellationToken).ConfigureAwait(false)
+            : await _workspace.EnsureLoadedAndPinAsync(load, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Applies one candidate's patches to the buffers, or names why they do not apply.</summary>
@@ -444,16 +819,19 @@ internal sealed class CandidateJudge
 
     /// <summary>
     ///     Applies one candidate to the buffers: each file patch textually first, and a file whose hunks overlap an
-    ///     earlier candidate's, or whose patch no longer matches the merged text, through the Roslyn three-way
-    ///     merger of its base, merged and incoming texts.
+    ///     earlier candidate's, or whose patch no longer matches the merged text, through the three-way merger of
+    ///     its base, merged and incoming texts: the Roslyn merger for C# files, the frontend backend's merge for
+    ///     frontend files.
     /// </summary>
     /// <returns>The conflict reason, or null when every file applied or merged.</returns>
-    private static string? ApplyWithMerge(
+    private async Task<string?> ApplyWithMergeAsync(
         PreparedCandidate prepared,
         Dictionary<RepoPath, string?> buffers,
         IReadOnlyDictionary<RepoPath, string?> bases,
         IReadOnlyDictionary<RepoPath, List<ClaimedRange>> claims,
-        IReadOnlyDictionary<RepoPath, string> creators)
+        IReadOnlyDictionary<RepoPath, string> creators,
+        RepoRoot judgeRoot,
+        CancellationToken cancellationToken)
     {
         foreach (var file in prepared.Files)
         {
@@ -466,7 +844,7 @@ internal sealed class CandidateJudge
             buffers[file.Path] = beforePath;
             if (file.Target is { } restoreTarget)
                 buffers[restoreTarget] = beforeTarget;
-            var merged = TrySemanticMerge(file, buffers, bases, overlap ?? conflict!);
+            var merged = await TrySemanticMergeAsync(file, buffers, bases, overlap ?? conflict!, judgeRoot, cancellationToken).ConfigureAwait(false);
             if (merged is not null)
                 return merged;
         }
@@ -481,11 +859,19 @@ internal sealed class CandidateJudge
     ///     change the same member.
     /// </summary>
     /// <returns>null when the merged text stands in the buffers, else the conflict reason to report.</returns>
-    private static string? TrySemanticMerge(PatchedFile file, Dictionary<RepoPath, string?> buffers, IReadOnlyDictionary<RepoPath, string?> bases, string fallbackReason)
+    private async Task<string?> TrySemanticMergeAsync(
+        PatchedFile file,
+        Dictionary<RepoPath, string?> buffers,
+        IReadOnlyDictionary<RepoPath, string?> bases,
+        string fallbackReason,
+        RepoRoot judgeRoot,
+        CancellationToken cancellationToken)
     {
         if (file.Patch.IsNew || file.Patch.IsDeleted)
             return fallbackReason;
-        if (!file.Path.Absolute.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+        var isCSharp = file.Path.Absolute.EndsWith(".cs", StringComparison.OrdinalIgnoreCase);
+        var isFrontend = _frontend is not null && IsFrontendFile(file.Path);
+        if (!isCSharp && !isFrontend)
             return fallbackReason;
         if (!bases.TryGetValue(file.Path, out var baseText) || baseText is null)
             return fallbackReason;
@@ -501,6 +887,24 @@ internal sealed class CandidateJudge
             return fallbackReason;
         if (string.Equals(incomingText, mergedSoFar, StringComparison.Ordinal))
             return null;
+        if (isFrontend)
+        {
+            var frontendMerged = await _frontend!.MergeThreeWayAsync(judgeRoot, file.Target ?? file.Path, baseText, mergedSoFar, incomingText, cancellationToken).ConfigureAwait(false);
+            if (!frontendMerged.Merged || frontendMerged.MergedContent is null)
+                return frontendMerged.ConflictReason is { Length: > 0 } frontendReason ? $"{fallbackReason}: {frontendReason}" : fallbackReason;
+            if (file.Target is { } frontendTarget)
+            {
+                buffers[file.Path] = null;
+                buffers[frontendTarget] = frontendMerged.MergedContent;
+            }
+            else
+            {
+                buffers[file.Path] = frontendMerged.MergedContent;
+            }
+
+            return null;
+        }
+
         var result = AstThreeWayMerger.TryMerge(baseText, mergedSoFar, incomingText, file.Path.Relative);
         if (!result.Merged || result.Text is null)
             return result.ConflictReason is { Length: > 0 } reason ? $"{fallbackReason}: {reason}" : fallbackReason;
@@ -564,6 +968,81 @@ internal sealed class CandidateJudge
             foreach (var hunk in file.Patch.Hunks)
                 ranges.Add(new ClaimedRange(hunk.OldStart, hunk.OldStart + Math.Max(hunk.OldCount, 1), candidate.Spec.Name));
         }
+    }
+
+    /// <summary>True for a frontend source path: TypeScript, JavaScript, a Svelte component, or a Svelte rune module.</summary>
+    /// <param name="path">The path to name.</param>
+    /// <returns>True when the path is a frontend source.</returns>
+    private static bool IsFrontendFile(RepoPath path) => PathRules.IsFrontendSource(path.Absolute);
+
+    /// <summary>The buffers a Roslyn fork holds: every entry but the frontend files, which no solution document holds.</summary>
+    /// <param name="buffers">The merged candidate texts.</param>
+    /// <returns>The non-frontend buffer entries.</returns>
+    private static Dictionary<RepoPath, string?> CSharpBuffers(Dictionary<RepoPath, string?> buffers) =>
+        buffers.Where(pair => !IsFrontendFile(pair.Key)).ToDictionary(pair => pair.Key, pair => pair.Value);
+
+    /// <summary>
+    ///     Fills the base text of each touched frontend file no view holds, from disk at its path (already under
+    ///     the root the candidates judge against), so a frontend patch applies and merges against the text it was
+    ///     diffed from. A file the tree does not hold (a candidate's new file) keeps a null base.
+    /// </summary>
+    /// <param name="bases">The base texts read from the generation's views.</param>
+    /// <param name="touched">Every path a candidate touches.</param>
+    private static void FillFrontendBases(Dictionary<RepoPath, string?> bases, IReadOnlyList<RepoPath> touched)
+    {
+        foreach (var path in touched)
+        {
+            if (!IsFrontendFile(path) || bases.GetValueOrDefault(path) is not null)
+                continue;
+            try
+            {
+                if (File.Exists(path.Absolute))
+                    bases[path] = File.ReadAllText(path.Absolute).Replace("\r\n", "\n", StringComparison.Ordinal);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+            }
+        }
+    }
+
+    /// <summary>
+    ///     The introduced frontend errors of one judged subset, checked through the backend with the merged buffers
+    ///     as overlays. A subset touching no frontend file, or judged without a backend, holds no frontend errors.
+    ///     When the backend names a missing prerequisite and checked nothing, the subset is unverifiable instead:
+    ///     scoring it clean would call a frontend change verified when nothing checked it.
+    /// </summary>
+    /// <param name="subset">The candidates whose merged buffers are checked.</param>
+    /// <param name="buffers">The merged candidate texts.</param>
+    /// <param name="judgeRoot">The root the candidates judge against.</param>
+    /// <param name="generation">The generation whose graph names the frontend roots.</param>
+    /// <param name="cancellationToken">Cancels the backend check.</param>
+    /// <returns>The frontend errors, or the unverifiable reason when the backend could not check.</returns>
+    private async Task<(List<CompilerError> Errors, string? Unverifiable)> FrontendErrorsForAsync(
+        IReadOnlyList<PreparedCandidate> subset,
+        Dictionary<RepoPath, string?> buffers,
+        RepoRoot judgeRoot,
+        Generation generation,
+        CancellationToken cancellationToken)
+    {
+        if (_frontend is null)
+            return ([], null);
+
+        var files = subset
+            .SelectMany(candidate => candidate.Files)
+            .SelectMany(file => file.Target is { } target ? new[] { file.Path, target } : new[] { file.Path })
+            .Where(IsFrontendFile)
+            .Distinct()
+            .ToList();
+        if (files.Count == 0)
+            return ([], null);
+
+        var overlays = new Dictionary<RepoPath, string?>();
+        foreach (var file in files)
+            overlays[file] = buffers.GetValueOrDefault(file);
+        var result = await _frontend.CheckFilesAsync(judgeRoot, generation.Graph, files, overlays, cancellationToken).ConfigureAwait(false);
+        if (result.FilesChecked == 0 && result.PrerequisiteAdvisory is { Length: > 0 } advisory)
+            return ([], advisory);
+        return ([.. result.Errors], null);
     }
 
     /// <summary>The verdict for a candidate whose patch does not apply.</summary>
@@ -646,4 +1125,10 @@ internal sealed class CandidateJudge
 
     /// <summary>Old-file lines one candidate's hunks hold, half open, so a later candidate that touches them conflicts.</summary>
     private readonly record struct ClaimedRange(int Start, int End, string Owner);
+
+    /// <summary>What one verdict was judged against: its generation and its green subset's fork, when the bisect split one off.</summary>
+    /// <param name="Generation">The generation the verdict's forks were checked against.</param>
+    /// <param name="GreenSubsetSolution">The fork holding exactly the bisect green subset, or null when no proper green subset was split off.</param>
+    /// <param name="GreenSubsetTouched">The paths the green subset fork holds changed, beside its solution.</param>
+    private sealed record JudgedExtras(Generation Generation, Solution? GreenSubsetSolution, IReadOnlyList<RepoPath>? GreenSubsetTouched);
 }

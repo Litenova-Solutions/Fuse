@@ -1,4 +1,7 @@
 using System.Collections.Concurrent;
+using System.Collections.Immutable;
+using System.Reflection;
+using System.Runtime.ExceptionServices;
 using System.Text;
 using Fuse.Graph;
 using Fuse.Paths;
@@ -17,6 +20,14 @@ namespace Fuse.Workspace.Views;
 /// </summary>
 internal sealed class ViewDocumentPatcher
 {
+    /// <summary>
+    ///     Roslyn's batched <c>WithDocumentTexts</c> on <see cref="Solution"/>. It is internal to
+    ///     <c>Microsoft.CodeAnalysis.Workspaces</c>, so it is invoked by reflection once per batch; the
+    ///     per-document setter is the fallback when a future Roslyn removes it.
+    /// </summary>
+    private static readonly MethodInfo? BatchedDocumentTexts =
+        typeof(Solution).GetMethod("WithDocumentTexts", BindingFlags.NonPublic | BindingFlags.Instance);
+
     private readonly RepoRoot _root;
     private readonly ChangeTracker _tracker;
     private readonly ProjectLoader _projects;
@@ -66,9 +77,24 @@ internal sealed class ViewDocumentPatcher
         return bytes is null ? null : Decode(bytes);
     }
 
-    /// <summary>The files of the documents and additional documents <paramref name="current"/> holds under <paramref name="directory"/>.</summary>
+    /// <summary>
+    ///     Returns the file's content at <paramref name="head"/> as source text, or null when the file is new
+    ///     there. The read goes through the tracker's long-lived blob reader at the given head, so a pinned
+    ///     generation keeps answering from the HEAD it was published at after HEAD moves.
+    /// </summary>
+    internal SourceText? HeadText(RepoPath path, string? head)
+    {
+        if (head is null)
+            return null;
+        if (string.Equals(head, _tracker.Head, StringComparison.Ordinal))
+            return HeadText(path);
+        var bytes = _tracker.ReadHeadAt(path, head);
+        return bytes is null ? null : Decode(bytes);
+    }
+
+    /// <summary>The files of the documents, additional documents and analyzer config documents <paramref name="current"/> holds under <paramref name="directory"/>.</summary>
     internal IEnumerable<RepoPath> FilesUnder(Solution current, RepoPath directory) =>
-        current.Projects.SelectMany(p => p.Documents.Concat<TextDocument>(p.AdditionalDocuments))
+        current.Projects.SelectMany(p => p.Documents.Concat<TextDocument>(p.AdditionalDocuments).Concat(p.AnalyzerConfigDocuments))
             .Select(d => d.FilePath)
             .OfType<string>()
             .Where(directory.Encloses)
@@ -114,7 +140,57 @@ internal sealed class ViewDocumentPatcher
         // A changed additional file is no source, so the tracker changed set leaves it out; a rebuild still gives the
         // baseline its HEAD text, or a project loaded after the edit would hold the edited text in both views.
         var additional = _projects.Graph is { } graph ? _tracker.NonSources.Where(graph.IsAdditionalFile) : [];
-        return [.. touched.Concat(_tracker.Changed).Concat(additional).Distinct()];
+        return [.. touched.Concat(_tracker.Changed).Concat(additional).Concat(ChangedAnalyzerConfigPaths()).Distinct()];
+    }
+
+    /// <summary>The custom analyzer config documents of the loaded projects that differ from HEAD.</summary>
+    internal List<RepoPath> ChangedAnalyzerConfigPaths()
+    {
+        if (_projects.Solution is not { } solution)
+            return [];
+        var paths = new HashSet<RepoPath>();
+        foreach (var project in solution.Projects)
+        {
+            foreach (var doc in project.AnalyzerConfigDocuments)
+            {
+                if (doc.FilePath is { } file && _root.Contains(file) && !PathRules.IsBuildOutput(_root.Path, file))
+                    paths.Add(_root.PathOf(file));
+            }
+        }
+
+        // A custom config the load never surfaced as a document (such as one named by an
+        // EditorConfigFiles item) is still patched from the graph's list, so its edited
+        // options reach the analyzers on a rebuild like the view documents do.
+        foreach (var config in _projects.Graph.Projects.SelectMany(p => p.AnalyzerConfigFiles))
+            paths.Add(config);
+
+        return [.. paths.Where(AnalyzerConfigDiffersFromHead)];
+    }
+
+    /// <summary>
+    ///     True when an analyzer config file differs from HEAD: non-source files tracked by the change tracker,
+    ///     or project-extension config files (<c>.editorconfig</c>, <c>.globalconfig</c>) whose disk bytes differ from HEAD.
+    /// </summary>
+    internal bool AnalyzerConfigDiffersFromHead(RepoPath path)
+    {
+        if (PathRules.IsBuildOutputPath(path))
+            return false;
+        if (_tracker.NonSources.Contains(path))
+            return true;
+        var head = _tracker.ReadHead(path);
+        var exists = File.Exists(path.Absolute);
+        if (!exists)
+            return head is not null;
+        if (head is null)
+            return true;
+        try
+        {
+            return !SharedRead.AllBytes(path.Absolute).AsSpan().SequenceEqual(head);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     internal Task<Solution> WithDiskContentAsync(Solution solution, RepoPath path, CancellationToken cancellationToken)
@@ -136,53 +212,83 @@ internal sealed class ViewDocumentPatcher
     internal Task<Solution> WithHeadContentAsync(Solution solution, RepoPath path, CancellationToken cancellationToken) =>
         WithContentAsync(solution, path, HeadText(path), cancellationToken);
 
-    /// <summary>Makes every document for <paramref name="path"/> hold <paramref name="text"/>, adding or removing documents as needed.</summary>
+    /// <summary>Makes every document for <paramref name="path"/> hold its content at <paramref name="head"/>.</summary>
+    internal Task<Solution> WithHeadContentAsync(Solution solution, RepoPath path, string? head, CancellationToken cancellationToken) =>
+        WithContentAsync(solution, path, HeadText(path, head), cancellationToken);
+
+    /// <summary>
+    ///     Makes every document for <paramref name="path"/> hold <paramref name="text"/>, adding or removing
+    ///     documents as needed. Documents, additional documents and custom analyzer config documents are all
+    ///     patched, each with its own text setter, so an edit to a file a project passes to its analyzers as an
+    ///     <c>EditorConfigFiles</c> item reaches the analyzers in both views.
+    /// </summary>
     /// <remarks>A document that already holds the same content is left alone, so its compilation stays cached.</remarks>
     internal async Task<Solution> WithContentAsync(Solution solution, RepoPath path, SourceText? text, CancellationToken cancellationToken)
     {
-        var ids = solution.GetDocumentIdsWithFilePath(path.Absolute);
-        var isCSharp = path.Absolute.EndsWith(".cs", StringComparison.OrdinalIgnoreCase);
+        // GetDocumentIdsWithFilePath does not promise analyzer config documents, so their ids are unioned in.
+        var analyzerIds = solution.Projects
+            .SelectMany(p => p.AnalyzerConfigDocuments)
+            .Where(d => d.FilePath is not null && path.Matches(d.FilePath))
+            .Select(d => d.Id)
+            .ToList();
+        var ids = solution.GetDocumentIdsWithFilePath(path.Absolute).Concat(analyzerIds).Distinct().ToList();
         if (text is null)
         {
             foreach (var id in ids)
             {
                 solution = solution.GetDocument(id) is not null ? solution.RemoveDocument(id)
                     : solution.GetAdditionalDocument(id) is not null ? solution.RemoveAdditionalDocument(id)
+                    : solution.GetAnalyzerConfigDocument(id) is not null ? solution.RemoveAnalyzerConfigDocument(id)
                     : solution;
             }
 
             return solution;
         }
 
-        if (!ids.IsEmpty)
+        if (ids.Count > 0)
         {
+            // The regular documents change in one batched WithDocumentTexts, so a path several projects own
+            // builds one new solution instead of one per owning project; the additional and analyzer config
+            // documents have no batched setter and change one at a time.
+            var documentUpdates = new List<(DocumentId, SourceText)>();
             foreach (var id in ids)
             {
-                TextDocument? existing = solution.GetDocument(id) ?? solution.GetAdditionalDocument(id);
+                TextDocument? existing = solution.GetDocument(id) ?? solution.GetAdditionalDocument(id) ?? solution.GetAnalyzerConfigDocument(id);
                 if (existing is null)
                     continue;
                 var existingText = await existing.GetTextAsync(cancellationToken).ConfigureAwait(false);
                 if (existingText.ContentEquals(text))
                     continue;
                 if (solution.GetDocument(id) is not null)
-                    solution = solution.WithDocumentText(id, text, PreservationMode.PreserveIdentity);
+                    documentUpdates.Add((id, text));
                 else if (solution.GetAdditionalDocument(id) is not null)
                     solution = solution.WithAdditionalDocumentText(id, text, PreservationMode.PreserveIdentity);
+                else if (solution.GetAnalyzerConfigDocument(id) is not null)
+                    solution = solution.WithAnalyzerConfigDocumentText(id, text, PreservationMode.PreserveIdentity);
             }
 
-            return solution;
+            return documentUpdates.Count == 0 ? solution : WithDocumentsBatched(solution, documentUpdates);
         }
 
+        return AddDocuments(solution, path, text);
+    }
+
+    /// <summary>Adds a document for a path <paramref name="solution"/> holds none for, in every project that owns it.</summary>
+    private Solution AddDocuments(Solution solution, RepoPath path, SourceText text)
+    {
+        var isCSharp = path.Absolute.EndsWith(".cs", StringComparison.OrdinalIgnoreCase);
         // A new additional file is owned only as an additional file, which OwnersOf leaves out.
         var graph = _projects.Graph;
         IReadOnlyList<ProjectNode> owners = graph.OwnersOf(path);
         if (graph.IsAdditionalFile(path))
             owners = [.. owners.Concat(graph.AdditionalFileOwnersOf(path)).DistinctBy(p => p.Path)];
+        var isAnalyzerConfig = IsAnalyzerConfigPath(path);
+        if (isAnalyzerConfig && owners.Count == 0)
+            owners = [.. graph.Projects.Where(p => p.AnalyzerConfigFiles.Contains(path))];
         foreach (var owner in owners)
         {
             foreach (var project in RepoWorkspace.ProjectsFor(solution, owner).ToList())
             {
-                var id = DocumentId.CreateNewId(project.Id, path.Absolute);
                 var directory = Path.GetDirectoryName(path.Absolute);
                 if (directory is null)
                     throw new InvalidOperationException("A document path has no directory: " + path.Absolute + ".");
@@ -190,14 +296,164 @@ internal sealed class ViewDocumentPatcher
                     .Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries)
                     .Where(f => f != ".")
                     .ToArray();
-                solution = isCSharp
-                    ? solution.AddDocument(id, path.FileName, text, folders, path.Absolute)
-                    : solution.AddAdditionalDocument(id, path.FileName, text, folders, path.Absolute);
+                if (isCSharp)
+                {
+                    solution = solution.AddDocument(DocumentId.CreateNewId(project.Id, path.Absolute), path.FileName, text, folders, path.Absolute);
+                }
+                else if (isAnalyzerConfig)
+                {
+                    solution = solution.AddAnalyzerConfigDocument(DocumentId.CreateNewId(project.Id, path.Absolute), path.FileName, text, folders, path.Absolute);
+                }
+                else
+                {
+                    solution = solution.AddAdditionalDocument(DocumentId.CreateNewId(project.Id, path.Absolute), path.FileName, text, folders, path.Absolute);
+                }
             }
         }
 
         return solution;
     }
+
+    /// <summary>
+    ///     Applies every regular document update to <paramref name="solution"/> in one batched call, so the
+    ///     updates build a single new solution. An exception the batched call throws reaches the caller as
+    ///     itself, not wrapped by the reflection invoke.
+    /// </summary>
+    private static Solution WithDocumentsBatched(Solution solution, List<(DocumentId, SourceText)> updates)
+    {
+        if (BatchedDocumentTexts is null)
+        {
+            foreach (var (id, text) in updates)
+                solution = solution.WithDocumentText(id, text, PreservationMode.PreserveIdentity);
+            return solution;
+        }
+
+        try
+        {
+            var texts = ImmutableArray.CreateRange(updates.Select(update => (update.Item1, update.Item2)));
+            return (Solution)BatchedDocumentTexts.Invoke(solution, [texts, PreservationMode.PreserveIdentity])!;
+        }
+        catch (TargetInvocationException e) when (e.InnerException is not null)
+        {
+            ExceptionDispatchInfo.Capture(e.InnerException).Throw();
+            throw;
+        }
+    }
+
+    /// <summary>
+    ///     Makes every document for each entry hold its text, as <see cref="WithContentAsync"/> does for one
+    ///     path, but gathers the regular document updates of every entry into one batched
+    ///     <c>WithDocumentTexts</c>, so applying thousands of paths builds one new solution
+    ///     instead of one per file. An entry that is skipped leaves its documents as they are. A repeated
+    ///     path keeps its last entry, as applying the entries in turn would leave it.
+    /// </summary>
+    private async Task<Solution> WithTextsAsync(Solution solution, IReadOnlyList<(RepoPath Path, SourceText? Text, bool Skip)> entries, CancellationToken cancellationToken)
+    {
+        var byPath = new Dictionary<RepoPath, (SourceText? Text, bool Skip)>();
+        var ordered = new List<RepoPath>();
+        foreach (var (entryPath, entryText, entrySkip) in entries)
+        {
+            if (!byPath.ContainsKey(entryPath))
+                ordered.Add(entryPath);
+            byPath[entryPath] = (entryText, entrySkip);
+        }
+
+        var documentUpdates = new List<(DocumentId, SourceText)>();
+        var additionalUpdates = new List<(DocumentId Id, SourceText Text)>();
+        var analyzerUpdates = new List<(DocumentId Id, SourceText Text)>();
+        var removals = new List<DocumentId>();
+        var adds = new List<(RepoPath Path, SourceText Text)>();
+        foreach (var entryPath in ordered)
+        {
+            var (text, skip) = byPath[entryPath];
+            if (skip)
+                continue;
+            var analyzerIds = solution.Projects
+                .SelectMany(p => p.AnalyzerConfigDocuments)
+                .Where(d => d.FilePath is not null && entryPath.Matches(d.FilePath))
+                .Select(d => d.Id)
+                .ToList();
+            var ids = solution.GetDocumentIdsWithFilePath(entryPath.Absolute).Concat(analyzerIds).Distinct().ToList();
+            if (text is null)
+            {
+                removals.AddRange(ids);
+                continue;
+            }
+
+            if (ids.Count == 0)
+            {
+                adds.Add((entryPath, text));
+                continue;
+            }
+
+            foreach (var id in ids)
+            {
+                TextDocument? existing = solution.GetDocument(id) ?? solution.GetAdditionalDocument(id) ?? solution.GetAnalyzerConfigDocument(id);
+                if (existing is null)
+                    continue;
+                var existingText = await existing.GetTextAsync(cancellationToken).ConfigureAwait(false);
+                if (existingText.ContentEquals(text))
+                    continue;
+                if (solution.GetDocument(id) is not null)
+                    documentUpdates.Add((id, text));
+                else if (solution.GetAdditionalDocument(id) is not null)
+                    additionalUpdates.Add((id, text));
+                else if (solution.GetAnalyzerConfigDocument(id) is not null)
+                    analyzerUpdates.Add((id, text));
+            }
+        }
+
+        if (documentUpdates.Count > 0)
+            solution = WithDocumentsBatched(solution, documentUpdates);
+        foreach (var (id, text) in additionalUpdates)
+            solution = solution.WithAdditionalDocumentText(id, text, PreservationMode.PreserveIdentity);
+        foreach (var (id, text) in analyzerUpdates)
+            solution = solution.WithAnalyzerConfigDocumentText(id, text, PreservationMode.PreserveIdentity);
+        foreach (var id in removals)
+        {
+            solution = solution.GetDocument(id) is not null ? solution.RemoveDocument(id)
+                : solution.GetAdditionalDocument(id) is not null ? solution.RemoveAdditionalDocument(id)
+                : solution.GetAnalyzerConfigDocument(id) is not null ? solution.RemoveAnalyzerConfigDocument(id)
+                : solution;
+        }
+
+        foreach (var (addPath, addText) in adds)
+            solution = AddDocuments(solution, addPath, addText);
+        return solution;
+    }
+
+    /// <summary>The entries that hold each path's HEAD text, for <see cref="WithTextsAsync"/>.</summary>
+    private List<(RepoPath Path, SourceText? Text, bool Skip)> HeadEntries(IEnumerable<RepoPath> paths)
+    {
+        var entries = new List<(RepoPath Path, SourceText? Text, bool Skip)>();
+        foreach (var path in paths)
+            entries.Add((path, HeadText(path), false));
+        return entries;
+    }
+
+    /// <summary>
+    ///     The text of the file at <paramref name="path"/> on disk, or null when it does not exist.
+    ///     <paramref name="readable"/> is false when the file could not be read, so the caller leaves its
+    ///     documents as they are instead of removing them.
+    /// </summary>
+    private static SourceText? DiskText(RepoPath path, out bool readable)
+    {
+        readable = true;
+        try
+        {
+            return File.Exists(path.Absolute) ? Decode(SharedRead.AllBytes(path.Absolute)) : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            readable = false;
+            return null;
+        }
+    }
+
+    /// <summary>True when <paramref name="path"/> names an option file a project can pass as an <c>EditorConfigFiles</c> item.</summary>
+    private static bool IsAnalyzerConfigPath(RepoPath path) =>
+        path.FileName.EndsWith(".editorconfig", StringComparison.OrdinalIgnoreCase)
+        || path.FileName.EndsWith(".globalconfig", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The documents of <paramref name="solution"/> that lie in a <c>bin</c> or <c>obj</c> folder of their project.</summary>
     internal List<RepoPath> GeneratedFiles(Solution solution)
@@ -242,15 +498,17 @@ internal sealed class ViewDocumentPatcher
     /// </summary>
     internal async Task<(Solution Current, Solution Baseline)> ApplyRewrittenAsync(Solution current, Solution baseline, CancellationToken cancellationToken)
     {
+        var entries = new List<(RepoPath Path, SourceText? Text, bool Skip)>();
         foreach (var path in _generatedFiles)
         {
             if (_rewritten.TryGetValue(path, out var text))
-            {
-                current = await WithContentAsync(current, path, text, cancellationToken).ConfigureAwait(false);
-                baseline = await WithContentAsync(baseline, path, text, cancellationToken).ConfigureAwait(false);
-            }
+                entries.Add((path, text, false));
         }
 
+        if (entries.Count == 0)
+            return (current, baseline);
+        current = await WithTextsAsync(current, entries, cancellationToken).ConfigureAwait(false);
+        baseline = await WithTextsAsync(baseline, entries, cancellationToken).ConfigureAwait(false);
         return (current, baseline);
     }
 
@@ -261,17 +519,19 @@ internal sealed class ViewDocumentPatcher
     /// </summary>
     internal async Task<(Solution Current, Solution Baseline, bool BaselineChanged)> ApplyPatchAsync(Solution sourceCurrent, Solution sourceBaseline, bool baselineShed, IReadOnlyCollection<RepoPath> paths, CancellationToken cancellationToken)
     {
-        var current = sourceCurrent;
-        var baseline = sourceBaseline;
+        var currentEntries = new List<(RepoPath Path, SourceText? Text, bool Skip)>(paths.Count);
         foreach (var path in paths)
         {
             lock (_touchedLock)
                 _touched.Add(path);
-            current = await WithDiskContentAsync(current, path, cancellationToken).ConfigureAwait(false);
-            if (!baselineShed)
-                baseline = await WithHeadContentAsync(baseline, path, cancellationToken).ConfigureAwait(false);
+            var diskText = DiskText(path, out var readable);
+            currentEntries.Add((path, diskText, !readable));
         }
 
+        var current = await WithTextsAsync(sourceCurrent, currentEntries, cancellationToken).ConfigureAwait(false);
+        var baseline = baselineShed
+            ? sourceBaseline
+            : await WithTextsAsync(sourceBaseline, HeadEntries(paths), cancellationToken).ConfigureAwait(false);
         return (current, baseline, !baselineShed && !ReferenceEquals(baseline, sourceBaseline));
     }
 
@@ -336,10 +596,7 @@ internal sealed class ViewDocumentPatcher
             projects.Add(await CopyProjectInfoAsync(project, cancellationToken).ConfigureAwait(false));
         var cloned = workspace.AddSolution(SolutionInfo.Create(SolutionId.CreateNewId(), VersionStamp.Create(), projects: projects));
         if (applyHeadTexts)
-        {
-            foreach (var path in TouchedAndChangedPaths())
-                cloned = await WithHeadContentAsync(cloned, path, cancellationToken).ConfigureAwait(false);
-        }
+            cloned = await WithTextsAsync(cloned, HeadEntries(TouchedAndChangedPaths()), cancellationToken).ConfigureAwait(false);
 
         return cloned;
     }
@@ -373,10 +630,7 @@ internal sealed class ViewDocumentPatcher
 
             var cloned = workspace.AddSolution(SolutionInfo.Create(SolutionId.CreateNewId(), VersionStamp.Create(), projects: projects));
             if (applyHeadTexts)
-            {
-                foreach (var path in TouchedAndChangedPaths())
-                    cloned = await WithHeadContentAsync(cloned, path, cancellationToken).ConfigureAwait(false);
-            }
+                cloned = await WithTextsAsync(cloned, HeadEntries(TouchedAndChangedPaths()), cancellationToken).ConfigureAwait(false);
 
             return new TransientBaseline(workspace, cloned);
         }
@@ -405,8 +659,7 @@ internal sealed class ViewDocumentPatcher
                     var changedSet = new HashSet<RepoPath>(_tracker.Changed);
                     transient.LoadProjects(_root, graph, blueprint, closure, _tracker.Head, changedSet);
                     var solution = transient.Solution;
-                    foreach (var path in TouchedAndChangedPaths())
-                        solution = await WithHeadContentAsync(solution, path, cancellationToken).ConfigureAwait(false);
+                    solution = await WithTextsAsync(solution, HeadEntries(TouchedAndChangedPaths()), cancellationToken).ConfigureAwait(false);
                     return new TransientBaseline(transient, solution);
                 }
                 catch

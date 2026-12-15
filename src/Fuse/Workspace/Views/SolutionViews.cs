@@ -461,19 +461,50 @@ internal sealed class SolutionViews
     /// <param name="view">The current view to derive from, as a pinned generation holds it.</param>
     /// <param name="paths">The files to put back at HEAD content.</param>
     /// <param name="cancellationToken">Cancels reading file contents.</param>
-    public async Task<Solution> CurrentWithHeadContentAsync(Solution view, IEnumerable<RepoPath> paths, CancellationToken cancellationToken)
+    public async Task<Solution> CurrentWithHeadContentAsync(Solution view, IEnumerable<RepoPath> paths, CancellationToken cancellationToken) =>
+        await CurrentWithHeadContentAsync(view, _tracker.Head, paths, cancellationToken).ConfigureAwait(false);
+
+    /// <summary>
+    ///     <see cref="CurrentWithHeadContentAsync(Solution, IEnumerable{RepoPath}, CancellationToken)"/> taken at
+    ///     <paramref name="head"/> instead of the tracker's current HEAD, so a pinned generation keeps answering
+    ///     from the HEAD it was published at after HEAD moves. The kept-view key carries the head, so the same
+    ///     view and paths at two heads never share a kept view.
+    /// </summary>
+    /// <param name="view">The current view to derive from, as a pinned generation holds it.</param>
+    /// <param name="head">The commit to take the files' content from, or null for no HEAD content.</param>
+    /// <param name="paths">The files to put back at their content at <paramref name="head"/>.</param>
+    /// <param name="cancellationToken">Cancels reading file contents.</param>
+    public async Task<Solution> CurrentWithHeadContentAsync(Solution view, string? head, IEnumerable<RepoPath> paths, CancellationToken cancellationToken)
     {
         var listed = (paths as IReadOnlyCollection<RepoPath> ?? [.. paths]).Distinct().ToList();
-        var key = string.Join("\n", listed.Select(p => p.Relative).Order(StringComparer.Ordinal));
+        var key = (head ?? "") + "\n" + string.Join("\n", listed.Select(p => p.Relative).Order(StringComparer.Ordinal));
         if (_sessionViews.TryTake(view, key, out var kept))
             return kept;
 
         var solution = view;
         foreach (var path in listed)
-            solution = await _patcher.WithHeadContentAsync(solution, path, cancellationToken).ConfigureAwait(false);
+            solution = await _patcher.WithHeadContentAsync(solution, path, head, cancellationToken).ConfigureAwait(false);
         _sessionViews.Add(view, key, listed, solution);
 
         return solution;
+    }
+
+    /// <summary>The analyzer config documents the source current view holds, as repository paths.</summary>
+    internal IReadOnlyList<RepoPath> AnalyzerConfigFiles()
+    {
+        if (_sources is not { } sources)
+            return [];
+        var result = new HashSet<RepoPath>();
+        foreach (var project in sources.Current.Projects)
+        {
+            foreach (var doc in project.AnalyzerConfigDocuments)
+            {
+                if (doc.FilePath is { } file && _root.Contains(file))
+                    result.Add(_root.PathOf(file));
+            }
+        }
+
+        return [.. result];
     }
 
     /// <summary>

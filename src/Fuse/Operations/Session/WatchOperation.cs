@@ -30,7 +30,9 @@ internal static class WatchOperation
     /// <param name="json">True to emit one NDJSON <see cref="WatchEvent"/> per event.</param>
     /// <param name="output">Where each event is printed as it arrives.</param>
     /// <param name="cancellationToken">Cancels the stream; the watch then ends clean.</param>
-    public static async Task<OperationResult> RunAsync(RepoRoot root, string? session, bool all, bool json, TextWriter output, CancellationToken cancellationToken)
+    /// <param name="resumeAfter">The last watch sequence number already seen, so a resuming stream reads what it missed (with a gap when some of it has left the replay).</param>
+    /// <param name="worktreeRootFilter">The one worktree root to stream events from, or null for every worktree.</param>
+    public static async Task<OperationResult> RunAsync(RepoRoot root, string? session, bool all, bool json, TextWriter output, CancellationToken cancellationToken, long resumeAfter = 0, string? worktreeRootFilter = null)
     {
         if (all && session is not null)
             return new OperationResult(Outcome.Unanswered, Usage);
@@ -46,7 +48,7 @@ internal static class WatchOperation
                 : new WatchScope.OneSession(session ?? "");
             var streamed = await EngineClient.WatchStreamAsync(
                 root,
-                new EngineRequest.WatchStream { Scope = scope },
+                new EngineRequest.WatchStream { Scope = scope, ResumeAfter = resumeAfter, WorktreeRootFilter = worktreeRootFilter },
                 ev => WatchRenderer.WriteWatchEventAsync(ev, json, output, cancellationToken),
                 cancellationToken).ConfigureAwait(false);
             if (streamed || cancellationToken.IsCancellationRequested)

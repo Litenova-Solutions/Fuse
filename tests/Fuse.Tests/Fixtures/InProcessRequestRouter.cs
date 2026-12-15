@@ -40,7 +40,12 @@ internal sealed class InProcessRequestRouter : IAsyncDisposable
     /// <param name="repo">The repository to serve, which the test disposes; a standard fixture this router disposes when null.</param>
     public static Task<InProcessRequestRouter> StartAsync(FixtureRepo? repo = null) => StartAsync(repo, budget: null);
 
-    /// <summary>A memory budget that never sheds and never answers Busy, whatever memory the machine holds.</summary>
+    /// <summary>
+    ///     A memory budget that never sheds and never answers Busy, whatever memory the machine holds: its working set
+    ///     and machine load read zero against a ceiling no test process reaches. A test whose answer must not depend on
+    ///     the runner's memory starts this router with it, <c>StartAsync(repo, NeverShedding())</c>, instead of keeping
+    ///     a private router copy of its own.
+    /// </summary>
     public static MemoryBudget NeverShedding() =>
         new(ceilingBytes: 1L << 60, workingSet: () => 0, memoryLoad: () => 0, totalAvailable: () => 1L << 60);
 

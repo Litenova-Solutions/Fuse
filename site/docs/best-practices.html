@@ -45,7 +45,7 @@
       "url": "https://fuse.codes/docs/best-practices",
       "mainEntityOfPage": "https://fuse.codes/docs/best-practices",
       "inLanguage": "en",
-      "dateModified": "2026-12-10",
+      "dateModified": "2026-12-15",
       "image": "https://fuse.codes/assets/og.png",
       "isPartOf": {
         "@type": "WebSite",
@@ -152,6 +152,10 @@ FUSE_SESSION=worker-3 fuse check</code></pre>
     <p>List live registrations with <code>fuse session list</code>, have each worker verify with <code>fuse gate --session &lt;name&gt;</code>, and end the registration with <code>fuse session end &lt;name&gt;</code> when the worker stops. The gate checks only the files whose registered patterns match that session, plus what that session's declaration changes reach anywhere in the repository. It never marks the session stopped: only the stop hook does. <a href="parallel-agents#judges-and-workers">Judges and workers</a> explains the flow, and <a href="commands#fuse-session">Commands</a> and <a href="commands#fuse-gate">Commands</a> list the forms.</p>
     <p>A worker that runs Fuse itself sets <code>FUSE_SESSION</code> to its name instead of registering. An orchestrator sets <code>FUSE_SESSION=judge</code> for its own integration checks after the workers finish, so the stop hook and the attribution never credit a worker's errors to the judge. Commit between waves so each wave starts from a small tree (<a href="#keep-the-working-tree-small">Keep the working tree small</a>).</p>
 
+    <h2 id="compile-a-plan-and-land-each-wave">Compile a plan and land each wave <a class="anchor" href="#compile-a-plan-and-land-each-wave" aria-label="Link to this section">#</a></h2>
+    <p>For work that splits into named scopes with dependencies between them, compile a plan instead of handing out folders by hand: <code>fuse plan compile</code> with the scopes and a worker count, then one <code>fuse plan next</code> claim per worker. Each claim prepares its own worktree slot and prints the brief, so two workers never edit the same slice. When the wave finishes, verify once with <code>fuse swarm verify</code>, read the <code>fuse swarm land</code> preview, and land with <code>--apply</code> only when the preview matches the wave you meant. Land while the wave is small: a refused or conflicting wave costs a re-verify, not a merge.</p>
+    <p>Keep a contract change in one slice from end to end. When a data-transfer type changes, update its committed OpenAPI artifact and its generated TypeScript client in the same slice, so the slice verifies clean and lands as one change. A slice that lands a data-transfer change without them is refused at land time, which is later and slower than catching it at verify time. <a href="planning">Planning and landing swarms</a> gives the full flow; <code>fuse plan teardown</code> ends a plan and clears its pool when the last wave lands.</p>
+
     <h2 id="verify-with-fuse-commands">Verify with fuse gate, fuse fix and fuse build <a class="anchor" href="#verify-with-fuse-commands" aria-label="Link to this section">#</a></h2>
     <p>Have each worker verify through Fuse, not through its own <code>dotnet build</code> and <code>dotnet test</code> loops. A raw loop starts unbounded MSBuild and test-host trees per worker; through Fuse, builds take the build lock and machine-wide admission slots, test hosts share one admission pool, and a named-project build over C#-only changes can verify in the warm solution with no MSBuild process. When a build waits, it prints <code>fuse: waiting for build slot or free memory</code> once and waits for free memory instead of exhausting the machine (<a href="troubleshooting#a-build-waits-for-a-slot">Troubleshooting</a>).</p>
     <p>Preview the mechanical repairs before a worker applies them. <code>fuse fix</code> previews deterministic fixes without writing; <code>fuse gate --session &lt;name&gt; --autofix</code> applies the verified ones once, re-checks, and then runs the tests, so the worker spends its turns on the errors that need a decision. Pass <code>fuse build --msbuild</code> only when a build must run the real MSBuild steps (a custom switch, a project-file change, a release configuration). <a href="commands#fuse-fix">Commands</a> lists the fix forms.</p>
@@ -213,7 +217,7 @@ fuse refactor rename --symbol Lib.Calc.Add --to Sum --apply</code></pre>
     </div>
 
     <nav class="pager" aria-label="Previous and next page">
-      <a href="parallel-agents"><span>Previous</span>Subagents and parallel agents</a>
+      <a href="planning"><span>Previous</span>Planning and landing swarms</a>
       <a class="next-page" href="how-it-works"><span>Next</span>How it works</a>
     </nav>
     </main>
@@ -224,7 +228,9 @@ fuse refactor rename --symbol Lib.Calc.Add --to Sum --apply</code></pre>
         <li><a href="./">Overview</a></li>
         <li><a href="getting-started">Getting started</a></li>
         <li><a href="harnesses">Connect your agent</a></li>
+        <li><a href="frontend">Frontend and contracts</a></li>
         <li><a href="parallel-agents">Subagents and parallel agents</a></li>
+        <li><a href="planning">Planning and landing swarms</a></li>
         <li><a href="best-practices" aria-current="page">Best practices</a></li>
       </ul>
       <h2>Understand</h2>

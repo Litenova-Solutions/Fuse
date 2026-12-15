@@ -12,8 +12,8 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>fuse</ToolCommandName>
     <PackageId>Fuse</PackageId>
-    <Description>Faster .NET build and test loop for AI coding agents: reports only the compiler errors an edit caused, runs only the affected tests, and shares one process between subagents. Runs through agent hooks and a small MCP server.</Description>
-    <PackageTags>dotnet-tool;ai-agent;roslyn;claude-code;hooks;mcp;csharp</PackageTags>
+    <Description>Faster .NET and TypeScript/Svelte build, check, test, planning, and swarm loop for AI coding agents: reports only introduced errors, runs affected tests, plans and lands parallel worktrees, and shares one warm engine across agents through hooks and a 12-tool MCP server.</Description>
+    <PackageTags>dotnet-tool;ai-agent;roslyn;typescript;svelte;claude-code;hooks;mcp;csharp</PackageTags>
     <PackageProjectUrl>https://github.com/Litenova-Solutions/Fuse</PackageProjectUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageIcon>icon.png</PackageIcon>
@@ -57,6 +57,10 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Harnesses/Adapters/opencode-plugin.js" LogicalName="Fuse.Harnesses.opencode-plugin.js" />
+    <EmbeddedResource Include="Languages/Frontend/Workers/frontend-worker.mjs" LogicalName="Fuse.Languages.Frontend.Workers.frontend-worker.mjs" />
+    <EmbeddedResource Include="Languages/Frontend/Workers/ts-ast-scanner.mjs" LogicalName="Fuse.Languages.Frontend.Workers.ts-ast-scanner.mjs" />
+    <EmbeddedResource Include="Languages/Frontend/Workers/eslint-runner.mjs" LogicalName="Fuse.Languages.Frontend.Workers.eslint-runner.mjs" />
+    <EmbeddedResource Include="Languages/Frontend/Workers/vitest-runner.mjs" LogicalName="Fuse.Languages.Frontend.Workers.vitest-runner.mjs" />
     <None Include="icon.png" Pack="true" PackagePath="/" />
     <InternalsVisibleTo Include="Fuse.Tests" />
     <InternalsVisibleTo Include="Fuse.Evals" />

@@ -3,7 +3,7 @@ using Fuse.Operations.Fix;
 using Fuse.Operations.Swarm;
 namespace Fuse.Cli;
 
-/// <summary>Swarm orchestration client commands: <c>fuse fix</c>, <c>fuse brief</c>, and <c>fuse partition</c>.</summary>
+/// <summary>Swarm orchestration client commands: <c>fuse fix</c>, <c>fuse brief</c>, <c>fuse partition</c>, and <c>fuse swarm verify|land</c>.</summary>
 internal static class SwarmCliCommand
 {
     /// <summary>Runs <c>fuse fix</c>: previews or applies compiler-verified deterministic auto-fixes.</summary>
@@ -78,6 +78,35 @@ internal static class SwarmCliCommand
         if (root is null)
             return 2;
         var result = await PartitionOperation.RunAsync(root, arguments, cancellationToken).ConfigureAwait(false);
+        if (result.Outcome == Outcome.Unanswered)
+        {
+            Console.Error.WriteLine(result.Text);
+            return 2;
+        }
+
+        return CommandDispatcher.Print(result);
+    }
+
+    /// <summary>Runs <c>fuse swarm verify</c> or <c>fuse swarm land</c>: judges completed slices against the integration overlay, or lands the verified green subset.</summary>
+    /// <param name="args">The command line after <c>swarm</c>, starting with <c>verify</c> or <c>land</c>.</param>
+    /// <param name="cancellationToken">Cancels the wait for the answer.</param>
+    /// <returns>The exit code: 0 landed or verified clean, 1 rework queued or nothing landed green, 2 invalid arguments or no answer.</returns>
+    internal static async Task<int> SwarmAsync(string[] args, CancellationToken cancellationToken)
+    {
+        var parsed = SwarmArguments.Parse(args);
+        if (parsed is ParseResult<SwarmArguments>.Refused refused)
+        {
+            Console.Error.WriteLine(refused.Message);
+            return 2;
+        }
+
+        var arguments = ((ParseResult<SwarmArguments>.Parsed)parsed).Value;
+        var root = CommandDispatcher.RequireRoot();
+        if (root is null)
+            return 2;
+        var result = arguments.Mode == SwarmArguments.OperationMode.Verify
+            ? await SwarmVerifyOperation.RunAsync(root, arguments, cancellationToken).ConfigureAwait(false)
+            : await SwarmLandOperation.RunAsync(root, arguments, cancellationToken).ConfigureAwait(false);
         if (result.Outcome == Outcome.Unanswered)
         {
             Console.Error.WriteLine(result.Text);

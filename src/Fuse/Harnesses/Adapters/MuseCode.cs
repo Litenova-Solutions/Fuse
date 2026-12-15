@@ -39,11 +39,11 @@ internal sealed class MuseCode : Harness
     /// <summary>
     ///     True when <paramref name="toolName"/> is a known read-only or search tool, allowing the pre-root fast path
     ///     to exit 0 immediately without touching git or the engine. The list holds three groups: Muse's own read and
-    ///     search tools, the same tools under the spellings sibling harnesses use, and Fuse's MCP calls that write no
-    ///     source file. <c>fuse_inspect</c> only reads in every mode (<c>outline</c>, <c>refs</c>, <c>brief</c>, and
-    ///     <c>partition</c>), and <c>fuse_check</c> only reads, so their direct, MCP-prefixed and plugin-prefixed names
-    ///     fast-path too. <c>fuse_refactor</c> never fast-paths, because its <c>autofix</c> operation, like its
-    ///     refactorings, can write files when <c>apply</c> is true.
+    ///     search tools, the same tools under the spellings sibling harnesses use, and Fuse's six read-only MCP calls
+    ///     that write no source file (<c>fuse_check</c>, <c>fuse_inspect</c>, <c>fuse_refactor_preview</c>,
+    ///     <c>fuse_status</c>, <c>fuse_judge</c>, and <c>fuse_plan</c>), in direct, MCP-prefixed and plugin-prefixed
+    ///     forms. Read-write MCP tools (<c>fuse_refactor_apply</c>, <c>fuse_gate</c>, <c>fuse_swarm</c>, etc.) never
+    ///     fast-path.
     /// </summary>
     internal static bool IsReadOnlyTool(string? toolName) => toolName is
         // Muse's read and search tools.
@@ -53,9 +53,13 @@ internal sealed class MuseCode : Harness
         // The same tools under sibling harnesses' spellings, for the fast path every harness's post-edit hook takes.
         "Read" or "Grep" or "grep" or "Search" or "Glob" or "glob" or
         "LS" or "ls" or "WebFetch" or "WebSearch" or
-        // Fuse MCP calls that write no source file, direct, MCP-prefixed and plugin-prefixed.
+        // Fuse read-only MCP calls that write no source file, direct, MCP-prefixed and plugin-prefixed.
         "fuse_inspect" or "mcp__fuse__fuse_inspect" or "mcp__plugin_fuse_fuse__fuse_inspect" or
-        "fuse_check" or "mcp__fuse__fuse_check" or "mcp__plugin_fuse_fuse__fuse_check";
+        "fuse_check" or "mcp__fuse__fuse_check" or "mcp__plugin_fuse_fuse__fuse_check" or
+        "fuse_refactor_preview" or "mcp__fuse__fuse_refactor_preview" or "mcp__plugin_fuse_fuse__fuse_refactor_preview" or
+        "fuse_status" or "mcp__fuse__fuse_status" or "mcp__plugin_fuse_fuse__fuse_status" or
+        "fuse_judge" or "mcp__fuse__fuse_judge" or "mcp__plugin_fuse_fuse__fuse_judge" or
+        "fuse_plan" or "mcp__fuse__fuse_plan" or "mcp__plugin_fuse_fuse__fuse_plan";
 
     /// <summary>What to run once after <c>fuse init</c>, so Muse loads the bundle.</summary>
     public override string? NextStep =>

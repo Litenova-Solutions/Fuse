@@ -158,7 +158,7 @@ public class InitCommandTests
     }
 
     [Fact]
-    public void The_vs_code_summary_names_all_five_mcp_tools()
+    public void The_vs_code_summary_names_all_twelve_mcp_tools()
     {
         using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string>
         {
@@ -168,8 +168,14 @@ public class InitCommandTests
         using var output = new StringWriter();
         using var error = new StringWriter();
         Assert.Equal(0, InitCommand.Run(repo.Root.Path, output, error));
-        foreach (var tool in new[] { "fuse_check", "fuse_test", "fuse_build", "fuse_inspect", "fuse_refactor" })
+        foreach (var tool in new[]
+        {
+            "fuse_check", "fuse_inspect", "fuse_refactor_preview", "fuse_status", "fuse_judge", "fuse_plan",
+            "fuse_test", "fuse_build", "fuse_refactor_apply", "fuse_session", "fuse_gate", "fuse_swarm",
+        })
+        {
             Assert.Contains(tool, output.ToString(), StringComparison.Ordinal);
+        }
     }
 
     [Fact]

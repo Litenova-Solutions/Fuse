@@ -6,7 +6,7 @@ using Fuse.Tests.Fixtures;
 using ModelContextProtocol.Protocol;
 namespace Fuse.Tests.Unit;
 
-/// <summary>The swarm tools over MCP: <c>brief</c> and <c>partition</c> modes of <c>fuse_inspect</c>, the <c>autofix</c> operation of <c>fuse_refactor</c>, their schemas, and the harness guidance that names them.</summary>
+/// <summary>The swarm tools over MCP: <c>brief</c> and <c>partition</c> modes of <c>fuse_inspect</c>, the <c>autofix</c> operation of <c>fuse_refactor_preview</c>, their schemas, and the harness guidance that names them.</summary>
 public class McpSwarmToolsTests
 {
     private static CallToolRequestParams Request(string name, string arguments)
@@ -44,7 +44,7 @@ public class McpSwarmToolsTests
     [Fact]
     public void Refactor_operations_name_autofix_with_a_session_argument()
     {
-        var tool = Assert.Single(McpCommand.Tools, t => t.Name == "fuse_refactor");
+        var tool = Assert.Single(McpCommand.Tools, t => t.Name == "fuse_refactor_preview");
 
         Assert.Equal(["rename", "move", "adjust_namespaces", "fix_usings", "batch", "autofix"], EnumOf(tool, "operation"));
         Assert.True(tool.InputSchema.GetProperty("properties").TryGetProperty("session", out _));
@@ -65,13 +65,13 @@ public class McpSwarmToolsTests
     }
 
     [Theory]
-    [InlineData("""{}""", """fuse: operation takes "rename", "move", "adjust_namespaces", "fix_usings", "batch" or "autofix"; give one to choose what fuse_refactor plans""")]
+    [InlineData("""{}""", """fuse: operation takes "rename", "move", "adjust_namespaces", "fix_usings", "batch" or "autofix"; give one to choose what fuse_refactor_preview plans""")]
     [InlineData("""{"operation":"split"}""", "fuse: operation takes \"rename\", \"move\", \"adjust_namespaces\", \"fix_usings\", \"batch\" or \"autofix\", not \"split\"")]
     public async Task Refactor_without_a_known_operation_names_autofix_too(string arguments, string text)
     {
         using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string> { ["Lib/Lib.csproj"] = "<Project />" });
 
-        var result = await McpCommand.CallAsync(Request("fuse_refactor", arguments), repo.Path, TestContext.Current.CancellationToken);
+        var result = await McpCommand.CallAsync(Request("fuse_refactor_preview", arguments), repo.Path, TestContext.Current.CancellationToken);
 
         Assert.True(result.IsError);
         Assert.Equal(text, TextOf(result));
@@ -121,7 +121,7 @@ public class McpSwarmToolsTests
     {
         using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string> { ["Lib/Lib.csproj"] = "<Project />" });
 
-        var result = await McpCommand.CallAsync(Request("fuse_refactor", arguments), repo.Path, TestContext.Current.CancellationToken);
+        var result = await McpCommand.CallAsync(Request("fuse_refactor_preview", arguments), repo.Path, TestContext.Current.CancellationToken);
 
         Assert.True(result.IsError);
         Assert.Equal(text, TextOf(result));
@@ -157,7 +157,7 @@ public class McpSwarmToolsTests
     {
         using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string> { ["Lib/Lib.csproj"] = "<Project />" });
 
-        var result = await McpCommand.CallAsync(Request("fuse_refactor", """{"operation":"autofix","paths":["Lib"],"session":"w1"}"""), repo.Path, TestContext.Current.CancellationToken);
+        var result = await McpCommand.CallAsync(Request("fuse_refactor_preview", """{"operation":"autofix","paths":["Lib"],"session":"w1"}"""), repo.Path, TestContext.Current.CancellationToken);
 
         var text = TextOf(result);
         Assert.DoesNotContain("session takes", text, StringComparison.Ordinal);
@@ -168,9 +168,13 @@ public class McpSwarmToolsTests
     [Theory]
     [InlineData("fuse_inspect", true)]
     [InlineData("mcp__fuse__fuse_inspect", true)]
+    [InlineData("fuse_refactor_preview", true)]
+    [InlineData("mcp__fuse__fuse_refactor_preview", true)]
+    [InlineData("fuse_refactor_apply", false)]
+    [InlineData("mcp__fuse__fuse_refactor_apply", false)]
     [InlineData("fuse_refactor", false)]
     [InlineData("mcp__fuse__fuse_refactor", false)]
-    public void Inspect_fast_paths_in_every_mode_and_refactor_never_fast_paths(string? tool, bool readOnly)
+    public void Read_only_tools_fast_path_and_mutating_refactor_never_fast_paths(string? tool, bool readOnly)
     {
         Assert.Equal(readOnly, MuseCode.IsReadOnlyTool(tool));
     }

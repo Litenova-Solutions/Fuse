@@ -75,7 +75,7 @@ internal static class InitCommand
         else if (harnesses.Count > 0)
             summary = $"fuse: hooks registered by Fuse {EngineVersion.Product}; after each edit your agent gets the compiler errors the edit introduced, `dotnet test` runs the affected tests, and `dotnet build` prints only its errors";
         else
-            summary = $"fuse: MCP server registered in .vscode/mcp.json by Fuse {EngineVersion.Product}; VS Code's agent can call fuse_check, fuse_test, fuse_build, fuse_inspect and fuse_refactor";
+            summary = $"fuse: MCP server registered in .vscode/mcp.json by Fuse {EngineVersion.Product}; VS Code's agent can call fuse_check, fuse_inspect, fuse_refactor_preview, fuse_status, fuse_judge, fuse_plan, fuse_test, fuse_build, fuse_refactor_apply, fuse_session, fuse_gate and fuse_swarm";
         output.WriteLine(summary);
         foreach (var step in harnesses.Select(h => h.NextStep).OfType<string>())
             output.WriteLine($"fuse: {step}");

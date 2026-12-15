@@ -42,14 +42,16 @@ public class McpCommandTests
     }
 
     [Fact]
-    public async Task An_unknown_tool_names_the_five_tools()
+    public async Task An_unknown_tool_names_the_twelve_tools()
     {
         using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string> { ["Lib/Lib.csproj"] = "<Project />" });
 
         var result = await McpCommand.CallAsync(Request("fuse_lint", "{}"), repo.Path, TestContext.Current.CancellationToken);
 
         Assert.True(result.IsError);
-        Assert.Equal("fuse: unknown tool fuse_lint; the tools are fuse_check, fuse_test, fuse_build, fuse_inspect and fuse_refactor", TextOf(result));
+        Assert.Equal(
+            "fuse: unknown tool fuse_lint; the tools are fuse_check, fuse_inspect, fuse_refactor_preview, fuse_status, fuse_judge, fuse_plan, fuse_test, fuse_build, fuse_refactor_apply, fuse_session, fuse_gate and fuse_swarm",
+            TextOf(result));
     }
 
     [Theory]
@@ -66,13 +68,13 @@ public class McpCommandTests
     }
 
     [Theory]
-    [InlineData("""{}""", "fuse: operation takes \"rename\", \"move\", \"adjust_namespaces\", \"fix_usings\", \"batch\" or \"autofix\"; give one to choose what fuse_refactor plans")]
+    [InlineData("""{}""", "fuse: operation takes \"rename\", \"move\", \"adjust_namespaces\", \"fix_usings\", \"batch\" or \"autofix\"; give one to choose what fuse_refactor_preview plans")]
     [InlineData("""{"operation":"split"}""", "fuse: operation takes \"rename\", \"move\", \"adjust_namespaces\", \"fix_usings\", \"batch\" or \"autofix\", not \"split\"")]
     public async Task A_refactor_call_without_a_known_operation_is_an_error(string arguments, string text)
     {
         using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string> { ["Lib/Lib.csproj"] = "<Project />" });
 
-        var result = await McpCommand.CallAsync(Request("fuse_refactor", arguments), repo.Path, TestContext.Current.CancellationToken);
+        var result = await McpCommand.CallAsync(Request("fuse_refactor_preview", arguments), repo.Path, TestContext.Current.CancellationToken);
 
         Assert.True(result.IsError);
         Assert.Equal(text, TextOf(result));

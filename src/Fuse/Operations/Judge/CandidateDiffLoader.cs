@@ -26,7 +26,7 @@ internal static class CandidateDiffLoader
 
         if (Directory.Exists(full))
         {
-            var diffResult = await ProcessRunner.RunAsync("git", ["-C", full, "diff", "--no-color", "HEAD"], full, cancellationToken).ConfigureAwait(false);
+            var diffResult = await ProcessRunner.RunAsync("git", ["-C", full, "diff", "--no-color", "--binary", "HEAD"], full, cancellationToken).ConfigureAwait(false);
             if (diffResult.ExitCode != 0)
                 return (null, $"fuse: git diff failed for worktree '{spec}': {diffResult.Output.Trim()}");
 

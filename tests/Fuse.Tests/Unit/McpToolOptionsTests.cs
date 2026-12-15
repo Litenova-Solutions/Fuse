@@ -87,7 +87,7 @@ public class McpToolOptionsTests
     {
         using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string> { ["Lib/Lib.csproj"] = "<Project />" });
 
-        var result = await McpCommand.CallAsync(Request("fuse_refactor", arguments), repo.Path, TestContext.Current.CancellationToken);
+        var result = await McpCommand.CallAsync(Request("fuse_refactor_preview", arguments), repo.Path, TestContext.Current.CancellationToken);
 
         Assert.True(result.IsError);
         Assert.StartsWith(prefix, TextOf(result));
@@ -98,7 +98,7 @@ public class McpToolOptionsTests
     {
         using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string> { ["Lib/Lib.csproj"] = "<Project />" });
 
-        var result = await McpCommand.CallAsync(Request("fuse_refactor", """{"operation":"batch","operations":[{"op":"Batch","Operations":[]}]}"""), repo.Path, TestContext.Current.CancellationToken);
+        var result = await McpCommand.CallAsync(Request("fuse_refactor_preview", """{"operation":"batch","operations":[{"op":"Batch","Operations":[]}]}"""), repo.Path, TestContext.Current.CancellationToken);
 
         Assert.True(result.IsError);
         Assert.Equal("fuse: manifest operation 1 is a batch; a batch manifest holds only rename, move, adjust_namespaces and fix_usings steps", TextOf(result));
@@ -109,7 +109,7 @@ public class McpToolOptionsTests
     {
         using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string> { ["Lib/Lib.csproj"] = "<Project />" });
 
-        var result = await McpCommand.CallAsync(Request("fuse_refactor", """{"operation":"batch","operations":[{"op":"Split"}]}"""), repo.Path, TestContext.Current.CancellationToken);
+        var result = await McpCommand.CallAsync(Request("fuse_refactor_preview", """{"operation":"batch","operations":[{"op":"Split"}]}"""), repo.Path, TestContext.Current.CancellationToken);
 
         Assert.True(result.IsError);
         Assert.StartsWith("fuse: manifest operation 1 is not a refactor operation", TextOf(result));

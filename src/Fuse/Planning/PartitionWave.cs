@@ -1,4 +1,4 @@
-namespace Fuse.Inspection.Partition;
+namespace Fuse.Planning;
 
 /// <summary>One topological wave of a partition: slices that may run in parallel in that wave.</summary>
 /// <param name="Wave">Zero-based wave number (0 holds shared contracts when the plan has any).</param>

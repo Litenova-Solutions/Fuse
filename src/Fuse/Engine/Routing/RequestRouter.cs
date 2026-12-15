@@ -48,6 +48,7 @@ internal sealed class RequestRouter : IDisposable
     private readonly InspectionRoute _inspectionRoute;
     private readonly NavigationRoute _navigationRoute;
     private readonly RefactorRoute _refactorRoute;
+    private readonly PlanRoute _planRoute;
     private readonly VirtualBuildRunner _virtualBuild;
     private readonly CoalescedBuildCoordinator _coalescedBuild;
     private readonly IFrontendBackend _frontend;
@@ -107,6 +108,7 @@ internal sealed class RequestRouter : IDisposable
         _inspectionRoute = new InspectionRoute(_workspace, scheduler, _requestLog, log, judge, budget, _answers, checker, _background, _preloader, _warmer, _sessions, guards, _speculativeWarmer, _frontend);
         _navigationRoute = new NavigationRoute(_workspace, checker.TokenIndex, () => scheduler.InnerParallelism, _frontend);
         _refactorRoute = new RefactorRoute(_workspace, root, _sessions, guards, checker.TokenIndex, checker.Introduced, () => scheduler.InnerParallelism, _frontend);
+        _planRoute = new PlanRoute(_root, _workspace, _frontend, log.Write);
         _virtualBuild = new VirtualBuildRunner(_workspace, () => scheduler.InnerParallelism);
         _coalescedBuild = new CoalescedBuildCoordinator(root, log: log.Write);
         _watchHub = watchHub;
@@ -271,6 +273,20 @@ internal sealed class RequestRouter : IDisposable
             return await _sessionRoute.WatchFirstAsync(watch, cancellationToken).ConfigureAwait(false);
         if (request is EngineRequest.StoreSliceResult store)
             return _testPlanRoute.StoreSlice(store);
+        if (request is EngineRequest.PlanValidate planValidate)
+            return await _planRoute.ValidateAsync(planValidate, cancellationToken).ConfigureAwait(false);
+        if (request is EngineRequest.PlanStatus planStatus)
+            return await _planRoute.StatusAsync(planStatus, cancellationToken).ConfigureAwait(false);
+        if (request is EngineRequest.PlanClaim planClaim)
+            return await _planRoute.ClaimAsync(planClaim, cancellationToken).ConfigureAwait(false);
+        if (request is EngineRequest.PlanRelease planRelease)
+            return await _planRoute.ReleaseAsync(planRelease, cancellationToken).ConfigureAwait(false);
+        if (request is EngineRequest.PlanRecordVerify planVerify)
+            return await _planRoute.RecordVerifyAsync(planVerify, cancellationToken).ConfigureAwait(false);
+        if (request is EngineRequest.PlanRecordLand planLand)
+            return await _planRoute.RecordLandAsync(planLand, cancellationToken).ConfigureAwait(false);
+        if (request is EngineRequest.PlanTeardown planTeardown)
+            return await _planRoute.TeardownAsync(planTeardown, cancellationToken).ConfigureAwait(false);
 
         // The session is credited once, in HandleAsync before the key is taken. A background re-check
         // reaches this call without HandleAsync and credits nothing.
@@ -334,6 +350,8 @@ internal sealed class RequestRouter : IDisposable
                 return await _inspectionRoute.ImpactAsync(impact, phases, cancellationToken).ConfigureAwait(false);
             if (request is EngineRequest.ContextBrief brief)
                 return await _inspectionRoute.BriefAsync(brief, phases, cancellationToken).ConfigureAwait(false);
+            if (request is EngineRequest.PlanCompile planCompile)
+                return await _planRoute.CompileAsync(planCompile, phases, cancellationToken).ConfigureAwait(false);
             if (request is EngineRequest.Partition partition)
                 return await _inspectionRoute.PartitionAsync(partition, phases, cancellationToken).ConfigureAwait(false);
             if (request is EngineRequest.Judge judge)
@@ -656,6 +674,7 @@ internal sealed class RequestRouter : IDisposable
 
     public void Dispose()
     {
+        _planRoute.Dispose();
         _coalescedBuild.Dispose();
         _speculativeWarmer.Dispose();
         _background.Dispose();

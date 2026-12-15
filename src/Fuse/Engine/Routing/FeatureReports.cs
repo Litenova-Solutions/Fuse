@@ -4,7 +4,7 @@ using Fuse.Engine.Build;
 using Fuse.Graph;
 using Fuse.Inspection;
 using Fuse.Inspection.Brief;
-using Fuse.Inspection.Partition;
+using Fuse.Planning;
 using Fuse.Judge.Model;
 using Fuse.Protocol.Analysis;
 using Fuse.Protocol.Check;

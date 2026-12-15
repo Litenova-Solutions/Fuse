@@ -12,12 +12,12 @@ using Fuse.Failures;
 using Fuse.Identity;
 using Fuse.Inspection;
 using Fuse.Inspection.Brief;
-using Fuse.Inspection.Partition;
 using Fuse.Judge;
 using Fuse.Judge.Model;
 using Fuse.Languages;
 using Fuse.Navigation;
 using Fuse.Paths;
+using Fuse.Planning;
 using Fuse.Protocol.Analysis;
 using Fuse.Protocol.Requests;
 using Fuse.Repo.Git;
@@ -276,7 +276,16 @@ internal sealed class InspectionRoute : IDisposable
         var generation = await _workspace.SyncAndPinAsync([], cancellationToken).ConfigureAwait(false);
         phases.Add(Phase.Sync, syncing);
         var selecting = phases.Start();
-        var plan = await WavePartitioner.BuildAsync(generation, spec.Paths, spec.Workers, cancellationToken).ConfigureAwait(false);
+        PartitionPlan plan;
+        try
+        {
+            plan = await WavePartitioner.BuildAsync(generation, spec.Paths, spec.Workers, cancellationToken, _frontend).ConfigureAwait(false);
+        }
+        catch (ArgumentException e)
+        {
+            return new EngineResponse.Unanswered(ErrorCode.InvalidPath, e.Message);
+        }
+
         phases.Add(Phase.Selection, selecting);
         return new EngineResponse.PartitionAnswered(FeatureReports.ToPartitionReport(plan));
     }

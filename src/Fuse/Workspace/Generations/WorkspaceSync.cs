@@ -112,6 +112,14 @@ internal sealed class WorkspaceSync
                 await PatchAsync(new SyncResult.Patch(configReload.Paths, []), cancellationToken).ConfigureAwait(false);
                 _unfinished = null;
                 break;
+            case SyncResult.FrontendReevaluate frontendReevaluate:
+                // Only frontend manifests or configs changed: patch any C# sources in the result without closing
+                // Roslyn projects, and leave Roslyn compilations warm while frontend shards re-discover on demand.
+                _log($"frontend reevaluate: {frontendReevaluate.Trigger} ({frontendReevaluate.FrontendPaths.Count} frontend file(s))");
+                if (frontendReevaluate.Paths.Count > 0)
+                    await PatchAsync(new SyncResult.Patch(frontendReevaluate.Paths, []), cancellationToken).ConfigureAwait(false);
+                _unfinished = null;
+                break;
             case SyncResult.Patch patch:
                 await PatchAsync(patch, cancellationToken).ConfigureAwait(false);
                 _unfinished = null;

@@ -58,11 +58,12 @@ internal sealed class WatchedPaths : IDisposable
             return;
         if (PathRules.IsSource(path))
             _sources[entry] = 0;
-        else if (PathRules.IsProjectFile(path))
+        else if (PathRules.IsProjectFile(path) || PathRules.IsFrontendProjectFile(path))
             _projectFiles.Enqueue(entry);
         else
         {
-            // Non-sources are verified against HEAD at the next sync, like sources.
+            // Non-sources are verified against HEAD at the next sync, like sources. Frontend sources ride this
+            // set: the tracker verifies them against HEAD and answers with a frontend result, never a C# patch.
             _nonSources[entry] = 0;
             if (appearedOrVanished)
                 _possibleDirectories[entry] = 0; // A folder name can hold a dot, so only the next sync can say what it is.
@@ -108,7 +109,7 @@ internal sealed class WatchedPaths : IDisposable
                 {
                     if (PathRules.IsSource(file.Absolute))
                         sources.Add(file);
-                    else if (PathRules.IsProjectFile(file.Absolute))
+                    else if (PathRules.IsProjectFile(file.Absolute) || PathRules.IsFrontendProjectFile(file.Absolute))
                         projectFiles.Add(file);
                     else
                         _nonSources[file] = 0;
@@ -136,7 +137,9 @@ internal sealed class WatchedPaths : IDisposable
 
     /// <summary>
     ///     True for a path the tracker does not follow: git's own directory and what it holds, or a path under a
-    ///     <c>bin</c>, <c>obj</c>, <c>.git</c> or <c>node_modules</c> folder of the repository.
+    ///     <c>bin</c>, <c>obj</c>, <c>.git</c>, <c>node_modules</c>, <c>.svelte-kit</c>, <c>.next</c> or <c>dist</c>
+    ///     folder of the repository. A SvelteKit generated configuration inside <c>.svelte-kit</c> is read from disk
+    ///     by discovery instead; the watcher stays silent there so generated writes make no noise.
     /// </summary>
     public bool IsIgnored(RepoPath path)
     {
@@ -148,7 +151,10 @@ internal sealed class WatchedPaths : IDisposable
             if (segment.Equals("bin", StringComparison.OrdinalIgnoreCase)
                 || segment.Equals("obj", StringComparison.OrdinalIgnoreCase)
                 || segment.Equals(".git", StringComparison.OrdinalIgnoreCase)
-                || segment.Equals("node_modules", StringComparison.OrdinalIgnoreCase))
+                || segment.Equals("node_modules", StringComparison.OrdinalIgnoreCase)
+                || segment.Equals(".svelte-kit", StringComparison.OrdinalIgnoreCase)
+                || segment.Equals(".next", StringComparison.OrdinalIgnoreCase)
+                || segment.Equals("dist", StringComparison.OrdinalIgnoreCase))
                 return true;
         }
 

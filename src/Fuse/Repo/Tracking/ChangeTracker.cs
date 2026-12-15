@@ -91,6 +91,14 @@ internal sealed class ChangeTracker : IDisposable
     /// <summary>The files that differ from HEAD and are not sources, including deleted ones.</summary>
     public IReadOnlyCollection<RepoPath> NonSources => [.. _nonSources.Keys.OrderBy(p => p.Relative, StringComparer.Ordinal)];
 
+    /// <summary>
+    ///     The frontend sources and frontend project files that differ from HEAD, including deleted ones. They are
+    ///     not in <see cref="Changed"/>, which stays the C# and Razor set the workspace patches into its views; a
+    ///     sync answers for these with a <see cref="SyncResult.FrontendReevaluate"/> instead.
+    /// </summary>
+    public IReadOnlyCollection<RepoPath> FrontendChanged =>
+        [.. _nonSources.Keys.Where(IsFrontendFile).OrderBy(p => p.Relative, StringComparer.Ordinal)];
+
     /// <summary>Reads git state and starts watching. Call once before <see cref="SyncAsync"/>.</summary>
     public async Task InitializeAsync(CancellationToken cancellationToken)
     {
@@ -125,6 +133,9 @@ internal sealed class ChangeTracker : IDisposable
         // Analyzer configuration files a hook names arrive before their watcher event, like any other written
         // file, so they are taken here and answered below as a config reload rather than by re-evaluating.
         var knownConfigs = new HashSet<RepoPath>();
+        // Frontend project files a hook names are taken the same way, and answered below as a frontend
+        // re-evaluation: they shard the frontend check without evaluating any Roslyn project again.
+        var knownFrontendProjects = new HashSet<RepoPath>();
         // A hook names what the agent wrote, which can be a file the build generated or one outside the repository. The
         // watcher ignores the first, and git has no HEAD for the second, so neither is patched.
         foreach (var path in knownPaths)
@@ -137,6 +148,8 @@ internal sealed class ChangeTracker : IDisposable
                 }
                 else if (IsAnalyzerConfigFile(path))
                     knownConfigs.Add(path);
+                else if (PathRules.IsFrontendProjectFile(path.Absolute))
+                    knownFrontendProjects.Add(path);
                 else if (!PathRules.IsProjectFile(path.Absolute))
                     watchedNonSources.Add(path);
         }
@@ -158,18 +171,21 @@ internal sealed class ChangeTracker : IDisposable
 
         // Git-ignored files the watcher reports are not changes: one batched check-ignore call per sync names
         // them, project files included, so a git-ignored project file never evaluates the projects again.
-        if (watchedNonSources.Count > 0 || watched.ProjectFiles.Count > 0 || knownConfigs.Count > 0)
+        if (watchedNonSources.Count > 0 || watched.ProjectFiles.Count > 0 || knownConfigs.Count > 0 || knownFrontendProjects.Count > 0)
         {
             var candidates = new HashSet<RepoPath>(watchedNonSources);
             foreach (var projectFile in watched.ProjectFiles)
                 candidates.Add(projectFile);
             foreach (var config in knownConfigs)
                 candidates.Add(config);
+            foreach (var frontendProject in knownFrontendProjects)
+                candidates.Add(frontendProject);
             var ignored = await GitStatus.IgnoredPathsAsync(_root, candidates, cancellationToken).ConfigureAwait(false);
             if (ignored.Count > 0)
             {
                 watchedNonSources.ExceptWith(ignored);
                 knownConfigs.ExceptWith(ignored);
+                knownFrontendProjects.ExceptWith(ignored);
                 foreach (var ignoredPath in ignored) _nonSources.TryRemove(ignoredPath, out _);
                 var kept = watched.ProjectFiles.Where(p => !ignored.Contains(p)).ToList();
                 if (kept.Count != watched.ProjectFiles.Count)
@@ -187,6 +203,7 @@ internal sealed class ChangeTracker : IDisposable
         }
 
         knownConfigs = [.. knownConfigs.Where(p => !fuseIgnore.Ignores(p))];
+        knownFrontendProjects = [.. knownFrontendProjects.Where(p => !fuseIgnore.Ignores(p))];
 
         // A check of every change asks for the changed set to be confirmed against disk: a write the watcher has not
         // reported yet, as a shell command's write on macOS can be late, is in no set. git lists what differs from
@@ -225,7 +242,8 @@ internal sealed class ChangeTracker : IDisposable
         // reported, except after a watcher error, where a late watcher report names a file an earlier sync
         // already applied and only the membership diff and the paths a hook named join it. A dirty tree of
         // thousands of files therefore re-applies only its diff, and a file that still
-        // differs from HEAD keeps the content the workspace already holds. Only a moved HEAD, or a structural project
+        // differs from HEAD keeps the content the workspace already holds. Frontend files among the changes answer
+        // as a frontend re-evaluation beside the diff. Only a moved HEAD, or a structural project
         // file among the changes (one that names a project, an import or a package, as opposed to an analyzer
         // configuration file), still evaluates the projects again: either can mean a watcher-lost project change.
         if (headMoved || watched.WatcherErrors.Count > 0 || paths.Count > MaxPatchedPaths)
@@ -259,7 +277,11 @@ internal sealed class ChangeTracker : IDisposable
             membershipDiff.UnionWith(beforeChanged.Where(p => !seeded.Contains(p)));
             var diff = new HashSet<RepoPath>(reportedPaths);
             diff.UnionWith(membershipDiff);
-            var structural = watched.ProjectFiles.Where(p => !IsAnalyzerConfigFile(p)).ToList();
+            var structural = watched.ProjectFiles.Where(p => !IsAnalyzerConfigFile(p) && !PathRules.IsFrontendProjectFile(p.Absolute)).ToList();
+            var frontendProjects = watched.ProjectFiles.Where(p => PathRules.IsFrontendProjectFile(p.Absolute))
+                .Concat(knownFrontendProjects)
+                .Distinct()
+                .ToList();
             var configs = watched.ProjectFiles.Where(IsAnalyzerConfigFile)
                 .Concat(knownConfigs)
                 .Concat(nonSources.Where(IsAnalyzerConfigFile))
@@ -269,6 +291,15 @@ internal sealed class ChangeTracker : IDisposable
                 RefreshNonSource(config);
             var seededConfigs = configs.Where(c => _nonSources.ContainsKey(c) || beforeNonSources.Contains(c)).ToList();
             diff.UnionWith(seededConfigs);
+            foreach (var frontendProject in frontendProjects)
+                RefreshNonSource(frontendProject);
+            var seededChangedFrontendProjects = frontendProjects.Where(p => _nonSources.ContainsKey(p) || beforeNonSources.Contains(p)).ToList();
+            var seededNonSourceSet = nonSources.ToHashSet();
+            // The frontend membership diff, against the non-source sets before and after the reseed: a frontend
+            // file that entered or left the changed set is affected, one already dirty is not reported again.
+            var frontendDiff = new HashSet<RepoPath>(seededChangedFrontendProjects);
+            frontendDiff.UnionWith(nonSources.Where(p => IsFrontendFile(p) && !beforeNonSources.Contains(p)));
+            frontendDiff.UnionWith(beforeNonSources.Where(p => IsFrontendFile(p) && !seededNonSourceSet.Contains(p)));
             if (headMoved)
                 return new SyncResult.Reevaluate(paths, head is null ? "HEAD has no commit" : $"HEAD moved to {head[..Math.Min(12, head.Length)]}");
             if (watched.WatcherErrors.Count > 0)
@@ -279,6 +310,8 @@ internal sealed class ChangeTracker : IDisposable
                 var watcherDiff = new HashSet<RepoPath>(membershipDiff);
                 watcherDiff.UnionWith(knownSources.Where(reportedPaths.Contains));
                 watcherDiff.UnionWith(seededConfigs);
+                if (frontendDiff.Count > 0)
+                    return new SyncResult.FrontendReevaluate(watcherDiff, [.. frontendDiff], LastFrontendTrigger(frontendDiff));
                 if (seededConfigs.Count > 0)
                     return new SyncResult.ConfigReload(watcherDiff, seededConfigs[^1].Absolute);
                 return new SyncResult.Reload(watcherDiff, $"watcher error: {watched.WatcherErrors[^1]} ({watcherDiff.Count} changed files)");
@@ -286,6 +319,8 @@ internal sealed class ChangeTracker : IDisposable
 
             if (structural.Count > 0)
                 return new SyncResult.Reevaluate(paths, structural[^1].Absolute);
+            if (frontendDiff.Count > 0)
+                return new SyncResult.FrontendReevaluate(diff, [.. frontendDiff], LastFrontendTrigger(frontendDiff));
             if (seededConfigs.Count > 0 && reported <= MaxPatchedPaths)
                 return new SyncResult.ConfigReload(diff, seededConfigs[^1].Absolute);
             return new SyncResult.Reload(diff, $"{reported} changed files");
@@ -307,7 +342,11 @@ internal sealed class ChangeTracker : IDisposable
         // project file still re-evaluates. A configuration file that only now matters again (it differs from HEAD, or
         // it left the non-source set by matching HEAD again) is taken; one whose content already matched HEAD when
         // reported changes no option and is left out.
-        var structuralFiles = watched.ProjectFiles.Where(p => !IsAnalyzerConfigFile(p)).ToList();
+        var structuralFiles = watched.ProjectFiles.Where(p => !IsAnalyzerConfigFile(p) && !PathRules.IsFrontendProjectFile(p.Absolute)).ToList();
+        var frontendProjectFiles = watched.ProjectFiles.Where(p => PathRules.IsFrontendProjectFile(p.Absolute))
+            .Concat(knownFrontendProjects)
+            .Distinct()
+            .ToList();
         var configFiles = watched.ProjectFiles.Where(IsAnalyzerConfigFile)
             .Concat(knownConfigs)
             .Distinct()
@@ -321,9 +360,32 @@ internal sealed class ChangeTracker : IDisposable
                 changedConfigs.Add(config);
         }
 
+        // Frontend project files are verified against HEAD like analyzer configurations: one whose content already
+        // matched HEAD when reported changes no shard and is left out, and a frontend source the watcher reported
+        // counts only when it still differs from HEAD after its refresh above.
+        var changedFrontendProjects = new List<RepoPath>();
+        foreach (var frontendProject in frontendProjectFiles)
+        {
+            var wasNonSource = _nonSources.ContainsKey(frontendProject);
+            RefreshNonSource(frontendProject);
+            if (_nonSources.ContainsKey(frontendProject) || wasNonSource)
+                changedFrontendProjects.Add(frontendProject);
+        }
+
+        var changedFrontendSources = watchedNonSources
+            .Where(p => PathRules.IsFrontendSource(p.Absolute) && _nonSources.ContainsKey(p))
+            .OrderBy(p => p.Relative, StringComparer.Ordinal)
+            .ToList();
         NoteNonSources();
         if (structuralFiles.Count > 0)
             return new SyncResult.Reevaluate(paths, structuralFiles[^1].Absolute);
+        var changedFrontend = changedFrontendProjects.Concat(changedFrontendSources).Distinct().ToList();
+        if (changedFrontend.Count > 0)
+        {
+            paths.UnionWith(changedConfigs);
+            return new SyncResult.FrontendReevaluate(paths, changedFrontend, LastFrontendTrigger(changedFrontend));
+        }
+
         if (changedConfigs.Count > 0)
         {
             paths.UnionWith(changedConfigs);
@@ -455,6 +517,14 @@ internal sealed class ChangeTracker : IDisposable
     ///     options for every source beneath it, or a <c>.globalconfig</c> named for the compiler. Such a file sets
     ///     options without naming a project, so its change needs no re-evaluation.
     /// </summary>
+    /// <summary>True when <paramref name="path"/> is a frontend source or a frontend project file.</summary>
+    private static bool IsFrontendFile(RepoPath path) =>
+        PathRules.IsFrontendSource(path.Absolute) || PathRules.IsFrontendProjectFile(path.Absolute);
+
+    /// <summary>The last changed frontend file by relative path, named as a frontend result's trigger.</summary>
+    private static string LastFrontendTrigger(IEnumerable<RepoPath> frontendFiles) =>
+        frontendFiles.MaxBy(p => p.Relative, StringComparer.Ordinal)!.Absolute;
+
     internal static bool IsAnalyzerConfigFile(RepoPath path)
     {
         var name = path.FileName;

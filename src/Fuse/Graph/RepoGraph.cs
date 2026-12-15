@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Fuse.Dotnet.Processes;
 using Fuse.Failures;
 using Fuse.Paths;
@@ -28,10 +30,11 @@ internal sealed class RepoGraph
     private ulong[][] _closureBits;
     private ulong[][] _dependentsBits;
 
-    private RepoGraph(IReadOnlyList<ProjectNode> projects, IReadOnlyList<string> failures)
+    private RepoGraph(IReadOnlyList<ProjectNode> projects, IReadOnlyList<string> failures, IReadOnlyList<FrontendNode>? frontendRoots)
     {
         Projects = projects;
         Failures = failures;
+        FrontendRoots = frontendRoots ?? [];
         _byPath = projects.ToDictionary(p => p.Path);
         _owners = [];
         _nonSourceOwners = [];
@@ -203,6 +206,9 @@ internal sealed class RepoGraph
     /// <summary>One line per project that could not be evaluated.</summary>
     public IReadOnlyList<string> Failures { get; }
 
+    /// <summary>Every frontend package discovery found, by its <c>package.json</c> path.</summary>
+    public IReadOnlyList<FrontendNode> FrontendRoots { get; }
+
     /// <summary>The project whose file is <paramref name="projectPath"/>, or null when no evaluated project has it.</summary>
     public ProjectNode? Find(RepoPath projectPath) => _byPath.GetValueOrDefault(projectPath);
 
@@ -240,6 +246,15 @@ internal sealed class RepoGraph
 
     /// <summary>True when some project passes <paramref name="path"/> to its analyzers as an <c>AdditionalFiles</c> item.</summary>
     public bool IsAdditionalFile(RepoPath path) => _additionalFileOwners.ContainsKey(path);
+
+    /// <summary>
+    ///     The frontend packages whose directory holds <paramref name="path"/>, deepest first, so the first entry is
+    ///     the package a file is checked as a member of. A file in a nested package belongs to that package and to the
+    ///     workspace package above it; sharding takes the deepest.
+    /// </summary>
+    public IReadOnlyList<FrontendNode> FrontendOwnersOf(RepoPath path) =>
+        [.. FrontendRoots.Where(root => path.IsUnder(root.RootDirectory))
+            .OrderByDescending(root => root.RootDirectory.Relative.Length)];
 
     /// <summary>The deepest project whose directory holds <paramref name="path"/>, or null when no project directory holds it or it sits in build output.</summary>
     public ProjectNode? ContainingProject(RepoPath path)
@@ -300,7 +315,11 @@ internal sealed class RepoGraph
     ///     Its owners, dependents and closures are derived as an evaluated graph's are.
     /// </summary>
     internal static RepoGraph FromStored(IReadOnlyList<ProjectNode> projects, IReadOnlyList<string> failures) =>
-        new(projects, failures);
+        new(projects, failures, null);
+
+    /// <summary>The stored graph with its frontend packages, for <see cref="GraphStore"/> alone.</summary>
+    internal static RepoGraph FromStored(IReadOnlyList<ProjectNode> projects, IReadOnlyList<string> failures, IReadOnlyList<FrontendNode> frontendRoots) =>
+        new(projects, failures, frontendRoots);
 
     /// <summary>
     ///     Every project file git knows about (tracked or untracked, not ignored) that discovery keeps, evaluated, or
@@ -369,14 +388,16 @@ internal sealed class RepoGraph
             }
         }
 
+        var frontendRoots = DiscoverFrontendRoots(root, listed, ignore);
+
         // Registered before the stored graph is read too: the workspace loads projects through MSBuild either way.
         MsBuildSetup.EnsureRegistered();
-        if (GraphStore.TryLoad(root, paths) is { } stored)
+        if (GraphStore.TryLoad(root, paths, frontendRoots) is { } stored)
             return stored;
         // The evaluation inputs are hashed before the evaluation and again after it. An input that changed while
         // MSBuild was reading the projects can leave the graph torn between two evaluations, so it is not stored.
         var before = GraphStore.SnapshotInputs(root, paths, listed);
-        var graph = Evaluate(root, paths, listedSources, cancellationToken);
+        var graph = Evaluate(root, paths, listedSources, frontendRoots, cancellationToken);
         if (before is not null
             && GraphStore.SnapshotInputs(root, [.. graph.Projects.Select(p => p.Path)], listed) is { } after
             && GraphStore.SnapshotMatches(before, after))
@@ -395,7 +416,468 @@ internal sealed class RepoGraph
         return null;
     }
 
-    private static RepoGraph Evaluate(RepoRoot root, List<RepoPath> paths, IReadOnlyList<RepoPath> listedSources, CancellationToken cancellationToken)
+    /// <summary>
+    ///     The frontend packages git lists: one root per kept <c>package.json</c>, with its manifest read, its leaf
+    ///     configurations expanded, and its tools named. A package under a <c>.fuseignore</c> pattern or a generated
+    ///     folder (<c>node_modules</c>, <c>dist</c>, <c>.next</c>, <c>.svelte-kit</c>) is not a root, except that a
+    ///     SvelteKit <c>.svelte-kit/tsconfig.json</c> beside a package is read from disk, as the watcher ignores that
+    ///     folder while the checker still needs its types. Discovery reads files and writes nothing; a manifest or
+    ///     configuration that does not read leaves the package with the defaults it can prove.
+    /// </summary>
+    private static List<FrontendNode> DiscoverFrontendRoots(RepoRoot root, string[] listed, FuseIgnore ignore)
+    {
+        RepoPath? Kept(string relative, bool mustExist)
+        {
+            var path = root.PathOf(relative);
+            return (!mustExist || File.Exists(path.Absolute)) && !ignore.Ignores(path) && !RepoProbe.HasIgnoredSegment(relative) ? path : null;
+        }
+
+        var packages = new List<RepoPath>();
+        foreach (var relative in listed)
+        {
+            if (FileNameOf(relative).Equals("package.json", StringComparison.OrdinalIgnoreCase) && Kept(relative, mustExist: true) is { } package)
+                packages.Add(package);
+        }
+
+        packages.Sort((a, b) => string.Compare(a.Relative, b.Relative, StringComparison.Ordinal));
+        packages = [.. packages.DistinctBy(p => p.Relative, StringComparer.Ordinal)];
+        if (packages.Count == 0)
+            return [];
+
+        var packageDirs = packages.Select(p => root.PathOf(Path.GetDirectoryName(p.Absolute)!)).ToList();
+        RepoPath? NearestPackageDirectory(RepoPath path)
+        {
+            RepoPath? best = null;
+            foreach (var directory in packageDirs)
+            {
+                if ((path == directory || path.IsUnder(directory))
+                    && (best is null || directory.Relative.Length > best.Value.Relative.Length))
+                    best = directory;
+            }
+
+            return best;
+        }
+
+        var tsConfigCandidates = new List<RepoPath>();
+        foreach (var relative in listed)
+        {
+            var name = FileNameOf(relative);
+            if ((name.StartsWith("tsconfig", StringComparison.OrdinalIgnoreCase) && name.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
+                 || name.Equals("jsconfig.json", StringComparison.OrdinalIgnoreCase))
+                && Kept(relative, mustExist: true) is { } candidate)
+                tsConfigCandidates.Add(candidate);
+        }
+
+        // The one disk exception to the ignored folders: SvelteKit generates this file and users never commit it.
+        foreach (var directory in packageDirs)
+        {
+            var generated = Path.Combine(directory.Absolute, ".svelte-kit", "tsconfig.json");
+            if (File.Exists(generated))
+            {
+                var candidate = root.PathOf(generated);
+                if (!tsConfigCandidates.Contains(candidate))
+                    tsConfigCandidates.Add(candidate);
+            }
+        }
+
+        var svelteComponents = new List<RepoPath>();
+        var openApiCandidates = new List<RepoPath>();
+        foreach (var relative in listed)
+        {
+            var name = FileNameOf(relative);
+            var isComponent = name.EndsWith(".svelte", StringComparison.OrdinalIgnoreCase);
+            var looksLikeDocument = name.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
+                                     || name.EndsWith(".yaml", StringComparison.OrdinalIgnoreCase)
+                                     || name.EndsWith(".yml", StringComparison.OrdinalIgnoreCase);
+            if (!isComponent && !(looksLikeDocument && !PathRules.IsFrontendProjectFile(name)))
+                continue;
+            if (Kept(relative, mustExist: true) is { } candidate)
+            {
+                if (isComponent)
+                    svelteComponents.Add(candidate);
+                else
+                    openApiCandidates.Add(candidate);
+            }
+        }
+
+        var roots = new List<FrontendNode>(packages.Count);
+        for (var i = 0; i < packages.Count; i++)
+        {
+            var package = packages[i];
+            var directory = packageDirs[i];
+            var manifest = ParseJsonObject(package.Absolute);
+            var dependencies = DependencyNames(manifest);
+            var scripts = ScriptsOf(manifest);
+            var leaves = LeafTsConfigs(root, [.. tsConfigCandidates.Where(c => NearestPackageDirectory(c) == directory)]);
+            var configNames = ConfigFileNames(listed, directory);
+            var svelteConfigText = string.Join("\n", configNames
+                .Where(n => n.StartsWith("svelte.config.", StringComparison.OrdinalIgnoreCase))
+                .Select(n => ReadTextSafe(Path.Combine(directory.Absolute, n))));
+            roots.Add(new FrontendNode
+            {
+                RootDirectory = directory,
+                PackageJsonPath = package,
+                Name = JsonString(manifest?["name"]) is { Length: > 0 } declaredName ? declaredName : directory.FileName,
+                PackageManager = PackageManagerOf(root, directory, manifest),
+                TsConfigPaths = leaves,
+                WorkspaceGlobs = WorkspaceGlobsOf(root, directory, manifest),
+                HasTypeScript = dependencies.Contains("typescript") || leaves.Count > 0,
+                HasSvelte = dependencies.Contains("svelte")
+                            || configNames.Any(n => n.StartsWith("svelte.config.", StringComparison.OrdinalIgnoreCase))
+                            || svelteComponents.Any(c => NearestPackageDirectory(c) == directory),
+                HasSvelteKit = dependencies.Contains("@sveltejs/kit")
+                               || svelteConfigText.Contains("@sveltejs/kit", StringComparison.Ordinal),
+                HasEslint = dependencies.Contains("eslint") || dependencies.Contains("@eslint/js")
+                            || configNames.Any(n => n.StartsWith("eslint.config.", StringComparison.OrdinalIgnoreCase)
+                                                    || n.StartsWith(".eslintrc", StringComparison.OrdinalIgnoreCase)),
+                TestRunner = TestRunnerOf(dependencies, scripts),
+                TypeCheckScript = FirstScript(scripts, "typecheck", "type-check", "check"),
+                TestScript = scripts.ContainsKey("test") ? "test" : null,
+                LintScript = scripts.ContainsKey("lint") ? "lint" : null,
+                OpenApiArtifacts = OpenApiArtifactsOf(directory, openApiCandidates, NearestPackageDirectory),
+            });
+        }
+
+        return roots;
+    }
+
+    /// <summary>
+    ///     The leaf configurations among <paramref name="candidates"/>, expanded through project references: a
+    ///     configuration that references others is visited and dropped when it is an empty solution root
+    ///     (<c>"files": []</c>), and every configuration it references is visited the same way, so shards are the
+    ///     leaves only. An <c>extends</c> base is not a shard of its own; the checker resolves it from the leaf.
+    /// </summary>
+    private static List<RepoPath> LeafTsConfigs(RepoRoot root, IReadOnlyList<RepoPath> candidates)
+    {
+        var leaves = new HashSet<RepoPath>();
+        var visited = new HashSet<RepoPath>();
+        void Visit(RepoPath configuration)
+        {
+            if (!visited.Add(configuration) || !File.Exists(configuration.Absolute))
+                return;
+            var parsed = ParseJsonObject(configuration.Absolute);
+            if (parsed?["files"] is not JsonArray { Count: 0 })
+                leaves.Add(configuration);
+            foreach (var reference in ReferencedConfigurations(root, configuration, parsed))
+                Visit(reference);
+        }
+
+        foreach (var candidate in candidates)
+            Visit(candidate);
+        var sorted = leaves.ToList();
+        sorted.Sort((a, b) => string.Compare(a.Relative, b.Relative, StringComparison.Ordinal));
+        return sorted;
+    }
+
+    /// <summary>The configurations <paramref name="configuration"/> references, resolved on disk inside the repository.</summary>
+    private static List<RepoPath> ReferencedConfigurations(RepoRoot root, RepoPath configuration, JsonObject? parsed)
+    {
+        var result = new List<RepoPath>();
+        if (parsed?["references"] is not JsonArray references)
+            return result;
+        var directory = Path.GetDirectoryName(configuration.Absolute)!;
+        foreach (var reference in references)
+        {
+            if (JsonString(reference?["path"]) is not { Length: > 0 } path)
+                continue;
+            var full = Path.GetFullPath(Path.Combine(directory, path));
+            if (Directory.Exists(full))
+                full = Path.Combine(full, "tsconfig.json");
+            else if (!File.Exists(full) && File.Exists(full + ".json"))
+                full += ".json";
+            if (root.Contains(full))
+                result.Add(root.PathOf(full));
+        }
+
+        return result;
+    }
+
+    /// <summary>A JSONC document: comments and trailing commas are tolerated, as editors write them in configurations.</summary>
+    private static JsonObject? ParseJsonObject(string absolute)
+    {
+        try
+        {
+            var text = System.Text.Encoding.UTF8.GetString(SharedRead.AllBytes(absolute));
+            var options = new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
+            return JsonNode.Parse(text, new JsonNodeOptions(), options) as JsonObject;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or JsonException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    private static string? JsonString(JsonNode? node)
+    {
+        try
+        {
+            return node?.GetValue<string>();
+        }
+        catch (Exception e) when (e is InvalidOperationException or FormatException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Every package name the manifest's dependency groups declare, compared ignoring case.</summary>
+    private static HashSet<string> DependencyNames(JsonObject? manifest)
+    {
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var group in new[] { "dependencies", "devDependencies", "peerDependencies", "optionalDependencies" })
+        {
+            if (manifest?[group] is JsonObject declared)
+                names.UnionWith(declared.Select(pair => pair.Key));
+        }
+
+        return names;
+    }
+
+    /// <summary>The manifest's script names and their commands.</summary>
+    private static Dictionary<string, string> ScriptsOf(JsonObject? manifest)
+    {
+        var scripts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (manifest?["scripts"] is JsonObject declared)
+        {
+            foreach (var pair in declared)
+            {
+                if (JsonString(pair.Value) is { } command)
+                    scripts[pair.Key] = command;
+            }
+        }
+
+        return scripts;
+    }
+
+    private static string? FirstScript(Dictionary<string, string> scripts, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            if (scripts.ContainsKey(name))
+                return name;
+        }
+
+        return null;
+    }
+
+    /// <summary>The test runner the dependencies name, or the one the <c>test</c> script runs when they name none.</summary>
+    private static string TestRunnerOf(HashSet<string> dependencies, Dictionary<string, string> scripts)
+    {
+        if (dependencies.Contains("vitest"))
+            return "vitest";
+        if (dependencies.Contains("jest") || dependencies.Contains("babel-jest") || dependencies.Contains("jest-cli")
+            || dependencies.Any(d => d.StartsWith("@jest/", StringComparison.OrdinalIgnoreCase)))
+            return "jest";
+        if (dependencies.Contains("@playwright/test") || dependencies.Contains("playwright"))
+            return "playwright";
+        var test = scripts.GetValueOrDefault("test", "");
+        if (test.Contains("vitest", StringComparison.OrdinalIgnoreCase))
+            return "vitest";
+        if (test.Contains("jest", StringComparison.OrdinalIgnoreCase))
+            return "jest";
+        return test.Contains("playwright", StringComparison.OrdinalIgnoreCase) ? "playwright" : "none";
+    }
+
+    /// <summary>
+    ///     The package manager: the manifest's <c>packageManager</c> declaration when it names one, else the lockfile
+    ///     in the package directory or the nearest one above it, which is the workspace root's.
+    /// </summary>
+    private static string PackageManagerOf(RepoRoot root, RepoPath directory, JsonObject? manifest)
+    {
+        var declared = JsonString(manifest?["packageManager"]);
+        if (declared is not null)
+        {
+            var name = declared.Split('@')[0].Trim().ToLowerInvariant();
+            if (name is "pnpm" or "npm" or "yarn" or "bun")
+                return name;
+        }
+
+        for (string? current = directory.Absolute; current is not null && root.Contains(current); current = Path.GetDirectoryName(current))
+        {
+            if (File.Exists(Path.Combine(current, "pnpm-lock.yaml")))
+                return "pnpm";
+            if (File.Exists(Path.Combine(current, "package-lock.json")))
+                return "npm";
+            if (File.Exists(Path.Combine(current, "yarn.lock")))
+                return "yarn";
+            if (File.Exists(Path.Combine(current, "bun.lockb")) || File.Exists(Path.Combine(current, "bun.lock")))
+                return "bun";
+            if (string.Equals(current, root.Path, StringComparison.Ordinal))
+                break;
+        }
+
+        return "unknown";
+    }
+
+    /// <summary>
+    ///     The workspace globs a package declares: its manifest <c>workspaces</c>, and the <c>packages</c> list of the
+    ///     nearest <c>pnpm-workspace.yaml</c> at or above it.
+    /// </summary>
+    private static List<RepoPath> WorkspaceGlobsOf(RepoRoot root, RepoPath directory, JsonObject? manifest)
+    {
+        var globs = new HashSet<string>(StringComparer.Ordinal);
+        void Add(string? glob)
+        {
+            if (glob is null)
+                return;
+            var cleaned = glob.Trim().Trim('"', '\'').Replace('\\', '/');
+            while (cleaned.StartsWith("./", StringComparison.Ordinal))
+                cleaned = cleaned[2..];
+            if (cleaned.Length > 0)
+                globs.Add(cleaned);
+        }
+
+        void AddAll(JsonArray? values)
+        {
+            if (values is null)
+                return;
+            foreach (var value in values)
+                Add(JsonString(value));
+        }
+
+        if (manifest?["workspaces"] is JsonArray declared)
+            AddAll(declared);
+        else if (manifest?["workspaces"] is JsonObject workspaces)
+            AddAll(workspaces["packages"] as JsonArray);
+
+        for (string? current = directory.Absolute; current is not null && root.Contains(current); current = Path.GetDirectoryName(current))
+        {
+            var workspaceFile = Path.Combine(current, "pnpm-workspace.yaml");
+            if (!File.Exists(workspaceFile))
+                continue;
+            foreach (var glob in PnpmWorkspaceGlobs(ReadTextSafe(workspaceFile)))
+                Add(glob);
+            break;
+        }
+
+        var result = globs.Select(glob => root.PathOf(directory.Relative == "." ? glob : directory.Relative + "/" + glob)).ToList();
+        result.Sort((a, b) => string.Compare(a.Relative, b.Relative, StringComparison.Ordinal));
+        return [.. result.DistinctBy(p => p.Relative, StringComparer.Ordinal)];
+    }
+
+    /// <summary>The <c>packages</c> list of one <c>pnpm-workspace.yaml</c> text.</summary>
+    private static List<string> PnpmWorkspaceGlobs(string text)
+    {
+        var globs = new List<string>();
+        var inPackages = false;
+        foreach (var raw in text.Split('\n'))
+        {
+            var line = raw.TrimEnd('\r');
+            if (!inPackages)
+            {
+                if (line.StartsWith("packages:", StringComparison.Ordinal))
+                {
+                    inPackages = true;
+                    var rest = line["packages:".Length..].Trim();
+                    if (rest.StartsWith('[') && rest.EndsWith(']'))
+                    {
+                        foreach (var part in rest[1..^1].Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+                            globs.Add(part);
+                    }
+                }
+
+                continue;
+            }
+
+            var trimmed = line.Trim();
+            if (trimmed.Length == 0 || trimmed.StartsWith('#'))
+                continue;
+            if (trimmed.StartsWith("- ", StringComparison.Ordinal) || trimmed == "-")
+            {
+                globs.Add(trimmed[1..].Trim());
+                continue;
+            }
+
+            if (line.Length > 0 && line[0] is not (' ' or '\t'))
+                break;
+        }
+
+        return globs;
+    }
+
+    /// <summary>
+    ///     The OpenAPI documents assigned to <paramref name="directory"/>: a file whose name says so, or a JSON or
+    ///     YAML document whose leading text declares an <c>openapi</c> or <c>swagger</c> version.
+    /// </summary>
+    private static List<RepoPath> OpenApiArtifactsOf(RepoPath directory, IReadOnlyList<RepoPath> candidates, Func<RepoPath, RepoPath?> nearestPackageDirectory)
+    {
+        var result = new List<RepoPath>();
+        foreach (var candidate in candidates)
+        {
+            if (nearestPackageDirectory(candidate) != directory)
+                continue;
+            var name = candidate.FileName;
+            var named = name.Contains("openapi", StringComparison.OrdinalIgnoreCase) || name.Contains("swagger", StringComparison.OrdinalIgnoreCase);
+            if (named || DeclaresOpenApi(ReadPrefixText(candidate.Absolute, 64 * 1024)))
+                result.Add(candidate);
+        }
+
+        result.Sort((a, b) => string.Compare(a.Relative, b.Relative, StringComparison.Ordinal));
+        return result;
+    }
+
+    private static bool DeclaresOpenApi(string text)
+    {
+        if (text.Contains("\"openapi\"", StringComparison.Ordinal) || text.Contains("\"swagger\"", StringComparison.Ordinal))
+            return true;
+        foreach (var line in text.Split('\n'))
+        {
+            var trimmed = line.TrimStart();
+            if (trimmed.StartsWith("openapi:", StringComparison.Ordinal) || trimmed.StartsWith("swagger:", StringComparison.Ordinal))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static string ReadTextSafe(string absolute)
+    {
+        try
+        {
+            return System.Text.Encoding.UTF8.GetString(SharedRead.AllBytes(absolute));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return "";
+        }
+    }
+
+    /// <summary>The first <paramref name="maxBytes"/> of a file as text, for a sniff that never reads a document whole.</summary>
+    private static string ReadPrefixText(string absolute, int maxBytes)
+    {
+        try
+        {
+            using var stream = new FileStream(absolute, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var buffer = new byte[maxBytes];
+            var read = stream.Read(buffer, 0, buffer.Length);
+            return System.Text.Encoding.UTF8.GetString(buffer, 0, read);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return "";
+        }
+    }
+
+    private static string FileNameOf(string relative) =>
+        relative[(relative.LastIndexOf('/') + 1)..];
+
+    /// <summary>The file names directly in <paramref name="directory"/> among the listed files.</summary>
+    private static List<string> ConfigFileNames(string[] listed, RepoPath directory)
+    {
+        var prefix = directory.Relative == "." ? "" : directory.Relative + "/";
+        var names = new List<string>();
+        foreach (var relative in listed)
+        {
+            if (!relative.StartsWith(prefix, StringComparison.Ordinal))
+                continue;
+            var rest = relative[prefix.Length..];
+            if (!rest.Contains('/'))
+                names.Add(rest);
+        }
+
+        return names;
+    }
+
+    private static RepoGraph Evaluate(RepoRoot root, List<RepoPath> paths, IReadOnlyList<RepoPath> listedSources, IReadOnlyList<FrontendNode> frontendRoots, CancellationToken cancellationToken)
     {
         // Evaluation is CPU-bound and independent per project. A ProjectCollection is not thread-safe, so each worker
         // evaluates with its own; results keep the input order so the graph is deterministic.
@@ -428,7 +910,7 @@ internal sealed class RepoGraph
                 collection.Dispose();
         }
 
-        return new RepoGraph([.. nodes.OfType<ProjectNode>()], [.. failures.OfType<string>()]);
+        return new RepoGraph([.. nodes.OfType<ProjectNode>()], [.. failures.OfType<string>()], frontendRoots);
     }
 
     private static ProjectNode EvaluateOne(RepoRoot root, ProjectCollection collection, RepoPath path, IReadOnlyList<RepoPath> listedSources)

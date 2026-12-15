@@ -323,8 +323,8 @@ internal sealed class EngineClient : IEngineTransport
         long lastStart = 0;
         if (!PipeExists(root.PipeName))
         {
-            // No engine yet. Start one only where there is C# to compile, so hooks cost almost nothing elsewhere.
-            if (!await RepoProbe.HasCSharpProjectsAsync(root, cancellationToken).ConfigureAwait(false))
+            // No engine yet. Start one only where there is a C# project or a frontend package to analyze, so hooks cost almost nothing elsewhere.
+            if (!await RepoProbe.HasAnyProjectsAsync(root, cancellationToken).ConfigureAwait(false))
                 throw new FuseException(ErrorCode.NoProjects, ErrorMessages.NoProjects);
             EngineLauncher.Start(root.Path);
             lastStart = Environment.TickCount64;

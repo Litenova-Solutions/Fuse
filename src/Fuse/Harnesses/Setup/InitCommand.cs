@@ -37,7 +37,7 @@ internal static class InitCommand
             return 2;
         }
 
-        if (!RepoProbe.HasCSharpProjectsAsync(root, CancellationToken.None).GetAwaiter().GetResult())
+        if (!RepoProbe.HasAnyProjectsAsync(root, CancellationToken.None).GetAwaiter().GetResult())
         {
             error.WriteLine($"fuse: {ErrorMessages.NoProjects}");
             return 2;

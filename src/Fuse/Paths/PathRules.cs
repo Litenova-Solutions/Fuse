@@ -10,6 +10,9 @@ internal static class PathRules
 {
     private static readonly string[] SourceExtensions = [".cs", ".razor", ".cshtml"];
     private static readonly string[] ProjectExtensions = [".csproj", ".props", ".targets", ".editorconfig", ".globalconfig"];
+    private static readonly string[] SvelteModuleExtensions = [".svelte.ts", ".svelte.js", ".svelte.mts", ".svelte.mjs"];
+    private static readonly string[] FrontendSourceExtensions = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".svelte"];
+    private static readonly string[] FrontendLockFileNames = ["package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lockb", "bun.lock"];
 
     /// <summary>True for files the compiler reads as sources: C#, Razor components and Razor views.</summary>
     public static bool IsSource(string path) =>
@@ -21,6 +24,43 @@ internal static class PathRules
     /// </summary>
     public static bool IsRazorSource(string path) =>
         path.EndsWith(".razor", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".cshtml", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    ///     True for a Svelte 5 rune module (<c>.svelte.ts</c> and its JavaScript spellings), which holds runes outside a
+    ///     component and compiles through the Svelte compiler before TypeScript reads it.
+    /// </summary>
+    public static bool IsSvelteModule(string path) =>
+        SvelteModuleExtensions.Any(e => path.EndsWith(e, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    ///     True for a frontend source: TypeScript, JavaScript, a Svelte component, or a Svelte rune module. A
+    ///     declaration file (<c>.d.ts</c>) is one, as the TypeScript compiler reads it as a source.
+    /// </summary>
+    public static bool IsFrontendSource(string path) =>
+        IsSvelteModule(path) || FrontendSourceExtensions.Any(e => path.EndsWith(e, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    ///     True for a file that says how a frontend package is checked, tested or linted: <c>package.json</c>, a
+    ///     <c>tsconfig*.json</c> or <c>jsconfig.json</c>, a Svelte, ESLint, Vitest or Vite configuration file, a
+    ///     workspace file, or a package manager lockfile. The decision reads the file name, so it holds in any folder.
+    /// </summary>
+    public static bool IsFrontendProjectFile(string path)
+    {
+        var name = Path.GetFileName(path);
+        return name.Equals("package.json", StringComparison.OrdinalIgnoreCase)
+               || name.Equals("jsconfig.json", StringComparison.OrdinalIgnoreCase)
+               || name.Equals("pnpm-workspace.yaml", StringComparison.OrdinalIgnoreCase)
+               || (name.StartsWith("tsconfig", StringComparison.OrdinalIgnoreCase)
+                   && name.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+               || name.StartsWith("svelte.config.", StringComparison.OrdinalIgnoreCase)
+               || name.StartsWith("eslint.config.", StringComparison.OrdinalIgnoreCase)
+               || name.StartsWith("vitest.config.", StringComparison.OrdinalIgnoreCase)
+               || name.StartsWith("vite.config.", StringComparison.OrdinalIgnoreCase)
+               || FrontendLockFileNames.Any(n => name.Equals(n, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>True for a file the compiler or a frontend backend reads as a source, C# and Razor included.</summary>
+    public static bool IsAnySource(string path) => IsSource(path) || IsFrontendSource(path);
 
     /// <summary>True for files that change how projects evaluate.</summary>
     public static bool IsProjectFile(string path)

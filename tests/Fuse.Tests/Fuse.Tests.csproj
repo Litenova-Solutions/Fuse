@@ -18,6 +18,7 @@
     <ProjectReference Include="../../src/Fuse/Fuse.csproj" />
     <Using Include="Xunit" />
     <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Frontend/Spikes/spike-harness.mjs" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

@@ -38,7 +38,7 @@ internal static partial class GraphStore
     /// </summary>
     /// <param name="root">The repository the graph belongs to.</param>
     /// <param name="paths">The project files git knows about, as <see cref="RepoGraph"/> lists them.</param>
-    public static RepoGraph? TryLoad(RepoRoot root, IReadOnlyList<RepoPath> paths)
+    public static RepoGraph? TryLoad(RepoRoot root, IReadOnlyList<RepoPath> paths, IReadOnlyList<FrontendNode>? frontendRoots = null)
     {
         try
         {
@@ -68,6 +68,20 @@ internal static partial class GraphStore
             var storedLockAndConfig = stored.Inputs.Keys.Where(k => LockAndConfigNames.Contains(Path.GetFileName(k))).Order(StringComparer.Ordinal).ToList();
             if (!storedLockAndConfig.SequenceEqual(LockAndConfigFiles(root, paths), StringComparer.Ordinal))
                 return null;
+            // The frontend packages discovered now must be the ones stored, and every frontend input stored must
+            // still be there: a package, configuration or lockfile that appeared since is another discovery.
+            if (frontendRoots is not null)
+            {
+                if (stored.Frontend is null)
+                    return null;
+                var storedPackages = stored.Frontend.Select(f => f.PackageJsonPath).Order(StringComparer.Ordinal).ToList();
+                var currentPackages = frontendRoots.Select(f => f.PackageJsonPath.Relative).Order(StringComparer.Ordinal).ToList();
+                if (!storedPackages.SequenceEqual(currentPackages, StringComparer.Ordinal))
+                    return null;
+                var storedFrontendInputs = stored.Inputs.Keys.Where(IsFrontendInput).Order(StringComparer.Ordinal).ToList();
+                if (!storedFrontendInputs.SequenceEqual(FrontendInputFiles(root, frontendRoots), StringComparer.Ordinal))
+                    return null;
+            }
             foreach (var (relative, hash) in stored.Inputs)
             {
                 if (relative == SdkInputKey)
@@ -115,7 +129,33 @@ internal static partial class GraphStore
                 });
             }
 
-            return RepoGraph.FromStored(projects, []);
+            var frontend = new List<FrontendNode>();
+            if (stored.Frontend is not null)
+            {
+                foreach (var storedRoot in stored.Frontend)
+                {
+                    frontend.Add(new FrontendNode
+                    {
+                        RootDirectory = root.PathOf(storedRoot.RootDirectory),
+                        PackageJsonPath = root.PathOf(storedRoot.PackageJsonPath),
+                        Name = storedRoot.Name,
+                        PackageManager = storedRoot.PackageManager,
+                        TsConfigPaths = [.. storedRoot.TsConfigPaths.Select(root.PathOf)],
+                        WorkspaceGlobs = [.. storedRoot.WorkspaceGlobs.Select(root.PathOf)],
+                        HasTypeScript = storedRoot.HasTypeScript,
+                        HasSvelte = storedRoot.HasSvelte,
+                        HasSvelteKit = storedRoot.HasSvelteKit,
+                        HasEslint = storedRoot.HasEslint,
+                        TestRunner = storedRoot.TestRunner,
+                        TypeCheckScript = storedRoot.TypeCheckScript,
+                        TestScript = storedRoot.TestScript,
+                        LintScript = storedRoot.LintScript,
+                        OpenApiArtifacts = [.. storedRoot.OpenApiArtifacts.Select(root.PathOf)],
+                    });
+                }
+            }
+
+            return RepoGraph.FromStored(projects, [], frontend);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or NotSupportedException or ArgumentException or NullReferenceException or InvalidOperationException)
         {
@@ -170,6 +210,15 @@ internal static partial class GraphStore
                     inputs[relative] = HashFile(absolute);
             }
 
+            foreach (var relative in FrontendInputFiles(root, graph.FrontendRoots))
+            {
+                if (inputs.ContainsKey(relative))
+                    continue;
+                var absolute = root.PathOf(relative).Absolute;
+                if (File.Exists(absolute))
+                    inputs[relative] = HashFile(absolute);
+            }
+
             inputs[SdkInputKey] = SdkHash();
 
             var stored = new StoredGraph(
@@ -177,7 +226,8 @@ internal static partial class GraphStore
                 Build,
                 [.. graph.Projects.OrderBy(p => p.Path.Relative, StringComparer.Ordinal).Select(project => ToStored(root, project))],
                 inputs,
-                []);
+                [],
+                [.. graph.FrontendRoots.OrderBy(f => f.PackageJsonPath.Relative, StringComparer.Ordinal).Select(frontend => ToStoredFrontend(frontend))]);
             var file = FileFor(root.SharedStateDirectory, key);
             Write(file, JsonSerializer.Serialize(stored, GraphJson.Default.StoredGraph));
         }
@@ -240,6 +290,75 @@ internal static partial class GraphStore
         [.. project.AnalyzerConfigFiles.Select(a => a.Relative).Order(StringComparer.Ordinal)],
         [.. project.TargetFrameworks]);
 
+    /// <summary>One stored frontend package: every field of <see cref="FrontendNode"/>, by repository-relative path.</summary>
+    private static StoredFrontend ToStoredFrontend(FrontendNode frontend) => new(
+        frontend.RootDirectory.Relative,
+        frontend.PackageJsonPath.Relative,
+        frontend.Name,
+        frontend.PackageManager,
+        [.. frontend.TsConfigPaths.Select(p => p.Relative).Order(StringComparer.Ordinal)],
+        [.. frontend.WorkspaceGlobs.Select(p => p.Relative).Order(StringComparer.Ordinal)],
+        frontend.HasTypeScript,
+        frontend.HasSvelte,
+        frontend.HasSvelteKit,
+        frontend.HasEslint,
+        frontend.TestRunner,
+        frontend.TypeCheckScript,
+        frontend.TestScript,
+        frontend.LintScript,
+        [.. frontend.OpenApiArtifacts.Select(p => p.Relative).Order(StringComparer.Ordinal)]);
+
+    /// <summary>True when a stored input key names a frontend project file, by its file name.</summary>
+    private static bool IsFrontendInput(string relative) => PathRules.IsFrontendProjectFile(Path.GetFileName(relative));
+
+    /// <summary>
+    ///     Every file whose content decides a frontend discovery for <paramref name="roots"/>: each manifest and leaf
+    ///     configuration, the frontend project files in each package directory, the workspace file and lockfiles at
+    ///     or above it, and a SvelteKit generated configuration read from disk.
+    /// </summary>
+    private static List<string> FrontendInputFiles(RepoRoot root, IReadOnlyList<FrontendNode> roots)
+    {
+        var result = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var frontend in roots)
+        {
+            result.Add(frontend.PackageJsonPath.Relative);
+            foreach (var configuration in frontend.TsConfigPaths)
+                result.Add(configuration.Relative);
+            try
+            {
+                foreach (var file in System.IO.Directory.EnumerateFiles(frontend.RootDirectory.Absolute))
+                {
+                    if (PathRules.IsFrontendProjectFile(file))
+                        result.Add(root.PathOf(file).Relative);
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+            }
+
+            for (string? current = frontend.RootDirectory.Absolute; current is not null && root.Contains(current); current = Path.GetDirectoryName(current))
+            {
+                foreach (var name in new[] { "pnpm-workspace.yaml", "pnpm-lock.yaml", "package-lock.json", "yarn.lock", "bun.lockb", "bun.lock" })
+                {
+                    var candidate = Path.Combine(current, name);
+                    if (File.Exists(candidate))
+                        result.Add(root.PathOf(candidate).Relative);
+                }
+
+                if (string.Equals(current, root.Path, StringComparison.Ordinal))
+                    break;
+            }
+
+            var generated = Path.Combine(frontend.RootDirectory.Absolute, ".svelte-kit", "tsconfig.json");
+            if (File.Exists(generated))
+                result.Add(root.PathOf(generated).Relative);
+        }
+
+        var sorted = result.ToList();
+        sorted.Sort(StringComparer.Ordinal);
+        return sorted;
+    }
+
     /// <summary>
     ///     The key the graph of <paramref name="paths"/> is stored under: the project files, the <c>.fuseignore</c>
     ///     file, and the build, hashed. Null when a project file cannot be read, and nothing is stored or read then.
@@ -290,6 +409,31 @@ internal static partial class GraphStore
                 inputs[relative] = HashFile(root.PathOf(relative).Absolute);
             foreach (var relative in LockAndConfigFiles(root, paths))
                 inputs[relative] = HashFile(root.PathOf(relative).Absolute);
+            if (knownFiles is not null)
+            {
+                foreach (var relative in knownFiles)
+                {
+                    if (!IsFrontendInput(relative) || inputs.ContainsKey(relative))
+                        continue;
+                    var absolute = root.PathOf(relative).Absolute;
+                    if (File.Exists(absolute))
+                        inputs[relative] = HashFile(absolute);
+                }
+
+                foreach (var relative in knownFiles.Where(r => Path.GetFileName(r).Equals("package.json", StringComparison.OrdinalIgnoreCase)))
+                {
+                    var directory = Path.GetDirectoryName(root.PathOf(relative).Absolute);
+                    if (directory is null)
+                        continue;
+                    var generated = Path.Combine(directory, ".svelte-kit", "tsconfig.json");
+                    if (File.Exists(generated))
+                    {
+                        var key = root.PathOf(generated).Relative;
+                        inputs[key] = HashFile(generated);
+                    }
+                }
+            }
+
             inputs[SdkInputKey] = SdkHash();
             return inputs;
         }
@@ -510,8 +654,11 @@ internal static partial class GraphStore
     /// <summary>One stored project: every field of <see cref="ProjectNode"/>, by repository-relative path.</summary>
     private sealed record StoredProject(string Path, string Name, string Directory, List<string> References, List<string> Sources, List<string> NonSources, List<string> BuildOnlyReferences, List<string> EvaluationInputs, string AssetsFile, bool IsTest, bool UsesTestingPlatform, string Framework, bool RequiresContainerRuntime, List<string> TargetPaths, string? RunSettings, bool IsExecutable, List<string> AdditionalFiles, List<string> PackageReferences, string? RootNamespace = null, bool EnableDefaultCompileItems = true, List<string>? ExcludedSources = null, List<string>? AnalyzerConfigFiles = null, List<string>? TargetFrameworks = null);
 
-    /// <summary>One stored graph: its projects, and the hash of every evaluation input it was evaluated from.</summary>
-    private sealed record StoredGraph(int Version, string Build, List<StoredProject>? Projects, Dictionary<string, string>? Inputs, List<string>? Failures);
+    /// <summary>One stored frontend package: every field of <see cref="FrontendNode"/>, by repository-relative path.</summary>
+    private sealed record StoredFrontend(string RootDirectory, string PackageJsonPath, string Name, string PackageManager, List<string> TsConfigPaths, List<string> WorkspaceGlobs, bool HasTypeScript, bool HasSvelte, bool HasSvelteKit, bool HasEslint, string TestRunner, string? TypeCheckScript, string? TestScript, string? LintScript, List<string> OpenApiArtifacts);
+
+    /// <summary>One stored graph: its projects, its frontend packages, and the hash of every evaluation input it was evaluated from.</summary>
+    private sealed record StoredGraph(int Version, string Build, List<StoredProject>? Projects, Dictionary<string, string>? Inputs, List<string>? Failures, List<StoredFrontend>? Frontend = null);
 
     [JsonSerializable(typeof(StoredGraph))]
     private sealed partial class GraphJson : JsonSerializerContext

@@ -90,7 +90,11 @@ internal sealed class DeclarationFilter
         if (error.Line < 1 || error.Line > text.Lines.Count)
             return Decision.Declined;
         var line = text.Lines[error.Line - 1];
-        var position = Math.Min(line.Start + Math.Max(0, error.Column - 1), Math.Max(line.Start, line.End - 1));
+        // A column past the line's text names no token on the line: clamping it to the line's end would trace the
+        // wrong site, so the view decides the error instead.
+        if (error.Column < 1 || error.Column - 1 >= line.Span.Length)
+            return Decision.Declined;
+        var position = line.Start + error.Column - 1;
         var syntaxRoot = await tree.GetRootAsync(cancellationToken).ConfigureAwait(false);
 
         // The token at the error and the few expressions around it, as GeneratedSource reads a site: a name, its
@@ -130,8 +134,19 @@ internal sealed class DeclarationFilter
         // made the error together with the session that changed the declaration, so its sessions count too. A
         // file no session wrote is the tree every session builds on and counts for none.
         var sessions = new HashSet<string>(sessionsOfFile, StringComparer.Ordinal);
-        if (!errorPath.Equals(declaringPath) && writers.TryGetValue(errorPath, out var siteWriters))
-            sessions.UnionWith(siteWriters);
+        if (!errorPath.Equals(declaringPath))
+        {
+            if (writers.TryGetValue(errorPath, out var siteWriters))
+            {
+                sessions.UnionWith(siteWriters);
+            }
+            else if (generation.Changed.Contains(errorPath))
+            {
+                // The site file changed under no credited session: the trace cannot decide the site half of the
+                // error, so the view decides it.
+                return Decision.Declined;
+            }
+        }
         if (sessions.Count == 0)
             return Decision.Declined;
         if (sessions.All(w => _edits.IsOwnEdit(w, session)))

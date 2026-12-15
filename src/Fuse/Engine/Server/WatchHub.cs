@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
+using Fuse.Identity;
 using Fuse.Protocol.Analysis;
 using Fuse.Protocol.Requests;
 namespace Fuse.Engine.Server;
@@ -120,8 +121,15 @@ internal sealed class WatchHub
         /// <summary>The events the subscriber has not read yet.</summary>
         public Channel<WatchEvent> Channel => _channel;
 
-        /// <summary>True when this subscriber reads <paramref name="watchEvent"/>: every event when it reads all, else only its session's.</summary>
+        /// <summary>
+        ///     True when this subscriber reads <paramref name="watchEvent"/>: every event when it reads all, else only
+        ///     its session's. Both names are read as display names, so a subscription naming a registered session by
+        ///     its name reads the events the engine publishes under the stored id, and the other way round.
+        /// </summary>
         public bool Matches(WatchEvent watchEvent) =>
-            _all || string.Equals(watchEvent.Session, _session, StringComparison.Ordinal);
+            _all || string.Equals(DisplayNameOf(watchEvent.Session), DisplayNameOf(_session), StringComparison.Ordinal);
+
+        private static string? DisplayNameOf(string? session) =>
+            session is null ? null : SessionId.DisplayNameOf(session);
     }
 }

@@ -66,9 +66,24 @@ internal sealed class ViewDocumentPatcher
         return bytes is null ? null : Decode(bytes);
     }
 
-    /// <summary>The files of the documents and additional documents <paramref name="current"/> holds under <paramref name="directory"/>.</summary>
+    /// <summary>
+    ///     Returns the file's content at <paramref name="head"/> as source text, or null when the file is new
+    ///     there. The read goes through the tracker's long-lived blob reader at the given head, so a pinned
+    ///     generation keeps answering from the HEAD it was published at after HEAD moves.
+    /// </summary>
+    internal SourceText? HeadText(RepoPath path, string? head)
+    {
+        if (head is null)
+            return null;
+        if (string.Equals(head, _tracker.Head, StringComparison.Ordinal))
+            return HeadText(path);
+        var bytes = _tracker.ReadHeadAt(path, head);
+        return bytes is null ? null : Decode(bytes);
+    }
+
+    /// <summary>The files of the documents, additional documents and analyzer config documents <paramref name="current"/> holds under <paramref name="directory"/>.</summary>
     internal IEnumerable<RepoPath> FilesUnder(Solution current, RepoPath directory) =>
-        current.Projects.SelectMany(p => p.Documents.Concat<TextDocument>(p.AdditionalDocuments))
+        current.Projects.SelectMany(p => p.Documents.Concat<TextDocument>(p.AdditionalDocuments).Concat(p.AnalyzerConfigDocuments))
             .Select(d => d.FilePath)
             .OfType<string>()
             .Where(directory.Encloses)
@@ -114,7 +129,55 @@ internal sealed class ViewDocumentPatcher
         // A changed additional file is no source, so the tracker changed set leaves it out; a rebuild still gives the
         // baseline its HEAD text, or a project loaded after the edit would hold the edited text in both views.
         var additional = _projects.Graph is { } graph ? _tracker.NonSources.Where(graph.IsAdditionalFile) : [];
-        return [.. touched.Concat(_tracker.Changed).Concat(additional).Distinct()];
+        return [.. touched.Concat(_tracker.Changed).Concat(additional).Concat(ChangedAnalyzerConfigPaths()).Distinct()];
+    }
+
+    /// <summary>The custom analyzer config documents of the loaded projects that differ from HEAD.</summary>
+    internal List<RepoPath> ChangedAnalyzerConfigPaths()
+    {
+        if (_projects.Solution is not { } solution)
+            return [];
+        var paths = new HashSet<RepoPath>();
+        foreach (var project in solution.Projects)
+        {
+            foreach (var doc in project.AnalyzerConfigDocuments)
+            {
+                if (doc.FilePath is { } file && _root.Contains(file))
+                    paths.Add(_root.PathOf(file));
+            }
+        }
+
+        // A custom config the load never surfaced as a document (such as one named by an
+        // EditorConfigFiles item) is still patched from the graph's list, so its edited
+        // options reach the analyzers on a rebuild like the view documents do.
+        foreach (var config in _projects.Graph.Projects.SelectMany(p => p.AnalyzerConfigFiles))
+            paths.Add(config);
+
+        return [.. paths.Where(AnalyzerConfigDiffersFromHead)];
+    }
+
+    /// <summary>
+    ///     True when an analyzer config file differs from HEAD: non-source files tracked by the change tracker,
+    ///     or project-extension config files (<c>.editorconfig</c>, <c>.globalconfig</c>) whose disk bytes differ from HEAD.
+    /// </summary>
+    internal bool AnalyzerConfigDiffersFromHead(RepoPath path)
+    {
+        if (_tracker.NonSources.Contains(path))
+            return true;
+        var head = _tracker.ReadHead(path);
+        var exists = File.Exists(path.Absolute);
+        if (!exists)
+            return head is not null;
+        if (head is null)
+            return true;
+        try
+        {
+            return !SharedRead.AllBytes(path.Absolute).AsSpan().SequenceEqual(head);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     internal Task<Solution> WithDiskContentAsync(Solution solution, RepoPath path, CancellationToken cancellationToken)
@@ -136,11 +199,26 @@ internal sealed class ViewDocumentPatcher
     internal Task<Solution> WithHeadContentAsync(Solution solution, RepoPath path, CancellationToken cancellationToken) =>
         WithContentAsync(solution, path, HeadText(path), cancellationToken);
 
-    /// <summary>Makes every document for <paramref name="path"/> hold <paramref name="text"/>, adding or removing documents as needed.</summary>
+    /// <summary>Makes every document for <paramref name="path"/> hold its content at <paramref name="head"/>.</summary>
+    internal Task<Solution> WithHeadContentAsync(Solution solution, RepoPath path, string? head, CancellationToken cancellationToken) =>
+        WithContentAsync(solution, path, HeadText(path, head), cancellationToken);
+
+    /// <summary>
+    ///     Makes every document for <paramref name="path"/> hold <paramref name="text"/>, adding or removing
+    ///     documents as needed. Documents, additional documents and custom analyzer config documents are all
+    ///     patched, each with its own text setter, so an edit to a file a project passes to its analyzers as an
+    ///     <c>EditorConfigFiles</c> item reaches the analyzers in both views.
+    /// </summary>
     /// <remarks>A document that already holds the same content is left alone, so its compilation stays cached.</remarks>
     internal async Task<Solution> WithContentAsync(Solution solution, RepoPath path, SourceText? text, CancellationToken cancellationToken)
     {
-        var ids = solution.GetDocumentIdsWithFilePath(path.Absolute);
+        // GetDocumentIdsWithFilePath does not promise analyzer config documents, so their ids are unioned in.
+        var analyzerIds = solution.Projects
+            .SelectMany(p => p.AnalyzerConfigDocuments)
+            .Where(d => d.FilePath is not null && path.Matches(d.FilePath))
+            .Select(d => d.Id)
+            .ToList();
+        var ids = solution.GetDocumentIdsWithFilePath(path.Absolute).Concat(analyzerIds).Distinct().ToList();
         var isCSharp = path.Absolute.EndsWith(".cs", StringComparison.OrdinalIgnoreCase);
         if (text is null)
         {
@@ -148,17 +226,18 @@ internal sealed class ViewDocumentPatcher
             {
                 solution = solution.GetDocument(id) is not null ? solution.RemoveDocument(id)
                     : solution.GetAdditionalDocument(id) is not null ? solution.RemoveAdditionalDocument(id)
+                    : solution.GetAnalyzerConfigDocument(id) is not null ? solution.RemoveAnalyzerConfigDocument(id)
                     : solution;
             }
 
             return solution;
         }
 
-        if (!ids.IsEmpty)
+        if (ids.Count > 0)
         {
             foreach (var id in ids)
             {
-                TextDocument? existing = solution.GetDocument(id) ?? solution.GetAdditionalDocument(id);
+                TextDocument? existing = solution.GetDocument(id) ?? solution.GetAdditionalDocument(id) ?? solution.GetAnalyzerConfigDocument(id);
                 if (existing is null)
                     continue;
                 var existingText = await existing.GetTextAsync(cancellationToken).ConfigureAwait(false);
@@ -168,6 +247,8 @@ internal sealed class ViewDocumentPatcher
                     solution = solution.WithDocumentText(id, text, PreservationMode.PreserveIdentity);
                 else if (solution.GetAdditionalDocument(id) is not null)
                     solution = solution.WithAdditionalDocumentText(id, text, PreservationMode.PreserveIdentity);
+                else if (solution.GetAnalyzerConfigDocument(id) is not null)
+                    solution = solution.WithAnalyzerConfigDocumentText(id, text, PreservationMode.PreserveIdentity);
             }
 
             return solution;
@@ -178,11 +259,13 @@ internal sealed class ViewDocumentPatcher
         IReadOnlyList<ProjectNode> owners = graph.OwnersOf(path);
         if (graph.IsAdditionalFile(path))
             owners = [.. owners.Concat(graph.AdditionalFileOwnersOf(path)).DistinctBy(p => p.Path)];
+        var isAnalyzerConfig = IsAnalyzerConfigPath(path);
+        if (isAnalyzerConfig && owners.Count == 0)
+            owners = [.. graph.Projects.Where(p => p.AnalyzerConfigFiles.Contains(path))];
         foreach (var owner in owners)
         {
             foreach (var project in RepoWorkspace.ProjectsFor(solution, owner).ToList())
             {
-                var id = DocumentId.CreateNewId(project.Id, path.Absolute);
                 var directory = Path.GetDirectoryName(path.Absolute);
                 if (directory is null)
                     throw new InvalidOperationException("A document path has no directory: " + path.Absolute + ".");
@@ -190,14 +273,28 @@ internal sealed class ViewDocumentPatcher
                     .Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries)
                     .Where(f => f != ".")
                     .ToArray();
-                solution = isCSharp
-                    ? solution.AddDocument(id, path.FileName, text, folders, path.Absolute)
-                    : solution.AddAdditionalDocument(id, path.FileName, text, folders, path.Absolute);
+                if (isCSharp)
+                {
+                    solution = solution.AddDocument(DocumentId.CreateNewId(project.Id, path.Absolute), path.FileName, text, folders, path.Absolute);
+                }
+                else if (isAnalyzerConfig)
+                {
+                    solution = solution.AddAnalyzerConfigDocument(DocumentId.CreateNewId(project.Id, path.Absolute), path.FileName, text, folders, path.Absolute);
+                }
+                else
+                {
+                    solution = solution.AddAdditionalDocument(DocumentId.CreateNewId(project.Id, path.Absolute), path.FileName, text, folders, path.Absolute);
+                }
             }
         }
 
         return solution;
     }
+
+    /// <summary>True when <paramref name="path"/> names an option file a project can pass as an <c>EditorConfigFiles</c> item.</summary>
+    private static bool IsAnalyzerConfigPath(RepoPath path) =>
+        path.FileName.EndsWith(".editorconfig", StringComparison.OrdinalIgnoreCase)
+        || path.FileName.EndsWith(".globalconfig", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The documents of <paramref name="solution"/> that lie in a <c>bin</c> or <c>obj</c> folder of their project.</summary>
     internal List<RepoPath> GeneratedFiles(Solution solution)

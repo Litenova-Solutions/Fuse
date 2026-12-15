@@ -27,6 +27,12 @@ internal sealed class WorkspaceSync
     private HashSet<RepoPath> _patchedAdditionalFiles = [];
 
     /// <summary>
+    ///     The custom analyzer config files the last sync patched because they differed from HEAD, like
+    ///     <see cref="_patchedAdditionalFiles"/>.
+    /// </summary>
+    private HashSet<RepoPath> _patchedAnalyzerConfigFiles = [];
+
+    /// <summary>
     ///     The result of a sync whose action did not finish, because it was cancelled or failed, or null. The tracker
     ///     has already folded that sync's changes in (a moved HEAD is not reported again), so the next sync acts on this
     ///     result followed by its own (<see cref="SyncResult.Then"/>) instead of losing it.
@@ -155,6 +161,7 @@ internal sealed class WorkspaceSync
         // The loader reads the additional files from disk when it opens their projects, but the baseline
         // holds their HEAD content only when a rebuild applies them, so they are touched like the sources.
         _views.Touch(ChangedAdditionalFiles());
+        _views.Touch(ChangedAnalyzerConfigFiles());
         _views.Clear();
         _unfinished = null;
         // Reopen the projects that were loaded, so the next check does not pay for a cold load it did not ask for.
@@ -187,11 +194,44 @@ internal sealed class WorkspaceSync
         var additional = ChangedAdditionalFiles().ToHashSet();
         paths.UnionWith(additional);
         paths.UnionWith(_patchedAdditionalFiles);
+        // A custom AnalyzerConfig document is patched the same way, so its edited options reach the
+        // analyzers in the current view and its HEAD options stay in the baseline.
+        var analyzerConfigs = ChangedAnalyzerConfigFiles().ToHashSet();
+        paths.UnionWith(analyzerConfigs);
+        paths.UnionWith(_patchedAnalyzerConfigFiles);
         await _views.PatchAsync(paths, cancellationToken).ConfigureAwait(false);
         _patchedAdditionalFiles = additional;
+        _patchedAnalyzerConfigFiles = analyzerConfigs;
     }
 
     /// <summary>The additional files that differ from HEAD, in no particular order.</summary>
     private IReadOnlyList<RepoPath> ChangedAdditionalFiles() =>
         [.. _tracker.NonSources.Where(_projects.Graph.IsAdditionalFile)];
+
+    /// <summary>The custom analyzer config files in the views or named by the graph that differ from HEAD, in no particular order.</summary>
+    private IReadOnlyList<RepoPath> ChangedAnalyzerConfigFiles() =>
+        [.. _views.AnalyzerConfigFiles()
+            .Concat(_projects.Graph.Projects.SelectMany(p => p.AnalyzerConfigFiles))
+            .Distinct()
+            .Where(AnalyzerConfigDiffersFromHead)];
+
+    private bool AnalyzerConfigDiffersFromHead(RepoPath path)
+    {
+        if (_tracker.NonSources.Contains(path))
+            return true;
+        var head = _tracker.ReadHead(path);
+        var exists = File.Exists(path.Absolute);
+        if (!exists)
+            return head is not null;
+        if (head is null)
+            return true;
+        try
+        {
+            return !Fuse.Paths.SharedRead.AllBytes(path.Absolute).AsSpan().SequenceEqual(head);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
 }

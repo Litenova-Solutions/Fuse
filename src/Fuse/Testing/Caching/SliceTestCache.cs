@@ -23,6 +23,10 @@ namespace Fuse.Testing.Caching;
 internal sealed partial class SliceTestCache
 {
     private const int FormatVersion = 2;
+
+    /// <summary>How long a file's last write must be in the past before its length and write time are trusted to name its content.</summary>
+    internal static readonly TimeSpan SettledWindow = TimeSpan.FromSeconds(2);
+
     internal const int MaxMemoryEntries = 512;
     internal const int MaxFileHashEntries = 2048;
     internal const int MaxDiskEntries = 2048;
@@ -32,12 +36,21 @@ internal sealed partial class SliceTestCache
 
     private readonly string _directory;
     private readonly ConcurrentDictionary<string, SliceCacheResult> _memory = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, (long Length, DateTime WrittenUtc, string Hash)> _fileHashes = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, (long Length, DateTime WrittenUtc, string Hash)> _fileHashes;
 
-    public SliceTestCache(string sharedStateDirectory)
+    /// <param name="sharedStateDirectory">The shared state directory holding the on-disk cache.</param>
+    /// <param name="pathComparison">
+    ///     How file paths compare as hash-cache keys: the repository root's <see cref="RepoRoot.PathComparison"/>
+    ///     when the caller has the root, so a case-sensitive volume never collides two spellings that name
+    ///     different files. The default is ordinal, which never collides distinct spellings; a caller on a
+    ///     case-insensitive volume passes <see cref="StringComparison.OrdinalIgnoreCase"/> to share one entry
+    ///     across spellings of one file.
+    /// </param>
+    public SliceTestCache(string sharedStateDirectory, StringComparison pathComparison = StringComparison.Ordinal)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sharedStateDirectory);
         _directory = DirectoryFor(sharedStateDirectory);
+        _fileHashes = new(StringComparer.FromComparison(pathComparison));
         lock (_liveLock)
         {
             for (var i = _live.Count - 1; i >= 0; i--)
@@ -292,7 +305,7 @@ internal sealed partial class SliceTestCache
         {
             Directory.CreateDirectory(_directory);
             var path = PathFor(result.SliceKey);
-            var temp = path + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
+            var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             var payload = new StoredSliceResult(
                 FormatVersion,
                 result.SliceKey,
@@ -468,23 +481,37 @@ internal sealed partial class SliceTestCache
         return HashFile(absolute);
     }
 
-    private string? HashFile(string path)
+    /// <summary>
+    ///     The content hash of <paramref name="path"/>, kept by its path with its length and last write time.
+    ///     A kept hash is trusted only when the stamp still matches and the write is settled (at least
+    ///     <see cref="SettledWindow"/> old): a file written moments ago may still be mid-write by its emitter,
+    ///     and a same-length rewrite inside the window must be re-read rather than answered from the kept hash.
+    ///     A hash is kept only when the stamp is unchanged after the read, so a write during the read keeps
+    ///     nothing. Null when the file cannot be read, which declines caching.
+    /// </summary>
+    internal string? HashFile(string path)
     {
         try
         {
             var info = new FileInfo(path);
             if (!info.Exists)
                 return null;
+            var length = info.Length;
+            var writtenUtc = info.LastWriteTimeUtc;
             if (_fileHashes.TryGetValue(path, out var cached)
-                && cached.Length == info.Length
-                && cached.WrittenUtc == info.LastWriteTimeUtc)
+                && cached.Length == length
+                && cached.WrittenUtc == writtenUtc
+                && IsSettled(writtenUtc))
                 return cached.Hash;
 
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             var hash = Convert.ToHexStringLower(SHA256.HashData(stream));
+            var after = new FileInfo(path);
+            if (!after.Exists || after.Length != length || after.LastWriteTimeUtc != writtenUtc)
+                return hash;
             if (_fileHashes.Count >= MaxFileHashEntries)
                 _fileHashes.Clear();
-            _fileHashes[path] = (info.Length, info.LastWriteTimeUtc, hash);
+            _fileHashes[path] = (length, writtenUtc, hash);
             return hash;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -492,6 +519,9 @@ internal sealed partial class SliceTestCache
             return null;
         }
     }
+
+    /// <summary>True when <paramref name="writtenUtc"/> is at least <see cref="SettledWindow"/> in the past.</summary>
+    internal static bool IsSettled(DateTime writtenUtc) => DateTime.UtcNow - writtenUtc >= SettledWindow;
 
     private void RememberInMemory(SliceCacheResult result)
     {

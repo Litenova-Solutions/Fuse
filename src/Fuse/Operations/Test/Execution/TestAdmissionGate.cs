@@ -1,3 +1,4 @@
+using Fuse.Dotnet.Processes;
 using Fuse.Operations.Build;
 using Fuse.Paths;
 using Fuse.Telemetry;
@@ -10,7 +11,10 @@ namespace Fuse.Operations.Test;
 ///     process, is what makes it exclusive and a killed client releases its slot at once. The cap is
 ///     <see cref="MachineCap(int)"/>, and it shrinks while OS memory is tight (see <see cref="EffectiveCap"/>), so
 ///     parallel <c>fuse test</c> and <c>fuse gate --test</c> invocations cannot multiply into hundreds of test
-///     hosts the way an unguarded per-process degree of parallelism did.
+///     hosts the way an unguarded per-process degree of parallelism did. Every slot also carries the soft and
+///     hard memory bytes its host runs contained under (<see cref="TestSlot.SoftBytes"/> and
+///     <see cref="TestSlot.HardBytes"/>), computed from the same <see cref="BuildProcessBudget"/> a build runs
+///     under, so a test host is never admitted unbounded.
 /// </summary>
 internal static class TestAdmissionGate
 {
@@ -133,20 +137,44 @@ internal static class TestAdmissionGate
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            return TestSlot.Unheld($"the test slot directory {slotsDirectory} could not be opened: {e.Message}");
+            var (fallbackSoft, fallbackHard) = ContainmentBytes(readSnapshot(), readPressure(), processorCount, activeSlots: 0);
+            return TestSlot.Unheld($"the test slot directory {slotsDirectory} could not be opened: {e.Message}", fallbackSoft, fallbackHard);
         }
 
         var started = Environment.TickCount64;
         var criticalLimit = waitTimeout ?? MemoryWaitTimeout;
         long criticalSince = 0;
         var criticallyLow = false;
+        long lowSince = 0;
+        var belowReserve = false;
         var waited = false;
+        var round = 0;
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var snapshot = readSnapshot();
-            var cap = EffectiveCap(snapshot, readPressure(), processorCount, memoryTight());
+            var pressure = readPressure();
+            var cap = EffectiveCap(snapshot, pressure, processorCount, memoryTight());
             var now = Environment.TickCount64;
+            // One refusal deadline for both low bands, the same 120 seconds the build gate waits out: free
+            // memory that stays under the reserve refuses the run, whether critically low or in the middle
+            // band, instead of waiting without bound for a slot in a band where hosts barely start.
+            if (snapshot.TotalBytes > 0 && snapshot.AvailableBytes < OsMemoryReader.ComputeReserveBytes(snapshot.TotalBytes))
+            {
+                if (!belowReserve)
+                {
+                    belowReserve = true;
+                    lowSince = now;
+                }
+                else if (now - lowSince >= (long)criticalLimit.TotalMilliseconds)
+                {
+                    return null;
+                }
+            }
+            else
+            {
+                belowReserve = false;
+            }
             if (IsCriticallyLow(snapshot))
             {
                 if (!criticallyLow)
@@ -175,14 +203,19 @@ internal static class TestAdmissionGate
             criticallyLow = false;
             if (waitTimeout is { } wholeWait && now - started >= (long)wholeWait.TotalMilliseconds)
                 return null;
-            for (var i = 0; i < cap; i++)
+            // The first round probes from slot zero; later rounds start at a randomized slot so waiters do not
+            // all contend for the same slot file first. Every round still probes every slot.
+            var startSlot = round == 0 ? 0 : Random.Shared.Next(cap);
+            for (var probe = 0; probe < cap; probe++)
             {
+                var i = (startSlot + probe) % cap;
                 var path = Path.Combine(slotsDirectory, $"slot-{i}.lock");
                 try
                 {
                     // FileShare.None: the operating system, not a flag in this process, is what makes the slot
                     // exclusive, so a client that is killed holding it releases it at once.
-                    return TestSlot.Held(new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None), i);
+                    var (softBytes, hardBytes) = ContainmentBytes(snapshot, pressure, processorCount, activeSlots: i);
+                    return TestSlot.Held(new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None), i, softBytes, hardBytes);
                 }
                 catch (IOException) when (File.Exists(path))
                 {
@@ -190,18 +223,22 @@ internal static class TestAdmissionGate
                 }
                 catch (IOException e)
                 {
-                    return TestSlot.Unheld($"the test slot file {path} could not be opened: {e.Message}");
+                    var (softBytes, hardBytes) = ContainmentBytes(snapshot, pressure, processorCount, activeSlots: i);
+                    return TestSlot.Unheld($"the test slot file {path} could not be opened: {e.Message}", softBytes, hardBytes);
                 }
                 catch (UnauthorizedAccessException)
                 {
-                    return TestSlot.Unheld($"the test slot directory {slotsDirectory} is not writable");
+                    var (softBytes, hardBytes) = ContainmentBytes(snapshot, pressure, processorCount, activeSlots: i);
+                    return TestSlot.Unheld($"the test slot directory {slotsDirectory} is not writable", softBytes, hardBytes);
                 }
                 catch (ArgumentException e)
                 {
-                    return TestSlot.Unheld($"the test slot file {path} could not be opened: {e.Message}");
+                    var (softBytes, hardBytes) = ContainmentBytes(snapshot, pressure, processorCount, activeSlots: i);
+                    return TestSlot.Unheld($"the test slot file {path} could not be opened: {e.Message}", softBytes, hardBytes);
                 }
             }
 
+            round++;
             if (!waited)
             {
                 waited = true;
@@ -210,6 +247,22 @@ internal static class TestAdmissionGate
 
             await Task.Delay(NextPoll(pollDelay), cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    ///     The soft and hard memory bytes one admitted test host runs contained under, from the build budget of
+    ///     the same snapshot and pressure: the budget hard ceiling, and eighty-five percent of it as the soft
+    ///     throttle, clamped so the soft bound never exceeds the hard one.
+    /// </summary>
+    /// <param name="snapshot">The current OS memory usage.</param>
+    /// <param name="pressure">The current kernel memory pressure.</param>
+    /// <param name="processorCount">The processor count the budget is computed from.</param>
+    /// <param name="activeSlots">Slots already held when the budget is computed.</param>
+    internal static (long SoftBytes, long HardBytes) ContainmentBytes(OsMemorySnapshot snapshot, OsMemoryPressure pressure, int processorCount, int activeSlots)
+    {
+        var budget = BuildProcessBudget.Compute(snapshot, pressure, processorCount, activeSlots);
+        var hardBytes = budget.HardContainmentBytes;
+        return ((long)(hardBytes * 0.85), hardBytes);
     }
 
     private static TimeSpan NextPoll(TimeSpan? pollDelay) =>
@@ -224,11 +277,13 @@ internal static class TestAdmissionGate
     {
         private FileStream? _handle;
 
-        private TestSlot(int index, FileStream? handle, string? reason)
+        private TestSlot(int index, FileStream? handle, string? reason, long softBytes, long hardBytes)
         {
             Index = index;
             _handle = handle;
             Reason = reason;
+            SoftBytes = softBytes;
+            HardBytes = hardBytes;
         }
 
         /// <summary>The slot's number in the pool, or -1 when no slot is held.</summary>
@@ -240,11 +295,20 @@ internal static class TestAdmissionGate
         /// <summary>The reason no slot is held, for the caller to print; null when it is.</summary>
         public string? Reason { get; }
 
-        /// <summary>A slot holding <paramref name="openHandle"/> as slot <paramref name="index"/> of the pool.</summary>
-        internal static TestSlot Held(FileStream openHandle, int index) => new(index, openHandle, null);
+        /// <summary>The soft memory throttle, in bytes, the admitted test host runs under.</summary>
+        public long SoftBytes { get; }
 
-        /// <summary>A slot holding nothing, because the pool could not be opened: <paramref name="reason"/> says why.</summary>
-        internal static TestSlot Unheld(string reason) => new(-1, null, reason);
+        /// <summary>The hard memory ceiling, in bytes, the admitted test host runs under.</summary>
+        public long HardBytes { get; }
+
+        /// <summary>The launch options containing one test host under this slot's soft and hard bytes.</summary>
+        public ProcessLaunchOptions LaunchOptions() => BuildContainment.CreateLaunchOptions(SoftBytes, HardBytes, null);
+
+        /// <summary>A slot holding <paramref name="openHandle"/> as slot <paramref name="index"/> of the pool, carrying its soft and hard containment bytes.</summary>
+        internal static TestSlot Held(FileStream openHandle, int index, long softBytes, long hardBytes) => new(index, openHandle, null, softBytes, hardBytes);
+
+        /// <summary>A slot holding nothing, because the pool could not be opened: <paramref name="reason"/> says why. It still carries containment bytes, so an unheld run stays contained.</summary>
+        internal static TestSlot Unheld(string reason, long softBytes = 0, long hardBytes = 0) => new(-1, null, reason, softBytes, hardBytes);
 
         /// <summary>Releases the slot file, so the next waiter can take the slot.</summary>
         public void Dispose()

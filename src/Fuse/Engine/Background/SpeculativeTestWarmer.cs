@@ -429,6 +429,12 @@ internal sealed class SpeculativeTestWarmer : IDisposable
         }
     }
 
+    /// <summary>
+    ///     The full 32-character GUID naming one run's results folder, unique per run so two speculative runs never
+    ///     write results into one folder.
+    /// </summary>
+    internal static string NewResultsDirectoryName() => Guid.NewGuid().ToString("N");
+
     /// <summary>True when the graph needs a container runtime for <paramref name="project"/>, or when the workspace is gone and no run may start.</summary>
     private static bool IsContainerDependent(RepoWorkspace workspace, RepoPath project)
     {
@@ -483,7 +489,7 @@ internal sealed class SpeculativeTestWarmer : IDisposable
         }
 
         using var held = hold;
-        var results = Path.Combine(root.StateDirectory, "results", Guid.NewGuid().ToString("N")[..8]);
+        var results = Path.Combine(root.StateDirectory, "results", NewResultsDirectoryName());
         try
         {
             Directory.CreateDirectory(results);

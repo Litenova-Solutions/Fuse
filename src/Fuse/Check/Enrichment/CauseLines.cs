@@ -67,17 +67,28 @@ internal static partial class CauseLines
     }
 
     /// <summary>
-    ///     The session that caused <paramref name="cause"/>: the one session that wrote the file holding the cause's
-    ///     declaration, named as a router names it, so a registration loses the prefix it is stored under. Null when
-    ///     that file has no writer or several writers, or when the reach does not name the file.
+    ///     The session that caused <paramref name="cause"/>: the one parent session that wrote the file holding the
+    ///     cause's declaration, named as a router names it, so a registration loses the prefix it is stored under.
+    ///     A parent and its subagents read as the parent (a stopped subagent's work is its parent's; the checker
+    ///     folds stopped subagents onto the parent before this reads them). Null when that file has no writer,
+    ///     writers of several parents, or when the reach does not name the file.
     /// </summary>
     internal static string? CausedByOf(Cause cause, Reach.Precise precise, IReadOnlyDictionary<RepoPath, IReadOnlySet<string>>? writers)
     {
         if (writers is null || precise.CauseFiles is null || !precise.CauseFiles.TryGetValue(cause, out var file))
             return null;
-        if (!writers.TryGetValue(file, out var sessions) || sessions.Count != 1)
+        if (!writers.TryGetValue(file, out var sessions) || sessions.Count == 0)
             return null;
-        return SessionId.DisplayNameOf(sessions.Single());
+        var parents = sessions.Select(RootSessionOf).Distinct(StringComparer.Ordinal).ToList();
+        return parents.Count == 1 ? parents[0] : null;
+    }
+
+    /// <summary>The parent session a writer counts as: its display name without any subagent suffix.</summary>
+    private static string RootSessionOf(string writer)
+    {
+        var name = SessionId.DisplayNameOf(writer);
+        var slash = name.IndexOf('/');
+        return slash > 0 ? name[..slash] : name;
     }
 
     /// <summary>

@@ -31,59 +31,10 @@ internal static class TypoMemberFixer
         ArgumentNullException.ThrowIfNull(targetPaths);
         var conflicts = new List<RefactorConflict>();
         var working = solution;
-        var documents = ResolveDocuments(working, root, targetPaths, conflicts);
+        var documents = AutoFixPlanner.ResolveDocuments(working, root, targetPaths, conflicts, "members");
         foreach (var id in documents)
             working = await RewriteTyposAsync(working, id, cancellationToken).ConfigureAwait(false);
         return new TransformStepResult(working, [], [], conflicts, []);
-    }
-
-    /// <summary>The ids of the C# documents the targets address, recording a conflict for paths outside the root.</summary>
-    /// <param name="solution">The solution whose documents to resolve.</param>
-    /// <param name="root">The repository that owns the targets.</param>
-    /// <param name="targets">C# files or directories, as canonical repository paths.</param>
-    /// <param name="conflicts">Collects one conflict per path outside the repository root.</param>
-    private static List<DocumentId> ResolveDocuments(Solution solution, RepoRoot root, IReadOnlyList<RepoPath> targets, List<RefactorConflict> conflicts)
-    {
-        var self = root.PathOf(root.Path);
-        var ids = new List<DocumentId>();
-        var seen = new HashSet<DocumentId>();
-        foreach (var target in targets)
-        {
-            if (!target.Matches(self.Absolute) && !target.IsUnder(self))
-            {
-                conflicts.Add(new RefactorConflict(
-                    RefactorConflictKind.OutOfRepository,
-                    target,
-                    "Path '" + target.Relative + "' lies outside the repository root, so its members were left unchanged."));
-                continue;
-            }
-
-            if (target.Absolute.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
-            {
-                foreach (var id in solution.GetDocumentIdsWithFilePath(target.Absolute))
-                {
-                    if (seen.Add(id))
-                        ids.Add(id);
-                }
-            }
-            else if (Directory.Exists(target.Absolute))
-            {
-                foreach (var project in solution.Projects)
-                {
-                    foreach (var document in project.Documents)
-                    {
-                        if (document.FilePath is null || !target.Encloses(document.FilePath))
-                            continue;
-                        if (!document.FilePath.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
-                            continue;
-                        if (seen.Add(document.Id))
-                            ids.Add(document.Id);
-                    }
-                }
-            }
-        }
-
-        return ids;
     }
 
     /// <summary>The solution with every verified member typo of one document rewritten.</summary>

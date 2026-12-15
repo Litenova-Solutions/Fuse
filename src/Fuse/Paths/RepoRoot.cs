@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -10,14 +11,25 @@ namespace Fuse.Paths;
 /// </summary>
 internal sealed class RepoRoot
 {
+    /// <summary>Whether the volume holding each canonical root compares paths without regard to case, probed once per root path.</summary>
+    private static readonly ConcurrentDictionary<string, bool> VolumeCaseInsensitiveByRoot = new(StringComparer.Ordinal);
+
     private RepoRoot(string path)
     {
         Path = path;
+        VolumeIsCaseInsensitive = VolumeCaseInsensitiveByRoot.GetOrAdd(path, static p => ProbeVolumeIsCaseInsensitive(p));
+        PathComparison = VolumeIsCaseInsensitive ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         GitCommonDirectory = CommonDirectory(path);
         SharedStateDirectory = GitCommonDirectory is null
             ? StateDirectory
             : System.IO.Path.Combine(LocalState.Repositories, "shared-" + Hash(KeyString(GitCommonDirectory)));
     }
+
+    /// <summary>True when the volume holding this root compares file names without regard to case, as a Windows volume or a default macOS volume does.</summary>
+    internal bool VolumeIsCaseInsensitive { get; }
+
+    /// <summary>How the volume holding this root compares two spellings of a path. Every <see cref="RepoPath"/> of this root compares this way.</summary>
+    internal StringComparison PathComparison { get; }
 
     /// <summary>Absolute canonical path without a trailing separator.</summary>
     public string Path { get; }
@@ -46,7 +58,45 @@ internal sealed class RepoRoot
 
     private string EngineKey => GitCommonDirectory is null ? WorktreeKey : Hash(KeyString(GitCommonDirectory));
 
-    private static string KeyString(string path) => OperatingSystem.IsWindows() ? path.ToUpperInvariant() : path;
+    private string KeyString(string path) => VolumeIsCaseInsensitive ? path.ToUpperInvariant() : path;
+
+    /// <summary>
+    ///     True when <paramref name="directory"/>'s volume answers to a name in a case no entry there has. The probe
+    ///     flips the case of the first entry that has a letter to flip and asks for that spelling: an answer means the
+    ///     volume ignores case, and no answer, for an entry that is there, means it does not. A directory with no such
+    ///     entry falls back to the operating system's usual volume: case-insensitive on Windows and macOS, sensitive elsewhere.
+    /// </summary>
+    internal static bool ProbeVolumeIsCaseInsensitive(string directory)
+    {
+        try
+        {
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var entry in System.IO.Directory.EnumerateFileSystemEntries(directory))
+                names.Add(System.IO.Path.GetFileName(entry));
+
+            foreach (var name in names)
+            {
+                var flipped = FlipCase(name);
+                if (string.Equals(flipped, name, StringComparison.Ordinal) || names.Contains(flipped))
+                    continue;
+                var spelled = System.IO.Path.Combine(directory, flipped);
+                return File.Exists(spelled) || System.IO.Directory.Exists(spelled);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+        }
+
+        return OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
+    }
+
+    private static string FlipCase(string name)
+    {
+        var chars = name.ToCharArray();
+        for (var i = 0; i < chars.Length; i++)
+            chars[i] = char.IsUpper(chars[i]) ? char.ToLowerInvariant(chars[i]) : char.ToUpperInvariant(chars[i]);
+        return new string(chars);
+    }
 
     /// <summary>
     ///     The git common directory: what <c>git rev-parse --git-common-dir</c> answers, read from the <c>.git</c> file
@@ -119,7 +169,7 @@ internal sealed class RepoRoot
     ///     spelling of the root is not contained.
     /// </summary>
     public bool Contains(string absolute) =>
-        absolute.StartsWith(Path, RepoPath.Comparison)
+        absolute.StartsWith(Path, PathComparison)
         && (absolute.Length == Path.Length || absolute[Path.Length] == System.IO.Path.DirectorySeparatorChar || absolute[Path.Length] == System.IO.Path.AltDirectorySeparatorChar);
 
     /// <summary>
@@ -148,7 +198,7 @@ internal sealed class RepoRoot
         {
             var start = 0;
             int index;
-            while (start <= result.Length - spelling.Length && (index = result.IndexOf(spelling, start, RepoPath.Comparison)) >= 0)
+            while (start <= result.Length - spelling.Length && (index = result.IndexOf(spelling, start, PathComparison)) >= 0)
             {
                 result = result[..index] + replacement + result[(index + spelling.Length)..];
                 start = index + replacement.Length;
@@ -251,9 +301,20 @@ internal sealed class RepoRoot
         if (handle.IsInvalid)
             return null;
         var buffer = new char[1024];
-        var length = Native.GetFinalPathNameByHandleW(handle, buffer, (uint)buffer.Length, 0);
-        if (length == 0 || length >= buffer.Length)
-            return null;
+        uint length;
+        while (true)
+        {
+            length = Native.GetFinalPathNameByHandleW(handle, buffer, (uint)buffer.Length, 0);
+            if (length == 0)
+                return null;
+            if (length < (uint)buffer.Length)
+                break;
+            // The buffer was too small and length is the size the path needs, null included: grow to it and ask again.
+            if (length > 32768)
+                return null;
+            buffer = new char[length];
+        }
+
         var result = new string(buffer, 0, (int)length);
         if (result.StartsWith(@"\\?\UNC\", StringComparison.Ordinal))
             return @"\\" + result[8..];

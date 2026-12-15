@@ -35,6 +35,18 @@ internal static class EngineServer
     /// </summary>
     private static readonly TimeSpan DrainGrace = TimeSpan.FromSeconds(10);
 
+    /// <summary>
+    ///     The one budget the shutdown waits run under together, inside <see cref="DrainGrace"/>: the idle watch and
+    ///     the router's background waits finish concurrently within it, or the engine exits anyway.
+    /// </summary>
+    private static readonly TimeSpan ShutdownBudget = TimeSpan.FromSeconds(8);
+
+    /// <summary>
+    ///     How long a served request waits on Unix for the client to read its answer before the disconnect watch is
+    ///     cancelled, where the pipe is a socket a cancel would reset; Windows pipes need no tail.
+    /// </summary>
+    private static readonly TimeSpan UnixLingerTail = TimeSpan.FromSeconds(5);
+
     private static readonly string RequestIdProperty = JsonNamingPolicy.CamelCase.ConvertName(nameof(EngineRequest.RequestId));
 
     public static async Task<int> RunAsync(string rootPath)
@@ -57,7 +69,7 @@ internal static class EngineServer
             // An engine that exited without releasing the mutex hands it to this process.
         }
 
-        var log = new EngineLog(root.StateDirectory);
+        using var log = new EngineLog(root.StateDirectory);
         log.Write($"engine {EngineVersion.Build} started for {root.Path} (pid {Environment.ProcessId})");
         if (!OperatingSystem.IsWindows())
             RemovePipeSocketWithoutListener(root, log);
@@ -76,6 +88,7 @@ internal static class EngineServer
 
         var state = new IdleClock(TimeProvider.System);
         var watchdog = WatchIdleAsync(root, router, state, shutdown, log);
+        var acceptFailures = 0;
         try
         {
             while (!shutdown.IsCancellationRequested && !acceptStop.IsCancellationRequested)
@@ -90,6 +103,7 @@ internal static class EngineServer
                 {
                     using var waiting = CancellationTokenSource.CreateLinkedTokenSource(shutdown.Token, acceptStop.Token);
                     await pipe.WaitForConnectionAsync(waiting.Token).ConfigureAwait(false);
+                    acceptFailures = 0;
                 }
                 catch (OperationCanceledException)
                 {
@@ -100,6 +114,16 @@ internal static class EngineServer
                 {
                     log.Write($"accept failed: {e.Message}");
                     await pipe.DisposeAsync().ConfigureAwait(false);
+                    // Exponential backoff: a broken pipe must not spin the accept loop at full speed.
+                    try
+                    {
+                        await Task.Delay(NextAcceptBackoff(++acceptFailures), shutdown.Token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        break;
+                    }
+
                     continue;
                 }
 
@@ -109,6 +133,19 @@ internal static class EngineServer
                     running.RemoveAll(task => task.IsCompleted);
                     running.Add(serving);
                 }
+
+                // Prune as each request ends, not only as the next arrives, so the drain never waits on finished work.
+                _ = serving.ContinueWith(
+                    static (_, state) =>
+                    {
+                        var (tasks, gate) = ((List<Task>, Lock))state!;
+                        lock (gate)
+                            tasks.RemoveAll(task => task.IsCompleted);
+                    },
+                    (running, runningLock),
+                    CancellationToken.None,
+                    TaskContinuationOptions.ExecuteSynchronously,
+                    TaskScheduler.Default);
             }
 
             if (acceptStop.IsCancellationRequested && !shutdown.IsCancellationRequested)
@@ -117,9 +154,11 @@ internal static class EngineServer
         finally
         {
             await shutdown.CancelAsync().ConfigureAwait(false);
-            await watchdog.ConfigureAwait(false);
             // The router is disposed when this method returns; a background load must stop before its workspace goes.
-            await router.WaitForPreloadAsync().ConfigureAwait(false);
+            // The idle watch and that wait run concurrently under one budget inside the drain grace.
+            var preload = router.WaitForPreloadAsync();
+            if (!await AwaitAllWithinAsync([watchdog, preload], ShutdownBudget).ConfigureAwait(false))
+                log.Write($"shutdown timed out after {(long)ShutdownBudget.TotalSeconds} s; exiting anyway");
             log.Write("engine stopped");
         }
 
@@ -202,21 +241,34 @@ internal static class EngineServer
                     if (line is null)
                         return;
                     state.Touch();
-                    // The build id is read before the request's case, which a client of another build may name differently or
-                    // not at all, so every such client gets Restart.
-                    var buildId = ProtocolJson.ReadBuildId(line);
-                    if (buildId != EngineVersion.Build)
+                    // Before scheduling, one boundary: a line that is not a readable request answers Unanswered
+                    // instead of dropping the connection without a word.
+                    EngineRequest request;
+                    try
                     {
-                        // A request of 5.0.0 names its build id otherwise, so none is read from it.
-                        log.Write($"client build {buildId ?? "(none)"} differs; draining for {ClientProcessPath(line)} so the client can start a matching engine");
-                        await WriteAsync(pipe, new EngineResponse.Restart(), CancellationToken.None).ConfigureAwait(false);
-                        await acceptStop.CancelAsync().ConfigureAwait(false);
+                        // The build id is read before the request's case, which a client of another build may name differently or
+                        // not at all, so every such client gets Restart.
+                        var buildId = ProtocolJson.ReadBuildId(line);
+                        if (buildId != EngineVersion.Build)
+                        {
+                            // A request of 5.0.0 names its build id otherwise, so none is read from it.
+                            log.Write($"client build {buildId ?? "(none)"} differs; draining for {ClientProcessPath(line)} so the client can start a matching engine");
+                            await WriteAsync(pipe, new EngineResponse.Restart(), CancellationToken.None).ConfigureAwait(false);
+                            await acceptStop.CancelAsync().ConfigureAwait(false);
+                            return;
+                        }
+
+                        var parsed = ProtocolJson.ReadRequest(line);
+                        if (parsed is null)
+                            return;
+                        request = parsed;
+                    }
+                    catch (JsonException e)
+                    {
+                        log.Write($"request line could not be read: {e.Message}");
+                        await WriteAsync(pipe, new EngineResponse.Unanswered(ErrorCode.Internal, $"the request could not be read (details in {log.FilePath})"), CancellationToken.None).ConfigureAwait(false);
                         return;
                     }
-
-                    var request = ProtocolJson.ReadRequest(line);
-                    if (request is null)
-                        return;
                     if (request is EngineRequest.WatchStream watch)
                     {
                         await StreamWatchAsync(pipe, hub, watch, state, shutdown, log).ConfigureAwait(false);
@@ -240,16 +292,22 @@ internal static class EngineServer
                         {
                             response = new EngineResponse.Unanswered(ErrorCode.Timeout, "the request is cancelled");
                         }
+                        catch (Exception e) when (e is not OperationCanceledException)
+                        {
+                            // The boundary before the scheduler: a failure the router did not answer still answers.
+                            log.Write($"request failed: {e}");
+                            response = new EngineResponse.Unanswered(ErrorCode.Internal, $"internal error: {e.Message} (details in {log.FilePath})");
+                        }
 
                         if (!requestCancellation.IsCancellationRequested)
                             await WriteAsync(pipe, response, requestCancellation.Token).ConfigureAwait(false);
 
                         // Let the client read the answer and close its end first: on Unix, where the pipe is a socket,
                         // cancelling the pending read can reset the connection before the client has read the answer.
-                        await Task.WhenAny(disconnect, Task.Delay(TimeSpan.FromSeconds(5), CancellationToken.None)).ConfigureAwait(false);
+                        await AwaitResponseTailAsync(disconnect).ConfigureAwait(false);
                         if (request is EngineRequest.ShutDown)
                         {
-                            if (router.TryReleaseWorktree(request.WorktreeRoot))
+                            if (await router.TryReleaseWorktreeAsync(request.WorktreeRoot).ConfigureAwait(false))
                             {
                                 await requestCancellation.CancelAsync().ConfigureAwait(false);
                                 await disconnect.ConfigureAwait(false);
@@ -317,38 +375,33 @@ internal static class EngineServer
     /// </summary>
     private static async Task StreamWatchAsync(NamedPipeServerStream pipe, WatchHub hub, EngineRequest.WatchStream watch, IdleClock state, CancellationTokenSource shutdown, EngineLog log)
     {
-        state.Begin();
+        // A watch stream is not a request the idle clock waits for: it touches the clock once at its start, so a
+        // long-lived subscription neither holds the engine open nor counts as activity while it streams.
+        WatchStreamBegan(state);
+        using var subscription = CancellationTokenSource.CreateLinkedTokenSource(shutdown.Token);
+        // The client sends nothing after its request, so a read that ends means it disconnected: end the stream.
+        var disconnect = WatchDisconnectAsync(pipe, subscription);
         try
         {
-            using var subscription = CancellationTokenSource.CreateLinkedTokenSource(shutdown.Token);
-            // The client sends nothing after its request, so a read that ends means it disconnected: end the stream.
-            var disconnect = WatchDisconnectAsync(pipe, subscription);
-            try
+            await foreach (var watchEvent in hub.SubscribeAsync(watch.Scope, subscription.Token).ConfigureAwait(false))
             {
-                await foreach (var watchEvent in hub.SubscribeAsync(watch.Scope, subscription.Token).ConfigureAwait(false))
-                {
-                    if (subscription.IsCancellationRequested)
-                        break;
-                    await WriteAsync(pipe, new EngineResponse.WatchEventPushed(watchEvent), subscription.Token).ConfigureAwait(false);
-                }
+                if (subscription.IsCancellationRequested)
+                    break;
+                await WriteAsync(pipe, new EngineResponse.WatchEventPushed(watchEvent), subscription.Token).ConfigureAwait(false);
             }
-            catch (Exception e) when (e is IOException or OperationCanceledException or ObjectDisposedException)
-            {
-                // The client went away; nothing more to stream.
-            }
-            catch (Exception e)
-            {
-                log.Write($"request failed: {e}");
-            }
-            finally
-            {
-                await subscription.CancelAsync().ConfigureAwait(false);
-                await disconnect.ConfigureAwait(false);
-            }
+        }
+        catch (Exception e) when (e is IOException or OperationCanceledException or ObjectDisposedException)
+        {
+            // The client went away; nothing more to stream.
+        }
+        catch (Exception e)
+        {
+            log.Write($"request failed: {e}");
         }
         finally
         {
-            state.End();
+            await subscription.CancelAsync().ConfigureAwait(false);
+            await disconnect.ConfigureAwait(false);
         }
     }
 
@@ -367,6 +420,44 @@ internal static class EngineServer
         if (await Task.WhenAny(all, Task.Delay(DrainGrace, CancellationToken.None)).ConfigureAwait(false) != all)
             log.Write($"drain timed out with {snapshot.Count(task => !task.IsCompleted)} requests still going; exiting");
     }
+
+    /// <summary>The backoff after <paramref name="consecutiveFailures"/> failed accepts in a row: 50 ms doubling to an 800 ms cap.</summary>
+    /// <param name="consecutiveFailures">How many accepts have failed in a row, at least 1.</param>
+    internal static TimeSpan NextAcceptBackoff(int consecutiveFailures)
+    {
+        var exponent = Math.Min(Math.Max(0, consecutiveFailures - 1), 4);
+        return TimeSpan.FromMilliseconds(50 << exponent);
+    }
+
+    /// <summary>Waits for every wait in <paramref name="waits"/> at most <paramref name="budget"/>, concurrently; true when all finished within it.</summary>
+    /// <param name="waits">The waits to run together.</param>
+    /// <param name="budget">How long to wait for all of them.</param>
+    internal static async Task<bool> AwaitAllWithinAsync(IReadOnlyList<Task> waits, TimeSpan budget)
+    {
+        if (waits.Count == 0)
+            return true;
+        var all = Task.WhenAll(waits);
+        return await Task.WhenAny(all, Task.Delay(budget, CancellationToken.None)).ConfigureAwait(false) == all;
+    }
+
+    /// <summary>How long a served request waits for the client to read its answer: <see cref="UnixLingerTail"/> on Unix, nothing on Windows.</summary>
+    internal static TimeSpan ResponseLingerTail => OperatingSystem.IsWindows() ? TimeSpan.Zero : UnixLingerTail;
+
+    /// <summary>Waits for <paramref name="disconnect"/> or the response linger tail, whichever ends first.</summary>
+    /// <param name="disconnect">The disconnect watch of the served request.</param>
+    internal static Task AwaitResponseTailAsync(Task disconnect) => AwaitResponseTailAsync(disconnect, ResponseLingerTail);
+
+    /// <summary>Waits for <paramref name="disconnect"/> or <paramref name="tail"/>, whichever ends first.</summary>
+    /// <param name="disconnect">The disconnect watch of the served request.</param>
+    /// <param name="tail">How long to linger at most.</param>
+    internal static async Task AwaitResponseTailAsync(Task disconnect, TimeSpan tail)
+    {
+        await Task.WhenAny(disconnect, Task.Delay(tail, CancellationToken.None)).ConfigureAwait(false);
+    }
+
+    /// <summary>Marks a watch stream's start on the idle clock without counting it as a running request, so streaming never holds the engine open.</summary>
+    /// <param name="state">The engine's idle clock.</param>
+    internal static void WatchStreamBegan(IdleClock state) => state.Touch();
 
     /// <summary>
     ///     The process path of the client that sent <paramref name="line"/>, or "(unknown)". The request id starts with

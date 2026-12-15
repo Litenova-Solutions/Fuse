@@ -164,7 +164,11 @@ internal sealed class FixtureRepo : IDisposable
             psi.ArgumentList.Add(argument);
         psi.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
         psi.Environment["DOTNET_NOLOGO"] = "1";
-        psi.Environment["MSBUILDDISABLENODEREUSE"] = "1";
+        if (file == "dotnet")
+        {
+            psi.Environment["DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER"] = "1";
+            psi.Environment["MSBUILDDISABLENODEREUSE"] = "1";
+        }
         // An in-process engine test registers one SDK's MSBuild in this process; the child resolves its own from the
         // fixture's global.json instead.
         foreach (var variable in Fuse.Dotnet.Processes.ProcessRunner.MsBuildLocatorVariables)

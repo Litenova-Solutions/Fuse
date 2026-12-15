@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Fuse.Check.Analyzers;
 using Fuse.Check.Model;
 using Fuse.Check.Pipeline;
@@ -25,23 +26,46 @@ internal sealed class DiagnosticCollector
     /// <summary>How many declaration fingerprints have been computed, as against read back from the state cache above.</summary>
     internal int DeclarationFingerprintComputations => _cache.DeclarationFingerprintComputations;
 
-    /// <summary>The context of a caller that uses the calls without one, set by <see cref="Begin"/>.</summary>
+    /// <summary>The context of a caller that uses the calls without one, set by <see cref="Begin"/> and <see cref="BeginContext"/>.</summary>
     private readonly AsyncLocal<CheckContext?> _legacy = new();
 
     private readonly CheckContext _default = new(AnalyzerRun.Full, reuse: false);
+
+    /// <summary>
+    ///     The baseline generations each begun check has pinned, by the check that owns the pins. A check's pins
+    ///     are released when it ends (<see cref="ReleaseBaseline()"/>), however many checks read the same baseline
+    ///     at the same time.
+    /// </summary>
+    private readonly ConditionalWeakTable<CheckContext, HashSet<int>> _checkPins = new();
+    private readonly Lock _pinLock = new();
 
     /// <param name="root">The repository, for relative paths.</param>
     /// <param name="configurationGeneration">Changes whenever project configuration may have changed.</param>
     /// <param name="log">Where the analyzers' plans are written.</param>
     public DiagnosticCollector(RepoRoot root, Func<int> configurationGeneration, Action<string> log)
+        : this(root, configurationGeneration, log, new AnalyzerSelector(configurationGeneration, log))
+    {
+    }
+
+    /// <param name="root">The repository, for relative paths.</param>
+    /// <param name="configurationGeneration">Changes whenever project configuration may have changed.</param>
+    /// <param name="log">Where the analyzers' plans are written.</param>
+    /// <param name="analyzers">The selector shared with the span check, so a project's analyzer plan is probed once.</param>
+    public DiagnosticCollector(RepoRoot root, Func<int> configurationGeneration, Action<string> log, AnalyzerSelector analyzers)
     {
         _root = root;
-        _analyzers = new AnalyzerSelector(configurationGeneration, log);
+        _analyzers = analyzers;
         _store = new BaselineStore(root, log);
         var analyses = new CompilationAnalyses();
         _cache = new DiagnosticCache(configurationGeneration, analyses);
         _execution = new AnalyzerExecution(_analyzers, analyses, root);
     }
+
+    /// <summary>The selector this collector plans its analyzers with; a caller that shares it plans once for every path.</summary>
+    internal AnalyzerSelector Analyzers => _analyzers;
+
+    /// <summary>How many checks pin <paramref name="generation"/>'s baseline now; tests read it to see a release is refcounted.</summary>
+    internal int BaselinePins(int generation) => _cache.BaselinePinCount(generation);
 
     private CheckContext Legacy => _legacy.Value ?? _default;
 
@@ -68,7 +92,12 @@ internal sealed class DiagnosticCollector
     ///     same time see the new configuration, and the analyzer runs over their old compilations stop when no
     ///     pinned check waits on them.
     /// </summary>
-    public void BeginContext(CheckContext context) => _cache.BeginConfiguration(context);
+    public void BeginContext(CheckContext context)
+    {
+        // The begun context owns this flow's baseline pins and answers the calls made without one.
+        _legacy.Value = context;
+        _cache.BeginConfiguration(context);
+    }
 
     /// <summary>
     ///     What the check's analyzers did not do: how many files or projects their analyzers did not finish before the
@@ -147,6 +176,7 @@ internal sealed class DiagnosticCollector
     /// <param name="baselineKey">The store key of this baseline, or null when nothing is kept for it.</param>
     public async Task<(IReadOnlyList<CompilerError> Errors, bool AnalyzersFinished)> ForBaselineFileAsync(Solution baseline, int generation, RepoPath path, CheckContext context, CancellationToken cancellationToken, string? baselineKey = null)
     {
+        PinBaselineFor(context, generation);
         _cache.ForgetOlderBaseline(generation);
         var compilationWide = context.Run.CompilationWide;
         if (_cache.TryGetBaselineFile(generation, path, compilationWide, out var kept))
@@ -238,6 +268,7 @@ internal sealed class DiagnosticCollector
     /// <param name="baselineKey">The store key of this baseline, or null when nothing is kept for it.</param>
     public async Task<(IReadOnlyList<CompilerError> Errors, bool AnalyzersFinished)> ForBaselineProjectAsync(Project project, int generation, CheckContext context, CancellationToken cancellationToken, string? baselineKey = null)
     {
+        PinBaselineFor(context, generation);
         _cache.ForgetOlderBaseline(generation);
         if (_cache.TryGetBaselineProject(generation, project.Id, out var kept))
             return (kept, true);
@@ -391,11 +422,60 @@ internal sealed class DiagnosticCollector
     }
 
     /// <summary>
-    ///     Releases the kept baseline results and the baseline analyzer runs, when the check that built them ends.
-    ///     Runs a pinned check waits on stop when its last pin goes (<see cref="CompilationAnalyses"/>). The stored
-    ///     results stay, so a later check reads HEAD's errors from the store.
+    ///     Counts one begun check's pin on <paramref name="generation"/>'s baseline, once however many files of
+    ///     the check read it. The begun context of this flow owns the pin; a call with its own context in a flow
+    ///     that began none is owned by the default context, which the next release on such a flow drops.
     /// </summary>
-    public void ReleaseBaseline() => _cache.ReleaseBaseline();
+    private void PinBaselineFor(CheckContext context, int generation)
+    {
+        var owner = context;
+        lock (_pinLock)
+        {
+            var pinned = _checkPins.GetOrCreateValue(owner);
+            if (pinned.Add(generation))
+                _cache.PinBaseline(generation);
+        }
+    }
+
+    /// <summary>
+    ///     Releases the baseline generations the check begun on this flow pinned, when that check ends.
+    /// </summary>
+    public void ReleaseBaseline() => ReleaseBaseline(Legacy);
+
+    /// <summary>
+    ///     Releases the baseline generations <paramref name="context"/> pinned, when that check ends. A
+    ///     generation another check still pins keeps its results; releasing what no check pinned clears
+    ///     every kept baseline result, as a release without pins always did. Runs a pinned check waits on stop
+    ///     when its last pin goes (<see cref="CompilationAnalyses"/>). The stored results stay, so a later check
+    ///     reads HEAD's errors from the store.
+    /// </summary>
+    public void ReleaseBaseline(CheckContext context)
+    {
+        var owner = context;
+        List<int> pinned;
+        lock (_pinLock)
+        {
+            if (_checkPins.TryGetValue(owner, out var held) && held.Count > 0)
+            {
+                pinned = [.. held];
+                held.Clear();
+            }
+            else
+            {
+                pinned = [];
+            }
+        }
+
+        if (pinned.Count > 0)
+        {
+            foreach (var generation in pinned)
+                _cache.ReleaseBaselinePin(generation);
+            return;
+        }
+
+        if (!_cache.HasBaselinePins)
+            _cache.ReleaseBaseline();
+    }
 
     /// <summary>
     ///     Drops the working-tree results of <paramref name="projects"/> and stops their analyzer runs, so an edit to

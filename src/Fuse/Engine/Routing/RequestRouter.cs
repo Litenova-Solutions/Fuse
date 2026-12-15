@@ -57,8 +57,21 @@ internal sealed class RequestRouter : IDisposable
     private CancellationToken _shutdown;
 
     public RequestRouter(RepoRoot root, EngineLog log, WatchHub? watchHub = null)
-        : this(root, log, new Scheduler(Scheduler.DefaultReaderCount), new MemoryBudget(MemoryBudget.ResolveDefaultCeilingBytes()), watchHub)
+        : this(root, log, new Scheduler(Scheduler.DefaultReaderCount), new MemoryBudget(MemoryBudget.ResolveDefaultCeilingBytes(activeEngineCount: ActiveEngineCount())), watchHub)
     {
+    }
+
+    /// <summary>How many engines hold a fresh record on this machine, at least 1: the count a starting engine's ceiling is scaled across.</summary>
+    private static int ActiveEngineCount()
+    {
+        try
+        {
+            return Math.Max(1, MemoryBudget.ReadMachine(LocalState.Repositories).Count);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return 1;
+        }
     }
 
     internal RequestRouter(RepoRoot root, EngineLog log, Scheduler scheduler, MemoryBudget budget, WatchHub? watchHub = null, bool ownsScheduler = true, BlueprintResourceCache? sharedResources = null)
@@ -77,7 +90,7 @@ internal sealed class RequestRouter : IDisposable
         _budget = budget;
         _answers = new AnswerStore(root.StateDirectory, log.Write);
         var guards = new SurfaceGuardStore(root);
-        var judge = new CandidateJudge(_workspace, root);
+        var judge = new CandidateJudge(_workspace, root, _sessions);
         _checkRoute = new CheckRoute(_workspace, checker, _sessions, guards, watchHub, log, root, _answers, _requestLog);
         _testPlanRoute = new TestPlanRoute(_planner, _workspace, _sessions, log);
         _sessionRoute = new SessionRoute(_sessions, guards, watchHub, root, log);
@@ -138,9 +151,10 @@ internal sealed class RequestRouter : IDisposable
     /// <summary>
     ///     Answers one request. A ping or a shutdown is answered at once; a status answer bypasses the scheduler
     ///     and reads the newest generation; a session registration or guard, a memory yield and a watch subscription
-    ///     bypass it too, under their own locks. A check or a test plan waits for initialization
-    ///     (a check that does not wait for the load is refused while loading),
-    ///     then for a reader in its lane, then runs. A check whose content key matches one in flight shares it;
+    ///     bypass it too, under their own locks. A check is first tried against the kept answers on the generation
+    ///     already pinned; one it misses waits for initialization (a check that does not wait for the load is refused
+    ///     while loading), then for a reader in its lane, syncs and pins behind that lease, is tried against the kept
+    ///     answers again, and only then runs. A check whose content key matches one in flight shares it;
     ///     one whose key the result store already keeps is answered from it, stamped or not as it asked. Every
     ///     check answer is kept by its key and, for a session, as its session file, and every Unanswered and
     ///     Busy answer is logged with its kind, its code and its session. A request that will not start before its wait ends, and one past the memory ceiling, is answered Busy
@@ -155,21 +169,34 @@ internal sealed class RequestRouter : IDisposable
         if (await RouteToWorktreeAsync(request, cancellationToken).ConfigureAwait(false) is { } routed)
             return routed;
 
-        // The session a request names is recorded before its key is taken: the key hashes the session record, so
-        // a repeat of the check that first named the session takes the same key as the check that computed the
-        // answer and finds it kept, instead of hashing a record its own request had not written yet.
-        _checkRoute.NoteSession(request);
-        var (key, keyed) = await _checkRoute.PinKeyAsync(request, _initialization, cancellationToken).ConfigureAwait(false);
-
-        if (key is not null && _checkRoute.TryAnswerKept(request, key) is { } kept)
-            return kept;
+        // Everything before the scheduler is one exception boundary: a failure here answers Unanswered instead of
+        // dropping the connection, and the sync a check's key needs no longer runs here, before admission.
+        KeySlot slot;
+        try
+        {
+            // The session a request names is recorded before its key is taken: the key hashes the session record, so
+            // a repeat of the check that first named the session takes the same key as the check that computed the
+            // answer and finds it kept, instead of hashing a record its own request had not written yet.
+            _checkRoute.NoteSession(request);
+            var (key, keyed) = _checkRoute.CoalesceKey(request);
+            slot = new KeySlot(key, keyed);
+            if (key is not null && _checkRoute.TryAnswerKept(request, key) is { } kept)
+                return kept;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            _log.Write($"{RequestLog.KindOf(request)} failed before scheduling: {e}");
+            var refused = new EngineResponse.Unanswered(ErrorCode.Internal, $"internal error: {e.Message} (details in {_log.FilePath})");
+            _requestLog.WriteUnanswered(request, refused);
+            return refused;
+        }
 
         EngineResponse response;
         try
         {
-            response = key is null
-                ? await ScheduledAsync(request, cancellationToken).ConfigureAwait(false)
-                : await _scheduler.RunCoalescedAsync(key, token => ScheduledAsync(request, token), cancellationToken).ConfigureAwait(false);
+            response = slot.Key is null
+                ? await ScheduledAsync(request, cancellationToken, slot: slot).ConfigureAwait(false)
+                : await _scheduler.RunCoalescedAsync(slot.Key, token => ScheduledAsync(request, token, slot: slot), cancellationToken).ConfigureAwait(false);
         }
         catch (SchedulerBusyException busy)
         {
@@ -185,11 +212,12 @@ internal sealed class RequestRouter : IDisposable
 
         if (response is EngineResponse.Unanswered or EngineResponse.Busy)
             _requestLog.WriteUnanswered(request, response);
-        if (key is not null && keyed is not null)
+        if (slot.Key is not null && slot.KeyedGeneration is not null)
         {
             // Stored before the answer is shaped for the request, so the store and the published event see
-            // the answer's own tree even when the request asked for no stamp.
-            _checkRoute.StoreAnswer(key, request, response, keyed);
+            // the answer's own tree even when the request asked for no stamp. The key is the one the sync behind
+            // the lease took, which the scheduled run wrote into the slot.
+            _checkRoute.StoreAnswer(slot.Key, request, response, slot.KeyedGeneration);
             if (response is EngineResponse.CheckAnswered { Report.ErrorCount: 0 } && RequestLog.SessionOf(request) is { } sessionName)
             {
                 var sessionFiles = _checkRoute.LiveSessionFiles().FirstOrDefault(s => string.Equals(s.Session, sessionName, StringComparison.Ordinal));
@@ -203,7 +231,7 @@ internal sealed class RequestRouter : IDisposable
         return response;
     }
 
-    private async Task<EngineResponse> ScheduledAsync(EngineRequest request, CancellationToken cancellationToken, SchedulerLane? laneOverride = null)
+    private async Task<EngineResponse> ScheduledAsync(EngineRequest request, CancellationToken cancellationToken, SchedulerLane? laneOverride = null, KeySlot? slot = null)
     {
         if (request is EngineRequest.Ping or EngineRequest.ShutDown)
             return new EngineResponse.Acknowledged();
@@ -263,6 +291,18 @@ internal sealed class RequestRouter : IDisposable
         var configurationBefore = _workspace.ConfigurationGeneration;
         var started = Environment.TickCount64;
         var held = true;
+
+        if (slot is not null && request is EngineRequest.CheckChanges or EngineRequest.CheckFiles or EngineRequest.CheckPaths)
+        {
+            // Behind the lease: the sync the key needs runs only once a reader holds this request, through the
+            // scheduler, and the kept answers are tried again on the generation it publishes before the check runs.
+            // A background re-check carries no slot and syncs in the checker instead, as it did before.
+            var (syncKey, syncKeyed) = await _checkRoute.PinKeyAsync(request, _initialization, cancellationToken).ConfigureAwait(false);
+            slot.Key = syncKey;
+            slot.KeyedGeneration = syncKeyed;
+            if (syncKey is not null && _checkRoute.TryAnswerKept(request, syncKey, writeLog: false) is { } keptNow)
+                return keptNow;
+        }
 
         // The wait and the analyzer budget start at dequeue: queue time is the gate phase and counts against neither.
         using var analyzerDeadline = new CancellationTokenSource();
@@ -401,32 +441,59 @@ internal sealed class RequestRouter : IDisposable
         return await WorktreeRouter(other).HandleAsync(request, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>The router that serves <paramref name="root"/>, started on its first request and shared by every request for it.</summary>
+    /// <summary>
+    ///     The router that serves <paramref name="root"/>, started on its first request and shared by every request
+    ///     for it. The child is constructed outside <see cref="_worktreeLock"/>, so building its workspace never
+    ///     blocks another worktree's routing; a construction that loses the race to insert its router is disposed.
+    /// </summary>
     private RequestRouter WorktreeRouter(RepoRoot root)
     {
         lock (_worktreeLock)
         {
-            if (!_worktreeRouters.TryGetValue(root.StateDirectory, out var child))
-            {
-                child = new RequestRouter(root, _log, _scheduler, _budget, _watchHub, ownsScheduler: false, sharedResources: _workspace.ResourceCache);
-                _worktreeRouters[root.StateDirectory] = child;
-                // Started without waiting: the delegated request waits for it the way a primary request waits for this router.
-                _ = child.InitializeAsync(_shutdown);
-            }
-
-            return child;
+            if (_worktreeRouters.TryGetValue(root.StateDirectory, out var existing))
+                return existing;
         }
+
+        var created = new RequestRouter(root, _log, _scheduler, _budget, _watchHub, ownsScheduler: false, sharedResources: _workspace.ResourceCache);
+        RequestRouter winner;
+        var duplicate = false;
+        lock (_worktreeLock)
+        {
+            if (_worktreeRouters.TryGetValue(root.StateDirectory, out var raced))
+            {
+                winner = raced;
+                duplicate = true;
+            }
+            else
+            {
+                _worktreeRouters[root.StateDirectory] = created;
+                winner = created;
+            }
+        }
+
+        if (duplicate)
+        {
+            created.Dispose();
+        }
+        else
+        {
+            // Started without waiting: the delegated request waits for it the way a primary request waits for this router.
+            _ = winner.InitializeAsync(_shutdown);
+        }
+
+        return winner;
     }
 
     /// <summary>
-    ///     Releases the secondary worktree <paramref name="named"/> names, when it names one: removes and disposes its
-    ///     child router, which closes its file watcher and its git reader, and unregisters its overlay. A later request
-    ///     for it starts a fresh child router again, as on first use. Returns true when a secondary worktree was
-    ///     released and the engine keeps serving; false when the shutdown stops the engine: nothing named, the primary
-    ///     named, or a path outside this repository.
+    ///     Releases the secondary worktree <paramref name="named"/> names, when it names one: its child router's
+    ///     background load and re-checks drain first, then the router is disposed, which closes its file watcher
+    ///     and its git reader, and its overlay is unregistered. A later request for it starts a fresh child router
+    ///     again, as on first use. Returns true when a secondary worktree was released and the engine keeps
+    ///     serving; false when the shutdown stops the engine: nothing named, the primary named, or a path outside
+    ///     this repository.
     /// </summary>
     /// <param name="named">The worktree root the shutdown names, or null when the client named none.</param>
-    public bool TryReleaseWorktree(string? named)
+    public async Task<bool> TryReleaseWorktreeAsync(string? named)
     {
         if (string.IsNullOrWhiteSpace(named) || string.Equals(named, _root.Path, StringComparison.Ordinal))
             return false;
@@ -438,12 +505,30 @@ internal sealed class RequestRouter : IDisposable
         RequestRouter? child;
         lock (_worktreeLock)
             _worktreeRouters.Remove(other.StateDirectory, out child);
+        if (child is not null)
+        {
+            // Drain before dispose, bounded: no background work of the child's runs into its disposed workspace.
+            try
+            {
+                await child.WaitForPreloadAsync().WaitAsync(TimeSpan.FromSeconds(8)).ConfigureAwait(false);
+            }
+            catch (Exception e) when (e is OperationCanceledException or TimeoutException)
+            {
+                _log.Write($"releasing worktree {other.Path} while a background load is still going");
+            }
+        }
+
         // The hypervisor workspace may hold an overlay with no child router above it, so it is unregistered too.
         _workspace.UnregisterWorktree(other);
         child?.Dispose();
         _log.Write(child is null ? $"released worktree {other.Path} (no router served it)" : $"released worktree {other.Path}");
         return true;
     }
+
+    /// <summary>Releases the secondary worktree <paramref name="named"/> names, draining it first; the synchronous form of <see cref="TryReleaseWorktreeAsync"/>.</summary>
+    /// <param name="named">The worktree root the shutdown names, or null when the client named none.</param>
+    public bool TryReleaseWorktree(string? named) =>
+        TryReleaseWorktreeAsync(named).GetAwaiter().GetResult();
 
     /// <summary>
     ///     Re-checks one live session's files in the background lane, sharing a foreground check of the same
@@ -551,20 +636,35 @@ internal sealed class RequestRouter : IDisposable
         await Task.WhenAll(_preloader.WaitAsync(), _warmer.WaitAsync(), _background.WaitAsync(), _speculativeWarmer.WaitAsync()).ConfigureAwait(false);
     }
 
+    /// <summary>The content key a request coalesces and is stored by, replaced by the key the sync behind its lease takes.</summary>
+    private sealed class KeySlot(string? key, Generation? keyedGeneration)
+    {
+        /// <summary>The content key, or null when the request coalesces nothing.</summary>
+        public string? Key { get; set; } = key;
+
+        /// <summary>The generation the key was taken from, or null with no key.</summary>
+        public Generation? KeyedGeneration { get; set; } = keyedGeneration;
+    }
+
     public void Dispose()
     {
         _coalescedBuild.Dispose();
         _speculativeWarmer.Dispose();
         _background.Dispose();
+        _inspectionRoute.Dispose();
         if (_ownsScheduler)
             _scheduler.Dispose();
         _workspace.Dispose();
         _requestLock.Dispose();
+        // Snapshot under the lock, dispose outside it: a child's disposal must not hold this router's routing lock.
+        List<RequestRouter> children;
         lock (_worktreeLock)
         {
-            foreach (var child in _worktreeRouters.Values)
-                child.Dispose();
+            children = [.. _worktreeRouters.Values];
             _worktreeRouters.Clear();
         }
+
+        foreach (var child in children)
+            child.Dispose();
     }
 }

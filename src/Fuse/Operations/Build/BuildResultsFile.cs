@@ -131,6 +131,7 @@ internal static class BuildResultsFile
         string? treeStamp,
         int? fileTotal)
     {
+        string? temp = null;
         try
         {
             var stored = new JsonArray();
@@ -174,7 +175,7 @@ internal static class BuildResultsFile
 
             Directory.CreateDirectory(root.StateDirectory);
             var path = Path.Combine(root.StateDirectory, ReuseFileName);
-            var temp = path + ".fuse-tmp";
+            temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             File.WriteAllText(temp, record.ToJsonString());
             File.Move(temp, path, overwrite: true);
         }
@@ -182,7 +183,8 @@ internal static class BuildResultsFile
         {
             try
             {
-                File.Delete(Path.Combine(root.StateDirectory, ReuseFileName + ".fuse-tmp"));
+                if (temp is not null)
+                    File.Delete(temp);
             }
             catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
             {

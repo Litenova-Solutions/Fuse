@@ -7,6 +7,7 @@ using System.Text.Json.Serialization;
 using Fuse.Graph;
 using Fuse.Paths;
 using Fuse.Workspace.Blueprints.Projects;
+using Fuse.Workspace.Views;
 namespace Fuse.Workspace.Blueprints;
 
 /// <summary>
@@ -85,13 +86,19 @@ internal sealed partial class CompilationBlueprint
     public List<BlueprintProject> Projects { get; }
 
     /// <summary>
-    ///     Every source file MSBuild evaluated for each project file at extraction time, by stored project path. A
-    ///     working-tree source the graph names that is not in here was added after the extraction, so the load adds
-    ///     it; one that is in here but missing from a variant's compile list was excluded for that variant on
-    ///     purpose, so the load leaves it out. Blueprints written before this map existed carry an empty one, and
-    ///     the load falls back to the union of the variants' compile lists.
+    ///     Every source file MSBuild evaluated for each blueprint variant at extraction time, keyed by
+    ///     <see cref="VariantKey(string, string)"/>. A working-tree source the graph names that is not in here was
+    ///     added after the extraction, so the load adds it; one that is in here but missing from a variant's
+    ///     compile list was excluded for that variant on purpose, so the load leaves it out. Blueprints written
+    ///     before this map existed carry an empty one, and the load falls back to the union of the variants'
+    ///     compile lists; blueprints that keyed it by project path alone still read, with the path key serving
+    ///     every variant of that project.
     /// </summary>
     public Dictionary<string, List<string>> KnownSources { get; }
+
+    /// <summary>Key naming one blueprint variant: its stored project path and target framework, empty when the variant names none.</summary>
+    internal static string VariantKey(string projectPath, string? targetFramework) =>
+        projectPath + "|" + (targetFramework ?? "");
 
     /// <summary>Current Fuse/Roslyn build stamp used to invalidate stale blueprints across upgrades.</summary>
     public static string CurrentBuild =>
@@ -143,6 +150,17 @@ internal sealed partial class CompilationBlueprint
                 var absolute = root.PathOf(relative).Absolute;
                 if (File.Exists(absolute))
                     inputs[relative] = BlueprintFiles.HashFile(absolute);
+            }
+
+            // Option files set analyzer behavior without naming a project input, so a newly created
+            // .editorconfig or .globalconfig must change the key to activate instead of waiting for a
+            // project file edit.
+            foreach (var config in SummaryCache.ConfigFiles(root, graph))
+            {
+                if (inputs.ContainsKey(config.Relative))
+                    continue;
+                if (File.Exists(config.Absolute))
+                    inputs[config.Relative] = BlueprintFiles.HashFile(config.Absolute);
             }
 
             var lines = new List<string>(inputs.Count + 2)
@@ -224,11 +242,23 @@ internal sealed partial class CompilationBlueprint
     ///     True when every project in <paramref name="closure"/> is present in this blueprint and its restore state is
     ///     valid for <paramref name="root"/> (either local <c>project.assets.json</c> hashes match, or
     ///     <paramref name="root"/> is an unrestored secondary worktree whose restored <see cref="SourceRoot"/> still
-    ///     holds matching assets).
+    ///     holds matching assets). When <paramref name="expectedVariants"/> is given, every named
+    ///     (project path, target framework) variant must be present, so a blueprint holding one target
+    ///     framework of a multi-targeted project does not cover the others; without it, presence is judged per
+    ///     project path alone.
     /// </summary>
-    public bool Covers(RepoRoot root, IEnumerable<ProjectNode> closure, bool allowZeroRestore)
+    public bool Covers(RepoRoot root, IEnumerable<ProjectNode> closure, bool allowZeroRestore, IEnumerable<(string ProjectPath, string? TargetFramework)>? expectedVariants = null)
     {
         var byPath = new HashSet<string>(Projects.Select(p => p.Identity.ProjectPath), StringComparer.Ordinal);
+        if (expectedVariants is not null)
+        {
+            var present = new HashSet<string>(Projects.Select(p => VariantKey(p.Identity.ProjectPath, p.Identity.TargetFramework)), StringComparer.Ordinal);
+            foreach (var (projectPath, targetFramework) in expectedVariants)
+            {
+                if (!present.Contains(VariantKey(projectPath, targetFramework)))
+                    return false;
+            }
+        }
         var isSecondary = !root.PathOf(SourceRoot).Equals(root.PathOf(root.Path));
         foreach (var node in closure)
         {
@@ -265,24 +295,32 @@ internal sealed partial class CompilationBlueprint
         foreach (var (path, hash) in updatedAssets)
             mergedAssets[path] = hash;
 
+        // Replacement is per variant: an extraction that captured one target framework of a multi-targeted
+        // project must not drop the variants it did not capture.
+        var replacedVariants = new HashSet<string>(updatedProjects.Select(p => VariantKey(p.Identity.ProjectPath, p.Identity.TargetFramework)), StringComparer.Ordinal);
         var replacedPaths = new HashSet<string>(updatedProjects.Select(p => p.Identity.ProjectPath), StringComparer.Ordinal);
-        var mergedProjects = Projects.Where(p => !replacedPaths.Contains(p.Identity.ProjectPath)).ToList();
+        var mergedProjects = Projects.Where(p => !replacedVariants.Contains(VariantKey(p.Identity.ProjectPath, p.Identity.TargetFramework))).ToList();
         mergedProjects.AddRange(updatedProjects);
         mergedProjects.Sort((a, b) =>
         {
             var byPath = string.Compare(a.Identity.ProjectPath, b.Identity.ProjectPath, StringComparison.Ordinal);
-            return byPath != 0 ? byPath : string.Compare(a.Identity.Name, b.Identity.Name, StringComparison.Ordinal);
+            if (byPath != 0)
+                return byPath;
+            var byFramework = string.Compare(a.Identity.TargetFramework ?? "", b.Identity.TargetFramework ?? "", StringComparison.Ordinal);
+            return byFramework != 0 ? byFramework : string.Compare(a.Identity.Name, b.Identity.Name, StringComparison.Ordinal);
         });
 
         var mergedKnownSources = new Dictionary<string, List<string>>(KnownSources, StringComparer.Ordinal);
         if (updatedKnownSources is not null)
         {
+            foreach (var variant in replacedVariants)
+                mergedKnownSources.Remove(variant);
             foreach (var path in replacedPaths)
                 mergedKnownSources.Remove(path);
-            foreach (var (path, sources) in updatedKnownSources)
+            foreach (var (key, sources) in updatedKnownSources)
             {
-                if (replacedPaths.Contains(path))
-                    mergedKnownSources[path] = sources;
+                if (replacedVariants.Contains(key) || replacedPaths.Contains(key))
+                    mergedKnownSources[key] = sources;
             }
         }
 

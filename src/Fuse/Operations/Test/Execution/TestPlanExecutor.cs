@@ -134,35 +134,46 @@ internal sealed class TestPlanExecutor
             new ParallelOptions { MaxDegreeOfParallelism = TestAdmissionGate.MachineCap(Environment.ProcessorCount), CancellationToken = cancellationToken },
             async (group, ct) =>
             {
-                // One machine-wide test slot per parallel project run, so this process cannot admit more test
-                // hosts than the machine-wide cap allows however many workers run beside it.
-                var slot = await TestAdmissionGate.AcquireAsync(ct).ConfigureAwait(false);
-                if (slot is null)
+                // One machine-wide test slot per run, and so per target-framework process: the runs of a shadow
+                // group start their hosts in parallel below, so one slot per group would admit every framework's
+                // host under a single machine-wide place. A run the slice cache already passed starts no process
+                // and takes no slot.
+                async Task<(TestRun Run, TestRunOutcome? Ran, bool Refused)> RunOneAsync(TestRun run)
+                {
+                    if (ShadowTestRunner.CachedPassOutcome(run) is not null)
+                        return (run, await ShadowTestRunner.RunShadowOrCachedAsync(root, run, maxFailures, ct, noCache, inactivityTimeout).ConfigureAwait(false), false);
+                    var slot = await TestAdmissionGate.AcquireAsync(ct).ConfigureAwait(false);
+                    if (slot is null)
+                        return (run, null, true);
+                    using var heldSlot = slot;
+                    var ran = await ShadowTestRunner.RunShadowOrCachedAsync(root, run, maxFailures, ct, noCache, inactivityTimeout, heldSlot.LaunchOptions()).ConfigureAwait(false);
+                    return (run, ran, false);
+                }
+
+                var results = await Task.WhenAll(group.Select(RunOneAsync)).ConfigureAwait(false);
+                if (results.Any(r => r.Refused))
                 {
                     slotRefusals[group.Key] = TestSlotRefused();
                     return;
                 }
 
-                using var heldSlot = slot;
-                // One process per target framework, in parallel. Every run in a shadow group is a shadow run (VSTest or MTP).
-                var results = await Task.WhenAll(group.Select(async run => (Run: run, Ran: await ShadowTestRunner.RunShadowOrCachedAsync(root, run, maxFailures, ct, noCache, inactivityTimeout).ConfigureAwait(false)))).ConfigureAwait(false);
                 // A shadow run that hung is reported as timed out: its tests hang, so MSBuild would hang on them too.
                 // One that could not start (a test host or adapter problem) sends the whole project through MSBuild below.
-                var hung = results.FirstOrDefault(r => r.Ran.Process?.TimedOut is true);
+                var hung = results.FirstOrDefault(r => r.Ran?.Process?.TimedOut is true);
                 if (hung.Run is not null)
                 {
-                    var hungProcess = hung.Ran.Process;
+                    var hungProcess = hung.Ran!.Process;
                     ArgumentNullException.ThrowIfNull(hungProcess);
-                    timeouts[group.Key] = (hungProcess, hung.Ran.TimedOutFramework ?? scope?.Framework, hung.Run.Name);
+                    timeouts[group.Key] = (hungProcess, hung.Ran!.TimedOutFramework ?? scope?.Framework, hung.Run.Name);
                     return;
                 }
 
-                if (results.Any(r => r.Ran.Outcome is null))
+                if (results.Any(r => r.Ran?.Outcome is null))
                     return;
-                outcomes[group.Key] = results.Aggregate(TestRunSummary.Empty, (sum, r) => sum.Add(r.Ran.Outcome ?? TestRunSummary.Empty));
+                outcomes[group.Key] = results.Aggregate(TestRunSummary.Empty, (sum, r) => sum.Add(r.Ran!.Outcome ?? TestRunSummary.Empty));
             }).ConfigureAwait(false);
 
-        var remainingGroups = groups.Where(g => !outcomes.ContainsKey(g.Key) && !timeouts.ContainsKey(g.Key)).ToList();
+        var remainingGroups = groups.Where(g => !outcomes.ContainsKey(g.Key) && !timeouts.ContainsKey(g.Key) && !slotRefusals.ContainsKey(g.Key)).ToList();
         var parallelBuiltSwitches = buildSwitches;
         var runRemainingInParallel = false;
         if (remainingGroups.Count > 0)
@@ -209,6 +220,11 @@ internal sealed class TestPlanExecutor
             var parallelScope = scope is null
                 ? new TestScopeArguments([], parallelBuiltSwitches, false, null, null)
                 : scope with { BuildSwitches = parallelBuiltSwitches };
+            // The traversal build is done and every run below starts from its output without MSBuild, so the
+            // build lock is released before any test slot is waited for: a waiter for a test slot must never
+            // hold the lock other builds and test runs in this repository wait behind. A run that falls back
+            // to the sequential path below takes the lock again there.
+            releaseLock();
             await Parallel.ForEachAsync(
                 remainingGroups,
                 new ParallelOptions { MaxDegreeOfParallelism = TestAdmissionGate.MachineCap(Environment.ProcessorCount), CancellationToken = cancellationToken },
@@ -224,8 +240,8 @@ internal sealed class TestPlanExecutor
                     using var heldSlot = slot;
                     var run = group.First();
                     var res = run.UsesTestingPlatform
-                        ? await DotnetTestRunner.RunPlatformAsync(root, run, runner, parallelScope, ct, maxFailures, inactivityTimeout).ConfigureAwait(false)
-                        : await DotnetTestRunner.RunDotnetTestAsync(root, root.Path, [run.Project, "--no-restore", .. parallelBuiltSwitches], ct, run: run, maxFailures: maxFailures, inactivityTimeout: inactivityTimeout).ConfigureAwait(false);
+                        ? await DotnetTestRunner.RunPlatformAsync(root, run, runner, parallelScope, ct, maxFailures, inactivityTimeout, heldSlot.LaunchOptions()).ConfigureAwait(false)
+                        : await DotnetTestRunner.RunDotnetTestAsync(root, root.Path, [run.Project, "--no-restore", .. parallelBuiltSwitches], ct, run: run, maxFailures: maxFailures, inactivityTimeout: inactivityTimeout, launchOptions: heldSlot.LaunchOptions()).ConfigureAwait(false);
                     parallelResults[group.Key] = (res.Outcome, res.Process, res.Log, run, res.TimedOutFramework ?? scope?.Framework);
                 }).ConfigureAwait(false);
 
@@ -282,8 +298,16 @@ internal sealed class TestPlanExecutor
                     continue;
                 }
 
-                // A run with MSBuild writes build output, so it waits for the build lock.
-                takeLock();
+                if (slotRefusals.TryGetValue(group.Key, out var refusedRun))
+                {
+                    problems.Add(refusedRun);
+                    continue;
+                }
+
+                // The test slot comes before the build lock on this MSBuild path: waiting for a machine-wide
+                // slot can take the whole refusal deadline, and a waiter holding the per-repository lock would
+                // block every other build and test in this repository behind it. A run with MSBuild writes
+                // build output, so it still waits for the build lock before it starts.
                 var slot = await TestAdmissionGate.AcquireAsync(cancellationToken).ConfigureAwait(false);
                 if (slot is null)
                 {
@@ -292,10 +316,11 @@ internal sealed class TestPlanExecutor
                 }
 
                 using var heldSlot = slot;
+                takeLock();
                 var run = group.First();
                 var outcomeResult = run.UsesTestingPlatform
-                    ? await DotnetTestRunner.RunPlatformAsync(root, run, runner, scope, cancellationToken, maxFailures, inactivityTimeout).ConfigureAwait(false)
-                    : await DotnetTestRunner.RunDotnetTestAsync(root, root.Path, [run.Project, "--no-restore", .. buildSwitches], cancellationToken, run: run, maxFailures: maxFailures, inactivityTimeout: inactivityTimeout).ConfigureAwait(false);
+                    ? await DotnetTestRunner.RunPlatformAsync(root, run, runner, scope, cancellationToken, maxFailures, inactivityTimeout, heldSlot.LaunchOptions()).ConfigureAwait(false)
+                    : await DotnetTestRunner.RunDotnetTestAsync(root, root.Path, [run.Project, "--no-restore", .. buildSwitches], cancellationToken, run: run, maxFailures: maxFailures, inactivityTimeout: inactivityTimeout, launchOptions: heldSlot.LaunchOptions()).ConfigureAwait(false);
                 var (outcome, process, log, _, timedOutFramework) = outcomeResult;
                 if (outcome is not null)
                 {
@@ -464,31 +489,46 @@ internal sealed class TestPlanExecutor
         var shadowGroups = stage.Where(g => g.Runs.All(r => r.Mode is TestRunMode.Shadow)).ToList();
         var outcomes = new System.Collections.Concurrent.ConcurrentDictionary<RepoPath, TestRunSummary>();
         var timeouts = new System.Collections.Concurrent.ConcurrentDictionary<RepoPath, (ProcessResult Process, string? Framework, string Name)>();
+        var refusals = new System.Collections.Concurrent.ConcurrentDictionary<RepoPath, OperationResult>();
         await Parallel.ForEachAsync(
             shadowGroups,
             new ParallelOptions { MaxDegreeOfParallelism = TestAdmissionGate.MachineCap(Environment.ProcessorCount), CancellationToken = cancellationToken },
             async (group, ct) =>
             {
-                var slot = await TestAdmissionGate.AcquireAsync(ct).ConfigureAwait(false);
-                if (slot is null)
-                    return;
+                // One test slot per run, as in the unstaged shadow path: every framework's host runs in
+                // parallel below under its own machine-wide place, and a cached pass starts no process.
+                async Task<(TestRun Run, TestRunOutcome? Ran, bool Refused)> RunOneAsync(TestRun run)
+                {
+                    if (ShadowTestRunner.CachedPassOutcome(run) is not null)
+                        return (run, await ShadowTestRunner.RunShadowOrCachedAsync(root, run, maxFailures, ct, noCache, inactivityTimeout).ConfigureAwait(false), false);
+                    var slot = await TestAdmissionGate.AcquireAsync(ct).ConfigureAwait(false);
+                    if (slot is null)
+                        return (run, null, true);
+                    using var heldSlot = slot;
+                    var ran = await ShadowTestRunner.RunShadowOrCachedAsync(root, run, maxFailures, ct, noCache, inactivityTimeout, heldSlot.LaunchOptions()).ConfigureAwait(false);
+                    return (run, ran, false);
+                }
 
-                using var heldSlot = slot;
-                var results = await Task.WhenAll(group.Runs.Select(async run => (Run: run, Ran: await ShadowTestRunner.RunShadowOrCachedAsync(root, run, maxFailures, ct, noCache, inactivityTimeout).ConfigureAwait(false)))).ConfigureAwait(false);
+                var results = await Task.WhenAll(group.Runs.Select(RunOneAsync)).ConfigureAwait(false);
+                if (results.Any(r => r.Refused))
+                {
+                    refusals[group.Key] = TestSlotRefused();
+                    return;
+                }
                 // A shadow run that hung is reported as timed out: its tests hang, so MSBuild would hang on them too.
                 // One that could not start sends the project back through MSBuild below.
-                var hung = results.FirstOrDefault(r => r.Ran.Process?.TimedOut is true);
+                var hung = results.FirstOrDefault(r => r.Ran?.Process?.TimedOut is true);
                 if (hung.Run is not null)
                 {
-                    var hungProcess = hung.Ran.Process;
+                    var hungProcess = hung.Ran!.Process;
                     ArgumentNullException.ThrowIfNull(hungProcess);
-                    timeouts[group.Key] = (hungProcess, hung.Ran.TimedOutFramework ?? scope?.Framework, hung.Run.Name);
+                    timeouts[group.Key] = (hungProcess, hung.Ran!.TimedOutFramework ?? scope?.Framework, hung.Run.Name);
                     return;
                 }
 
-                if (results.Any(r => r.Ran.Outcome is null))
+                if (results.Any(r => r.Ran?.Outcome is null))
                     return;
-                outcomes[group.Key] = results.Aggregate(TestRunSummary.Empty, (sum, r) => sum.Add(r.Ran.Outcome ?? TestRunSummary.Empty));
+                outcomes[group.Key] = results.Aggregate(TestRunSummary.Empty, (sum, r) => sum.Add(r.Ran!.Outcome ?? TestRunSummary.Empty));
             }).ConfigureAwait(false);
 
         var aggregate = TestRunSummary.Empty;
@@ -510,7 +550,13 @@ internal sealed class TestPlanExecutor
                 continue;
             }
 
-            takeLock();
+            if (refusals.TryGetValue(key, out var refusedStage))
+            {
+                problems.Add(refusedStage);
+                continue;
+            }
+
+            // The test slot comes before the build lock here as on the unstaged MSBuild path.
             var slot = await TestAdmissionGate.AcquireAsync(cancellationToken).ConfigureAwait(false);
             if (slot is null)
             {
@@ -519,10 +565,11 @@ internal sealed class TestPlanExecutor
             }
 
             using var heldSlot = slot;
+            takeLock();
             var run = runs[0];
             var stageResult = run.UsesTestingPlatform
-                ? await DotnetTestRunner.RunPlatformAsync(root, run, runner, scope, cancellationToken, maxFailures, inactivityTimeout).ConfigureAwait(false)
-                : await DotnetTestRunner.RunDotnetTestAsync(root, root.Path, [run.Project, "--no-restore", .. buildSwitches], cancellationToken, run: run, maxFailures: maxFailures, inactivityTimeout: inactivityTimeout).ConfigureAwait(false);
+                ? await DotnetTestRunner.RunPlatformAsync(root, run, runner, scope, cancellationToken, maxFailures, inactivityTimeout, heldSlot.LaunchOptions()).ConfigureAwait(false)
+                : await DotnetTestRunner.RunDotnetTestAsync(root, root.Path, [run.Project, "--no-restore", .. buildSwitches], cancellationToken, run: run, maxFailures: maxFailures, inactivityTimeout: inactivityTimeout, launchOptions: heldSlot.LaunchOptions()).ConfigureAwait(false);
             var (outcome, process, log, _, timedOutFramework) = stageResult;
             if (outcome is not null)
             {

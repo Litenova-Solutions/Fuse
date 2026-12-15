@@ -10,7 +10,7 @@ namespace Fuse.Check.Candidates;
 
 /// <summary>
 ///     Binds the candidates a reach names and keeps their introduced errors. Past <see cref="WholeProjectThreshold"/>
-///     candidates it binds every reached project whole, document by document, instead. It reads the generation it is given and counts in
+///     candidates it binds whole only the reached projects that own a candidate or a target, document by document, instead. It reads the generation it is given and counts in
 ///     the context it is given, so bindings for different checks run at the same time without sharing either.
 /// </summary>
 internal sealed class CandidateBinding
@@ -66,9 +66,15 @@ internal sealed class CandidateBinding
         if (candidates.Count <= WholeProjectThreshold)
             return (await _introduced.InFilesAsync(candidates, generation, binding, cancellationToken).ConfigureAwait(false), targets.Count + candidates.Count(c => graph.OwnersOf(c).Count > 0), false, []);
 
+        // Past the threshold only a reached project that owns at least one candidate or target is bound whole:
+        // binding a sibling that owns neither re-checks files no change in this batch can reach.
+        var bound = BoundWholeProjects(reached, candidates, targets, graph);
+        if (bound.Count == 0)
+            return (await _introduced.InFilesAsync(candidates, generation, binding, cancellationToken).ConfigureAwait(false), targets.Count + candidates.Count(c => graph.OwnersOf(c).Count > 0), false, []);
+
         var bag = new ConcurrentBag<CompilerError>();
         await Parallel.ForEachAsync(
-            reached,
+            bound,
             new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = cancellationToken },
             async (node, ct) =>
             {
@@ -81,33 +87,57 @@ internal sealed class CandidateBinding
             .ThenBy(e => e.Line)
             .ThenBy(e => e.Column)
             .ToList();
-        // The targets outside the reached projects were bound one by one, before this step.
+        // The targets outside the bound projects were bound one by one, before this step.
         var files = new HashSet<RepoPath>(targets);
-        foreach (var path in reached.SelectMany(n => RepoWorkspace.ProjectsFor(generation.Current, n)).SelectMany(p => p.Documents).Select(d => d.FilePath).OfType<string>())
+        foreach (var path in bound.SelectMany(n => RepoWorkspace.ProjectsFor(generation.Current, n)).SelectMany(p => p.Documents).Select(d => d.FilePath).OfType<string>())
         {
             var file = _workspace.Root.PathOf(path);
             if (graph.OwnersOf(file).Count > 0)
                 files.Add(file);
         }
 
-        // A broad reach names its causes itself; the checker assembles those. A precise reach past the threshold names
-        // them here, from the origins of each reached project's candidates and the targets it owns, or from the forcing
-        // files when it owns neither.
-        if (reach is not Reach.Precise precise)
-            return (errors, files.Count, true, []);
-        return (errors, files.Count, true, WholeCauses(precise, candidates, reached, targets, graph));
+        return reach switch
+        {
+            Reach.Precise precise => (errors, files.Count, true, WholeCauses(precise, candidates, bound, targets, graph)),
+            Reach.Broad broad => (errors, files.Count, true, BroadWholeCauses(broad, bound, targets, graph)),
+            _ => (errors, files.Count, true, (IReadOnlyList<WholeProjectCause>)[]),
+        };
     }
 
+    /// <summary>
+    ///     The reached projects bound whole past the threshold: those that own at least one candidate or target.
+    ///     A broad reach's candidate files already lie in each broad cause's cone or in a precise change's reach,
+    ///     so this filter is also the broad cone's whole-project widening.
+    /// </summary>
+    private static List<ProjectNode> BoundWholeProjects(
+        IReadOnlyList<ProjectNode> reached, IReadOnlySet<RepoPath> candidates, IReadOnlyCollection<RepoPath> targets, RepoGraph graph)
+    {
+        var owning = new HashSet<RepoPath>();
+        foreach (var candidate in candidates)
+        {
+            foreach (var owner in graph.OwnersOf(candidate))
+                owning.Add(owner.Path);
+        }
+
+        foreach (var target in targets)
+        {
+            foreach (var owner in graph.OwnersOf(target))
+                owning.Add(owner.Path);
+        }
+
+        return [.. reached.Where(n => owning.Contains(n.Path))];
+    }
+
+    /// <summary>
+    ///     Why each bound project was bound whole, strictly by reach edge: the causes that reach a candidate it
+    ///     owns, and the causes whose declaring file it owns, with those declaring files as the forcing files.
+    ///     A bound project with no such cause names the targets it owns and nothing else.
+    /// </summary>
     private static List<WholeProjectCause> WholeCauses(
-        Reach.Precise precise, IReadOnlySet<RepoPath> candidates, IReadOnlyList<ProjectNode> reached, IReadOnlyCollection<RepoPath> targets, RepoGraph graph)
+        Reach.Precise precise, IReadOnlySet<RepoPath> candidates, IReadOnlyList<ProjectNode> bound, IReadOnlyCollection<RepoPath> targets, RepoGraph graph)
     {
         var causes = new List<WholeProjectCause>();
-        // Every reached project was bound whole, so every one is named, even one that owns no candidate and no target:
-        // it names the changed files that forced the whole binding.
-        var forcing = precise.CauseFiles is not null
-            ? precise.CauseFiles.Values.Distinct().OrderBy(p => p.Relative, StringComparer.Ordinal).ToList()
-            : targets.OrderBy(p => p.Relative, StringComparer.Ordinal).ToList();
-        foreach (var node in reached.OrderBy(n => n.Name, StringComparer.Ordinal))
+        foreach (var node in bound.OrderBy(n => n.Name, StringComparer.Ordinal))
         {
             var owned = candidates.Where(c => graph.OwnersOf(c).Any(o => o.Path == node.Path)).ToList();
             var targetsOwned = targets.Where(t => graph.OwnersOf(t).Any(o => o.Path == node.Path)).ToList();
@@ -125,22 +155,68 @@ internal sealed class CandidateBinding
                 }
             }
 
-            var origins = new HashSet<RepoPath>(targetsOwned);
+            if (precise.CauseFiles is not null)
+            {
+                foreach (var (cause, origin) in precise.CauseFiles)
+                {
+                    if (targetsOwned.Contains(origin) || graph.OwnersOf(origin).Any(o => o.Path == node.Path))
+                        reachedCauses.Add(cause);
+                }
+            }
+
+            var origins = new HashSet<RepoPath>();
             foreach (var cause in reachedCauses)
             {
                 if (precise.CauseFiles?.TryGetValue(cause, out var origin) == true)
                     origins.Add(origin);
             }
 
-            if (owned.Count == 0 && targetsOwned.Count == 0)
+            if (origins.Count == 0)
             {
-                foreach (var file in forcing)
-                    origins.Add(file);
+                foreach (var target in targetsOwned)
+                    origins.Add(target);
             }
 
             var files = origins.Select(o => o.Relative).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
             var rendered = reachedCauses.Select(Render).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
             causes.Add(new WholeProjectCause(node.Name, files, rendered));
+        }
+
+        return causes;
+    }
+
+    /// <summary>
+    ///     Why each bound project was bound whole under a broad reach: the broad causes whose cone contains the
+    ///     project, with their files. A bound project outside every broad cone (bound for a precise candidate in
+    ///     the same batch) names the targets it owns and no broad cause.
+    /// </summary>
+    private static List<WholeProjectCause> BroadWholeCauses(
+        Reach.Broad broad, IReadOnlyList<ProjectNode> bound, IReadOnlyCollection<RepoPath> targets, RepoGraph graph)
+    {
+        var causes = new List<WholeProjectCause>();
+        foreach (var node in bound.OrderBy(n => n.Name, StringComparer.Ordinal))
+        {
+            var files = new HashSet<string>(StringComparer.Ordinal);
+            var rendered = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var (file, cause) in broad.BroadCauses ?? [])
+            {
+                if (ChangeReach.ConePaths(graph, file, bound).Contains(node.Path))
+                {
+                    files.Add(file.Relative);
+                    rendered.Add(Render(cause));
+                }
+            }
+
+            if (files.Count == 0)
+            {
+                foreach (var target in targets.Where(t => graph.OwnersOf(t).Any(o => o.Path == node.Path)))
+                    files.Add(target.Relative);
+            }
+
+            causes.Add(new WholeProjectCause(
+                node.Name,
+                [.. files.Order(StringComparer.Ordinal)],
+                [.. rendered.Order(StringComparer.Ordinal)]));
         }
 
         return causes;

@@ -21,12 +21,42 @@ internal static class PhaseLine
     /// <param name="gateHolder">What held the request lock longest while the request waited for it, or null when nothing did.</param>
     public static string Format(string requestId, string kind, IReadOnlyList<(string Phase, double Ms)> phases, string? gateHolder = null)
     {
-        var line = new StringBuilder(Prefix).Append("id=").Append(requestId).Append(" kind=").Append(kind);
+        var line = new StringBuilder(Prefix).Append("id=").Append(Sanitize(requestId)).Append(" kind=").Append(Sanitize(kind));
         if (gateHolder is not null)
-            line.Append(' ').Append(GateHolder).Append('=').Append(gateHolder);
+            line.Append(' ').Append(GateHolder).Append('=').Append(Sanitize(gateHolder));
         foreach (var (phase, ms) in phases)
-            line.Append(' ').Append(phase).Append('=').Append(ms.ToString("0.0", CultureInfo.InvariantCulture));
+            line.Append(' ').Append(Sanitize(phase)).Append('=').Append(ms.ToString("0.0", CultureInfo.InvariantCulture));
         return line.ToString();
+    }
+
+    /// <summary>
+    ///     One token of a phase line with every whitespace or control character replaced by an underscore, so a
+    ///     request id, kind, holder or phase name the client controls can neither split the token it sits in nor
+    ///     start a line of its own in the log the evals read.
+    /// </summary>
+    /// <param name="value">The token to sanitize.</param>
+    internal static string Sanitize(string value)
+    {
+        var needsSanitizing = false;
+        foreach (var c in value)
+        {
+            if (char.IsWhiteSpace(c) || char.IsControl(c))
+            {
+                needsSanitizing = true;
+                break;
+            }
+        }
+
+        if (!needsSanitizing)
+            return value;
+        var sanitized = value.ToCharArray();
+        for (var i = 0; i < sanitized.Length; i++)
+        {
+            if (char.IsWhiteSpace(sanitized[i]) || char.IsControl(sanitized[i]))
+                sanitized[i] = '_';
+        }
+
+        return new string(sanitized);
     }
 
     /// <summary>

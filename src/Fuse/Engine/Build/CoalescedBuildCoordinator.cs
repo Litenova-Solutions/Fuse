@@ -15,7 +15,8 @@ namespace Fuse.Engine.Build;
 /// <summary>
 ///     Runs the MSBuild builds of the <c>VerifyBuild</c> requests that fall back to real MSBuild, coalesced: requests
 ///     arriving within one 400 ms window join one batch, and the batch's distinct <c>.csproj</c> targets (at most 32)
-///     build in a single ephemeral traversal invocation under the repository build lock. The diagnostics of that one
+///     build in a single ephemeral traversal invocation under a machine-wide build admission slot and the
+///     repository build lock, contained through the shared build containment. The diagnostics of that one
 ///     build are demultiplexed to each waiting caller filtered to its requested project closure, plus the errors no
 ///     project in the batch owns, and each caller answers with mode <c>coalesced-msbuild</c>. The engine stays
 ///     read-only: the traversal project and the build log live in the repository state directory, never in the tree,
@@ -42,6 +43,15 @@ internal sealed class CoalescedBuildCoordinator : IDisposable
 
     private static readonly TimeSpan LockRetryDelay = TimeSpan.FromMilliseconds(100);
 
+    /// <summary>How long free memory may stay under the reserve before a coalesced build refuses, the same 120 seconds both client gates wait out.</summary>
+    private static readonly TimeSpan BuildSlotMemoryWait = TimeSpan.FromSeconds(120);
+
+    /// <summary>At most this many slot files one admission attempt probes for slots in use.</summary>
+    private const int MaxSlotsProbed = 8;
+
+    private static readonly TimeSpan MinSlotBackoff = TimeSpan.FromMilliseconds(250);
+    private static readonly TimeSpan MaxSlotBackoff = TimeSpan.FromMilliseconds(1000);
+
     private static readonly string[] QuietArguments = ["-nologo", "-tl:off", "-v:q", "-clp:ErrorsOnly;NoSummary"];
 
     private static readonly StringComparer PathComparer = PathRules.FileSystemComparer;
@@ -55,6 +65,12 @@ internal sealed class CoalescedBuildCoordinator : IDisposable
     private readonly CancellationTokenSource _shutdown = new();
     private TaskCompletionSource _arrived = NewSignal();
     private bool _disposed;
+
+    /// <summary>Optional test override for the machine-wide build slots folder, so tests never lock real production slots.</summary>
+    internal static string? BuildSlotsDirectoryOverride { get; set; }
+
+    /// <summary>The folder holding every machine-wide build slot lock file, the same pool the client build gate admits from.</summary>
+    private static string BuildSlotsDirectory => BuildSlotsDirectoryOverride ?? Path.Combine(LocalState.BaseDirectory, "build-slots");
 
     /// <summary>
     ///     Creates a coordinator for <paramref name="root"/> collecting requests over
@@ -575,9 +591,14 @@ internal sealed class CoalescedBuildCoordinator : IDisposable
         return Math.Clamp(heap, MinChildHeapBytes, MaxChildHeapBytes);
     }
 
-    /// <summary>The launch options of the real coalesced build: no build server or node reuse, with the heap and memory bounds of the budget.</summary>
+    /// <summary>
+    ///     The launch options of the real coalesced build: no build server or node reuse, with the heap and
+    ///     memory bounds of the budget, built through the one shared <see cref="BuildContainment"/> the client
+    ///     builds and test hosts use, so on Linux the build tree runs in its systemd scope and on Windows in
+    ///     its Job Object instead of relying on the heap limit alone.
+    /// </summary>
     /// <param name="mem">The current OS memory snapshot.</param>
-    private static ProcessLaunchOptions LaunchOptions(OsMemorySnapshot mem)
+    internal static ProcessLaunchOptions LaunchOptions(OsMemorySnapshot mem)
     {
         var heapBytes = ChildHeapHardLimitBytes(mem);
         var hardBytes = Math.Min(MaxHardBytes, heapBytes * 2);
@@ -587,7 +608,7 @@ internal sealed class CoalescedBuildCoordinator : IDisposable
             ["MSBUILDDISABLENODEREUSE"] = "1",
             ["DOTNET_GCHeapHardLimit"] = heapBytes.ToString(CultureInfo.InvariantCulture),
         };
-        return new ProcessLaunchOptions(environment, hardBytes * 85 / 100, hardBytes);
+        return BuildContainment.CreateLaunchOptions(hardBytes * 85 / 100, hardBytes, environment);
     }
 
     /// <summary>
@@ -625,6 +646,10 @@ internal sealed class CoalescedBuildCoordinator : IDisposable
     /// <param name="cancellationToken">Cancels the build.</param>
     private async Task<BuildOutcome> RunTraversalBuildAsync(IReadOnlyList<string> projects, CancellationToken cancellationToken)
     {
+        // The machine-wide build slot comes before the per-repository lock, as on every client build path: the
+        // wait for a slot can take the whole refusal deadline, and holding this repository's lock through it
+        // would block client builds behind an engine that has not built anything yet.
+        using var buildSlot = await AcquireBuildSlotAsync(cancellationToken).ConfigureAwait(false);
         using var buildLock = await AcquireBuildLockAsync(cancellationToken).ConfigureAwait(false);
         var logDirectory = _root.StateDirectory;
         Directory.CreateDirectory(logDirectory);
@@ -693,6 +718,104 @@ internal sealed class CoalescedBuildCoordinator : IDisposable
             }
         }
     }
+
+    /// <summary>
+    ///     Takes one machine-wide build slot from the same <c>FileShare.None</c> pool the client build gate
+    ///     admits from, waiting with jittered backoff while every slot is held or free memory is under the
+    ///     reserve. The budget is recomputed from live OS memory on every attempt, so the slot count follows
+    ///     the same <see cref="BuildProcessBudget"/> rule as client builds. Free memory that stays under the
+    ///     reserve for <see cref="BuildSlotMemoryWait"/> throws, which the batch answers as ineligible so the
+    ///     caller falls back to its own gated build. A slots folder that cannot be used logs and answers null:
+    ///     the build still runs, contained, without a slot.
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the wait for a slot or for free memory.</param>
+    private async Task<FileStream?> AcquireBuildSlotAsync(CancellationToken cancellationToken)
+    {
+        var slotsDirectory = BuildSlotsDirectory;
+        try
+        {
+            Directory.CreateDirectory(slotsDirectory);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            _log?.Invoke($"fuse: running the coalesced build without a machine-wide build admission slot: the build slots folder {slotsDirectory} could not be created: {e.Message}");
+            return null;
+        }
+
+        long? belowReserveSince = null;
+        var round = 0;
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var mem = OsMemoryReader.Read();
+            var pressure = OsMemoryReader.ReadPressure();
+            var budget = BuildProcessBudget.Compute(mem, pressure, Environment.ProcessorCount, CountActiveBuildSlots(slotsDirectory));
+            var now = Environment.TickCount64;
+            if (mem.AvailableBytes < budget.ReserveBytes)
+            {
+                belowReserveSince ??= now;
+                if (now - belowReserveSince.Value >= (long)BuildSlotMemoryWait.TotalMilliseconds)
+                    throw new InvalidOperationException($"fuse: not enough free memory to start a build: {mem.AvailableBytes} bytes available and {budget.ReserveBytes} bytes must stay free; wait for other builds to finish and try again");
+            }
+            else
+            {
+                belowReserveSince = null;
+            }
+
+            if (mem.AvailableBytes >= budget.ReserveBytes && pressure.FullAvg10 < 5.0)
+            {
+                var startSlot = round == 0 ? 0 : Random.Shared.Next(budget.MaxConcurrentBuilds);
+                for (var probe = 0; probe < budget.MaxConcurrentBuilds; probe++)
+                {
+                    var slot = (startSlot + probe) % budget.MaxConcurrentBuilds;
+                    try
+                    {
+                        // FileShare.None: the operating system releases the slot the moment its holder exits, killed or not.
+                        return new FileStream(BuildSlotPath(slotsDirectory, slot), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                    }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                    {
+                        // Held by another build, or refused by the file system: probe the next slot.
+                    }
+                }
+            }
+
+            round++;
+            await Task.Delay(SlotBackoff(), cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>How many of the first <see cref="MaxSlotsProbed"/> slot files another process currently holds.</summary>
+    /// <param name="slotsDirectory">The folder holding the slot lock files.</param>
+    private static int CountActiveBuildSlots(string slotsDirectory)
+    {
+        var active = 0;
+        for (var slot = 0; slot < MaxSlotsProbed; slot++)
+        {
+            var lockPath = BuildSlotPath(slotsDirectory, slot);
+            if (!File.Exists(lockPath))
+                continue;
+            try
+            {
+                using var probe = new FileStream(lockPath, FileMode.Open, FileAccess.Read, FileShare.None);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                active++;
+            }
+        }
+
+        return active;
+    }
+
+    /// <summary>The lock file path of build slot <paramref name="slot"/> in <paramref name="slotsDirectory"/>.</summary>
+    /// <param name="slotsDirectory">The folder holding the slot lock files.</param>
+    /// <param name="slot">The slot index.</param>
+    private static string BuildSlotPath(string slotsDirectory, int slot) => Path.Combine(slotsDirectory, $"slot-{slot}.lock");
+
+    /// <summary>One jittered wait between slot attempts, between 250 ms and 1000 ms.</summary>
+    private static TimeSpan SlotBackoff() =>
+        MinSlotBackoff + TimeSpan.FromMilliseconds(Random.Shared.Next((int)(MaxSlotBackoff - MinSlotBackoff).TotalMilliseconds + 1));
 
     /// <summary>The file log text at <paramref name="path"/>, or empty when the build wrote none.</summary>
     /// <param name="path">The build log path.</param>

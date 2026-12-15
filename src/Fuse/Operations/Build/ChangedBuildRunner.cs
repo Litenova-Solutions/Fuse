@@ -47,16 +47,16 @@ internal static class ChangedBuildRunner
             text.Append($"; changes in {string.Join(", ", plan.ChangedInProjects)}");
         if (plan.UnownedFileCount > 0)
             text.Append($"; {plan.UnownedFileCount} changed file(s) in no project");
-        using var buildLock = BuildLock.AcquireForProjectsForClient(root, plan.BuildProjects, parallelArtifacts);
-        // An isolated changed build takes a machine-wide admission slot before it spawns dotnet build, and runs
-        // under the slot's node count, no-node-reuse, and child heap limit; a refusal answers instead of building.
-        using var admission = buildLock.ArtifactsPath is null
-            ? null
-            : await BuildAdmissionGate.AcquireAsync(cancellationToken).ConfigureAwait(false);
-        if (admission?.RefusalResult is { } refusal)
+        // Every changed build, isolated or not, takes a machine-wide admission slot before the per-repository
+        // lock and before it spawns dotnet build; a refusal answers instead of building. An isolated changed
+        // build also runs under the slot's node count, no-node-reuse, and disabled build servers; an ordinary
+        // one keeps its build servers and runs only contained, with the slot's heap and memory bounds.
+        using var admission = await BuildAdmissionGate.AcquireAsync(cancellationToken).ConfigureAwait(false);
+        if (admission.RefusalResult is { } refusal)
             return refusal;
-        if (admission?.Reason is { } admissionReason)
+        if (admission.Reason is { } admissionReason)
             Console.Error.WriteLine($"fuse: running without a machine-wide build admission slot: {admissionReason}");
+        using var buildLock = BuildLock.AcquireForProjectsForClient(root, plan.BuildProjects, parallelArtifacts);
         var effectiveArgs = BuildOperation.WithArtifactsPath(filteredArgs, buildLock.ArtifactsPath);
         if (buildLock.ArtifactsPath is not null && plan.BuildProjects.Length == 1)
         {
@@ -68,9 +68,11 @@ internal static class ChangedBuildRunner
             effectiveArgs = seed.Arguments;
         }
 
-        if (admission is not null)
+        if (buildLock.ArtifactsPath is not null)
             effectiveArgs = BuildAdmissionGate.ApplyNodeArguments(effectiveArgs, admission.Budget);
-        var launchOptions = admission is null ? null : BuildAdmissionGate.LaunchOptions(admission.Budget);
+        var launchOptions = buildLock.ArtifactsPath is not null
+            ? BuildAdmissionGate.LaunchOptions(admission.Budget)
+            : BuildAdmissionGate.ContainedLaunchOptions(admission.Budget);
         var stamp = await BuildResultsFile.StampForReuseAsync(root, cancellationToken).ConfigureAwait(false);
         if (stamp is not null && buildLock.ArtifactsPath is null && BuildOperation.ReusedBuild(root, stamp.Value, BuildResultsFile.ChangedScope, plan.BuildProjects, effectiveArgs, workingDirectory, options) is { } reused)
             return reused;

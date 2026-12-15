@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Fuse.Paths;
+using Microsoft.Build.Evaluation;
 namespace Fuse.Graph;
 
 /// <summary>
@@ -16,7 +17,13 @@ namespace Fuse.Graph;
 internal static partial class GraphStore
 {
     /// <summary>The stored form's version. A stored graph of another version is left unread.</summary>
-    private const int FormatVersion = 3;
+    private const int FormatVersion = 4;
+
+    /// <summary>The inputs key under which the resolved SDK and MSBuild version hash is stored; it names no file.</summary>
+    internal const string SdkInputKey = "sdk-version";
+
+    /// <summary>The prefix a stored absolute path carries when it sits outside the repository, so a relative path never reads as one.</summary>
+    private const string AbsolutePrefix = "fuse-absolute:";
 
     /// <summary>The files MSBuild imports without a project naming them, whose appearing or disappearing changes an evaluation as an import does.</summary>
     private static readonly string[] AutoImportNames = ["Directory.Build.props", "Directory.Build.targets", "Directory.Packages.props", "global.json"];
@@ -57,8 +64,19 @@ internal static partial class GraphStore
             var storedAuto = stored.Inputs.Keys.Where(k => AutoImportNames.Contains(Path.GetFileName(k))).Order(StringComparer.Ordinal).ToList();
             if (!storedAuto.SequenceEqual(AutoImports(root), StringComparer.Ordinal))
                 return null;
+            // A lock file or a nuget.config that appeared since the graph was stored is another evaluation too.
+            var storedLockAndConfig = stored.Inputs.Keys.Where(k => LockAndConfigNames.Contains(Path.GetFileName(k))).Order(StringComparer.Ordinal).ToList();
+            if (!storedLockAndConfig.SequenceEqual(LockAndConfigFiles(root, paths), StringComparer.Ordinal))
+                return null;
             foreach (var (relative, hash) in stored.Inputs)
             {
+                if (relative == SdkInputKey)
+                {
+                    if (!string.Equals(SdkHash(), hash, StringComparison.Ordinal))
+                        return null;
+                    continue;
+                }
+
                 var absolute = root.PathOf(relative).Absolute;
                 if (!File.Exists(absolute) || !string.Equals(HashFile(absolute), hash, StringComparison.Ordinal))
                     return null;
@@ -78,6 +96,10 @@ internal static partial class GraphStore
                     References = [.. project.References.Select(root.PathOf)],
                     Sources = new HashSet<RepoPath>(project.Sources.Select(root.PathOf)),
                     NonSources = new HashSet<RepoPath>(project.NonSources.Select(root.PathOf)),
+                    EnableDefaultCompileItems = project.EnableDefaultCompileItems,
+                    ExcludedSources = [.. (project.ExcludedSources ?? []).Select(root.PathOf)],
+                    AnalyzerConfigFiles = [.. (project.AnalyzerConfigFiles ?? []).Select(root.PathOf)],
+                    TargetFrameworks = project.TargetFrameworks is null ? [] : [.. project.TargetFrameworks],
                     AdditionalFiles = new HashSet<RepoPath>(project.AdditionalFiles.Select(root.PathOf)),
                     PackageReferences = new HashSet<string>(project.PackageReferences, StringComparer.OrdinalIgnoreCase),
                     BuildOnlyReferences = [.. project.BuildOnlyReferences.Select(root.PathOf)],
@@ -87,8 +109,8 @@ internal static partial class GraphStore
                     UsesTestingPlatform = project.UsesTestingPlatform,
                     Framework = framework,
                     RequiresContainerRuntime = project.RequiresContainerRuntime,
-                    TargetPaths = [.. project.TargetPaths],
-                    RunSettings = project.RunSettings,
+                    TargetPaths = [.. project.TargetPaths.Select(target => RestoreStoredPath(root, target))],
+                    RunSettings = project.RunSettings is null ? null : RestoreStoredPath(root, project.RunSettings),
                     IsExecutable = project.IsExecutable,
                 });
             }
@@ -139,16 +161,27 @@ internal static partial class GraphStore
                     inputs[relative] = HashFile(absolute);
             }
 
+            foreach (var relative in LockAndConfigFiles(root, paths))
+            {
+                if (inputs.ContainsKey(relative))
+                    continue;
+                var absolute = root.PathOf(relative).Absolute;
+                if (File.Exists(absolute))
+                    inputs[relative] = HashFile(absolute);
+            }
+
+            inputs[SdkInputKey] = SdkHash();
+
             var stored = new StoredGraph(
                 FormatVersion,
                 Build,
-                [.. graph.Projects.OrderBy(p => p.Path.Relative, StringComparer.Ordinal).Select(ToStored)],
+                [.. graph.Projects.OrderBy(p => p.Path.Relative, StringComparer.Ordinal).Select(project => ToStored(root, project))],
                 inputs,
                 []);
             var file = FileFor(root.SharedStateDirectory, key);
             Write(file, JsonSerializer.Serialize(stored, GraphJson.Default.StoredGraph));
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or NotSupportedException or ArgumentException or NullReferenceException or InvalidOperationException)
         {
             // The stored graph only saves an evaluation; losing the write costs the next engine that evaluation.
         }
@@ -182,7 +215,7 @@ internal static partial class GraphStore
     /// <summary>The build the stored form names: the Fuse build that evaluated it. An engine of another build evaluates again.</summary>
     private static string Build => typeof(GraphStore).Assembly.GetName().Version?.ToString() ?? "";
 
-    private static StoredProject ToStored(ProjectNode project) => new(
+    private static StoredProject ToStored(RepoRoot root, ProjectNode project) => new(
         project.Path.Relative,
         project.Name,
         project.Directory.Relative,
@@ -196,12 +229,16 @@ internal static partial class GraphStore
         project.UsesTestingPlatform,
         project.Framework.ToString(),
         project.RequiresContainerRuntime,
-        [.. project.TargetPaths],
-        project.RunSettings,
+        [.. project.TargetPaths.Select(target => StorePath(root, target))],
+        project.RunSettings is null ? null : StorePath(root, project.RunSettings),
         project.IsExecutable,
         [.. project.AdditionalFiles.Select(a => a.Relative).Order(StringComparer.Ordinal)],
         [.. project.PackageReferences.Order(StringComparer.OrdinalIgnoreCase)],
-        project.RootNamespace);
+        project.RootNamespace,
+        project.EnableDefaultCompileItems,
+        [.. project.ExcludedSources.Select(s => s.Relative).Order(StringComparer.Ordinal)],
+        [.. project.AnalyzerConfigFiles.Select(a => a.Relative).Order(StringComparer.Ordinal)],
+        [.. project.TargetFrameworks]);
 
     /// <summary>
     ///     The key the graph of <paramref name="paths"/> is stored under: the project files, the <c>.fuseignore</c>
@@ -225,11 +262,95 @@ internal static partial class GraphStore
 
             return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\n", lines))));
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or InvalidOperationException)
         {
             return null;
         }
     }
+
+    /// <summary>
+    ///     The hash of every file that decides an evaluation of <paramref name="paths"/> in <paramref name="root"/>:
+    ///     the project files, the files MSBuild imports without a project naming them, each project's lock file and
+    ///     nuget.config files, and the resolved SDK and MSBuild version. Null when a project file cannot be read.
+    ///     <see cref="RepoGraph"/> takes it before an evaluation and again after, and stores only when the two agree.
+    /// </summary>
+    internal static Dictionary<string, string>? SnapshotInputs(RepoRoot root, IReadOnlyList<RepoPath> paths)
+    {
+        try
+        {
+            var inputs = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var path in paths)
+            {
+                if (!File.Exists(path.Absolute))
+                    return null;
+                inputs[path.Relative] = HashFile(path.Absolute);
+            }
+
+            foreach (var relative in AutoImports(root))
+                inputs[relative] = HashFile(root.PathOf(relative).Absolute);
+            foreach (var relative in LockAndConfigFiles(root, paths))
+                inputs[relative] = HashFile(root.PathOf(relative).Absolute);
+            inputs[SdkInputKey] = SdkHash();
+            return inputs;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>True when two input snapshots hash the same files to the same values.</summary>
+    internal static bool SnapshotMatches(Dictionary<string, string> before, Dictionary<string, string> after) =>
+        before.Count == after.Count && before.All(pair => after.TryGetValue(pair.Key, out var hash) && string.Equals(pair.Value, hash, StringComparison.Ordinal));
+
+    /// <summary>The file names, beside a project file or an ancestor directory, whose content decides how its packages restore.</summary>
+    private static readonly string[] LockAndConfigNames = ["packages.lock.json", "nuget.config", "NuGet.config", "NuGet.Config"];
+
+    /// <summary>
+    ///     Every lock file and nuget.config that decides an evaluation of <paramref name="paths"/>: each project's
+    ///     <c>packages.lock.json</c>, and the nuget.config files in its directory and its ancestors up to the root,
+    ///     by repository-relative path.
+    /// </summary>
+    private static List<string> LockAndConfigFiles(RepoRoot root, IReadOnlyList<RepoPath> paths)
+    {
+        var result = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var path in paths)
+        {
+            if (Path.GetDirectoryName(path.Absolute) is not { } directory || !root.Contains(directory))
+                continue;
+            var lockFile = Path.Combine(directory, "packages.lock.json");
+            if (File.Exists(lockFile))
+                result.Add(root.PathOf(lockFile).Relative);
+            for (string? current = directory; current is not null && root.Contains(current); current = Path.GetDirectoryName(current))
+            {
+                foreach (var name in LockAndConfigNames.Skip(1))
+                {
+                    var candidate = Path.Combine(current, name);
+                    if (File.Exists(candidate))
+                        result.Add(root.PathOf(candidate).Relative);
+                }
+            }
+        }
+
+        var sorted = result.ToList();
+        sorted.Sort(StringComparer.Ordinal);
+        return sorted;
+    }
+
+    /// <summary>The hash of the resolved SDK and MSBuild version an evaluation runs on.</summary>
+    private static string SdkHash()
+    {
+        var version = string.Join(";", typeof(ProjectCollection).Assembly.GetName().Version?.ToString() ?? "", Environment.Version.ToString());
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(version)));
+    }
+
+    /// <summary>The stored form of an absolute path: its repository-relative form under the root, or the path itself behind <see cref="AbsolutePrefix"/> outside it.</summary>
+    private static string StorePath(RepoRoot root, string absolute) =>
+        root.Contains(absolute) ? root.PathOf(absolute).Relative : AbsolutePrefix + absolute;
+
+    /// <summary>The absolute path a stored path names in <paramref name="root"/>.</summary>
+    private static string RestoreStoredPath(RepoRoot root, string stored) =>
+        stored.StartsWith(AbsolutePrefix, StringComparison.Ordinal) ? stored[AbsolutePrefix.Length..] : root.PathOf(stored).Absolute;
 
     /// <summary>Every file under the root MSBuild imports without a project naming it, by repository-relative path, outside build output.</summary>
     private static List<string> AutoImports(RepoRoot root)
@@ -365,7 +486,7 @@ internal static partial class GraphStore
     }
 
     /// <summary>One stored project: every field of <see cref="ProjectNode"/>, by repository-relative path.</summary>
-    private sealed record StoredProject(string Path, string Name, string Directory, List<string> References, List<string> Sources, List<string> NonSources, List<string> BuildOnlyReferences, List<string> EvaluationInputs, string AssetsFile, bool IsTest, bool UsesTestingPlatform, string Framework, bool RequiresContainerRuntime, List<string> TargetPaths, string? RunSettings, bool IsExecutable, List<string> AdditionalFiles, List<string> PackageReferences, string? RootNamespace = null);
+    private sealed record StoredProject(string Path, string Name, string Directory, List<string> References, List<string> Sources, List<string> NonSources, List<string> BuildOnlyReferences, List<string> EvaluationInputs, string AssetsFile, bool IsTest, bool UsesTestingPlatform, string Framework, bool RequiresContainerRuntime, List<string> TargetPaths, string? RunSettings, bool IsExecutable, List<string> AdditionalFiles, List<string> PackageReferences, string? RootNamespace = null, bool EnableDefaultCompileItems = true, List<string>? ExcludedSources = null, List<string>? AnalyzerConfigFiles = null, List<string>? TargetFrameworks = null);
 
     /// <summary>One stored graph: its projects, and the hash of every evaluation input it was evaluated from.</summary>
     private sealed record StoredGraph(int Version, string Build, List<StoredProject>? Projects, Dictionary<string, string>? Inputs, List<string>? Failures);

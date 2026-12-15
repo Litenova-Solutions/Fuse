@@ -51,13 +51,17 @@ internal sealed class GitHead
                 head = resolved;
             }
 
-            return head.Length >= 40 ? head : null;
+            return IsObjectId(head) ? head : null;
         }
         catch (IOException)
         {
             return null;
         }
     }
+
+    /// <summary>True when <paramref name="value"/> is a commit id: 40 hex characters in a SHA-1 repository, 64 in a SHA-256 one.</summary>
+    private static bool IsObjectId(string value) =>
+        (value.Length == 40 || value.Length == 64) && value.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f' or >= 'A' and <= 'F');
 
     private string? ReadRef(string name)
     {
@@ -71,10 +75,15 @@ internal sealed class GitHead
         var packed = Path.Combine(_commonDir, "packed-refs");
         if (!File.Exists(packed))
             return null;
-        foreach (var line in File.ReadLines(packed))
+        foreach (var rawLine in File.ReadLines(packed))
         {
-            if (line.Length > 41 && line[40] == ' ' && line.AsSpan(41).SequenceEqual(name))
-                return line[..40];
+            // Each line is "<object id> <ref name>"; a peeled line for an annotated tag starts with '^' instead.
+            var line = rawLine.TrimEnd('\r');
+            var separator = line.IndexOf(' ');
+            if (separator <= 0 || !IsObjectId(line[..separator]))
+                continue;
+            if (string.Equals(line[(separator + 1)..], name, StringComparison.Ordinal))
+                return line[..separator];
         }
 
         return null;

@@ -22,6 +22,9 @@ internal sealed class ChangeTracker : IDisposable
     private const int MaxNonSourceSample = 6;
 
     private readonly RepoRoot _root;
+
+    /// <summary>The ignore file as the current sync read it, so refreshing each path does not read it again.</summary>
+    private FuseIgnore? _fuseIgnore;
     private readonly HeadResolver _head;
     private readonly WatchedPaths _watched;
     private readonly GitBlobReader _blobs;
@@ -90,6 +93,7 @@ internal sealed class ChangeTracker : IDisposable
     {
         var head = await _head.ResolveAsync(Head, cancellationToken).ConfigureAwait(false);
         var headMoved = !string.Equals(head, Head, StringComparison.Ordinal);
+        _fuseIgnore = FuseIgnore.Read(_root);
         var watched = Drain();
         var watchedNonSources = DrainNonSources();
         var paths = new HashSet<RepoPath>(watched.Sources);
@@ -102,6 +106,21 @@ internal sealed class ChangeTracker : IDisposable
                     paths.Add(path);
                 else if (!PathRules.IsProjectFile(path.Absolute))
                     watchedNonSources.Add(path);
+        }
+
+        // A source .fuseignore lists is not a change Fuse follows, through the watcher, a hook or a reseed alike, so
+        // the reported paths drop it and a stale entry leaves the changed set. The ignore file itself still counts.
+        var fuseIgnore = _fuseIgnore!;
+        foreach (var path in paths.Where(fuseIgnore.Ignores).ToList())
+        {
+            paths.Remove(path);
+            _changed.TryRemove(path, out _);
+        }
+
+        foreach (var path in watchedNonSources.Where(p => !FuseIgnore.IsFile(p) && fuseIgnore.Ignores(p)).ToList())
+        {
+            watchedNonSources.Remove(path);
+            _nonSources.TryRemove(path, out _);
         }
 
         // Git-ignored files the watcher reports are not changes: one batched check-ignore call per sync names
@@ -126,7 +145,6 @@ internal sealed class ChangeTracker : IDisposable
         // edit to .fuseignore itself is a project input and still does.
         if (watched.ProjectFiles.Count > 0)
         {
-            var fuseIgnore = FuseIgnore.Read(_root);
             var kept = watched.ProjectFiles.Where(p => FuseIgnore.IsFile(p) || !fuseIgnore.Ignores(p)).ToList();
             if (kept.Count != watched.ProjectFiles.Count)
                 watched = watched with { ProjectFiles = kept };
@@ -152,13 +170,15 @@ internal sealed class ChangeTracker : IDisposable
                 throw;
             }
 
+            // The seed already leaves .fuseignore paths out; the copies the tracker holds join the union through the
+            // same filter, so a path the ignore file lists is never confirmed back in.
             paths.UnionWith(seeded.Where(p => !_changed.ContainsKey(p)));
-            paths.UnionWith(_changed.Keys.Where(p => !seeded.Contains(p)));
+            paths.UnionWith(_changed.Keys.Where(p => !seeded.Contains(p) && !fuseIgnore.Ignores(p)));
             // A non-source the watcher has not reported, such as an AdditionalFiles item an analyzer reads, is
             // confirmed the same way, so the check binds its content.
             var seededNonSourceSet = seededNonSources.ToHashSet();
             watchedNonSources.UnionWith(seededNonSources.Where(p => !_nonSources.ContainsKey(p)));
-            watchedNonSources.UnionWith(_nonSources.Keys.Where(p => !seededNonSourceSet.Contains(p)));
+            watchedNonSources.UnionWith(_nonSources.Keys.Where(p => !seededNonSourceSet.Contains(p) && (FuseIgnore.IsFile(p) || !fuseIgnore.Ignores(p))));
         }
 
         // After HEAD moves or the watcher loses events, the reported paths are not the whole change, and past the limit
@@ -220,6 +240,16 @@ internal sealed class ChangeTracker : IDisposable
     public byte[]? ReadHead(RepoPath path) => Head is null || !_root.Contains(path.Absolute) ? null : _blobs.Read(Head, path.Relative);
 
     /// <summary>
+    ///     Reads a file as it is at <paramref name="head"/>, or null when it does not exist there or <paramref name="head"/>
+    ///     names no commit, through the tracker's long-lived blob reader. A pinned generation keeps answering from the
+    ///     HEAD it was published at after HEAD moves, without starting a reader per call. Named apart from
+    ///     <see cref="ReadHead(RepoPath)"/>: an overload pair would make a bare ReadHead cref ambiguous, and an optional
+    ///     head parameter would break the method-group use of <see cref="ReadHead(RepoPath)"/>.
+    /// </summary>
+    public byte[]? ReadHeadAt(RepoPath path, string? head) =>
+        string.IsNullOrEmpty(head) || !_root.Contains(path.Absolute) ? null : _blobs.Read(head, path.Relative);
+
+    /// <summary>
     /// Counts the non-sources <see cref="SeedAsync"/> read and keeps the first by sorted relative path.
     /// </summary>
     private void SetNonSources(List<RepoPath> nonSources)
@@ -238,9 +268,10 @@ internal sealed class ChangeTracker : IDisposable
     {
         var seeded = new HashSet<RepoPath>();
         var nonSources = new List<RepoPath>();
+        var fuseIgnore = FuseIgnore.Read(_root);
         foreach (var path in await GitStatus.ChangedPathsAsync(_root, cancellationToken).ConfigureAwait(false))
         {
-            if (_watched.IsIgnored(path))
+            if (_watched.IsIgnored(path) || (!FuseIgnore.IsFile(path) && fuseIgnore.Ignores(path)))
                 continue;
             if (PathRules.IsSource(path.Absolute))
                 seeded.Add(path);
@@ -283,10 +314,16 @@ internal sealed class ChangeTracker : IDisposable
         NonSourceSample = [.. _nonSources.Keys.OrderBy(p => p.Relative, StringComparer.Ordinal).Take(MaxNonSourceSample)];
     }
 
+    /// <summary>True when the ignore file as this sync read it lists <paramref name="path"/>; the ignore file itself never counts.</summary>
+    private bool IsFuseIgnored(RepoPath path) => _fuseIgnore is { } ignore && !FuseIgnore.IsFile(path) && ignore.Ignores(path);
+
     private void RefreshNonSource(RepoPath path)
     {
-        if (_watched.IsIgnored(path))
+        if (_watched.IsIgnored(path) || IsFuseIgnored(path))
+        {
+            _nonSources.TryRemove(path, out _);
             return;
+        }
         // The watcher reports a change on a directory when its listing changes; the directory is not a changed file.
         if (Directory.Exists(path.Absolute))
         {
@@ -302,8 +339,11 @@ internal sealed class ChangeTracker : IDisposable
 
     private void Refresh(RepoPath path)
     {
-        if (_watched.IsIgnored(path))
+        if (_watched.IsIgnored(path) || IsFuseIgnored(path))
+        {
+            _changed.TryRemove(path, out _);
             return;
+        }
         if (DiffersFromHead(path))
             _changed[path] = 0;
         else

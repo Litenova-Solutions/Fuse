@@ -6,8 +6,9 @@ namespace Fuse.Operations.Swarm;
 
 /// <summary>
 ///     Renders a <see cref="BriefReport"/> as the text a worker reads or as JSON. Text mode names the slice, its
-///     owning projects and target frameworks, the dependencies a worker may use, the active guards it must not
-///     cross, and then the ranked referenced outlines and test fixtures under their declaring files.
+///     owning projects and target frameworks, the dependencies a worker may and may not use, the active guards it must not
+///     cross, and then the ranked referenced outlines and test fixtures under their declaring files. JSON carries
+///     the whole report, including the target frameworks and the allowed and disallowed dependencies.
 /// </summary>
 internal static class BriefRenderer
 {
@@ -34,7 +35,10 @@ internal static class BriefRenderer
         foreach (var file in report.OwnedFiles)
             text.Append($"\n  {file}");
         AppendLine(text, "owning projects", report.OwningProjects);
+        AppendLine(text, "target frameworks", report.TargetFrameworks);
         AppendLine(text, "project references", report.ProjectReferences);
+        AppendLine(text, "allowed dependencies", report.AllowedDependencies);
+        AppendLine(text, "disallowed dependencies", report.DisallowedDependencies);
         if (report.ActiveGuards.Length > 0)
             AppendLine(text, "active guards", report.ActiveGuards);
         if (report.Truncated)

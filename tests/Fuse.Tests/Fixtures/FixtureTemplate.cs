@@ -340,7 +340,7 @@ internal static class FixtureTemplate
         }
 
         FixtureRepo.GitInit(directory);
-        FixtureRepo.Run(directory, "dotnet", "build", SolutionFile, "-nologo", "-v:q");
+        FixtureRepo.Run(directory, "dotnet", "build", SolutionFile, "-nologo", "-v:q", "-m:1", "-nr:false");
         AppDomain.CurrentDomain.ProcessExit += (_, _) =>
         {
             try

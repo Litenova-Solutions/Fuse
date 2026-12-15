@@ -449,7 +449,7 @@ internal sealed class ShadowEmitter
             return;
 
         Directory.CreateDirectory(Path.GetDirectoryName(path) ?? throw new InvalidOperationException("shadow file path has no directory."));
-        var temp = path + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
+        var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
             await File.WriteAllBytesAsync(temp, bytes, cancellationToken).ConfigureAwait(false);
@@ -678,7 +678,7 @@ internal sealed class ShadowEmitter
             var directory = Path.GetDirectoryName(destination) ?? throw new InvalidOperationException("shadow destination path has no directory.");
             if (createdDirectories.Add(directory))
                 Directory.CreateDirectory(directory);
-            var temp = destination + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
+            var temp = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
                 if (!hardlinksUnsupported && IsLinkable(file))

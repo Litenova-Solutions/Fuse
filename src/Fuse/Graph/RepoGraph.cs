@@ -21,6 +21,7 @@ internal sealed class RepoGraph
     private readonly Dictionary<RepoPath, List<ProjectNode>> _directDependents;
     private readonly Dictionary<RepoPath, List<ProjectNode>> _nonSourceOwners;
     private readonly Dictionary<RepoPath, List<ProjectNode>> _additionalFileOwners;
+    private readonly HashSet<RepoPath> _excludedSources;
 
     private RepoGraph(IReadOnlyList<ProjectNode> projects, IReadOnlyList<string> failures)
     {
@@ -30,6 +31,7 @@ internal sealed class RepoGraph
         _owners = [];
         _nonSourceOwners = [];
         _additionalFileOwners = [];
+        _excludedSources = [];
         _directDependents = projects.ToDictionary(p => p.Path, _ => new List<ProjectNode>());
         foreach (var project in projects)
         {
@@ -39,6 +41,9 @@ internal sealed class RepoGraph
                     _owners[source] = list = [];
                 list.Add(project);
             }
+
+            foreach (var excluded in project.ExcludedSources)
+                _excludedSources.Add(excluded);
 
             foreach (var nonSource in project.NonSources)
             {
@@ -70,13 +75,18 @@ internal sealed class RepoGraph
     /// <summary>The project whose file is <paramref name="projectPath"/>, or null when no evaluated project has it.</summary>
     public ProjectNode? Find(RepoPath projectPath) => _byPath.GetValueOrDefault(projectPath);
 
-    /// <summary>The projects that compile <paramref name="path"/>. A file created after evaluation belongs to the deepest project directory containing it.</summary>
+    /// <summary>
+    ///     The projects that compile <paramref name="path"/>. A file created after evaluation belongs to the deepest
+    ///     project directory containing it, unless that project disables the default compile items or an evaluation
+    ///     excluded the file, in which case no project owns it through the directory fallback.
+    /// </summary>
     public IReadOnlyList<ProjectNode> OwnersOf(RepoPath path)
     {
         if (_owners.TryGetValue(path, out var owners))
             return owners;
         // A source that a project names as a non-source, such as a .cs file shipped as Content, is not compiled.
-        if (!PathRules.IsSource(path.Absolute) || _nonSourceOwners.ContainsKey(path))
+        // A source an evaluation left out, such as one a Compile Remove names, is not compiled either.
+        if (!PathRules.IsSource(path.Absolute) || _nonSourceOwners.ContainsKey(path) || _excludedSources.Contains(path))
             return [];
         ProjectNode? best = null;
         foreach (var project in Projects)
@@ -85,9 +95,14 @@ internal sealed class RepoGraph
                 best = project;
         }
 
-        // A new file belongs to the deepest project directory holding it, unless it sits in build output.
-        return best is null || PathRules.IsBuildOutput(best.Directory.Absolute, path.Absolute) ? [] : [best];
+        // A new file belongs to the deepest project directory holding it, unless it sits in build output, or that
+        // project takes its compile items only as named and did not name this file.
+        return best is null || !best.EnableDefaultCompileItems || PathRules.IsBuildOutput(best.Directory.Absolute, path.Absolute) ? [] : [best];
     }
+
+    /// <summary>True when an evaluation left <paramref name="path"/> out of every project's compile items although it sits under a project directory.</summary>
+    public bool IsExcludedSource(RepoPath path) => _excludedSources.Contains(path);
+
 
     /// <summary>The projects whose MSBuild items name <paramref name="path"/> as a non-C# file they use.</summary>
     public IReadOnlyList<ProjectNode> NonSourceOwnersOf(RepoPath path) =>
@@ -224,8 +239,14 @@ internal sealed class RepoGraph
         MsBuildSetup.EnsureRegistered();
         if (GraphStore.TryLoad(root, paths) is { } stored)
             return stored;
+        // The evaluation inputs are hashed before the evaluation and again after it. An input that changed while
+        // MSBuild was reading the projects can leave the graph torn between two evaluations, so it is not stored.
+        var before = GraphStore.SnapshotInputs(root, paths);
         var graph = Evaluate(root, paths, cancellationToken);
-        GraphStore.Store(root, graph);
+        if (before is not null
+            && GraphStore.SnapshotInputs(root, [.. graph.Projects.Select(p => p.Path)]) is { } after
+            && GraphStore.SnapshotMatches(before, after))
+            GraphStore.Store(root, graph);
         return graph;
     }
 
@@ -315,8 +336,16 @@ internal sealed class RepoGraph
         var inputs = new HashSet<RepoPath> { path };
         var isTestProperty = false;
         var isTestingPlatformApplication = false;
+        var enableDefaultCompileItems = true;
+        var analyzerConfigItems = new HashSet<RepoPath>();
+        var targetFrameworks = new List<string>();
         foreach (var evaluation in evaluations)
         {
+            // The outer evaluation of a multi-targeted project names no single framework; each inner
+            // evaluation names its own in TargetFramework, and a single-targeted outer evaluation names its one.
+            var evaluatedFramework = evaluation.GetPropertyValue("TargetFramework").Trim();
+            if (evaluatedFramework.Length > 0 && !targetFrameworks.Contains(evaluatedFramework, StringComparer.OrdinalIgnoreCase))
+                targetFrameworks.Add(evaluatedFramework);
             foreach (var item in evaluation.GetItems("Compile"))
                 sources.Add(Full(item.EvaluatedInclude));
             foreach (var itemType in new[] { "Content", "None", "RazorComponent", "AdditionalFiles" })
@@ -352,8 +381,23 @@ internal sealed class RepoGraph
             foreach (var item in evaluation.GetItems("None"))
             {
                 var copy = item.GetMetadataValue("CopyToOutputDirectory");
-                if (item.EvaluatedInclude.Length > 0 && !PathRules.IsRazorSource(item.EvaluatedInclude) && copy.Length > 0 && !copy.Equals("Never", StringComparison.OrdinalIgnoreCase))
+                // A None item that copies to the output is a file the project uses without compiling it. A source a
+                // project names only as None, with no copy, is one it keeps without compiling: a non-source either way,
+                // and the ExceptWith below keeps a file the project also compiles a source.
+                if (item.EvaluatedInclude.Length > 0 && !PathRules.IsRazorSource(item.EvaluatedInclude)
+                    && ((copy.Length > 0 && !copy.Equals("Never", StringComparison.OrdinalIgnoreCase)) || PathRules.IsSource(item.EvaluatedInclude)))
                     nonSources.Add(Full(item.EvaluatedInclude));
+            }
+
+            // MSBuild passes EditorConfigFiles items to the compiler as analyzerconfig arguments; a
+            // project names a custom one (such as StyleRules.editorconfig) with that item type.
+            foreach (var itemType in new[] { "EditorConfigFiles", "AnalyzerConfigFiles" })
+            {
+                foreach (var item in evaluation.GetItems(itemType))
+                {
+                    if (item.EvaluatedInclude.Length > 0)
+                        analyzerConfigItems.Add(Full(item.EvaluatedInclude));
+                }
             }
 
             foreach (var item in evaluation.GetItems("ProjectReference"))
@@ -364,6 +408,8 @@ internal sealed class RepoGraph
 
             references.UnionWith(evaluation.GetItems("ProjectReference").Select(i => Full(i.EvaluatedInclude)));
             packages.UnionWith(evaluation.GetItems("PackageReference").Select(i => i.EvaluatedInclude));
+            if (evaluation.GetPropertyValue("EnableDefaultCompileItems").Equals("false", StringComparison.OrdinalIgnoreCase))
+                enableDefaultCompileItems = false;
             isTestProperty |= evaluation.GetPropertyValue("IsTestProject").Equals("true", StringComparison.OrdinalIgnoreCase);
             isTestingPlatformApplication |= evaluation.GetPropertyValue("IsTestingPlatformApplication").Equals("true", StringComparison.OrdinalIgnoreCase)
                                             && !evaluation.GetPropertyValue("UseMicrosoftTestingPlatformRunner").Equals("false", StringComparison.OrdinalIgnoreCase);
@@ -380,6 +426,8 @@ internal sealed class RepoGraph
 
         // A file the project compiles is a source even when another item also names it.
         nonSources.ExceptWith(sources);
+        var excludedSources = ExcludedSourcesOf(root, dir, sources, additionalFiles);
+        var analyzerConfigFiles = AnalyzerConfigFilesOf(root, dir, sources, additionalFiles, analyzerConfigItems);
         var isTest = isTestProperty || packages.Any(p => TestFrameworkPackages.Contains(p, StringComparer.OrdinalIgnoreCase));
         // The project itself says whether it is a platform test application; global.json only decides how dotnet test
         // reaches it, which the client reads when it runs the plan.
@@ -409,6 +457,10 @@ internal sealed class RepoGraph
             References = [.. references],
             Sources = sources,
             NonSources = nonSources,
+            EnableDefaultCompileItems = enableDefaultCompileItems,
+            ExcludedSources = excludedSources,
+            AnalyzerConfigFiles = analyzerConfigFiles,
+            TargetFrameworks = targetFrameworks,
             AdditionalFiles = additionalFiles,
             PackageReferences = packages,
             BuildOnlyReferences = [.. buildOnlyReferences],
@@ -422,6 +474,80 @@ internal sealed class RepoGraph
             RunSettings = runSettings is null ? null : System.IO.Path.GetFullPath(System.IO.Path.Combine(dir, runSettings)),
             IsExecutable = !isTest && (outputType.Equals("Exe", StringComparison.OrdinalIgnoreCase) || outputType.Equals("WinExe", StringComparison.OrdinalIgnoreCase) || isWeb),
         };
+    }
+
+    /// <summary>
+    ///     The source files under <paramref name="directory"/> that no evaluation named as a Compile, Razor or
+    ///     AdditionalFiles item, outside build output. A file a <c>Compile Remove</c> takes out is one of them, so it
+    ///     never falls back to this project through its directory.
+    /// </summary>
+    private static List<RepoPath> ExcludedSourcesOf(RepoRoot root, string directory, HashSet<RepoPath> sources, HashSet<RepoPath> additionalFiles)
+    {
+        var excluded = new List<RepoPath>();
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
+            {
+                if (!PathRules.IsSource(file) || PathRules.IsBuildOutput(directory, file))
+                    continue;
+                var relative = Path.GetRelativePath(directory, file);
+                if (relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Any(s => s.Equals(".git", StringComparison.Ordinal)))
+                    continue;
+                var path = root.PathOf(file);
+                if (!sources.Contains(path) && !additionalFiles.Contains(path))
+                    excluded.Add(path);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            // A directory that cannot be listed contributes the files already found; the compile-items flag still
+            // keeps a later file out of a project that names its sources itself.
+        }
+
+        excluded.Sort((a, b) => string.Compare(a.Relative, b.Relative, StringComparison.Ordinal));
+        return excluded;
+    }
+
+    /// <summary>
+    ///     The analyzer configuration files that set options for this project's sources: the ones an evaluation names,
+    ///     the editorconfig and globalconfig files among its AdditionalFiles, and the <c>.editorconfig</c> and
+    ///     <c>.globalconfig</c> files in the project directory, each source's directory and their ancestors up to the
+    ///     repository root, which is where option lookup finds them.
+    /// </summary>
+    private static List<RepoPath> AnalyzerConfigFilesOf(RepoRoot root, string directory, HashSet<RepoPath> sources, HashSet<RepoPath> additionalFiles, HashSet<RepoPath> analyzerConfigItems)
+    {
+        var found = new HashSet<RepoPath>(analyzerConfigItems);
+        foreach (var additional in additionalFiles)
+        {
+            var name = additional.FileName;
+            if (name.Equals(".editorconfig", StringComparison.Ordinal) || name.EndsWith(".globalconfig", StringComparison.Ordinal))
+                found.Add(additional);
+        }
+
+        var seenDirs = new HashSet<string>(StringComparer.Ordinal);
+        void Collect(string start)
+        {
+            for (string? current = start; current is not null && root.Contains(current) && seenDirs.Add(current); current = Path.GetDirectoryName(current))
+            {
+                foreach (var name in new[] { ".editorconfig", ".globalconfig" })
+                {
+                    var candidate = Path.Combine(current, name);
+                    if (File.Exists(candidate))
+                        found.Add(root.PathOf(candidate));
+                }
+            }
+        }
+
+        Collect(directory);
+        foreach (var source in sources)
+        {
+            if (Path.GetDirectoryName(source.Absolute) is { } sourceDir && root.Contains(sourceDir))
+                Collect(sourceDir);
+        }
+
+        var result = found.ToList();
+        result.Sort((a, b) => string.Compare(a.Relative, b.Relative, StringComparison.Ordinal));
+        return result;
     }
 
     /// <summary>True when <paramref name="packages"/> name a Testcontainers package, whose tests need a container runtime running.</summary>

@@ -65,7 +65,7 @@ internal sealed class CheckRoute
         var pinned = TakePinned(changes);
         var session = SessionId.IsValid(changes.Session) ? changes.Session : null;
         var options = new CheckOptions(IncludeRepairBrief: changes.Brief);
-        var report = ResponseMapper.Answered(await _checker.CheckAsync(new CheckScope.AllChanges(), session, analyzers, phases, options, cancellationToken, maxReported: changes.MaxErrors, pinned: pinned).ConfigureAwait(false));
+        var report = ResponseMapper.Answered(await _checker.CheckAsync(new CheckScope.AllChanges(), session, analyzers, phases, options, cancellationToken, maxReported: changes.MaxErrors, pinned: pinned).ConfigureAwait(false), phases);
         var answered = Stamped(await WithAdvisoriesAsync(report, session, cancellationToken).ConfigureAwait(false), stamp: true);
         await PublishGuardViolationsAsync(cancellationToken).ConfigureAwait(false);
         return answered;
@@ -97,7 +97,7 @@ internal sealed class CheckRoute
 
         var session = SessionId.IsValid(check.Session) ? check.Session : null;
         var options = new CheckOptions(check.InteractiveFast, check.Brief);
-        var report = ResponseMapper.Answered(await _checker.CheckAsync(new CheckScope.Files(paths), session, analyzers, phases, options, cancellationToken, maxReported: check.MaxErrors, pinned: pinned).ConfigureAwait(false));
+        var report = ResponseMapper.Answered(await _checker.CheckAsync(new CheckScope.Files(paths), session, analyzers, phases, options, cancellationToken, maxReported: check.MaxErrors, pinned: pinned).ConfigureAwait(false), phases);
         var answered = Stamped(await WithAdvisoriesAsync(report, session, cancellationToken).ConfigureAwait(false), stamp: true);
         await PublishGuardViolationsAsync(cancellationToken).ConfigureAwait(false);
         return answered;
@@ -118,20 +118,29 @@ internal sealed class CheckRoute
 
         var session = SessionId.IsValid(check.Session) ? check.Session : null;
         var options = new CheckOptions(IncludeRepairBrief: check.Brief);
-        var report = ResponseMapper.Answered(await _checker.CheckAsync(new CheckScope.NamedPaths(check.Paths), session, analyzers, phases, options, cancellationToken, maxReported: check.MaxErrors, pinned: pinned).ConfigureAwait(false));
+        var report = ResponseMapper.Answered(await _checker.CheckAsync(new CheckScope.NamedPaths(check.Paths), session, analyzers, phases, options, cancellationToken, maxReported: check.MaxErrors, pinned: pinned).ConfigureAwait(false), phases);
         var answered = Stamped(await WithAdvisoriesAsync(report, session, cancellationToken).ConfigureAwait(false), stamp: true);
         await PublishGuardViolationsAsync(cancellationToken).ConfigureAwait(false);
         return answered;
     }
 
-    /// <summary>The kept answer to <paramref name="request"/> shaped for it, or null when its content key keeps nothing.</summary>
-    internal EngineResponse? TryAnswerKept(EngineRequest request, string key)
+    /// <summary>
+    ///     The kept answer to <paramref name="request"/> shaped for it, or null when its content key keeps nothing.
+    ///     A kept answer served before a scheduler lease writes its own phase line; one served after the lease, where
+    ///     the request's own line is written when the lease ends, passes <paramref name="writeLog"/> false.
+    /// </summary>
+    /// <param name="writeLog">True when this read writes the request's phase line itself.</param>
+    internal EngineResponse? TryAnswerKept(EngineRequest request, string key, bool writeLog = true)
     {
         if (!_answers.TryGet(key, out var stored))
             return null;
-        var phases = new PhaseTimes();
-        phases.Add(Phase.Gate, 0);
-        _requestLog.Write(request, phases, 0, null);
+        if (writeLog)
+        {
+            var phases = new PhaseTimes();
+            phases.Add(Phase.Gate, 0);
+            _requestLog.Write(request, phases, 0, null);
+        }
+
         return ForRequest(request, new EngineResponse.CheckAnswered(stored));
     }
 
@@ -221,7 +230,23 @@ internal sealed class CheckRoute
             return (null, null);
         }
 
-        if (generation.Changed.Count > KeptCheck.MaxChangedFiles)
+        // A check of every change answered to a registered session keys by its kept files and their dependency
+        // closure, as the checker does, so an edit in an unrelated sibling project does not stale its answer.
+        // No kept files means the checker answers clean without keeping anything, so it coalesces nothing.
+        List<RepoPath> keptFiles;
+        if (request is EngineRequest.CheckChanges && session is not null && _sessions.RegistrationFor(session) is { } registration)
+        {
+            var sessionKeep = Checker.SessionKeepFiles(generation, session, registration, _sessions);
+            if (sessionKeep.Count == 0)
+                return (null, null);
+            keptFiles = Checker.KeptFilesFor(generation, sessionKeep, Checker.ChangedAdditionalFiles(generation));
+        }
+        else
+        {
+            keptFiles = [.. generation.Changed.Concat(Checker.ChangedAdditionalFiles(generation)).Concat(Checker.AnalyzerConfigFilesOf(generation)).Distinct()];
+        }
+
+        if (keptFiles.Count > KeptCheck.MaxChangedFiles)
             return (null, null);
         var kept = KeptCheck.KeyFor(
             scopeKey,
@@ -232,7 +257,7 @@ internal sealed class CheckRoute
             generation.ConfigurationGeneration,
             generation.BaselineGeneration,
             _sessions.RecordsHash(),
-            generation.Changed.Concat(Checker.ChangedAdditionalFiles(generation)).Select(path => (path.Relative, path.Absolute)));
+            keptFiles.Select(path => (path.Relative, path.Absolute)));
         // The stamp a request asks for is no part of the key: it names the same errors, and each waiter of a
         // shared check is stamped, or not, for itself when it is answered.
         return kept is null ? (null, null) : ($"{scopeKey}|{session ?? ""}|{compilationWide}|{kept}", generation);
@@ -573,7 +598,11 @@ internal sealed class CheckRoute
         }
     }
 
-    /// <summary>Takes the request's content key with the generation it was taken from, syncing a check first so the key holds what is on disk now.</summary>
+    /// <summary>
+    ///     Takes the request's content key with the generation it was taken from, syncing a check first so the key
+    ///     holds what is on disk now. The router calls it after a scheduler lease is taken, so concurrent checks sync
+    ///     through the scheduler instead of queueing on the workspace writer before admission.
+    /// </summary>
     internal async Task<(string? Key, Generation? Pinned)> PinKeyAsync(EngineRequest request, Task? initialization, CancellationToken cancellationToken)
     {
         var isCheck = request is EngineRequest.CheckChanges or EngineRequest.CheckFiles or EngineRequest.CheckPaths;

@@ -76,7 +76,7 @@ internal sealed class AnalyzerExecution
                 foreach (var (analyzer, _) in plan.CompilationWide)
                     request.Context.MarkLeftOut(AnalyzerSelector.Name(analyzer));
                 // This compilation is the project's newest, so a run an earlier check left going over an older one stops when no pinned check waits on it.
-                _analyses.StopOlder(request.Project.Id, request.Baseline, withAnalyzers);
+                _analyses.StopOlder(request.Project.Id, request.Baseline, ViewIdentityOf(request.Project, request.Baseline), withAnalyzers);
             }
             else if (!plan.CompilationWide.IsEmpty)
             {
@@ -104,6 +104,7 @@ internal sealed class AnalyzerExecution
         _analyses.RunAsync(
             project.Id,
             baseline,
+            ViewIdentityOf(project, baseline),
             analyzers,
             everyAnalyzer: false,
             async stop =>
@@ -131,6 +132,7 @@ internal sealed class AnalyzerExecution
         _analyses.RunAsync(
             project.Id,
             baseline,
+            ViewIdentityOf(project, baseline),
             analyzers,
             everyAnalyzer: true,
             async stop =>
@@ -147,6 +149,14 @@ internal sealed class AnalyzerExecution
             },
             context,
             wait);
+
+    /// <summary>
+    ///     The view identity <paramref name="project"/>'s runs belong to: the shared baseline view on the baseline
+    ///     side, and the project's solution on the current side, so a session view or a judge fork never stops the
+    ///     current view's compilation-wide runs.
+    /// </summary>
+    private static object ViewIdentityOf(Project project, bool baseline) =>
+        baseline ? CompilationAnalyses.BaselineView : project.Solution;
 
     private static bool IsError(Diagnostic diagnostic) =>
         diagnostic.Severity == DiagnosticSeverity.Error && !diagnostic.IsSuppressed;

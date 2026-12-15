@@ -34,6 +34,13 @@ internal sealed class KeptCheck
     /// <summary>What a changed file that no longer exists on disk contributes to a key in place of its content hash.</summary>
     internal const string DeletedHash = "<deleted>";
 
+    /// <summary>
+    ///     How settled a file's write time must be before its length and write time may be trusted as its content
+    ///     stamp: a file written moments ago may still be written again with the same length, so its hash is read
+    ///     from its bytes until its stamp has been still this long.
+    /// </summary>
+    internal const int SettledMilliseconds = 2000;
+
     private static readonly ConcurrentDictionary<string, (long Length, long WrittenTicks, string Hash)> FileHashes = new(StringComparer.Ordinal);
     private static readonly List<string> FileHashOrder = [];
     private static readonly Lock FileHashLock = new();
@@ -55,13 +62,15 @@ internal sealed class KeptCheck
         }
     }
 
-    /// <summary>The kept answer for <paramref name="key"/>, or false when nothing is kept for it.</summary>
+    /// <summary>The kept answer for <paramref name="key"/>, moved to most recently used, or false when nothing is kept for it.</summary>
     public bool TryGet(string key, [NotNullWhen(true)] out CheckResult? result)
     {
         lock (_lock)
         {
             if (_answers.TryGetValue(key, out var value) && value is { } kept)
             {
+                _order.Remove(key);
+                _order.Add(key);
                 result = kept;
                 return true;
             }
@@ -158,8 +167,10 @@ internal sealed class KeptCheck
 
     /// <summary>
     ///     The hex SHA-256 of the file at <paramref name="absolute"/>, kept by its absolute path with its length
-    ///     and last write time in ticks. A file whose stamp is as it was when its hash was kept is not read or
-    ///     hashed again. A hash is kept only when the file still has the stamp it had before the read,
+    ///     and last write time in ticks. A settled file (<see cref="SettledMilliseconds"/>) whose stamp is as it
+    ///     was when its hash was kept is not read or hashed again; a file written more recently than that is
+    ///     hashed from its bytes every time and its hash is not kept, because its stamp may still move under a
+    ///     same-length rewrite. A hash is kept only when the file still has the stamp it had before the read,
     ///     so a write during the read keeps nothing. Past <see cref="MaxFileHashEntries"/> the hash unused the
     ///     longest goes, as in <see cref="ChangeReach"/>. A file deleted from disk hashes to <see cref="DeletedHash"/>,
     ///     so a deletion keys an answer like any other change and recreating the file changes the key.
@@ -169,17 +180,23 @@ internal sealed class KeptCheck
         if (!File.Exists(absolute))
             return DeletedHash;
         var stamp = StampOf(absolute);
-        lock (FileHashLock)
+        var settled = IsSettled(stamp.WrittenTicks, DateTime.UtcNow.Ticks);
+        if (settled)
         {
-            if (FileHashes.TryGetValue(absolute, out var kept) && kept.Length == stamp.Length && kept.WrittenTicks == stamp.WrittenTicks)
+            lock (FileHashLock)
             {
-                FileHashOrder.Remove(absolute);
-                FileHashOrder.Add(absolute);
-                return kept.Hash;
+                if (FileHashes.TryGetValue(absolute, out var kept) && kept.Length == stamp.Length && kept.WrittenTicks == stamp.WrittenTicks)
+                {
+                    FileHashOrder.Remove(absolute);
+                    FileHashOrder.Add(absolute);
+                    return kept.Hash;
+                }
             }
         }
 
         var hash = Convert.ToHexString(SHA256.HashData(SharedRead.AllBytes(absolute)));
+        if (!settled)
+            return hash;
         try
         {
             if (StampOf(absolute) != stamp)
@@ -205,6 +222,10 @@ internal sealed class KeptCheck
 
         return hash;
     }
+
+    /// <summary>True when a file last written at <paramref name="writtenTicks"/> has been still for at least <see cref="SettledMilliseconds"/> at <paramref name="nowTicks"/>.</summary>
+    internal static bool IsSettled(long writtenTicks, long nowTicks) =>
+        nowTicks - writtenTicks >= SettledMilliseconds * (long)TimeSpan.TicksPerMillisecond;
 
     /// <summary>The length and last write time in ticks of the file at <paramref name="absolute"/>.</summary>
     private static (long Length, long WrittenTicks) StampOf(string absolute)

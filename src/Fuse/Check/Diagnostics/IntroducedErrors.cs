@@ -34,10 +34,20 @@ internal sealed class IntroducedErrors
     ///     scheduler's inner parallelism here, so many concurrent readers never spawn competing tasks.
     /// </param>
     public IntroducedErrors(RepoWorkspace workspace, Func<int>? innerParallelism = null)
+        : this(workspace, innerParallelism, new AnalyzerSelector(() => workspace.ConfigurationGeneration, workspace.Log))
+    {
+    }
+
+    /// <param name="workspace">The repository views to bind in.</param>
+    /// <param name="innerParallelism">
+    ///     The degree of parallelism one binding loop runs at, or null to bind at one loop per logical core.
+    /// </param>
+    /// <param name="analyzers">The selector shared with the span check, so a project's analyzer plan is probed once.</param>
+    public IntroducedErrors(RepoWorkspace workspace, Func<int>? innerParallelism, AnalyzerSelector analyzers)
     {
         _workspace = workspace;
         _innerParallelism = innerParallelism;
-        _collector = new DiagnosticCollector(workspace.Root, () => workspace.ConfigurationGeneration, workspace.Log);
+        _collector = new DiagnosticCollector(workspace.Root, () => workspace.ConfigurationGeneration, workspace.Log, analyzers);
     }
 
     /// <summary>The degree of parallelism one binding loop runs at now: the budget this collector was given, or one loop per logical core when none was given.</summary>
@@ -98,6 +108,9 @@ internal sealed class IntroducedErrors
 
     /// <summary>Releases the kept baseline results and the baseline analyzer runs, when the check that built them ends.</summary>
     public void ReleaseBaseline() => _collector.ReleaseBaseline();
+
+    /// <summary>Releases the baseline pins held by <paramref name="context"/> when that check ends.</summary>
+    public void ReleaseBaseline(CheckContext context) => _collector.ReleaseBaseline(context);
 
     /// <summary>
     ///     Drops the cached results of the projects that pass a changed additional file to their analyzers and stops

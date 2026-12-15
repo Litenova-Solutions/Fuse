@@ -64,14 +64,14 @@ internal static class ShadowTestRunner
     ///     Runs one shadow run, or reuses its cached passing verdict without starting a process. A run that executes
     ///     stores its verdict in the slice cache, so the next identical plan reuses a passing verdict without running.
     /// </summary>
-    internal static async Task<TestRunOutcome> RunShadowOrCachedAsync(RepoRoot root, TestRun run, int maxFailures, CancellationToken cancellationToken, bool noCache = false, TimeSpan? inactivityTimeout = null)
+    internal static async Task<TestRunOutcome> RunShadowOrCachedAsync(RepoRoot root, TestRun run, int maxFailures, CancellationToken cancellationToken, bool noCache = false, TimeSpan? inactivityTimeout = null, ProcessLaunchOptions? launchOptions = null)
     {
         if (CachedPassOutcome(run) is { } reused)
             return new TestRunOutcome(reused, null, "", "", null);
         var started = Environment.TickCount64;
         var ran = run.UsesTestingPlatform
-            ? await RunShadowPlatformAsync(root, run, maxFailures, cancellationToken, inactivityTimeout).ConfigureAwait(false)
-            : await DotnetTestRunner.RunDotnetTestAsync(root, root.Path, [((TestRunMode.Shadow)run.Mode).Assembly], cancellationToken, assembly: true, run: run, maxFailures: maxFailures, inactivityTimeout: inactivityTimeout).ConfigureAwait(false);
+            ? await RunShadowPlatformAsync(root, run, maxFailures, cancellationToken, inactivityTimeout, launchOptions).ConfigureAwait(false)
+            : await DotnetTestRunner.RunDotnetTestAsync(root, root.Path, [((TestRunMode.Shadow)run.Mode).Assembly], cancellationToken, assembly: true, run: run, maxFailures: maxFailures, inactivityTimeout: inactivityTimeout, launchOptions: launchOptions).ConfigureAwait(false);
         await StoreSliceVerdictAsync(root, run, ran.Outcome, Environment.TickCount64 - started, noCache, cancellationToken).ConfigureAwait(false);
         return ran;
     }
@@ -172,16 +172,25 @@ internal static class ShadowTestRunner
         }
     }
 
-    /// <summary>The test map files under <paramref name="folder"/>: its top level and its test-results folder, bounded.</summary>
-    private static IEnumerable<string> TestMapFiles(string folder)
+    /// <summary>
+    ///     The test map files under <paramref name="folder"/>: its top level and its test-results folder, bounded.
+    ///     The name filter runs before the cap, so a folder holding more unrelated files than the cap still
+    ///     yields every test map in it up to the cap.
+    /// </summary>
+    internal static IEnumerable<string> TestMapFiles(string folder)
     {
-        var files = EnumerateTopFiles(folder).Concat(EnumerateTopFiles(Path.Combine(folder, "TestResults"))).Take(MaxTestMapFilesPerFolder);
-        foreach (var file in files)
+        var matched = new List<string>();
+        foreach (var file in EnumerateTopFiles(folder).Concat(EnumerateTopFiles(Path.Combine(folder, "TestResults"))))
         {
             var name = Path.GetFileName(file);
-            if (name.Contains("testmap", StringComparison.OrdinalIgnoreCase) || name.Contains("test-map", StringComparison.OrdinalIgnoreCase))
-                yield return file;
+            if (!name.Contains("testmap", StringComparison.OrdinalIgnoreCase) && !name.Contains("test-map", StringComparison.OrdinalIgnoreCase))
+                continue;
+            matched.Add(file);
+            if (matched.Count >= MaxTestMapFilesPerFolder)
+                break;
         }
+
+        return matched;
     }
 
     /// <summary>The files directly under <paramref name="folder"/>, or none when it cannot be read.</summary>
@@ -202,7 +211,7 @@ internal static class ShadowTestRunner
     ///     when the shadow assembly cannot execute directly so the caller falls back cleanly to MSBuild.
     /// </summary>
     internal static async Task<TestRunOutcome> RunShadowPlatformAsync(
-        RepoRoot root, TestRun run, int maxFailures, CancellationToken cancellationToken, TimeSpan? inactivityTimeout = null)
+        RepoRoot root, TestRun run, int maxFailures, CancellationToken cancellationToken, TimeSpan? inactivityTimeout = null, ProcessLaunchOptions? launchOptions = null)
     {
         var shadowAssembly = ((TestRunMode.Shadow)run.Mode).Assembly;
         if (!File.Exists(shadowAssembly))
@@ -210,7 +219,7 @@ internal static class ShadowTestRunner
         if (shadowAssembly.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) && !File.Exists(Path.ChangeExtension(shadowAssembly, ".runtimeconfig.json")))
             return new TestRunOutcome(null, null, "", "", null);
 
-        var results = Path.Combine(root.StateDirectory, "results", Guid.NewGuid().ToString("N")[..8]);
+        var results = DotnetTestRunner.ResultsDirectoryFor(root);
         try
         {
             string[] settings = run.Filter is not null || run.RunSettings is not null
@@ -246,7 +255,7 @@ internal static class ShadowTestRunner
             arguments.AddRange(settings);
             var workingDirectory = Path.GetDirectoryName(shadowAssembly);
             ArgumentNullException.ThrowIfNull(workingDirectory);
-            var (process, earlyFailures) = await DotnetTestRunner.RunWithEarlyStopAsync(file, [.. arguments], workingDirectory, maxFailures, cancellationToken, TestOperation.EffectiveTimeout(inactivityTimeout)).ConfigureAwait(false);
+            var (process, earlyFailures) = await DotnetTestRunner.RunWithEarlyStopAsync(file, [.. arguments], workingDirectory, maxFailures, cancellationToken, TestOperation.EffectiveTimeout(inactivityTimeout), launchOptions).ConfigureAwait(false);
             if (process.TimedOut)
                 return new TestRunOutcome(null, process, "", results, TargetFrameworkOf(run));
             var outcome = TestingPlatformOutput.Read(process.Output, root.Path)
@@ -272,7 +281,7 @@ internal static class ShadowTestRunner
                 if (Directory.Exists(results))
                     Directory.Delete(results, recursive: true);
             }
-            catch (IOException)
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
             }
         }

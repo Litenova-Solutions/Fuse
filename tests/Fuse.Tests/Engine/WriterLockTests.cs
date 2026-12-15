@@ -78,16 +78,16 @@ public class WriterLockTests
         var first = repo.Root.PathOf(repo.Full("C1.cs"));
 
         Assert.Empty(await collector.ForFileAsync(solution, first, cancellationToken));
-        Assert.Equal(2, collector.DeclarationFingerprintComputations);
+        Assert.Equal(1, collector.DeclarationFingerprintComputations);
 
-        // A body edit in the second project moves only that project's state: the first project's
-        // fingerprint is read back, and the second is computed once more, however often a file is keyed.
+        // The second project is no reference of the first, so it lies outside the first file's closure: its
+        // fingerprint is never computed, and a body edit in it moves no keyed fingerprint.
         var second = solution.Projects.Single(p => p.Name == "P2").Documents.Single();
         var edited = solution.WithDocumentText(second.Id, SourceText.From("public class C2 { public int M() => 2; }\n"));
         Assert.Empty(await collector.ForFileAsync(edited, first, cancellationToken));
-        Assert.Equal(3, collector.DeclarationFingerprintComputations);
+        Assert.Equal(1, collector.DeclarationFingerprintComputations);
         Assert.Empty(await collector.ForFileAsync(edited, first, cancellationToken));
-        Assert.Equal(3, collector.DeclarationFingerprintComputations);
+        Assert.Equal(1, collector.DeclarationFingerprintComputations);
     }
 
     /// <summary>True when the shared state directory of <paramref name="repo"/> holds a summary assembly.</summary>

@@ -58,7 +58,7 @@ internal static class BlueprintEvaluator
     {
         var closure = ExpandClosure(graph, projects);
         var inputs = CompilationBlueprint.ComputeInputs(root, graph);
-        if (TryReadValid(root, inputs) is { } hit && hit.Covers(root, closure, allowZeroRestore: true))
+        if (TryReadValid(root, inputs) is { } hit && hit.Covers(root, closure, allowZeroRestore: true, expectedVariants: ExpectedVariants(closure)))
             return new ExtractionOutcome(hit, new Dictionary<RepoPath, string>());
 
         var extraction = _extractionLocks.GetOrAdd(root.SharedStateDirectory, _ => new SemaphoreSlim(1, 1));
@@ -67,11 +67,11 @@ internal static class BlueprintEvaluator
         {
             // An extraction that ran while this call waited may have covered the closure already.
             var cached = TryReadValid(root, inputs);
-            if (cached is not null && cached.Covers(root, closure, allowZeroRestore: true))
+            if (cached is not null && cached.Covers(root, closure, allowZeroRestore: true, expectedVariants: ExpectedVariants(closure)))
                 return new ExtractionOutcome(cached, new Dictionary<RepoPath, string>());
 
             // Only evaluate projects whose blueprint entry is missing or whose local assets changed.
-            var toExtract = MissingOrStaleProjects(root, cached, closure);
+            var toExtract = MissingOrStaleProjects(root, cached, closure, ExpectedVariants(closure));
             var unrestored = toExtract.Where(p => !File.Exists(p.AssetsFile.Absolute)).Select(p => p.Path.Relative).Distinct(StringComparer.Ordinal).ToList();
             if (unrestored.Count > 0)
                 throw RestoreNeeded(unrestored);
@@ -79,7 +79,7 @@ internal static class BlueprintEvaluator
             var started = Environment.TickCount64;
             var outcome = await ExtractAsync(root, graph, toExtract, cached, cancellationToken).ConfigureAwait(false);
             outcome = await RetryTransientAsync(root, graph, toExtract, outcome, log, cancellationToken).ConfigureAwait(false);
-            if (outcome.Blueprint is not null && outcome.Failures.Count == 0 && outcome.TransientFailure is null && inputs is not null)
+            if (outcome.Blueprint is not null && outcome.Failures.Count == 0 && outcome.TransientFailure is null && outcome.MissingVariantPaths is not { Count: > 0 } && inputs is not null)
                 outcome.Blueprint.TryWrite(CompilationBlueprint.FileFor(root.SharedStateDirectory, outcome.Blueprint.Key));
             log($"blueprint evaluated {toExtract.Count} project(s) in {Environment.TickCount64 - started} ms ({outcome.Failures.Count} failed)");
             return outcome;
@@ -104,19 +104,23 @@ internal static class BlueprintEvaluator
         Action<string> log,
         CancellationToken cancellationToken)
     {
-        if (outcome.TransientFailure is not { } transient)
+        var missingVariants = outcome.MissingVariantPaths is { } missing ? new HashSet<RepoPath>(missing) : [];
+        if (outcome.TransientFailure is null && missingVariants.Count == 0)
             return outcome;
+        // A project whose one target framework was captured counts as captured only for that variant: a
+        // variant the extraction opened but did not capture retries the whole project, so the retry can
+        // capture the rest alongside the one it has.
         var captured = outcome.Blueprint?.Projects.Select(p => p.Identity.ProjectPath).ToHashSet(StringComparer.Ordinal) ?? [];
-        var retry = attempted.Where(p => !captured.Contains(p.Path.Relative) && !outcome.Failures.ContainsKey(p.Path)).ToList();
+        var retry = attempted.Where(p => (!captured.Contains(p.Path.Relative) || missingVariants.Contains(p.Path)) && !outcome.Failures.ContainsKey(p.Path)).ToList();
         if (retry.Count == 0)
             return outcome with { TransientFailure = null };
         cancellationToken.ThrowIfCancellationRequested();
-        log($"blueprint extraction hit a transient failure, retrying {retry.Count} project(s): {FirstLine(transient)}");
+        log($"blueprint extraction hit a transient failure, retrying {retry.Count} project(s): {FirstLine(outcome.TransientFailure ?? "a variant was not captured")}");
         var second = await ExtractAsync(root, graph, retry, outcome.Blueprint, cancellationToken).ConfigureAwait(false);
         var failures = new Dictionary<RepoPath, string>(outcome.Failures);
         foreach (var (failedPath, reason) in second.Failures)
             failures[failedPath] = reason;
-        return new ExtractionOutcome(second.Blueprint ?? outcome.Blueprint, failures, second.TransientFailure);
+        return new ExtractionOutcome(second.Blueprint ?? outcome.Blueprint, failures, second.TransientFailure, second.MissingVariantPaths);
     }
 
     /// <summary>Returns the shared cache's blueprint when its key and input hashes match <paramref name="inputs"/>, or null.</summary>
@@ -141,7 +145,7 @@ internal static class BlueprintEvaluator
         if (blueprint is null)
             return null;
         var closure = ExpandClosure(graph, projects);
-        return blueprint.Covers(root, closure, allowZeroRestore: true) ? blueprint : null;
+        return blueprint.Covers(root, closure, allowZeroRestore: true, expectedVariants: ExpectedVariants(closure)) ? blueprint : null;
     }
 
     /// <summary>
@@ -225,20 +229,30 @@ internal static class BlueprintEvaluator
         var blueprintProjects = new List<CompilationBlueprint.BlueprintProject>();
         var assetsHashes = new Dictionary<string, string>(StringComparer.Ordinal);
         var knownSources = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        var expectedVariantPaths = new Dictionary<string, RepoPath>(StringComparer.Ordinal);
         foreach (var roslynProject in extractedSolution.Projects)
         {
             if (roslynProject.FilePath is null)
                 continue;
             var node = graph.Find(root.PathOf(roslynProject.FilePath));
             var bp = await CaptureProjectAsync(root, extractedSolution, roslynProject, node, cancellationToken).ConfigureAwait(false);
+            var variantKey = CompilationBlueprint.VariantKey(
+                CompilationBlueprint.StorePath(root, roslynProject.FilePath),
+                bp?.Identity.TargetFramework ?? InferTargetFrameworkFromName(roslynProject.Name));
+            expectedVariantPaths[variantKey] = node?.Path ?? root.PathOf(CompilationBlueprint.ResolvePath(root, CompilationBlueprint.StorePath(root, roslynProject.FilePath)));
             if (bp is not null)
                 blueprintProjects.Add(bp);
             if (node is null)
                 continue;
             if (File.Exists(node.AssetsFile.Absolute) && CompilationBlueprint.HashAssets(root, node.AssetsFile.Absolute) is { } hash)
                 assetsHashes[node.AssetsFile.Relative] = hash;
-            knownSources[node.Path.Relative] = [.. node.Sources.Select(s => s.Relative).Order(StringComparer.Ordinal)];
+            knownSources[variantKey] = [.. node.Sources.Select(s => s.Relative).Order(StringComparer.Ordinal)];
         }
+
+        var capturedVariants = new HashSet<string>(blueprintProjects.Select(p => CompilationBlueprint.VariantKey(p.Identity.ProjectPath, p.Identity.TargetFramework)), StringComparer.Ordinal);
+        var missingVariantPaths = new HashSet<RepoPath>(expectedVariantPaths
+            .Where(kv => !capturedVariants.Contains(kv.Key))
+            .Select(kv => kv.Value));
 
         var computed = CompilationBlueprint.ComputeInputs(root, graph);
         var key = computed?.Key ?? existing?.Key ?? Guid.NewGuid().ToString("N");
@@ -247,7 +261,7 @@ internal static class BlueprintEvaluator
             ? existing.Merge(root.Path, inputHashes, assetsHashes, blueprintProjects, knownSources)
             : new CompilationBlueprint(CompilationBlueprint.FormatVersion, CompilationBlueprint.CurrentBuild, key, root.Path, inputHashes, assetsHashes, blueprintProjects, knownSources);
 
-        return new ExtractionOutcome(blueprint, failureMap, transientFailure);
+        return new ExtractionOutcome(blueprint, failureMap, transientFailure, missingVariantPaths);
     }
 
     private static async Task<CompilationBlueprint.BlueprintProject?> CaptureProjectAsync(
@@ -437,15 +451,36 @@ internal static class BlueprintEvaluator
         return list;
     }
 
-    private static List<ProjectNode> MissingOrStaleProjects(RepoRoot root, CompilationBlueprint? cached, List<ProjectNode> closure)
+    /// <summary>The (project path, target framework) variants <paramref name="closure"/> evaluates for: every framework a node names, and none for a node that names none.</summary>
+    internal static List<(string ProjectPath, string? TargetFramework)> ExpectedVariants(IEnumerable<ProjectNode> closure) =>
+        [.. closure.SelectMany(node => node.TargetFrameworks.Select(framework => (node.Path.Relative, (string?)framework)))];
+
+    private static List<ProjectNode> MissingOrStaleProjects(RepoRoot root, CompilationBlueprint? cached, List<ProjectNode> closure, IEnumerable<(string ProjectPath, string? TargetFramework)>? expectedVariants = null)
     {
         if (cached is null)
             return closure;
-        var covered = new HashSet<string>(cached.Projects.Select(p => p.Identity.ProjectPath), StringComparer.Ordinal);
+        // Coverage is keyed by variant, then grouped by project path. A node is covered only when every
+        // variant it evaluates for is captured and its restore output still matches; a node that names no
+        // target frameworks is covered when any captured variant of its project is present. Merge keeps
+        // the variants a later extraction did not capture, so a stale restore re-extracts the project
+        // without losing the other target frameworks.
+        var coveredVariants = cached.Projects
+            .GroupBy(p => p.Identity.ProjectPath, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => new HashSet<string>(g.Select(p => CompilationBlueprint.VariantKey(p.Identity.ProjectPath, p.Identity.TargetFramework)), StringComparer.Ordinal), StringComparer.Ordinal);
+        var coveredPaths = new HashSet<string>(coveredVariants.Keys, StringComparer.Ordinal);
+        var expectedByPath = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        foreach (var (projectPath, targetFramework) in expectedVariants ?? ExpectedVariants(closure))
+        {
+            if (!expectedByPath.TryGetValue(projectPath, out var keys))
+                expectedByPath[projectPath] = keys = new HashSet<string>(StringComparer.Ordinal);
+            keys.Add(CompilationBlueprint.VariantKey(projectPath, targetFramework));
+        }
+
         var stale = new List<ProjectNode>();
         foreach (var node in closure)
         {
-            if (!covered.Contains(node.Path.Relative))
+            if (!coveredPaths.Contains(node.Path.Relative)
+                || (expectedByPath.TryGetValue(node.Path.Relative, out var expectedKeys) && !expectedKeys.IsSubsetOf(coveredVariants[node.Path.Relative])))
             {
                 stale.Add(node);
                 continue;
@@ -513,6 +548,6 @@ internal static class BlueprintEvaluator
         return end < 0 ? message : message[..end];
     }
 
-    /// <summary>Result of extracting a blueprint: the blueprint (when any project loaded), per-project deterministic MSBuild load failures, and the first transient host failure (when one struck), which the caller answers without recording.</summary>
-    internal sealed record ExtractionOutcome(CompilationBlueprint? Blueprint, IReadOnlyDictionary<RepoPath, string> Failures, string? TransientFailure = null);
+    /// <summary>Result of extracting a blueprint: the blueprint (when any project loaded), per-project deterministic MSBuild load failures, the first transient host failure (when one struck), which the caller answers without recording, and the projects with a variant the extraction opened but did not capture.</summary>
+    internal sealed record ExtractionOutcome(CompilationBlueprint? Blueprint, IReadOnlyDictionary<RepoPath, string> Failures, string? TransientFailure = null, IReadOnlyCollection<RepoPath>? MissingVariantPaths = null);
 }

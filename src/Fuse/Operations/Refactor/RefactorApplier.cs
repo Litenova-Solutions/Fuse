@@ -1,10 +1,13 @@
+using System.Security.Cryptography;
 using System.Text;
 using Fuse.Client;
+using Fuse.Failures;
 using Fuse.Operations.Session;
 using Fuse.Paths;
 using Fuse.Protocol.Analysis;
 using Fuse.Protocol.Refactor;
 using Fuse.Protocol.Requests;
+using Fuse.Repo.Git;
 namespace Fuse.Operations.Refactor;
 
 /// <summary>
@@ -35,6 +38,10 @@ internal static class RefactorApplier
 
         if (!plan.IsClean && !(allowErrors && plan.Conflicts.Length == 0))
             return new ApplyOutcome.Refused(UncleanMessage(plan), 1);
+
+        using var applyLock = TryAcquireApplyLock(root, out var lockRefusal);
+        if (lockRefusal is not null)
+            return lockRefusal;
 
         try
         {
@@ -81,6 +88,43 @@ internal static class RefactorApplier
 
     /// <summary>Throws <see cref="RefusalException"/> carrying the refusal.</summary>
     private static void Refuse(string message, int exitCode) => throw new RefusalException(new ApplyOutcome.Refused(message, exitCode));
+
+    /// <summary>
+    ///     Takes this repository's apply lock (<c>apply.lock</c> in its state directory, held with
+    ///     <see cref="FileShare.None"/> for the whole apply) so two applies never plan against and write the same
+    ///     bases at once. The operating system releases the lock when the holder's stream closes, crash included.
+    /// </summary>
+    /// <param name="root">The repository whose applies the lock serializes.</param>
+    /// <param name="refusal">The refusal to return when another apply holds the lock, or null when it was taken.</param>
+    private static ApplyLock? TryAcquireApplyLock(RepoRoot root, out ApplyOutcome.Refused? refusal)
+    {
+        refusal = null;
+        try
+        {
+            Directory.CreateDirectory(root.StateDirectory);
+            var stream = new FileStream(Path.Combine(root.StateDirectory, "apply.lock"), FileMode.OpenOrCreate, FileAccess.Write, FileShare.None);
+            return new ApplyLock(stream);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            refusal = new ApplyOutcome.Refused("fuse: another refactor apply is running for this repository; wait for it to finish and plan again", 2);
+            return null;
+        }
+    }
+
+    /// <summary>Holds one repository's apply lock until disposed.</summary>
+    private sealed class ApplyLock : IDisposable
+    {
+        private readonly FileStream _stream;
+
+        public ApplyLock(FileStream stream)
+        {
+            _stream = stream;
+        }
+
+        /// <summary>Releases the lock.</summary>
+        public void Dispose() => _stream.Dispose();
+    }
 
     /// <summary>Every plan path resolved to an absolute path.</summary>
     /// <exception cref="RefusalException">A path lies outside the repository or is not a valid path.</exception>
@@ -129,14 +173,16 @@ internal static class RefactorApplier
     }
 
     /// <summary>
-    ///     Reads every file the plan touches and checks its hash against the base the engine planned from. Files the
-    ///     plan deletes have no base on the wire, so only their presence on disk is checked.
+    ///     Reads every file the plan touches and checks its hash against the base the engine planned from. A file
+    ///     the plan only deletes has no base on the wire, so its hash is checked against its HEAD content instead:
+    ///     a delete planned over the committed file must not silently discard edits made since.
     /// </summary>
     /// <exception cref="RefusalException">A file is missing, unreadable, not UTF-8, or changed since planning.</exception>
     private static VerifiedFiles VerifyBases(ResolvedPlan resolved)
     {
         var originals = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         var bases = new Dictionary<string, (FileEncodingPreserver.DecodedFile Decoded, string Normalized)>(StringComparer.Ordinal);
+        using var headReader = new GitBlobReader(resolved.Root.Path);
         foreach (var absolute in ReferencedFiles(resolved))
         {
             byte[] bytes;
@@ -155,7 +201,10 @@ internal static class RefactorApplier
             originals[absolute] = bytes;
             var expected = ExpectedBase(resolved, absolute);
             if (expected is null)
+            {
+                VerifyDeleteAgainstHead(resolved, headReader, absolute, bytes);
                 continue;
+            }
 
             FileEncodingPreserver.DecodedFile decoded;
             try
@@ -176,6 +225,50 @@ internal static class RefactorApplier
         }
 
         return new VerifiedFiles(originals, bases);
+    }
+
+    /// <summary>
+    ///     Refuses a delete-only file whose bytes on disk no longer hash as its HEAD content does, so edits made
+    ///     since planning are never discarded by a delete. A file HEAD does not hold (a new file the plan
+    ///     deletes) has no HEAD base to check against and keeps its presence check.
+    /// </summary>
+    /// <exception cref="RefusalException">HEAD cannot be read, or the file changed on disk since planning.</exception>
+    private static void VerifyDeleteAgainstHead(ResolvedPlan resolved, GitBlobReader headReader, string absolute, byte[] bytes)
+    {
+        var relative = Relative(resolved, absolute);
+        byte[]? headBytes;
+        try
+        {
+            headBytes = headReader.Read("HEAD", relative);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or FuseException)
+        {
+            Refuse($"fuse: could not read {relative} at HEAD to verify the delete ({e.Message}); plan again", 2);
+            return;
+        }
+
+        if (headBytes is null)
+            return;
+        var (expected, actual) = BaseHashPair(headBytes, bytes);
+        if (!string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase))
+            Refuse($"fuse: {relative} changed on disk since planning (base {Short(expected)}, disk {Short(actual)}); plan again", 2);
+    }
+
+    /// <summary>The normalized-text SHA-256 pair for HEAD and disk bytes, or the raw-bytes pair when either side is not UTF-8.</summary>
+    private static (string Expected, string Actual) BaseHashPair(byte[] headBytes, byte[] diskBytes)
+    {
+        try
+        {
+            var head = FileEncodingPreserver.BaseSha256(FileEncodingPreserver.Normalize(FileEncodingPreserver.Decode(headBytes)));
+            var disk = FileEncodingPreserver.BaseSha256(FileEncodingPreserver.Normalize(FileEncodingPreserver.Decode(diskBytes)));
+            return (head, disk);
+        }
+        catch (DecoderFallbackException)
+        {
+            return (
+                Convert.ToHexStringLower(SHA256.HashData(headBytes)),
+                Convert.ToHexStringLower(SHA256.HashData(diskBytes)));
+        }
     }
 
     /// <summary>Every absolute path the plan reads: edit sources (through the move map), move sources, and deletes.</summary>
@@ -290,8 +383,11 @@ internal static class RefactorApplier
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            journal.RollBack();
-            Refuse($"fuse: could not apply the refactor plan ({Relative(resolved, current)}: {e.Message}); every change was rolled back", 2);
+            var unrestored = journal.RollBack();
+            if (unrestored.Count == 0)
+                Refuse($"fuse: could not apply the refactor plan ({Relative(resolved, current)}: {e.Message}); every change was rolled back", 2);
+            var names = string.Join(", ", unrestored.Select(path => Relative(resolved, path)));
+            Refuse($"fuse: could not apply the refactor plan ({Relative(resolved, current)}: {e.Message}); rollback was incomplete: {names} could not be restored, so restore them from git or plan again", 2);
         }
     }
 

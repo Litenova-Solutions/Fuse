@@ -79,7 +79,14 @@ internal static partial class BuildOperation
         // The arguments are the user's, unchanged, so an implicit restore still happens: an agent that has just added a
         // package reference and then builds needs it. Fuse adds the lock and leaves the command as it is.
         if (root is null)
-            return await BuildAsync(workingDirectory, workingDirectory, Path.GetTempPath(), buildArgs, options, null, includeTreeStamp: false, buildArgs, cancellationToken).ConfigureAwait(false);
+        {
+            using var unownedAdmission = await BuildAdmissionGate.AcquireAsync(cancellationToken).ConfigureAwait(false);
+            if (unownedAdmission.RefusalResult is { } unownedRefusal)
+                return unownedRefusal;
+            if (unownedAdmission.Reason is { } unownedReason)
+                Console.Error.WriteLine($"fuse: running without a machine-wide build admission slot: {unownedReason}");
+            return await BuildAsync(workingDirectory, workingDirectory, Path.GetTempPath(), buildArgs, options, null, includeTreeStamp: false, buildArgs, cancellationToken, BuildAdmissionGate.ContainedLaunchOptions(unownedAdmission.Budget)).ConfigureAwait(false);
+        }
 
         // A worker build the hook rewrote, or an isolated parallel build, over named projects with no custom MSBuild
         // switches asks the engine to verify it first. An answer it can print returns here, before any local lock or
@@ -89,18 +96,18 @@ internal static partial class BuildOperation
         if (verified is not null)
             return verified;
 
+        // Every build, isolated or not, takes a machine-wide admission slot before the per-repository lock and
+        // before it spawns dotnet build; a refusal answers instead of building. An isolated build also runs under
+        // the slot's node count, no-node-reuse, and disabled build servers; an ordinary build keeps its build
+        // servers and runs only contained, with the slot's heap and memory bounds.
+        using var admission = await BuildAdmissionGate.AcquireAsync(cancellationToken).ConfigureAwait(false);
+        if (admission.RefusalResult is { } refusal)
+            return refusal;
+        if (admission.Reason is { } admissionReason)
+            Console.Error.WriteLine($"fuse: running without a machine-wide build admission slot: {admissionReason}");
         using var buildLock = parallelArtifacts
             ? BuildLock.AcquireForProjectsForClient(root, [], parallelArtifacts: true)
             : BuildLock.AcquireForClient(root);
-        // An isolated build takes a machine-wide admission slot before it spawns dotnet build, and runs under the
-        // slot's node count, no-node-reuse, and child heap limit; a refusal answers instead of building.
-        using var admission = buildLock.ArtifactsPath is null
-            ? null
-            : await BuildAdmissionGate.AcquireAsync(cancellationToken).ConfigureAwait(false);
-        if (admission?.RefusalResult is { } refusal)
-            return refusal;
-        if (admission?.Reason is { } admissionReason)
-            Console.Error.WriteLine($"fuse: running without a machine-wide build admission slot: {admissionReason}");
         var effectiveArgs = WithArtifactsPath(buildArgs, buildLock.ArtifactsPath);
         if (buildLock.ArtifactsPath is not null)
         {
@@ -113,9 +120,11 @@ internal static partial class BuildOperation
             }
         }
 
-        if (admission is not null)
+        if (buildLock.ArtifactsPath is not null)
             effectiveArgs = BuildAdmissionGate.ApplyNodeArguments(effectiveArgs, admission.Budget);
-        var launchOptions = admission is null ? null : BuildAdmissionGate.LaunchOptions(admission.Budget);
+        var launchOptions = buildLock.ArtifactsPath is not null
+            ? BuildAdmissionGate.LaunchOptions(admission.Budget)
+            : BuildAdmissionGate.ContainedLaunchOptions(admission.Budget);
         return await BuildAsync(workingDirectory, root.Path, root.StateDirectory, effectiveArgs, options, root, includeTreeStamp, buildArgs, cancellationToken, launchOptions).ConfigureAwait(false);
     }
 
@@ -212,7 +221,8 @@ internal static partial class BuildOperation
     internal static bool MemoryTight(OsMemorySnapshot mem, OsMemoryPressure pressure) =>
         mem.LoadRatio >= HighMemoryLoadRatio
         || mem.AvailableBytes < OsMemoryReader.ComputeReserveBytes(mem.TotalBytes)
-        || pressure.SomeAvg10 >= 15.0;
+        || pressure.SomeAvg10 >= 15.0
+        || pressure.FullAvg10 >= 5.0;
 
     /// <summary>True when <paramref name="memoryLoadBytes"/> of <paramref name="totalAvailableMemoryBytes"/> is past <see cref="HighMemoryLoadRatio"/>.</summary>
     internal static bool MemoryTight(long memoryLoadBytes, long totalAvailableMemoryBytes) =>
@@ -229,18 +239,25 @@ internal static partial class BuildOperation
         await EngineClient.TryYieldMemoryAsync(root, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Shuts down idle MSBuild build servers when <see cref="MemoryTight()"/> reports tight memory.</summary>
+    /// <summary>
+    ///     Shuts down both idle build servers, MSBuild and the VBCSCompiler, when <see cref="MemoryTight()"/>
+    ///     reports tight memory: either server holding gigabytes of warm compilation state is exactly the memory
+    ///     a tight machine cannot spare, and shutting down only one leaves the other holding it.
+    /// </summary>
     internal static async Task ShutdownBuildServerIfMemoryTightAsync(string workingDirectory)
     {
         if (!MemoryTight())
             return;
-        try
+        foreach (var server in new[] { "--msbuild", "--vbcscompiler" })
         {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-            await ProcessRunner.RunAsync("dotnet", ["build-server", "shutdown", "--msbuild"], workingDirectory, timeout.Token).ConfigureAwait(false);
-        }
-        catch (Exception e) when (e is OperationCanceledException or IOException or InvalidOperationException)
-        {
+            try
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                await ProcessRunner.RunAsync("dotnet", ["build-server", "shutdown", server], workingDirectory, timeout.Token).ConfigureAwait(false);
+            }
+            catch (Exception e) when (e is OperationCanceledException or IOException or InvalidOperationException)
+            {
+            }
         }
     }
 
@@ -322,7 +339,8 @@ internal static partial class BuildOperation
 
     /// <summary>
     ///     True when <paramref name="token"/> is one of those switches: <c>-p</c>, <c>-t</c>, <c>-c</c>, or <c>-f</c> in
-    ///     single-dash form (alone, with a <c>:</c> value, or, for <c>-c</c> and <c>-f</c>, glued to its value), and
+    ///     single-dash form (alone, with a <c>:</c> value, or glued to its value as <c>-pProp=Val</c> and
+    ///     <c>-tTarget</c>), with <c>-tl</c> the one exception because it only shapes terminal logger output, and
     ///     <c>--property</c>, <c>--target</c>, <c>--configuration</c>, <c>--framework</c>, or <c>--no-incremental</c> in
     ///     long form, with a value after <c>=</c> or <c>:</c> when it takes one. The logger-parameter switches
     ///     <c>-clp</c> and <c>-flp</c> are not custom: they only shape console output, which the compact answer replaces
@@ -349,12 +367,13 @@ internal static partial class BuildOperation
         var letter = char.ToLowerInvariant(token[1]);
         return letter switch
         {
-            // -p and -t take a ':' value (-p:Version=1, -t:Rebuild) or stand alone before their value; -property and
-            // -target are their single-dash long spellings.
-            'p' or 't' => token.Length == 2
-                || token[2] == ':'
-                || token.StartsWith("-property", StringComparison.OrdinalIgnoreCase)
-                || token.StartsWith("-target", StringComparison.OrdinalIgnoreCase),
+            // -p stands alone before its value, carries it after a ':' (-p:Version=1), or glued (-pVersion=1);
+            // -property is its single-dash long spelling, and every -p token is that switch.
+            'p' => true,
+            // -t likewise (-t:Rebuild, -tRebuild, -target), except -tl, the terminal logger switch that only
+            // shapes console output: alone (-tl) or with a ':' value (-tl:off) it stays non-custom.
+            't' => !(token.Length == 3 && char.ToLowerInvariant(token[2]) == 'l')
+                && !token.StartsWith("-tl:", StringComparison.OrdinalIgnoreCase),
             // -c and -f stand alone before their value (-c Release) or carry it glued or after a ':' (-cRelease).
             'c' or 'f' => true,
             _ => false,
@@ -695,6 +714,18 @@ internal static partial class BuildOperation
     /// <param name="maxFailures">Maximum test failures before stopping early; 0 runs to the end. A build passes 0.</param>
     internal static async Task<(ProcessResult Result, string Log, List<string> EarlyFailures)> RunLoggedAsync(string[] arguments, string workingDirectory, string logDirectory, CancellationToken cancellationToken, int maxFailures = 0, ProcessLaunchOptions? launchOptions = null)
     {
+        // The logged runner is the last gate every build passes through: a caller that arrives without launch
+        // options (a test run's own build step, a traversal build) takes a machine-wide admission slot here and
+        // runs contained, instead of falling through to an ungated, unbounded process. A refused build answers
+        // with the refusal as its output, which the caller renders, rather than building.
+        using var admission = launchOptions is null
+            ? await BuildAdmissionGate.AcquireAsync(cancellationToken).ConfigureAwait(false)
+            : null;
+        if (admission?.RefusalResult is { } refusal)
+            return (new ProcessResult(-1, refusal.Text), "", []);
+        if (admission?.Reason is { } admissionReason)
+            Console.Error.WriteLine($"fuse: running without a machine-wide build admission slot: {admissionReason}");
+        var effectiveLaunchOptions = launchOptions ?? BuildAdmissionGate.ContainedLaunchOptions(admission!.Budget);
         var path = Path.Combine(logDirectory, $"build-{Guid.NewGuid():N}.log");
         try
         {
@@ -705,21 +736,21 @@ internal static partial class BuildOperation
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 // Without a place for the log, the build runs as it did before the log existed.
-                if (launchOptions is not null && maxFailures <= 0)
-                    return (await ProcessRunner.RunAsync("dotnet", arguments, workingDirectory, null, launchOptions, cancellationToken).ConfigureAwait(false), "", []);
-                var (unlogged, unloggedFailures) = await TestOperation.RunWithEarlyStopAsync("dotnet", arguments, workingDirectory, maxFailures, cancellationToken).ConfigureAwait(false);
+                if (maxFailures <= 0)
+                    return (await ProcessRunner.RunAsync("dotnet", arguments, workingDirectory, null, effectiveLaunchOptions, cancellationToken).ConfigureAwait(false), "", []);
+                var (unlogged, unloggedFailures) = await DotnetTestRunner.RunWithEarlyStopAsync("dotnet", arguments, workingDirectory, maxFailures, cancellationToken, launchOptions: effectiveLaunchOptions).ConfigureAwait(false);
                 return (unlogged, "", unloggedFailures);
             }
 
-            if (launchOptions is not null && maxFailures <= 0)
+            if (maxFailures <= 0)
             {
                 // An admitted build runs uncapped by early-stop failure watching, so it goes through the launcher
                 // that honors its environment overrides and heap limit.
-                var launched = await ProcessRunner.RunAsync("dotnet", [.. arguments, .. BuildLog.Arguments(path)], workingDirectory, null, launchOptions, cancellationToken).ConfigureAwait(false);
+                var launched = await ProcessRunner.RunAsync("dotnet", [.. arguments, .. BuildLog.Arguments(path)], workingDirectory, null, effectiveLaunchOptions, cancellationToken).ConfigureAwait(false);
                 return (launched, ReadLog(path), []);
             }
 
-            var (result, failures) = await TestOperation.RunWithEarlyStopAsync("dotnet", [.. arguments, .. BuildLog.Arguments(path)], workingDirectory, maxFailures, cancellationToken).ConfigureAwait(false);
+            var (result, failures) = await DotnetTestRunner.RunWithEarlyStopAsync("dotnet", [.. arguments, .. BuildLog.Arguments(path)], workingDirectory, maxFailures, cancellationToken, launchOptions: effectiveLaunchOptions).ConfigureAwait(false);
             return (result, ReadLog(path), failures);
         }
         finally

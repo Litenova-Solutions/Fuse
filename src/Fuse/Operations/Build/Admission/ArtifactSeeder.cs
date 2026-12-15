@@ -359,7 +359,7 @@ internal static class ArtifactSeeder
             var directory = Path.GetDirectoryName(target) ?? throw new InvalidOperationException("seeded artifact path has no directory.");
             if (createdDirectories.Add(directory))
                 Directory.CreateDirectory(directory);
-            var temp = target + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
+            var temp = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
                 if (!hardlinksUnsupported && IsLinkable(file))

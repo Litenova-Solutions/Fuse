@@ -21,7 +21,9 @@ public class StaleAnswerTests
         var broken = Assert.IsType<EngineResponse.CheckAnswered>(await engine.CheckAsync(file)).Report;
         Assert.Contains(broken.Errors, e => e.Error.Message.Contains("smokeMissingLib", StringComparison.Ordinal));
 
-        File.WriteAllBytes(file, original);
+        var temp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        File.WriteAllBytes(temp, original);
+        File.Move(temp, file, overwrite: true);
         // Fold the fix the way a background re-check does, so the pin holds the fixed tree before the
         // named check's key is taken.
         var folded = Assert.IsType<EngineResponse.CheckAnswered>(await engine.CheckAsync()).Report;

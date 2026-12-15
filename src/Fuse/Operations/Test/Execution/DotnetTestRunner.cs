@@ -8,6 +8,7 @@ using Fuse.Operations.Build;
 using Fuse.Operations.Test.Rendering;
 using Fuse.Paths;
 using Fuse.Protocol.Testing;
+using Fuse.Telemetry;
 namespace Fuse.Operations.Test;
 
 /// <summary>
@@ -20,6 +21,15 @@ internal static class DotnetTestRunner
     private const int EarlyStopExitSeconds = 5;
 
     /// <summary>
+    ///     The results folder of one run under the repository state directory, named with a full 32-character
+    ///     GUID: an 8-character prefix collides between concurrent runs on one machine, and two runs sharing a
+    ///     results folder read each other's TRX files.
+    /// </summary>
+    /// <param name="root">The repository whose state directory holds the results folder.</param>
+    internal static string ResultsDirectoryFor(RepoRoot root) =>
+        Path.Combine(root.StateDirectory, "results", Guid.NewGuid().ToString("N"));
+
+    /// <summary>
     ///     Runs one project on Microsoft.Testing.Platform, with its framework's filter. With the repository's
     ///     <c>global.json</c> opt-in, <c>dotnet test</c> runs it. Without one, <c>dotnet test</c> cannot reach it: the
     ///     project has no VSTest target to run (it exits 0 having run nothing, or its targets refuse), and
@@ -29,16 +39,17 @@ internal static class DotnetTestRunner
     ///     no-test run, never as a pass.
     /// </summary>
     internal static async Task<TestRunOutcome> RunPlatformAsync(
-        RepoRoot root, TestRun run, bool runner, TestScopeArguments? scope, CancellationToken cancellationToken, int maxFailures = TestOperation.DefaultMaxFailures, TimeSpan? inactivityTimeout = null)
+        RepoRoot root, TestRun run, bool runner, TestScopeArguments? scope, CancellationToken cancellationToken, int maxFailures = TestOperation.DefaultMaxFailures, TimeSpan? inactivityTimeout = null, ProcessLaunchOptions? launchOptions = null)
     {
         string[] switches = scope?.BuildSwitches ?? [];
         if (runner || run.TargetPaths.Length == 0)
-            return await ThroughDotnetTestAsync(root, run, runner, switches, cancellationToken, maxFailures, inactivityTimeout).ConfigureAwait(false);
+            return await ThroughDotnetTestAsync(root, run, runner, switches, cancellationToken, maxFailures, inactivityTimeout, launchOptions).ConfigureAwait(false);
 
-        var results = Path.Combine(root.StateDirectory, "results", Guid.NewGuid().ToString("N")[..8]);
+        var results = ResultsDirectoryFor(root);
         try
         {
-            // --no-build runs what an earlier build wrote, as dotnet test --no-build does.
+            // --no-build runs what an earlier build wrote, as dotnet test --no-build does. The build step itself
+            // arrives without launch options on purpose: the logged build runner gates and contains it as a build.
             var (built, log, _) = switches.Contains("--no-build")
                 ? (new ProcessResult(0, ""), "", new List<string>())
                 : await BuildOperation.RunLoggedAsync(["build", run.Project, "--no-restore", "-nologo", "-tl:off", .. switches.Where(s => s != "--no-build")], root.Path, results, cancellationToken).ConfigureAwait(false);
@@ -55,7 +66,7 @@ internal static class DotnetTestRunner
             {
                 // dotnet test starts such a target itself, and says in its own words when the build wrote none. The build
                 // above is done, so dotnet test does not build the project again.
-                return await ThroughDotnetTestAsync(root, run, runner, Built(switches), cancellationToken, maxFailures, inactivityTimeout).ConfigureAwait(false);
+                return await ThroughDotnetTestAsync(root, run, runner, Built(switches), cancellationToken, maxFailures, inactivityTimeout, launchOptions).ConfigureAwait(false);
             }
 
             string[] settings = run.Filter is not null || run.RunSettings is not null
@@ -82,7 +93,7 @@ internal static class DotnetTestRunner
                 arguments.AddRange(settings);
                 var directory = Path.GetDirectoryName(target);
                 ArgumentNullException.ThrowIfNull(directory);
-                var (process, earlyFailures) = await RunWithEarlyStopAsync(file, [.. arguments], directory, maxFailures, cancellationToken, TestOperation.EffectiveTimeout(inactivityTimeout)).ConfigureAwait(false);
+                var (process, earlyFailures) = await RunWithEarlyStopAsync(file, [.. arguments], directory, maxFailures, cancellationToken, TestOperation.EffectiveTimeout(inactivityTimeout), launchOptions).ConfigureAwait(false);
                 // A target that hung aborts the run: the same tests hang on every target framework, so running on
                 // would only wait out another timeout. It is reported as timed out, never as passed.
                 if (process.TimedOut)
@@ -97,7 +108,7 @@ internal static class DotnetTestRunner
                 // MSTest project can reference the platform without being one), so the project runs through dotnet test,
                 // which finds its tests, instead of passing with none.
                 if (outcome is null && process.ExitCode == 0)
-                    return await ThroughDotnetTestAsync(root, run, runner, Built(switches), cancellationToken, maxFailures, inactivityTimeout).ConfigureAwait(false);
+                    return await ThroughDotnetTestAsync(root, run, runner, Built(switches), cancellationToken, maxFailures, inactivityTimeout, launchOptions).ConfigureAwait(false);
                 if (outcome is null)
                     return new TestRunOutcome(null, process, log, results, null);
                 aggregate = aggregate.Add(outcome);
@@ -116,7 +127,7 @@ internal static class DotnetTestRunner
                 if (Directory.Exists(results))
                     Directory.Delete(results, recursive: true);
             }
-            catch (IOException)
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
             }
         }
@@ -130,7 +141,7 @@ internal static class DotnetTestRunner
     ///     are left out and xUnit v3 and TUnit run whole; MSTest and NUnit still read their VSTest filter there.
     /// </summary>
     internal static async Task<TestRunOutcome> ThroughDotnetTestAsync(
-        RepoRoot root, TestRun run, bool runner, string[] switches, CancellationToken cancellationToken, int maxFailures = TestOperation.DefaultMaxFailures, TimeSpan? inactivityTimeout = null)
+        RepoRoot root, TestRun run, bool runner, string[] switches, CancellationToken cancellationToken, int maxFailures = TestOperation.DefaultMaxFailures, TimeSpan? inactivityTimeout = null, ProcessLaunchOptions? launchOptions = null)
     {
         string[] maxFailArgs = [];
         if (runner && maxFailures > 0
@@ -142,8 +153,8 @@ internal static class DotnetTestRunner
         }
 
         var ran = runner
-            ? await RunDotnetTestAsync(root, root.Path, ["--project", run.Project, "--no-restore", .. switches, .. maxFailArgs, .. run.FilterArguments], cancellationToken, testingPlatform: true, run: run, maxFailures: maxFailures, inactivityTimeout: inactivityTimeout).ConfigureAwait(false)
-            : await RunDotnetTestAsync(root, root.Path, [run.Project, "--no-restore", .. switches], cancellationToken, run: run, maxFailures: maxFailures, inactivityTimeout: inactivityTimeout).ConfigureAwait(false);
+            ? await RunDotnetTestAsync(root, root.Path, ["--project", run.Project, "--no-restore", .. switches, .. maxFailArgs, .. run.FilterArguments], cancellationToken, testingPlatform: true, run: run, maxFailures: maxFailures, inactivityTimeout: inactivityTimeout, launchOptions: launchOptions).ConfigureAwait(false)
+            : await RunDotnetTestAsync(root, root.Path, [run.Project, "--no-restore", .. switches], cancellationToken, run: run, maxFailures: maxFailures, inactivityTimeout: inactivityTimeout, launchOptions: launchOptions).ConfigureAwait(false);
         return FilteredNoTest(run, ran);
     }
 
@@ -165,9 +176,9 @@ internal static class DotnetTestRunner
     /// <param name="inactivityTimeout">How long the test process may write no output before its tree is killed and the result reads timed out, or null for the timeout every run uses.</param>
     /// <returns>The results, or the process without them, and the build's file log (<see cref="BuildLog"/>) for a VSTest run that builds with MSBuild, or empty.</returns>
     internal static async Task<TestRunOutcome> RunDotnetTestAsync(
-        RepoRoot root, string workingDirectory, string[] arguments, CancellationToken cancellationToken, bool testingPlatform = false, bool assembly = false, TestRun? run = null, int maxFailures = TestOperation.DefaultMaxFailures, TimeSpan? inactivityTimeout = null)
+        RepoRoot root, string workingDirectory, string[] arguments, CancellationToken cancellationToken, bool testingPlatform = false, bool assembly = false, TestRun? run = null, int maxFailures = TestOperation.DefaultMaxFailures, TimeSpan? inactivityTimeout = null, ProcessLaunchOptions? launchOptions = null)
     {
-        var results = Path.Combine(root.StateDirectory, "results", Guid.NewGuid().ToString("N")[..8]);
+        var results = ResultsDirectoryFor(root);
         try
         {
             string[] reporting = testingPlatform
@@ -186,11 +197,11 @@ internal static class DotnetTestRunner
             {
                 // A VSTest run that builds with MSBuild honors the failure cap the same way: the build's own
                 // lines never name a test failure, and the file log still says what a failed command printed.
-                (result, log, earlyFailures) = await RunLoggedTestAsync(command, workingDirectory, results, cancellationToken, maxFailures, inactivityTimeout).ConfigureAwait(false);
+                (result, log, earlyFailures) = await RunLoggedTestAsync(command, workingDirectory, results, cancellationToken, maxFailures, inactivityTimeout, launchOptions).ConfigureAwait(false);
             }
             else
             {
-                (result, earlyFailures) = await RunWithEarlyStopAsync("dotnet", command, workingDirectory, maxFailures, cancellationToken, TestOperation.EffectiveTimeout(inactivityTimeout)).ConfigureAwait(false);
+                (result, earlyFailures) = await RunWithEarlyStopAsync("dotnet", command, workingDirectory, maxFailures, cancellationToken, TestOperation.EffectiveTimeout(inactivityTimeout), launchOptions).ConfigureAwait(false);
                 log = "";
             }
 
@@ -217,7 +228,7 @@ internal static class DotnetTestRunner
                 if (Directory.Exists(results))
                     Directory.Delete(results, recursive: true);
             }
-            catch (IOException)
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
             }
         }
@@ -230,7 +241,7 @@ internal static class DotnetTestRunner
     /// </summary>
     /// <param name="logDirectory">Where the log is written; it is deleted once read.</param>
     /// <param name="maxFailures">Maximum test failures before stopping early; 0 runs to the end.</param>
-    internal static async Task<(ProcessResult Result, string Log, List<string> EarlyFailures)> RunLoggedTestAsync(string[] arguments, string workingDirectory, string logDirectory, CancellationToken cancellationToken, int maxFailures = 0, TimeSpan? inactivityTimeout = null)
+    internal static async Task<(ProcessResult Result, string Log, List<string> EarlyFailures)> RunLoggedTestAsync(string[] arguments, string workingDirectory, string logDirectory, CancellationToken cancellationToken, int maxFailures = 0, TimeSpan? inactivityTimeout = null, ProcessLaunchOptions? launchOptions = null)
     {
         var path = Path.Combine(logDirectory, $"build-{Guid.NewGuid():N}.log");
         try
@@ -242,11 +253,11 @@ internal static class DotnetTestRunner
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 // Without a place for the log, the run goes without one.
-                var (unlogged, unloggedFailures) = await RunWithEarlyStopAsync("dotnet", arguments, workingDirectory, maxFailures, cancellationToken, TestOperation.EffectiveTimeout(inactivityTimeout)).ConfigureAwait(false);
+                var (unlogged, unloggedFailures) = await RunWithEarlyStopAsync("dotnet", arguments, workingDirectory, maxFailures, cancellationToken, TestOperation.EffectiveTimeout(inactivityTimeout), launchOptions).ConfigureAwait(false);
                 return (unlogged, "", unloggedFailures);
             }
 
-            var (result, failures) = await RunWithEarlyStopAsync("dotnet", [.. arguments, .. BuildLog.Arguments(path)], workingDirectory, maxFailures, cancellationToken, TestOperation.EffectiveTimeout(inactivityTimeout)).ConfigureAwait(false);
+            var (result, failures) = await RunWithEarlyStopAsync("dotnet", [.. arguments, .. BuildLog.Arguments(path)], workingDirectory, maxFailures, cancellationToken, TestOperation.EffectiveTimeout(inactivityTimeout), launchOptions).ConfigureAwait(false);
             return (result, ReadLog(path), failures);
         }
         finally
@@ -283,18 +294,77 @@ internal static class DotnetTestRunner
     ///     How long the process may write no output before its tree is killed and the result reads timed out, or null
     ///     to wait without a timeout. Every output line renews it.
     /// </param>
+    /// <param name="launchOptions">
+    ///     The containment launch options of the caller's test slot; when null this process takes its own test
+    ///     slot (or runs contained under a fresh budget when the pool stays busy), so no test host runs unbounded.
+    /// </param>
     internal static async Task<(ProcessResult Result, List<string> Failures)> RunWithEarlyStopAsync(
         string fileName,
         IReadOnlyList<string> arguments,
         string workingDirectory,
         int maxFailures,
         CancellationToken cancellationToken,
-        TimeSpan? inactivityTimeout = null)
+        TimeSpan? inactivityTimeout = null,
+        ProcessLaunchOptions? launchOptions = null)
+    {
+        TestAdmissionGate.TestSlot? heldSlot = null;
+        var effectiveLaunchOptions = launchOptions;
+        if (effectiveLaunchOptions is null)
+        {
+            // No caller slot: take one test slot for this one process, with a short wait so a caller that
+            // already holds a slot elsewhere never stalls here, and contain the process under it. When the
+            // pool stays busy past the short wait the process still runs contained under a fresh budget.
+            heldSlot = await TestAdmissionGate.AcquireAsync(
+                TestAdmissionGate.SlotsDirectory,
+                Environment.ProcessorCount,
+                OsMemoryReader.Read,
+                OsMemoryReader.ReadPressure,
+                BuildOperation.MemoryTight,
+                onWait: null,
+                waitTimeout: TimeSpan.FromMilliseconds(100),
+                pollDelay: TimeSpan.FromMilliseconds(10),
+                cancellationToken).ConfigureAwait(false);
+            if (heldSlot is { IsHeld: false, Reason: { } reason })
+                Console.Error.WriteLine($"fuse: running tests without a test slot: {reason}");
+            effectiveLaunchOptions = heldSlot?.LaunchOptions() ?? ContainedOnlyLaunchOptions();
+        }
+
+        try
+        {
+            return await RunWithEarlyStopCoreAsync(fileName, arguments, workingDirectory, maxFailures, inactivityTimeout, effectiveLaunchOptions, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            heldSlot?.Dispose();
+        }
+    }
+
+    /// <summary>The containment launch options of a fresh build budget, for a test process whose slot the pool did not grant.</summary>
+    private static ProcessLaunchOptions ContainedOnlyLaunchOptions()
+    {
+        var budget = BuildProcessBudget.Compute(OsMemoryReader.Read(), OsMemoryReader.ReadPressure(), Environment.ProcessorCount, activeSlots: 0);
+        var hardBytes = budget.HardContainmentBytes;
+        return BuildContainment.CreateLaunchOptions((long)(hardBytes * 0.85), hardBytes, null);
+    }
+
+    /// <summary>Runs one test process under <paramref name="launchOptions"/>, watching for failures past which it stops early.</summary>
+    private static async Task<(ProcessResult Result, List<string> Failures)> RunWithEarlyStopCoreAsync(
+        string fileName,
+        IReadOnlyList<string> arguments,
+        string workingDirectory,
+        int maxFailures,
+        TimeSpan? inactivityTimeout,
+        ProcessLaunchOptions launchOptions,
+        CancellationToken cancellationToken)
     {
         if (maxFailures <= 0)
-            return (await ProcessRunner.RunAsync(fileName, arguments, workingDirectory, cancellationToken, inactivityTimeout).ConfigureAwait(false), []);
+            return (await ProcessRunner.RunAsync(fileName, arguments, workingDirectory, inactivityTimeout, launchOptions, cancellationToken).ConfigureAwait(false), []);
 
-        var psi = new ProcessStartInfo(fileName)
+        var effectiveFile = fileName;
+        IReadOnlyList<string> effectiveArgs = arguments;
+        if (launchOptions.WrapCommand is { } wrap)
+            (effectiveFile, effectiveArgs) = wrap(effectiveFile, [.. arguments]);
+        var psi = new ProcessStartInfo(effectiveFile)
         {
             WorkingDirectory = workingDirectory,
             RedirectStandardOutput = true,
@@ -305,13 +375,28 @@ internal static class DotnetTestRunner
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
         };
-        foreach (var argument in arguments)
+        foreach (var argument in effectiveArgs)
             psi.ArgumentList.Add(argument);
         psi.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
         psi.Environment["DOTNET_NOLOGO"] = "1";
         psi.Environment["DOTNET_CLI_UI_LANGUAGE"] = "en";
+        foreach (var variable in ProcessRunner.MsBuildLocatorVariables)
+            psi.Environment.Remove(variable);
+        if (launchOptions.ScrubNodeVariables)
+        {
+            foreach (var variable in ProcessRunner.NodeScrubVariables)
+                psi.Environment.Remove(variable);
+        }
+
+        if (launchOptions.EnvironmentOverrides is { } overrides)
+        {
+            foreach (var (key, value) in overrides)
+                psi.Environment[key] = value;
+        }
 
         var output = new StringBuilder();
+        var capturedBytes = 0;
+        var outputCapped = false;
         var failures = new List<string>();
         // When the last output line arrived, in Environment.TickCount64 milliseconds; every line renews the timeout.
         var lastOutput = Environment.TickCount64;
@@ -327,7 +412,23 @@ internal static class DotnetTestRunner
             lock (output)
             {
                 Volatile.Write(ref lastOutput, Environment.TickCount64);
-                output.Append(line).Append('\n');
+                // Captured output is capped rolling at the same 16 MB ProcessRunner keeps, so a chatty test
+                // host cannot grow this process without bound; failure watching above the cap continues.
+                if (!outputCapped)
+                {
+                    var lineBytes = Encoding.UTF8.GetByteCount(line) + 1;
+                    if (capturedBytes + lineBytes > ProcessRunner.DefaultMaxCapturedOutputBytes)
+                    {
+                        output.Append(ProcessRunner.TruncationMarker).Append('\n');
+                        outputCapped = true;
+                    }
+                    else
+                    {
+                        output.Append(line).Append('\n');
+                        capturedBytes += lineBytes;
+                    }
+                }
+
                 if (FailureGroups.TryParseFailureName(line) is { } failedName && !failures.Contains(failedName, StringComparer.Ordinal))
                 {
                     failures.Add(failedName);
@@ -339,115 +440,125 @@ internal static class DotnetTestRunner
 
         process.OutputDataReceived += (_, e) => OnLine(e.Data);
         process.ErrorDataReceived += (_, e) => OnLine(e.Data);
+        IDisposable? containment = null;
         try
         {
             if (!process.Start())
-                return (new ProcessResult(-1, $"could not start {fileName}"), []);
+                return (new ProcessResult(-1, $"could not start {effectiveFile}"), []);
+            containment = launchOptions.AttachContainment?.Invoke(process);
         }
         catch (System.ComponentModel.Win32Exception e)
         {
-            return (new ProcessResult(-1, $"could not start {fileName}: {e.Message}"), []);
+            containment?.Dispose();
+            return (new ProcessResult(-1, $"could not start {effectiveFile}: {e.Message}"), []);
         }
 
-        process.StandardInput.Close();
-        process.BeginOutputReadLine();
-        process.BeginErrorReadLine();
-        var earlyStopped = false;
-        var timedOut = false;
-        while (true)
+        try
         {
-            if (inactivityTimeout is null)
+            process.StandardInput.Close();
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+            var earlyStopped = false;
+            var timedOut = false;
+            while (true)
             {
+                if (inactivityTimeout is null)
+                {
+                    try
+                    {
+                        await process.WaitForExitAsync(earlyStopCts.Token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                    {
+                        earlyStopped = true;
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        ProcessRunner.KillProcessTree(process);
+                        throw;
+                    }
+
+                    break;
+                }
+
+                var remaining = inactivityTimeout.Value - TimeSpan.FromMilliseconds(Environment.TickCount64 - Volatile.Read(ref lastOutput));
+                if (remaining <= TimeSpan.Zero)
+                {
+                    // The process may have exited between its last line and now; only one that is still running is
+                    // killed and reported as timed out.
+                    if (process.HasExited)
+                        break;
+                    ProcessRunner.KillProcessTree(process);
+                    timedOut = true;
+                    break;
+                }
+
+                using var slice = CancellationTokenSource.CreateLinkedTokenSource(earlyStopCts.Token);
+                slice.CancelAfter(remaining);
                 try
                 {
-                    await process.WaitForExitAsync(earlyStopCts.Token).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-                {
-                    earlyStopped = true;
+                    await process.WaitForExitAsync(slice.Token).ConfigureAwait(false);
+                    break;
                 }
                 catch (OperationCanceledException)
                 {
-                    ProcessRunner.KillProcessTree(process);
-                    throw;
-                }
+                    if (cancellationToken.IsCancellationRequested)
+                    {
+                        ProcessRunner.KillProcessTree(process);
+                        throw;
+                    }
 
-                break;
+                    if (earlyStopCts.IsCancellationRequested)
+                    {
+                        earlyStopped = true;
+                        break;
+                    }
+                    // The slice fired; output may have arrived since, so the loop recomputes instead of killing.
+                }
             }
 
-            var remaining = inactivityTimeout.Value - TimeSpan.FromMilliseconds(Environment.TickCount64 - Volatile.Read(ref lastOutput));
-            if (remaining <= TimeSpan.Zero)
+            if (earlyStopped)
             {
-                // The process may have exited between its last line and now; only one that is still running is
-                // killed and reported as timed out.
-                if (process.HasExited)
-                    break;
                 ProcessRunner.KillProcessTree(process);
-                timedOut = true;
-                break;
-            }
-
-            using var slice = CancellationTokenSource.CreateLinkedTokenSource(earlyStopCts.Token);
-            slice.CancelAfter(remaining);
-            try
-            {
-                await process.WaitForExitAsync(slice.Token).ConfigureAwait(false);
-                break;
-            }
-            catch (OperationCanceledException)
-            {
-                if (cancellationToken.IsCancellationRequested)
+                try
                 {
-                    ProcessRunner.KillProcessTree(process);
-                    throw;
+                    using var grace = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    grace.CancelAfter(TimeSpan.FromSeconds(EarlyStopExitSeconds));
+                    await process.WaitForExitAsync(grace.Token).ConfigureAwait(false);
                 }
-
-                if (earlyStopCts.IsCancellationRequested)
+                catch (InvalidOperationException)
                 {
-                    earlyStopped = true;
-                    break;
                 }
-                // The slice fired; output may have arrived since, so the loop recomputes instead of killing.
+                catch (OperationCanceledException)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
             }
-        }
 
-        if (earlyStopped)
+            if (timedOut)
+            {
+                try
+                {
+                    using var grace = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    grace.CancelAfter(TimeSpan.FromSeconds(EarlyStopExitSeconds));
+                    await process.WaitForExitAsync(grace.Token).ConfigureAwait(false);
+                }
+                catch (InvalidOperationException)
+                {
+                }
+                catch (OperationCanceledException)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+            }
+
+            lock (output)
+                return (new ProcessResult(process.HasExited ? process.ExitCode : -1, output.ToString()) { TimedOut = timedOut }, [.. failures]);
+        }
+        finally
         {
-            ProcessRunner.KillProcessTree(process);
-            try
-            {
-                using var grace = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                grace.CancelAfter(TimeSpan.FromSeconds(EarlyStopExitSeconds));
-                await process.WaitForExitAsync(grace.Token).ConfigureAwait(false);
-            }
-            catch (InvalidOperationException)
-            {
-            }
-            catch (OperationCanceledException)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-            }
+            containment?.Dispose();
         }
-
-        if (timedOut)
-        {
-            try
-            {
-                using var grace = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                grace.CancelAfter(TimeSpan.FromSeconds(EarlyStopExitSeconds));
-                await process.WaitForExitAsync(grace.Token).ConfigureAwait(false);
-            }
-            catch (InvalidOperationException)
-            {
-            }
-            catch (OperationCanceledException)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-            }
-        }
-
-        lock (output)
-            return (new ProcessResult(process.HasExited ? process.ExitCode : -1, output.ToString()) { TimedOut = timedOut }, [.. failures]);
     }
 
     /// <summary>

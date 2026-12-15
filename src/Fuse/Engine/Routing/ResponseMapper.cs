@@ -4,6 +4,7 @@ using Fuse.Failures;
 using Fuse.Protocol.Analysis;
 using Fuse.Protocol.Check;
 using Fuse.Protocol.Testing;
+using Fuse.Telemetry;
 using Fuse.Testing.Model;
 using Fuse.Testing.Model.Caching;
 namespace Fuse.Engine.Routing;
@@ -15,7 +16,10 @@ namespace Fuse.Engine.Routing;
 internal static class ResponseMapper
 {
     /// <summary>The answer to a check: the errors the changes introduced and what the check covered.</summary>
-    public static EngineResponse Answered(CheckResult result) => new EngineResponse.CheckAnswered(Report(result));
+    public static EngineResponse Answered(CheckResult result) => Answered(result, PhaseTimes.None);
+
+    /// <summary>The answer to a check, with the phase times the check recorded.</summary>
+    public static EngineResponse Answered(CheckResult result, PhaseTimes phases) => new EngineResponse.CheckAnswered(Report(result, phases));
 
     /// <summary>The answer to a test plan request: the runs to execute and the summary to print.</summary>
     public static EngineResponse Answered(TestPlanResult result) => new EngineResponse.PlanAnswered(Plan(result));
@@ -35,7 +39,10 @@ internal static class ResponseMapper
     };
 
     /// <summary>A check result as the client receives it, each error carrying the cause to print under it and the repair packet a brief check attached.</summary>
-    public static CheckReport Report(CheckResult result) => new(
+    public static CheckReport Report(CheckResult result) => Report(result, PhaseTimes.None);
+
+    /// <summary>A check result as the client receives it, with the phase times the check recorded.</summary>
+    public static CheckReport Report(CheckResult result, PhaseTimes phases) => new(
         [.. result.Errors.Select(ToReportedError)],
         result.FilesChecked,
         [.. result.Projects],
@@ -53,7 +60,14 @@ internal static class ResponseMapper
         NonCSharpSample = [.. result.NonCSharpSample],
         ScopedPaths = [.. result.ScopedPaths],
         WholeProjects = [.. result.WholeProjectCauses.Select(c => new ReportedWholeProject(c.Project, [.. c.ChangedFiles], [.. c.Causes]))],
+        QueueMs = PhaseMs(phases, Phase.Gate),
+        SyncMs = PhaseMs(phases, Phase.Sync),
+        AnalyzerMs = PhaseMs(phases, Phase.BindAnalyzers),
     };
+
+    /// <summary>How long <paramref name="phase"/> took across <paramref name="phases"/>, in whole milliseconds.</summary>
+    private static long PhaseMs(PhaseTimes phases, string phase) =>
+        (long)Math.Round(phases.All.Where(p => p.Phase == phase).Sum(p => p.Ms));
 
     /// <summary>A test plan as the client receives it, each run with the mode the client starts it in and its project file's absolute path.</summary>
     /// <param name="noCache">True when the plan skipped the slice cache, so no run answers from it.</param>

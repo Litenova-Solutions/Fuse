@@ -1,4 +1,5 @@
 using Fuse.Check.Model;
+using Fuse.Engine.Build;
 using Fuse.Inspection;
 using Fuse.Inspection.Brief;
 using Fuse.Inspection.Partition;
@@ -24,7 +25,19 @@ internal static class FeatureReports
     ///     skipped counts, the duration and the named failures, and <paramref name="testsPassed"/> is null
     ///     when no shadow test ran.
     /// </summary>
-    public static JudgeReport ToJudgeReport(JudgeVerdict verdict, string? testOutput, bool? testsPassed) => new(
+    public static JudgeReport ToJudgeReport(JudgeVerdict verdict, string? testOutput, bool? testsPassed) =>
+        ToJudgeReport(verdict, testOutput, testsPassed, outcome: null);
+
+    /// <summary>
+    ///     A judge verdict as the client receives it, with the shadow test outcome over its fork: the omitted and
+    ///     unprepared test project counts ride on the report beside the test summary, the subset label names a
+    ///     landed greedy-green subset, and the candidates the bisect left unclassified ride beside the bisect.
+    /// </summary>
+    /// <param name="verdict">The judge verdict to map.</param>
+    /// <param name="testOutput">The shadow test summary, or null when no shadow test ran.</param>
+    /// <param name="testsPassed">Whether the shadow tests passed, or null when none ran.</param>
+    /// <param name="outcome">The shadow test outcome whose omitted and unprepared counts the report carries, or null.</param>
+    public static JudgeReport ToJudgeReport(JudgeVerdict verdict, string? testOutput, bool? testsPassed, JudgeShadowTester.Outcome? outcome) => new(
         verdict.Mode,
         verdict.Clean,
         verdict.Summary,
@@ -38,7 +51,34 @@ internal static class FeatureReports
                 new Dictionary<string, string>(bisect.FailureReasons))
             : null,
         testOutput,
-        testsPassed);
+        testsPassed,
+        OmittedTestProjects: outcome?.OmittedTestProjects ?? 0,
+        UnpreparedTestProjects: outcome?.UnpreparedTestProjects ?? 0,
+        SubsetLabel: SubsetLabelOf(verdict),
+        UnclassifiedCandidates: verdict.Bisect is { UnclassifiedCandidates.Count: > 0 } unclassifiedBisect
+            ? [.. unclassifiedBisect.UnclassifiedCandidates]
+            : null);
+
+    /// <summary>A judge verdict as the client receives it, with its shadow test outcome mapped whole.</summary>
+    /// <param name="verdict">The judge verdict to map.</param>
+    /// <param name="outcome">The shadow test outcome over the verdict's fork, or null when no shadow test ran.</param>
+    public static JudgeReport ToJudgeReport(JudgeVerdict verdict, JudgeShadowTester.Outcome? outcome) =>
+        ToJudgeReport(verdict, outcome?.TestOutput, outcome?.TestsPassed, outcome);
+
+    /// <summary>
+    ///     The label of the subset a caller lands from this verdict: <c>greedy-green</c> when the bisect green
+    ///     subset is a proper non-empty subset of the candidates, or null when no subset is landed. A proper
+    ///     subset leaves at least one candidate failing, or holds fewer candidates than the verdict scored.
+    /// </summary>
+    /// <param name="verdict">The judge verdict whose bisect decides the label.</param>
+    private static string? SubsetLabelOf(JudgeVerdict verdict)
+    {
+        if (verdict.Bisect is not { } bisect || bisect.GreenSubset.Count == 0)
+            return null;
+        var proper = bisect.FailingCandidates.Count > 0
+            || (verdict.Verdicts.Count > 0 && bisect.GreenSubset.Count < verdict.Verdicts.Count);
+        return proper ? "greedy-green" : null;
+    }
 
     /// <summary>A project graph as the client receives it.</summary>
     public static GraphReport ToGraphReport(ProjectGraph graph) => new(
@@ -97,7 +137,10 @@ internal static class FeatureReports
             fixture.TypeName,
             fixture.Project,
             fixture.File,
-            [.. fixture.Members]))]);
+            [.. fixture.Members]))],
+        [.. brief.TargetFrameworks],
+        [.. brief.AllowedDependencies],
+        [.. brief.DisallowedDependencies]);
 
     /// <summary>A semantic wave partition plan as the client receives it.</summary>
     public static PartitionReport ToPartitionReport(PartitionPlan plan) => new(

@@ -41,6 +41,25 @@ internal sealed class ProjectNode
     /// </summary>
     public IReadOnlyList<RepoPath> BuildOnlyReferences { get; init; } = [];
 
+    /// <summary>
+    ///     True when MSBuild adds the project's source files by default (<c>EnableDefaultCompileItems</c>). False means
+    ///     only the <see cref="Sources"/> an evaluation names belong to the project; a file added later is not picked up.
+    /// </summary>
+    public bool EnableDefaultCompileItems { get; init; } = true;
+
+    /// <summary>
+    ///     The source files under <see cref="Directory"/> that an evaluation did not name as a Compile, Razor or
+    ///     AdditionalFiles item, such as a file a <c>Compile Remove</c> takes out. An excluded source belongs to no
+    ///     project through it, however close its directory is.
+    /// </summary>
+    public IReadOnlyList<RepoPath> ExcludedSources { get; init; } = [];
+
+    /// <summary>The analyzer configuration files (<c>.editorconfig</c> and <c>.globalconfig</c>) that set options for this project's sources.</summary>
+    public IReadOnlyList<RepoPath> AnalyzerConfigFiles { get; init; } = [];
+
+    /// <summary>The target frameworks the project evaluates for, from each evaluation's <c>TargetFramework</c> property: one for a single-targeted project and one per inner evaluation for a multi-targeted project.</summary>
+    public IReadOnlyList<string> TargetFrameworks { get; init; } = [];
+
     /// <summary>The files whose change requires re-evaluating this project (itself and its imports inside the repository).</summary>
     public required IReadOnlySet<RepoPath> EvaluationInputs { get; init; }
 

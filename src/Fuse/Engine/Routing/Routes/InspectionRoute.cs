@@ -29,7 +29,7 @@ namespace Fuse.Engine.Routing;
 ///     requests the engine cannot run yet, sheds caches past the memory ceiling, stores the status of each
 ///     completed sync, and keeps the background load, warm and re-check going after each request.
 /// </summary>
-internal sealed class InspectionRoute
+internal sealed class InspectionRoute : IDisposable
 {
     private readonly RepoWorkspace _workspace;
     private readonly Scheduler _scheduler;
@@ -48,6 +48,9 @@ internal sealed class InspectionRoute
 
     /// <summary>Serializes the compacting collection past the ceiling, so at most one runs at a time.</summary>
     private readonly Lock _compactionLock = new();
+
+    /// <summary>Single-flights one shed: concurrent requests past the ceiling wait for the shed in flight instead of shedding twice.</summary>
+    private readonly SemaphoreSlim _shedGate = new(1, 1);
 
     /// <summary>The monotonic tick of the last compacting collection past the ceiling, or 0 when none has run.</summary>
     private long _lastCompactionTickMs;
@@ -267,27 +270,38 @@ internal sealed class InspectionRoute
         var candidates = judge.Spec.Candidates.Select(candidate => new JudgeCandidate(candidate.Name, candidate.Diff)).ToList();
         var budget = new JudgeBudget(JudgeLimits.MaxCandidates, JudgeLimits.MaxDiffBytes, JudgeLimits.MaxTotalDiffBytes);
         var mode = judge.Spec.Mode == JudgeRequest.JudgeMode.Combine ? JudgeMode.Combine : JudgeMode.Race;
-        // A shadow test reads the fork the judge kept, so a run-test request asks for the same kept fork a
-        // bisect asks for; the judge runs the bisect itself only when combining introduced errors.
+        // Only an asked-for bisect runs one; a test run on a clean combine must not force a bisect, and the
+        // judge still bisects on its own when combining introduces errors over at least two candidates.
         var verdict = await _judge.RunAsync(
             candidates,
             mode,
             budget,
-            mode == JudgeMode.Combine && (judge.Spec.Bisect || judge.Spec.RunTests),
+            judge.Spec.Bisect,
+            worktreeRoots: [.. judge.Spec.Candidates.Select(candidate => candidate.WorktreeRoot)],
             cancellationToken).ConfigureAwait(false);
 
-        string? testOutput = null;
-        bool? testsPassed = null;
+        JudgeShadowTester.Outcome? outcome = null;
         if (judge.Spec.RunTests)
         {
-            var outcome = await new JudgeShadowTester(_workspace)
-                .RunAsync(verdict, _workspace.PinGeneration(), cancellationToken).ConfigureAwait(false);
-            testOutput = outcome.TestOutput;
-            testsPassed = outcome.TestsPassed;
+            // Shadow-test against the generation the verdict was judged with, not a fresh pin. When a bisect
+            // split off a proper green subset, its fork is the fork the tests run over: it compiled cleanly
+            // in the bisect, so it stands in as the clean combined fork for the shadow run.
+            var extras = _judge.JudgedExtrasOf(verdict);
+            var generation = extras.Generation ?? _workspace.PinGeneration();
+            var shadowVerdict = extras.GreenSubsetSolution is { } greenFork
+                ? verdict with
+                {
+                    Clean = true,
+                    CombinedSolution = greenFork,
+                    CombinedTouched = extras.GreenSubsetTouched ?? verdict.GreenSubsetTouched ?? verdict.CombinedTouched,
+                }
+                : verdict;
+            outcome = await new JudgeShadowTester(_workspace)
+                .RunAsync(shadowVerdict, generation, cancellationToken).ConfigureAwait(false);
             _log.Write($"judge: shadow tests: {outcome.TestOutput.Split('\n')[0]}");
         }
 
-        return new EngineResponse.JudgeAnswered(FeatureReports.ToJudgeReport(verdict, testOutput, testsPassed));
+        return new EngineResponse.JudgeAnswered(FeatureReports.ToJudgeReport(verdict, outcome));
     }
 
     /// <summary>
@@ -420,11 +434,26 @@ internal sealed class InspectionRoute
     }
 
     /// <summary>
-    ///     Sheds what the memory budget sheds at this pressure, in its order, and answers Busy past the ceiling with the lane's queue position and estimate; null when the request may run.
+    ///     Sheds what the memory budget sheds at this pressure, in its order, and answers Busy past the ceiling with
+    ///     the lane's queue position and estimate; null when the request may run. Concurrent calls shed once: the
+    ///     others wait for that shed and then assess again.
     /// </summary>
     /// <param name="lane">The scheduler lane the request waits in.</param>
     /// <param name="shutdown">The engine's shutdown token, which stops the background shed of session views.</param>
     internal async Task<EngineResponse?> ShedAsync(SchedulerLane lane, CancellationToken shutdown)
+    {
+        await _shedGate.WaitAsync(shutdown).ConfigureAwait(false);
+        try
+        {
+            return await ShedCoreAsync(lane, shutdown).ConfigureAwait(false);
+        }
+        finally
+        {
+            _shedGate.Release();
+        }
+    }
+
+    private async Task<EngineResponse?> ShedCoreAsync(SchedulerLane lane, CancellationToken shutdown)
     {
         var budget = _budget.Assess();
         if (budget.Shed.Count > 0)
@@ -487,6 +516,8 @@ internal sealed class InspectionRoute
         lastCompactionTickMs = nowTickMs;
         return true;
     }
+
+    public void Dispose() => _shedGate.Dispose();
 
     /// <summary>Sheds this workspace's caches and every worktree's below it, without collecting: the yield collects once after this returns.</summary>
     private async Task YieldCachesAsync(IReadOnlyList<RequestRouter> worktrees, CancellationToken cancellationToken)

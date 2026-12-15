@@ -67,6 +67,14 @@ internal static class TestOperation
             scope = parsedScope.Value;
         if (arguments.Count > 0 && scope is null)
         {
+            // One machine-wide test slot for the caller's test hosts, taken before the build lock and released
+            // when the run ends, so the arguments path counts against the same cap as a planned run and waits
+            // for a slot without holding the build lock.
+            var slot = await TestAdmissionGate.AcquireAsync(cancellationToken).ConfigureAwait(false);
+            if (slot is null)
+                return new OperationResult(Outcome.Unanswered, TestAdmissionGate.MemoryRefusalLine);
+
+            using var heldSlot = slot;
             // dotnet test with the caller's arguments builds with MSBuild, so it holds the lock until it exits.
             using var argumentsLock = BuildLock.AcquireForClient(root);
             await BuildOperation.YieldMemoryIfTightAsync(root, cancellationToken).ConfigureAwait(false);
@@ -79,14 +87,7 @@ internal static class TestOperation
                 normalized = [.. normalized, "--maximum-failed-tests", maxFailures.ToString(CultureInfo.InvariantCulture)];
             }
 
-            // One machine-wide test slot for the caller's test hosts, taken after the build lock and released
-            // when the run ends, so the arguments path counts against the same cap as a planned run.
-            var slot = await TestAdmissionGate.AcquireAsync(cancellationToken).ConfigureAwait(false);
-            if (slot is null)
-                return new OperationResult(Outcome.Unanswered, TestAdmissionGate.MemoryRefusalLine);
-
-            using var heldSlot = slot;
-            var (outcome, process, log, resultsDirectory, timedOutFramework) = await DotnetTestRunner.RunDotnetTestAsync(root, workingDirectory, normalized, cancellationToken, testingPlatform, maxFailures: maxFailures).ConfigureAwait(false);
+            var (outcome, process, log, resultsDirectory, timedOutFramework) = await DotnetTestRunner.RunDotnetTestAsync(root, workingDirectory, normalized, cancellationToken, testingPlatform, maxFailures: maxFailures, launchOptions: slot.LaunchOptions()).ConfigureAwait(false);
             await BuildOperation.ShutdownBuildServerIfMemoryTightAsync(workingDirectory).ConfigureAwait(false);
             const string summary = "ran the tests your dotnet test arguments name";
             return outcome is null

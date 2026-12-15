@@ -110,6 +110,56 @@ internal sealed class AutoFixPlanner
         return new TransformStepResult(working, [], [], conflicts, []);
     }
 
+    /// <summary>The ids of the C# documents the targets address, recording a conflict for paths outside the root. Every fixer resolves its targets through this one method, so they all treat a file and a directory target alike.</summary>
+    /// <param name="solution">The solution whose documents to resolve.</param>
+    /// <param name="root">The repository that owns the targets.</param>
+    /// <param name="targets">C# files or directories, as canonical repository paths.</param>
+    /// <param name="conflicts">Collects one conflict per path outside the repository root.</param>
+    /// <param name="unchangedNoun">The noun the conflict message gives what was left unchanged, as in its usings were left unchanged.</param>
+    internal static List<DocumentId> ResolveDocuments(Solution solution, RepoRoot root, IReadOnlyList<RepoPath> targets, List<RefactorConflict> conflicts, string unchangedNoun)
+    {
+        var self = root.PathOf(root.Path);
+        var ids = new List<DocumentId>();
+        var seen = new HashSet<DocumentId>();
+        foreach (var target in targets)
+        {
+            if (!target.Matches(self.Absolute) && !target.IsUnder(self))
+            {
+                conflicts.Add(new RefactorConflict(
+                    RefactorConflictKind.OutOfRepository,
+                    target,
+                    "Path '" + target.Relative + "' lies outside the repository root, so its " + unchangedNoun + " were left unchanged."));
+                continue;
+            }
+
+            if (target.Absolute.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+            {
+                foreach (var id in solution.GetDocumentIdsWithFilePath(target.Absolute))
+                {
+                    if (seen.Add(id))
+                        ids.Add(id);
+                }
+            }
+            else if (Directory.Exists(target.Absolute))
+            {
+                foreach (var project in solution.Projects)
+                {
+                    foreach (var document in project.Documents)
+                    {
+                        if (document.FilePath is null || !target.Encloses(document.FilePath))
+                            continue;
+                        if (!document.FilePath.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        if (seen.Add(document.Id))
+                            ids.Add(document.Id);
+                    }
+                }
+            }
+        }
+
+        return ids;
+    }
+
     /// <summary>Adds the out-of-repository conflicts of one fixer step, dropping failed-fix conflicts cleanly.</summary>
     /// <param name="conflicts">Collects the retained conflicts.</param>
     /// <param name="step">The fixer step whose conflicts to filter.</param>
@@ -163,9 +213,27 @@ internal sealed class AutoFixPlanner
             var afterCounts = await CompilationErrorCountsAsync(finalSolution, scopeIds, cancellationToken).ConfigureAwait(false);
             if (IntroducesNewError(beforeCounts, afterCounts))
             {
-                _workspace.Log("autofix: combined fixes introduce a new compiler error, so every edit was dropped");
-                finalSolution = sourceSolution;
-                (edits, finalFileChanges, finalTouched) = await CollectChangesAsync(sourceSolution, finalSolution, cancellationToken).ConfigureAwait(false);
+                // Per-file isolation: a file whose own fixes introduce a new error drops alone, and the verified
+                // fixes in other files stay. Only when no such split verifies (every file fails alone, or the
+                // kept files still fail together) does the whole plan drop.
+                var culprits = await FindErrorIntroducingFilesAsync(sourceSolution, finalSolution, beforeCounts, scopeIds, finalTouched, cancellationToken).ConfigureAwait(false);
+                var dropAll = culprits.Count == 0 || culprits.Count >= finalTouched.Count;
+                if (!dropAll)
+                {
+                    finalSolution = await RevertFilesAsync(finalSolution, sourceSolution, culprits, cancellationToken).ConfigureAwait(false);
+                    (edits, finalFileChanges, finalTouched) = await CollectChangesAsync(sourceSolution, finalSolution, cancellationToken).ConfigureAwait(false);
+                    var keptCounts = await CompilationErrorCountsAsync(finalSolution, scopeIds, cancellationToken).ConfigureAwait(false);
+                    dropAll = IntroducesNewError(beforeCounts, keptCounts);
+                    if (!dropAll)
+                        _workspace.Log($"autofix: dropped fixes in {culprits.Count} file(s) that introduce a new compiler error; kept the verified fixes in the rest");
+                }
+
+                if (dropAll)
+                {
+                    _workspace.Log("autofix: combined fixes introduce a new compiler error, so every edit was dropped");
+                    finalSolution = sourceSolution;
+                    (edits, finalFileChanges, finalTouched) = await CollectChangesAsync(sourceSolution, finalSolution, cancellationToken).ConfigureAwait(false);
+                }
             }
         }
 
@@ -508,6 +576,34 @@ internal sealed class AutoFixPlanner
         }
 
         return counts;
+    }
+
+    /// <summary>
+    ///     The touched files whose own fixes alone introduce a new compiler error: each file is verified on a
+    ///     solution holding only its fixes (every other touched file reverted), against the error counts of
+    ///     <paramref name="sourceSolution"/>.
+    /// </summary>
+    private static async Task<List<RepoPath>> FindErrorIntroducingFilesAsync(
+        Solution sourceSolution,
+        Solution finalSolution,
+        Dictionary<string, int> beforeCounts,
+        IReadOnlySet<ProjectId> scopeIds,
+        HashSet<RepoPath> touched,
+        CancellationToken cancellationToken)
+    {
+        var culprits = new List<RepoPath>();
+        foreach (var file in touched.OrderBy(p => p.Relative, StringComparer.Ordinal))
+        {
+            var others = touched.Where(p => !string.Equals(p.Absolute, file.Absolute, StringComparison.Ordinal)).ToList();
+            var solo = others.Count == 0
+                ? finalSolution
+                : await RevertFilesAsync(finalSolution, sourceSolution, others, cancellationToken).ConfigureAwait(false);
+            var soloCounts = await CompilationErrorCountsAsync(solo, scopeIds, cancellationToken).ConfigureAwait(false);
+            if (IntroducesNewError(beforeCounts, soloCounts))
+                culprits.Add(file);
+        }
+
+        return culprits;
     }
 
     /// <summary>True when <paramref name="after"/> reports any error key more often than <paramref name="before"/>.</summary>

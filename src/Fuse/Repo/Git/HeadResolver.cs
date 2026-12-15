@@ -33,10 +33,17 @@ internal sealed class HeadResolver
         if (head is null)
         {
             var resolved = await ProcessRunner.RunAsync("git", ["rev-parse", "--verify", "-q", "HEAD"], _root.Path, cancellationToken).ConfigureAwait(false);
-            if (resolved.ExitCode == 0 && resolved.Output.Trim().Length >= 40)
+            if (resolved.ExitCode == 0 && IsObjectId(resolved.Output.Trim()))
+            {
                 head = resolved.Output.Trim();
+            }
             else
             {
+                // An unborn HEAD names a branch no commit has reached yet. Other branches may hold commits, and
+                // everything in the working tree is still new against it, so it reads as a repository with no HEAD.
+                var symbolic = await ProcessRunner.RunAsync("git", ["symbolic-ref", "-q", "HEAD"], _root.Path, cancellationToken).ConfigureAwait(false);
+                if (symbolic.ExitCode == 0)
+                    return null;
                 var anyCommit = await ProcessRunner.RunAsync("git", ["rev-list", "-n", "1", "--all"], _root.Path, cancellationToken).ConfigureAwait(false);
                 if (anyCommit.ExitCode == 0 && anyCommit.Output.Trim().Length == 0)
                     return null; // No commits yet: everything is new.
@@ -50,6 +57,10 @@ internal sealed class HeadResolver
             throw GitFailure(_root, $"reading commit {head[..Math.Min(12, head.Length)]}", readable);
         return head;
     }
+
+    /// <summary>True when <paramref name="value"/> is a commit id: 40 hex characters in a SHA-1 repository, 64 in a SHA-256 one.</summary>
+    private static bool IsObjectId(string value) =>
+        (value.Length == 40 || value.Length == 64) && value.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f' or >= 'A' and <= 'F');
 
     /// <summary>
     ///     The failure for a git command that could not read the repository, quoting the first line git printed. Resolving

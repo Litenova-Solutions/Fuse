@@ -31,10 +31,20 @@ internal sealed class SpanChecker
     /// <param name="configurationGeneration">Changes whenever project configuration (project files, editorconfig) may have changed.</param>
     /// <param name="log">Where the analyzers' plans are written.</param>
     public SpanChecker(RepoRoot root, Func<int> configurationGeneration, Action<string> log)
+        : this(root, new AnalyzerSelector(configurationGeneration, log))
+    {
+    }
+
+    /// <param name="root">The repository, for canonical relative error paths.</param>
+    /// <param name="analyzers">The selector shared with the file check, so a project's analyzer plan is probed once.</param>
+    public SpanChecker(RepoRoot root, AnalyzerSelector analyzers)
     {
         _root = root;
-        _analyzers = new AnalyzerSelector(configurationGeneration, log);
+        _analyzers = analyzers;
     }
+
+    /// <summary>The selector this checker plans its analyzers with.</summary>
+    internal AnalyzerSelector Analyzers => _analyzers;
 
     /// <summary>A pair of matching member nodes from HEAD and the working tree for span-level comparison.</summary>
     internal readonly record struct EditedSpan(SyntaxNode BeforeNode, SyntaxNode AfterNode);

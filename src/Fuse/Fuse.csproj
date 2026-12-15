@@ -57,6 +57,10 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Harnesses/Adapters/opencode-plugin.js" LogicalName="Fuse.Harnesses.opencode-plugin.js" />
+    <EmbeddedResource Include="Languages/Frontend/Workers/frontend-worker.mjs" LogicalName="Fuse.Languages.Frontend.Workers.frontend-worker.mjs" />
+    <EmbeddedResource Include="Languages/Frontend/Workers/ts-ast-scanner.mjs" LogicalName="Fuse.Languages.Frontend.Workers.ts-ast-scanner.mjs" />
+    <EmbeddedResource Include="Languages/Frontend/Workers/eslint-runner.mjs" LogicalName="Fuse.Languages.Frontend.Workers.eslint-runner.mjs" />
+    <EmbeddedResource Include="Languages/Frontend/Workers/vitest-runner.mjs" LogicalName="Fuse.Languages.Frontend.Workers.vitest-runner.mjs" />
     <None Include="icon.png" Pack="true" PackagePath="/" />
     <InternalsVisibleTo Include="Fuse.Tests" />
     <InternalsVisibleTo Include="Fuse.Evals" />

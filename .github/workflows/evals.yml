@@ -41,9 +41,13 @@ on:
         default: '["FluentValidation", "NodaTime", "Jellyfin", "Polly"]'
         required: true
       suites:
-        description: Suites to run, as a JSON array (correctness, selection, latency, attribution, analyzers, scale, concurrency, swarm, refactor).
+        description: Suites to run, as a JSON array (correctness, selection, latency, attribution, analyzers, scale, concurrency, swarm, refactor, bisect, frontend, cross-stack).
         default: '["correctness", "selection", "latency", "swarm"]'
         required: true
+      gate:
+        description: Pass --gate to fail the eval job when calibrated release thresholds regress.
+        type: boolean
+        default: false
       sdk:
         description: Target .NET SDK for measured repositories (ignored by net11-compare, which runs both).
         type: choice
@@ -87,6 +91,9 @@ jobs:
       concurrency: ${{ steps.matrix.outputs.concurrency }}
       swarm: ${{ steps.matrix.outputs.swarm }}
       refactor: ${{ steps.matrix.outputs.refactor }}
+      bisect: ${{ steps.matrix.outputs.bisect }}
+      frontend: ${{ steps.matrix.outputs.frontend }}
+      cross_stack: ${{ steps.matrix.outputs.cross_stack }}
       sdks: ${{ steps.matrix.outputs.sdks }}
       measure: ${{ steps.matrix.outputs.measure }}
     steps:
@@ -112,17 +119,17 @@ jobs:
           preset = os.environ["PRESET"]
           if event != "workflow_dispatch":
               repos = ["FluentValidation", "NodaTime", "Jellyfin", "Polly"]
-              suites = ["latency", "analyzers", "swarm", "refactor"]
+              suites = ["latency", "analyzers", "swarm", "refactor", "bisect", "frontend", "cross-stack"]
               sdks = [sdk_entry("10.0.x")]
               latency_parts = ["main", "agents"]
           elif preset == "quick":
               repos = ["fixture", "FluentValidation"]
-              suites = ["latency", "analyzers", "swarm"]
+              suites = ["latency", "analyzers", "swarm", "bisect", "frontend", "cross-stack"]
               sdks = [sdk_entry(os.environ["SDK"])]
               latency_parts = ["main"]
           elif preset == "release":
               repos = ["FluentValidation", "NodaTime", "Jellyfin", "Polly"]
-              suites = ["correctness", "selection", "latency", "attribution", "analyzers", "scale", "concurrency", "swarm", "refactor"]
+              suites = ["correctness", "selection", "latency", "attribution", "analyzers", "scale", "concurrency", "swarm", "refactor", "bisect", "frontend", "cross-stack"]
               sdks = [sdk_entry(os.environ["SDK"])]
               latency_parts = ["main", "agents"]
           elif preset == "net11-compare":
@@ -151,6 +158,9 @@ jobs:
           concurrency = [r for r in repos] if "concurrency" in suites else []
           swarm = [r for r in repos] if "swarm" in suites else []
           refactor = ["fixture", *[r for r in repos if r != "fixture"]] if "refactor" in suites else []
+          bisect = "bisect" in suites
+          frontend = "frontend" in suites
+          cross_stack = "cross-stack" in suites
 
           order = {"Jellyfin": 0, "NodaTime": 1, "Polly": 2, "FluentValidation": 3, "fixture": 4}
           measure = [
@@ -170,6 +180,9 @@ jobs:
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
               out.write(f"analyzers={str(analyzers).lower()}\n")
               out.write(f"scale={str(scale).lower()}\n")
+              out.write(f"bisect={str(bisect).lower()}\n")
+              out.write(f"frontend={str(frontend).lower()}\n")
+              out.write(f"cross_stack={str(cross_stack).lower()}\n")
               for name, value in (
                   ("latency", latency),
                   ("latency_parts", latency_parts),
@@ -613,6 +626,126 @@ jobs:
         if: always()
         with:
           name: evals-${{ matrix.repo }}-refactor${{ matrix.sdk.tag }}
+          path: out/
+          if-no-files-found: error
+
+  bisect:
+    name: bisect on fixture (${{ matrix.sdk.version }})
+    needs: [plan, build]
+    if: needs.plan.outputs.bisect == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.plan.outputs.sdks) }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      FUSE_EVAL_SDK: ${{ matrix.sdk.version }}
+      GATE_FLAG: ${{ inputs.gate && '--gate' || '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: actions/download-artifact@v8
+        with:
+          name: build
+      - *identity
+      - name: Run bisect with the native client
+        run: |
+          $EVALS bisect $GATE_FLAG --fuse "$(cygpath -w "$PWD/artifacts/native/fuse.exe")"
+          mkdir -p out/results
+          git ls-files --others --exclude-standard evals/results | xargs -I{} mv {} out/results/
+      - *runner
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: evals-fixture-bisect${{ matrix.sdk.tag }}
+          path: out/
+          if-no-files-found: error
+
+  frontend:
+    name: frontend on ${{ matrix.os }} (${{ matrix.sdk.version }})
+    needs: [plan, build]
+    if: needs.plan.outputs.frontend == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        sdk: ${{ fromJSON(needs.plan.outputs.sdks) }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      FUSE_EVAL_SDK: ${{ matrix.sdk.version }}
+      GATE_FLAG: ${{ inputs.gate && '--gate' || '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v8
+        with:
+          name: build
+      - *identity
+      - name: Run frontend eval
+        run: |
+          $EVALS frontend $GATE_FLAG
+          mkdir -p out/results
+          git ls-files --others --exclude-standard evals/results | xargs -I{} mv {} out/results/
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: evals-frontend-${{ matrix.os }}${{ matrix.sdk.tag }}
+          path: out/
+          if-no-files-found: error
+
+  cross-stack:
+    name: cross-stack on ${{ matrix.os }} (${{ matrix.sdk.version }})
+    needs: [plan, build]
+    if: needs.plan.outputs.cross_stack == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        sdk: ${{ fromJSON(needs.plan.outputs.sdks) }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      FUSE_EVAL_SDK: ${{ matrix.sdk.version }}
+      GATE_FLAG: ${{ inputs.gate && '--gate' || '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v8
+        with:
+          name: build
+      - *identity
+      - name: Run cross-stack eval
+        run: |
+          $EVALS cross-stack $GATE_FLAG
+          mkdir -p out/results
+          git ls-files --others --exclude-standard evals/results | xargs -I{} mv {} out/results/
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: evals-cross-stack-${{ matrix.os }}${{ matrix.sdk.tag }}
           path: out/
           if-no-files-found: error
 

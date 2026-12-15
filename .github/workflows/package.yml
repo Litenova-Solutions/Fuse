@@ -61,7 +61,11 @@ jobs:
             -v "$PWD:$PWD" -v "$dotnet_root:$dotnet_root:ro" -v "$nuget:$nuget" -w "$PWD" \
             -e HOME=/tmp -e DOTNET_ROOT="$dotnet_root" -e NUGET_PACKAGES="$nuget" -e DOTNET_NOLOGO=1 -e DOTNET_CLI_TELEMETRY_OPTOUT=1 \
             "$IMAGE" \
-            "$dotnet_root/dotnet" pack src/Fuse/Fuse.csproj -c Release -r "$RID" -p:SysRoot="$SYSROOT" -p:LinkerFlavor=lld -o artifacts
+            "$dotnet_root/dotnet" pack src/Fuse/Fuse.csproj -c Release -r "$RID" -p:SysRoot="$SYSROOT" -p:LinkerFlavor=lld -p:TrimmerSingleWarn=false -o artifacts 2>&1 | tee aot-pack.log
+          if grep -E "warning IL[23][0-9]{3}:.*src/Fuse/" aot-pack.log; then
+            echo "pack: AOT/trim warning originated in Fuse sources"
+            exit 1
+          fi
 
       - name: Pack
         if: runner.os == 'macOS'
@@ -71,7 +75,11 @@ jobs:
       - name: Publish the native client and pack it as the shim
         if: runner.os == 'Windows'
         run: |
-          dotnet publish src/Fuse/Fuse.csproj -c Release -r win-x64 -o artifacts/native
+          dotnet publish src/Fuse/Fuse.csproj -c Release -r win-x64 -p:TrimmerSingleWarn=false -o artifacts/native 2>&1 | tee aot-publish.log
+          if grep -E "warning IL[23][0-9]{3}:.*src[/\\\\]Fuse[/\\\\]" aot-publish.log; then
+            echo "pack: AOT/trim warning originated in Fuse sources"
+            exit 1
+          fi
           dotnet pack src/Fuse/Fuse.csproj -c Release -r win-x64 -p:PublishAot=false -p:UseAppHost=false \
             -p:PackAsToolShimRuntimeIdentifiers=win-x64 -p:NativeClientShim="$(cygpath -w "$PWD/artifacts/native/fuse.exe")" -o artifacts
 
@@ -137,6 +145,10 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
 
       - uses: actions/download-artifact@v8
         with:

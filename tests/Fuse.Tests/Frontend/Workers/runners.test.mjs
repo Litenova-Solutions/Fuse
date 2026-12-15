@@ -40,7 +40,7 @@ import {
 const workersDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../src/Fuse/Languages/Frontend/Workers");
 
 function tempDir(t) {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "fuse-runner-test-"));
+  const directory = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "fuse-runner-test-")));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
   return directory;
 }
@@ -467,8 +467,8 @@ test("vitest warm run invalidates by forward-slash id and reruns dependents only
   const depTest = write(root, "test/dep.test.ts", "import { dep } from '../src/dep';\n");
   const otherTest = write(root, "test/other.test.ts", "import { util } from '../src/util';\n");
   const graph = new Map([
-    [depFile, { id: depFile, importers: new Set([{ id: depTest }]) }],
-    [utilFile, { id: utilFile, importers: new Set([{ id: otherTest }]) }],
+    [depFile.split("\\").join("/"), { id: depFile, importers: new Set([{ id: depTest }]) }],
+    [utilFile.split("\\").join("/"), { id: utilFile, importers: new Set([{ id: otherTest }]) }],
   ]);
   const behaviour = {
     specs: () => [depTest, otherTest],
@@ -503,12 +503,12 @@ test("vitest warm run picks up new test files and drops deleted ones from tracki
   const depTest = write(root, "test/dep.test.ts", "import { dep } from '../src/dep';\n");
   write(root, "src/unrelated.ts", "export const u = 0;\n");
   let specList = [depTest];
-  const graph = new Map([[depFile, { id: depFile, importers: new Set([{ id: depTest }]) }]]);
+  const graph = new Map([[depFile.split("\\").join("/"), { id: depFile, importers: new Set([{ id: depTest }]) }]]);
   const behaviour = {
     specs: () => [...specList],
     initialFiles: () => [depTest].map((filepath) => ({ filepath, tasks: [passTask("t")] })),
     resultsFor: (specs) => specs.map((spec) => ({ filepath: spec.moduleId, tasks: [passTask("a")] })),
-    moduleGraph: { getModuleById: (id) => graph.get(id) ?? null },
+    moduleGraph: { getModuleById: (id) => graph.get(id.split("\\").join("/")) ?? null },
   };
   const { runner, capture } = fakeVitestRunner(behaviour, { reportsDir: path.join(root, "reports") });
   await runner.handle("runAffected", { projectRoot: root, changedFiles: [depFile], maxFailures: 5 });

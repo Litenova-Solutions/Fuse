@@ -21,6 +21,27 @@ internal sealed class ChangeTracker : IDisposable
     /// <summary>How many changed non-sources <see cref="NonSourceSample"/> keeps: the first by sorted relative path.</summary>
     private const int MaxNonSourceSample = 6;
 
+    /// <summary>
+    ///     Past this size a binary non-source is compared by length alone, without reading it whole: a large
+    ///     changed data file is counted as changed, and its bytes never enter a sync that only names it.
+    /// </summary>
+    private const long LargeBinaryBytes = 4 * 1024 * 1024;
+
+    /// <summary>How much of a large non-source is read to tell binary content from text: one leading block.</summary>
+    private const int BinaryProbeBytes = 4096;
+
+    /// <summary>
+    ///     How old a file's write time must be before its stamp is trusted. A file written within this window is
+    ///     compared again, so a rewrite the timestamp cannot tell apart from the last comparison never answers stale.
+    /// </summary>
+    private static readonly TimeSpan SettledWindow = TimeSpan.FromSeconds(2);
+
+    /// <summary>One verified comparison by stamp: the file's length and write time when it was compared, the HEAD it was compared against, and the answer.</summary>
+    private sealed record VerifiedStamp(long Length, DateTime WrittenUtc, string? Head, bool Differs);
+
+    /// <summary>The last verified stamp of each path, so a sync that reports a path again does not read it again.</summary>
+    private readonly ConcurrentDictionary<RepoPath, VerifiedStamp> _verifiedStamps = new();
+
     private readonly RepoRoot _root;
 
     /// <summary>The ignore file as the current sync read it, so refreshing each path does not read it again.</summary>
@@ -97,13 +118,25 @@ internal sealed class ChangeTracker : IDisposable
         var watched = Drain();
         var watchedNonSources = DrainNonSources();
         var paths = new HashSet<RepoPath>(watched.Sources);
+        // The sources a hook names, kept apart from the watcher reports: after a watcher error only these
+        // join the reseed membership diff, because a watcher report that arrives late names a file a sync
+        // already applied, and counting it again would report the whole dirty tree as changed.
+        var knownSources = new HashSet<RepoPath>();
+        // Analyzer configuration files a hook names arrive before their watcher event, like any other written
+        // file, so they are taken here and answered below as a config reload rather than by re-evaluating.
+        var knownConfigs = new HashSet<RepoPath>();
         // A hook names what the agent wrote, which can be a file the build generated or one outside the repository. The
         // watcher ignores the first, and git has no HEAD for the second, so neither is patched.
         foreach (var path in knownPaths)
         {
             if (_root.Contains(path.Absolute) && !_watched.IsIgnored(path))
                 if (PathRules.IsSource(path.Absolute))
+                {
                     paths.Add(path);
+                    knownSources.Add(path);
+                }
+                else if (IsAnalyzerConfigFile(path))
+                    knownConfigs.Add(path);
                 else if (!PathRules.IsProjectFile(path.Absolute))
                     watchedNonSources.Add(path);
         }
@@ -125,15 +158,18 @@ internal sealed class ChangeTracker : IDisposable
 
         // Git-ignored files the watcher reports are not changes: one batched check-ignore call per sync names
         // them, project files included, so a git-ignored project file never evaluates the projects again.
-        if (watchedNonSources.Count > 0 || watched.ProjectFiles.Count > 0)
+        if (watchedNonSources.Count > 0 || watched.ProjectFiles.Count > 0 || knownConfigs.Count > 0)
         {
             var candidates = new HashSet<RepoPath>(watchedNonSources);
             foreach (var projectFile in watched.ProjectFiles)
                 candidates.Add(projectFile);
+            foreach (var config in knownConfigs)
+                candidates.Add(config);
             var ignored = await GitStatus.IgnoredPathsAsync(_root, candidates, cancellationToken).ConfigureAwait(false);
             if (ignored.Count > 0)
             {
                 watchedNonSources.ExceptWith(ignored);
+                knownConfigs.ExceptWith(ignored);
                 foreach (var ignoredPath in ignored) _nonSources.TryRemove(ignoredPath, out _);
                 var kept = watched.ProjectFiles.Where(p => !ignored.Contains(p)).ToList();
                 if (kept.Count != watched.ProjectFiles.Count)
@@ -149,6 +185,8 @@ internal sealed class ChangeTracker : IDisposable
             if (kept.Count != watched.ProjectFiles.Count)
                 watched = watched with { ProjectFiles = kept };
         }
+
+        knownConfigs = [.. knownConfigs.Where(p => !fuseIgnore.Ignores(p))];
 
         // A check of every change asks for the changed set to be confirmed against disk: a write the watcher has not
         // reported yet, as a shell command's write on macOS can be late, is in no set. git lists what differs from
@@ -182,11 +220,19 @@ internal sealed class ChangeTracker : IDisposable
         }
 
         // After HEAD moves or the watcher loses events, the reported paths are not the whole change, and past the limit
-        // comparing them one at a time costs more than asking git again. Every path that may differ from what the
-        // workspace holds goes back: changed before the reseed, changed after it, or reported.
+        // comparing them one at a time costs more than asking git again, so git lists the changed set again. The paths
+        // that go back are the incremental diff: what the reseed found entered or left the changed set, plus what was
+        // reported, except after a watcher error, where a late watcher report names a file an earlier sync
+        // already applied and only the membership diff and the paths a hook named join it. A dirty tree of
+        // thousands of files therefore re-applies only its diff, and a file that still
+        // differs from HEAD keeps the content the workspace already holds. Only a moved HEAD, or a structural project
+        // file among the changes (one that names a project, an import or a package, as opposed to an analyzer
+        // configuration file), still evaluates the projects again: either can mean a watcher-lost project change.
         if (headMoved || watched.WatcherErrors.Count > 0 || paths.Count > MaxPatchedPaths)
         {
             var reported = paths.Count;
+            var beforeChanged = new HashSet<RepoPath>(_changed.Keys);
+            var beforeNonSources = new HashSet<RepoPath>(_nonSources.Keys);
             HashSet<RepoPath> seeded;
             List<RepoPath> nonSources;
             try
@@ -202,19 +248,47 @@ internal sealed class ChangeTracker : IDisposable
                 throw;
             }
 
+            var reportedPaths = new HashSet<RepoPath>(paths);
             paths.UnionWith(_changed.Keys);
             Head = head;
             _changed.Clear();
             foreach (var seededPath in seeded) _changed[seededPath] = 0;
             SetNonSources(nonSources);
             paths.UnionWith(_changed.Keys);
+            var membershipDiff = new HashSet<RepoPath>(seeded.Where(p => !beforeChanged.Contains(p)));
+            membershipDiff.UnionWith(beforeChanged.Where(p => !seeded.Contains(p)));
+            var diff = new HashSet<RepoPath>(reportedPaths);
+            diff.UnionWith(membershipDiff);
+            var structural = watched.ProjectFiles.Where(p => !IsAnalyzerConfigFile(p)).ToList();
+            var configs = watched.ProjectFiles.Where(IsAnalyzerConfigFile)
+                .Concat(knownConfigs)
+                .Concat(nonSources.Where(IsAnalyzerConfigFile))
+                .Distinct()
+                .ToList();
+            foreach (var config in configs)
+                RefreshNonSource(config);
+            var seededConfigs = configs.Where(c => _nonSources.ContainsKey(c) || beforeNonSources.Contains(c)).ToList();
+            diff.UnionWith(seededConfigs);
             if (headMoved)
                 return new SyncResult.Reevaluate(paths, head is null ? "HEAD has no commit" : $"HEAD moved to {head[..Math.Min(12, head.Length)]}");
             if (watched.WatcherErrors.Count > 0)
-                return new SyncResult.Reevaluate(paths, "watcher error: " + watched.WatcherErrors[^1]);
-            if (watched.ProjectFiles.Count > 0)
-                return new SyncResult.Reevaluate(paths, watched.ProjectFiles[^1].Absolute);
-            return new SyncResult.Reload(paths, $"{reported} changed files");
+            {
+                var structuralInSeed = nonSources.Any(p => PathRules.IsProjectFile(p.Absolute) && !IsAnalyzerConfigFile(p));
+                if (structural.Count > 0 || structuralInSeed)
+                    return new SyncResult.Reevaluate(paths, "watcher error: " + watched.WatcherErrors[^1]);
+                var watcherDiff = new HashSet<RepoPath>(membershipDiff);
+                watcherDiff.UnionWith(knownSources.Where(reportedPaths.Contains));
+                watcherDiff.UnionWith(seededConfigs);
+                if (seededConfigs.Count > 0)
+                    return new SyncResult.ConfigReload(watcherDiff, seededConfigs[^1].Absolute);
+                return new SyncResult.Reload(watcherDiff, $"watcher error: {watched.WatcherErrors[^1]} ({watcherDiff.Count} changed files)");
+            }
+
+            if (structural.Count > 0)
+                return new SyncResult.Reevaluate(paths, structural[^1].Absolute);
+            if (seededConfigs.Count > 0 && reported <= MaxPatchedPaths)
+                return new SyncResult.ConfigReload(diff, seededConfigs[^1].Absolute);
+            return new SyncResult.Reload(diff, $"{reported} changed files");
         }
 
         foreach (var directory in watched.VanishedDirectories)
@@ -228,9 +302,35 @@ internal sealed class ChangeTracker : IDisposable
         foreach (var nonSource in watchedNonSources)
             RefreshNonSource(nonSource);
         NoteNonSources();
-        return watched.ProjectFiles.Count > 0
-            ? new SyncResult.Reevaluate(paths, watched.ProjectFiles[^1].Absolute)
-            : new SyncResult.Patch(paths, watched.VanishedDirectories);
+        // Analyzer configuration files arrive as project files, but they name no project, import or package, so an
+        // edit to one patches the configuration into the views instead of evaluating the projects again. Every other
+        // project file still re-evaluates. A configuration file that only now matters again (it differs from HEAD, or
+        // it left the non-source set by matching HEAD again) is taken; one whose content already matched HEAD when
+        // reported changes no option and is left out.
+        var structuralFiles = watched.ProjectFiles.Where(p => !IsAnalyzerConfigFile(p)).ToList();
+        var configFiles = watched.ProjectFiles.Where(IsAnalyzerConfigFile)
+            .Concat(knownConfigs)
+            .Distinct()
+            .ToList();
+        var changedConfigs = new List<RepoPath>();
+        foreach (var config in configFiles)
+        {
+            var wasNonSource = _nonSources.ContainsKey(config);
+            RefreshNonSource(config);
+            if (_nonSources.ContainsKey(config) || wasNonSource)
+                changedConfigs.Add(config);
+        }
+
+        NoteNonSources();
+        if (structuralFiles.Count > 0)
+            return new SyncResult.Reevaluate(paths, structuralFiles[^1].Absolute);
+        if (changedConfigs.Count > 0)
+        {
+            paths.UnionWith(changedConfigs);
+            return new SyncResult.ConfigReload(paths, changedConfigs[^1].Absolute);
+        }
+
+        return new SyncResult.Patch(paths, watched.VanishedDirectories);
     }
 
     /// <summary>
@@ -350,14 +450,65 @@ internal sealed class ChangeTracker : IDisposable
             _changed.TryRemove(path, out _);
     }
 
+    /// <summary>
+    ///     True when <paramref name="path"/> is an analyzer configuration file: the <c>.editorconfig</c> that sets
+    ///     options for every source beneath it, or a <c>.globalconfig</c> named for the compiler. Such a file sets
+    ///     options without naming a project, so its change needs no re-evaluation.
+    /// </summary>
+    internal static bool IsAnalyzerConfigFile(RepoPath path)
+    {
+        var name = path.FileName;
+        return name.Equals(".editorconfig", StringComparison.OrdinalIgnoreCase)
+               || name.EndsWith(".globalconfig", StringComparison.OrdinalIgnoreCase);
+    }
+
     private bool DiffersFromHead(RepoPath path)
     {
-        var atHead = ReadHead(path);
-        byte[]? onDisk = null;
+        // A settled stamp from the last comparison of this path against this HEAD answers without reading the
+        // file or its HEAD blob again. The stamp is the file's length and write time when it was compared, so a
+        // rewrite changes it, and a file inside the settled window is always compared in full.
+        FileInfo? info = null;
         try
         {
-            if (File.Exists(path.Absolute))
+            info = new FileInfo(path.Absolute);
+            if (info.Exists
+                && _verifiedStamps.TryGetValue(path, out var verified)
+                && verified.Length == info.Length
+                && verified.WrittenUtc == info.LastWriteTimeUtc
+                && string.Equals(verified.Head, Head, StringComparison.Ordinal)
+                && DateTime.UtcNow - info.LastWriteTimeUtc >= SettledWindow)
+                return verified.Differs;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            info = null;
+        }
+
+        var atHead = ReadHead(path);
+        byte[]? onDisk = null;
+        long verifiedLength = -1;
+        DateTime verifiedWritten = default;
+        try
+        {
+            if (info is { Exists: true })
+            {
+                verifiedLength = info.Length;
+                verifiedWritten = info.LastWriteTimeUtc;
+                // A large binary non-source is counted by length alone, without reading it whole into the sync.
+                // Text that large is still compared in full, because a same-length edit to it is a real change.
+                if (verifiedLength > LargeBinaryBytes && !PathRules.IsSource(path.Absolute) && IsBinaryPrefix(path.Absolute))
+                {
+                    var differsByLength = atHead is null || atHead.Length != verifiedLength;
+                    RememberStamp(path, verifiedLength, verifiedWritten, differsByLength);
+                    return differsByLength;
+                }
+
                 onDisk = SharedRead.AllBytes(path.Absolute);
+            }
+            else if (File.Exists(path.Absolute))
+            {
+                onDisk = SharedRead.AllBytes(path.Absolute);
+            }
         }
         catch (IOException)
         {
@@ -370,7 +521,42 @@ internal sealed class ChangeTracker : IDisposable
             return true;
         }
 
-        return HeadComparison.Differs(atHead, onDisk);
+        var differs = HeadComparison.Differs(atHead, onDisk);
+        if (onDisk is not null && verifiedLength >= 0)
+        {
+            // The stamp is remembered only when the file stood still across the read, at the length it had when
+            // the comparison began.
+            try
+            {
+                var after = new FileInfo(path.Absolute);
+                if (after.Exists && after.Length == verifiedLength && after.LastWriteTimeUtc == verifiedWritten)
+                    RememberStamp(path, verifiedLength, verifiedWritten, differs);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+            }
+        }
+
+        return differs;
+    }
+
+    private void RememberStamp(RepoPath path, long length, DateTime writtenUtc, bool differs) =>
+        _verifiedStamps[path] = new VerifiedStamp(length, writtenUtc, Head, differs);
+
+    /// <summary>True when the leading block of the file at <paramref name="absolute"/> holds a NUL byte, as binary content does and text does not.</summary>
+    private static bool IsBinaryPrefix(string absolute)
+    {
+        try
+        {
+            using var stream = new FileStream(absolute, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var buffer = new byte[BinaryProbeBytes];
+            var read = stream.Read(buffer, 0, buffer.Length);
+            return buffer.AsSpan(0, read).IndexOf((byte)0) >= 0;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     /// <summary>

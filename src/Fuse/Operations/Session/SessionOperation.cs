@@ -21,7 +21,7 @@ internal static class SessionOperation
     /// <summary>The environment variable that names a caller's session, the one identity a caller passes in its environment.</summary>
     internal const string SessionVariable = "FUSE_SESSION";
 
-    private const string Usage = "usage: fuse session begin <name> --paths <pattern> [<pattern>...] [--pid <pid>] | fuse session begin --from <file> | fuse session list [--json] | fuse session end <name> | fuse session guard <name> (--freeze <pattern>... | --unfreeze)";
+    private const string Usage = "usage: fuse session begin <name> --paths <pattern> [<pattern>...] [--pid <pid>] | fuse session begin --from <file> | fuse session list [--json] | fuse session refresh <name> | fuse session end <name> | fuse session guard <name> (--freeze <pattern>... | --unfreeze) | fuse session guard list";
 
     /// <param name="root">The repository whose engine keeps the registration.</param>
     /// <param name="args">The words after <c>session</c>: <c>begin</c>, <c>list</c>, <c>end</c>, or <c>guard</c> and its arguments.</param>
@@ -34,6 +34,7 @@ internal static class SessionOperation
         {
             "begin" => await BeginAsync(root, args, cancellationToken).ConfigureAwait(false),
             "list" => await SessionListOperation.RunAsync(root, args, cancellationToken).ConfigureAwait(false),
+            "refresh" => await RefreshAsync(root, args, cancellationToken).ConfigureAwait(false),
             "end" => await EndAsync(root, args, cancellationToken).ConfigureAwait(false),
             "guard" => await GuardAsync(root, args, cancellationToken).ConfigureAwait(false),
             _ => new OperationResult(Outcome.Unanswered, Usage),
@@ -123,7 +124,14 @@ internal static class SessionOperation
         var (patterns, refusal) = ValidatePatterns(root, specs);
         if (patterns is null)
             return new OperationResult(Outcome.Unanswered, refusal ?? throw new InvalidOperationException("a rejected pattern has no refusal"));
-        var response = await EngineClient.SendAsync(root, new EngineRequest.BeginSession(name, [.. patterns]) { Pid = pid }, Timeout, cancellationToken, BusyNotice.For()).ConfigureAwait(false);
+        var response = await EngineClient.SendAsync(
+            root,
+            new EngineRequest.BeginSession(name, [.. patterns])
+            {
+                Pid = pid,
+                ProcessStartTicks = pid is { } tiedPid ? ProcessIdentity.TryReadStartTimeTicks(tiedPid) : null,
+            },
+            Timeout, cancellationToken, BusyNotice.For()).ConfigureAwait(false);
         if (response is EngineResponse.Acknowledged)
             return new OperationResult(Outcome.Clean, pid is { } tied
                 ? $"fuse: session {name} registered for {patterns.Count} path pattern(s); files under them count as that session's until fuse session end {name}, process {tied} exits or 4 hours pass"
@@ -151,7 +159,7 @@ internal static class SessionOperation
         var (registrations, parseRefusal) = ParseSessionFileLines(lines);
         if (parseRefusal is not null)
             return new OperationResult(Outcome.Unanswered, parseRefusal);
-        if (registrations.Count > 64)
+        if (registrations.Count > SessionId.MaxLiveRegistrations)
             return new OperationResult(Outcome.Unanswered, $"fuse: {ErrorMessages.TooManyRegisteredSessions()}");
         var validated = new List<(string Name, List<string> Patterns)>(registrations.Count);
         foreach (var (name, specs) in registrations)
@@ -164,12 +172,12 @@ internal static class SessionOperation
             validated.Add((name, patterns));
         }
 
-        foreach (var (name, patterns) in validated)
-        {
-            var response = await EngineClient.SendAsync(root, new EngineRequest.BeginSession(name, [.. patterns]), Timeout, cancellationToken, BusyNotice.For()).ConfigureAwait(false);
-            if (response is not EngineResponse.Acknowledged)
-                return OperationResult.Unanswered(response, "session registration");
-        }
+        // One atomic batch: the engine validates and registers every name under one lock, or none of them.
+        var batch = new EngineRequest.BeginSessions(
+            [.. validated.Select(v => new SessionRegistrationSpec(v.Name, [.. v.Patterns]))]);
+        var response = await EngineClient.SendAsync(root, batch, Timeout, cancellationToken, BusyNotice.For()).ConfigureAwait(false);
+        if (response is not EngineResponse.Acknowledged)
+            return OperationResult.Unanswered(response, "session registration");
 
         return new OperationResult(Outcome.Clean, $"fuse: {validated.Count} session(s) registered from {file}; files under their patterns count as those sessions' until fuse session end <name> or 4 hours pass");
     }
@@ -231,7 +239,7 @@ internal static class SessionOperation
     /// </summary>
     private static (List<string>? Patterns, string? Refusal) ValidatePatterns(RepoRoot root, IReadOnlyList<string> specs)
     {
-        if (specs.Count > 32)
+        if (specs.Count > SessionId.MaxPatternsPerRegistration)
             return (null, $"fuse: {ErrorMessages.TooManySessionPatterns(specs.Count)}");
         var patterns = new List<string>(specs.Count);
         foreach (var spec in specs)
@@ -244,7 +252,22 @@ internal static class SessionOperation
             patterns.Add(clean);
         }
 
-        return (patterns, null);
+        // A pattern a sibling pattern already covers whole adds nothing; the stored registration holds the rest.
+        return ([.. PathPattern.Compress(patterns)], null);
+    }
+
+    /// <summary><c>fuse session refresh &lt;name&gt;</c>: restarts the 4 hours of a live registration without naming its patterns again.</summary>
+    private static async Task<OperationResult> RefreshAsync(RepoRoot root, IReadOnlyList<string> args, CancellationToken cancellationToken)
+    {
+        if (args.Count != 2 || string.IsNullOrWhiteSpace(args[1]))
+            return new OperationResult(Outcome.Unanswered, Usage);
+        var name = args[1];
+        if (!SessionId.IsValidRegistrationName(name))
+            return new OperationResult(Outcome.Unanswered, $"fuse: {ErrorMessages.InvalidSessionName(name)}");
+        var response = await EngineClient.SendAsync(root, new EngineRequest.RefreshSession(name), Timeout, cancellationToken, BusyNotice.For()).ConfigureAwait(false);
+        if (response is EngineResponse.Acknowledged)
+            return new OperationResult(Outcome.Clean, $"fuse: session {name} refreshed; files under its patterns count as that session's for another 4 hours");
+        return OperationResult.Unanswered(response, "session refresh");
     }
 
     private static async Task<OperationResult> EndAsync(RepoRoot root, IReadOnlyList<string> args, CancellationToken cancellationToken)
@@ -260,6 +283,20 @@ internal static class SessionOperation
 
     private static async Task<OperationResult> GuardAsync(RepoRoot root, IReadOnlyList<string> args, CancellationToken cancellationToken)
     {
+        // fuse session guard list: every frozen guard and its patterns, one line per guard.
+        if (args.Count == 2 && args[1] == "list")
+        {
+            var listed = await EngineClient.SendAsync(root, new EngineRequest.ListGuards(), Timeout, cancellationToken, BusyNotice.For()).ConfigureAwait(false);
+            if (listed is EngineResponse.GuardsListed guards)
+            {
+                if (guards.Guards.Length == 0)
+                    return new OperationResult(Outcome.Clean, "fuse: no frozen guards");
+                return new OperationResult(Outcome.Clean, string.Join("\n", guards.Guards.Select(g => $"{g.Name}  paths={string.Join(",", g.Patterns)}")));
+            }
+
+            return OperationResult.Unanswered(listed, "session guard list");
+        }
+
         if (args.Count < 3 || string.IsNullOrWhiteSpace(args[1]))
             return new OperationResult(Outcome.Unanswered, Usage);
         var name = args[1];

@@ -271,7 +271,11 @@ internal static class ControlCliCommand
         return CommandDispatcher.Print(result);
     }
 
-    /// <summary>Runs <c>fuse batch</c>: processes NDJSON engine requests over one persistent pipe.</summary>
+    /// <summary>
+    ///     Runs <c>fuse batch</c>: processes NDJSON engine requests over one persistent pipe. The batch answers every
+    ///     line on standard output, so its Unanswered outcome, which any one line can earn, is reported on standard
+    ///     error when it carries a message and in the exit code 2 either way.
+    /// </summary>
     internal static async Task<int> BatchAsync(string[] args, CancellationToken cancellationToken)
     {
         var root = CommandDispatcher.RequireRoot();
@@ -279,17 +283,34 @@ internal static class ControlCliCommand
             return 2;
         Console.InputEncoding = new UTF8Encoding(false);
         var result = await BatchOperation.RunAsync(root, args, Console.In, Console.Out, cancellationToken).ConfigureAwait(false);
-        if (result.Outcome == Outcome.Unanswered)
-        {
+        if (result.Outcome == Outcome.Unanswered && !string.IsNullOrWhiteSpace(result.Text))
             Console.Error.WriteLine(result.Text);
-            return 2;
-        }
-
         return result.ExitCode;
     }
 
-    /// <summary><c>fuse status</c>: the engine and the changed files, or the usage failure for an argument it does not take.</summary>
+    /// <summary>
+    ///     <c>fuse status</c>: the engine and the changed files, or the usage failure for an argument it does not take.
+    ///     The arguments are parsed before the repository is found (<see cref="ParseStatus"/>).
+    /// </summary>
     internal static async Task<int> StatusAsync(string[] args, CancellationToken cancellationToken)
+    {
+        var parsed = ParseStatus(args);
+        if (parsed is ParseResult<StatusArguments>.Refused refused)
+        {
+            Console.Error.WriteLine(refused.Message);
+            Console.Error.WriteLine(CommandUsage.Status);
+            return 2;
+        }
+
+        var arguments = ((ParseResult<StatusArguments>.Parsed)parsed).Value;
+        var root = CommandDispatcher.RequireRoot();
+        if (root is null)
+            return 2;
+        return CommandDispatcher.Print(await StatusOperation.RunAsync(root, arguments.Json, cancellationToken).ConfigureAwait(false));
+    }
+
+    /// <summary>Parses <c>fuse status</c>'s arguments: <c>--json</c> at most changes the shape; anything else is refused by name.</summary>
+    internal static ParseResult<StatusArguments> ParseStatus(string[] args)
     {
         var json = false;
         foreach (var token in args)
@@ -300,16 +321,15 @@ internal static class ControlCliCommand
                 continue;
             }
 
-            Console.Error.WriteLine($"fuse: status takes [--json]; '{token}' is not one");
-            Console.Error.WriteLine(CommandUsage.Status);
-            return 2;
+            return new ParseResult<StatusArguments>.Refused($"fuse: status takes [--json]; '{token}' is not one");
         }
 
-        var root = CommandDispatcher.RequireRoot();
-        if (root is null)
-            return 2;
-        return CommandDispatcher.Print(await StatusOperation.RunAsync(root, json, cancellationToken).ConfigureAwait(false));
+        return new ParseResult<StatusArguments>.Parsed(new StatusArguments(json));
     }
+
+    /// <summary>What <c>fuse status</c> prints.</summary>
+    /// <param name="Json">True for one JSON object instead of text.</param>
+    internal sealed record StatusArguments(bool Json);
 
     /// <summary><c>fuse stop</c>, or <c>fuse stop --all</c>; any other argument is a usage failure.</summary>
     internal static async Task<int> StopAsync(string[] args, CancellationToken cancellationToken)

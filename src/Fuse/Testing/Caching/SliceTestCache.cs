@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Xml.Linq;
 using Fuse.Graph;
+using Fuse.Identity;
 using Fuse.Paths;
 using Fuse.Testing.Model.Caching;
 using Fuse.Testing.Shadow;
@@ -27,7 +28,8 @@ internal sealed partial class SliceTestCache
     /// <summary>How long a file's last write must be in the past before its length and write time are trusted to name its content.</summary>
     internal static readonly TimeSpan SettledWindow = TimeSpan.FromSeconds(2);
 
-    internal const int MaxMemoryEntries = 512;
+    /// <summary>The most entries a cache built with no memory ceiling keeps in memory; past it the entry used least recently goes.</summary>
+    internal const int MaxMemoryEntries = PlanLimits.MinSliceTestCacheEntries;
     internal const int MaxFileHashEntries = 2048;
     internal const int MaxDiskEntries = 2048;
 
@@ -36,9 +38,13 @@ internal sealed partial class SliceTestCache
 
     private readonly string _directory;
     private readonly ConcurrentDictionary<string, SliceCacheResult> _memory = new(StringComparer.Ordinal);
+    private readonly Lock _memoryLock = new();
+    private readonly List<string> _memoryOrder = [];
+    private readonly int _maxMemoryEntries;
     private readonly ConcurrentDictionary<string, (long Length, DateTime WrittenUtc, string Hash)> _fileHashes;
 
     /// <param name="sharedStateDirectory">The shared state directory holding the on-disk cache.</param>
+    /// <param name="ceilingBytes">The engine memory ceiling in bytes the in-memory entry bound scales from, or 0 for the default bound.</param>
     /// <param name="pathComparison">
     ///     How file paths compare as hash-cache keys: the repository root's <see cref="RepoRoot.PathComparison"/>
     ///     when the caller has the root, so a case-sensitive volume never collides two spellings that name
@@ -46,10 +52,11 @@ internal sealed partial class SliceTestCache
     ///     case-insensitive volume passes <see cref="StringComparison.OrdinalIgnoreCase"/> to share one entry
     ///     across spellings of one file.
     /// </param>
-    public SliceTestCache(string sharedStateDirectory, StringComparison pathComparison = StringComparison.Ordinal)
+    public SliceTestCache(string sharedStateDirectory, StringComparison pathComparison = StringComparison.Ordinal, long ceilingBytes = 0)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sharedStateDirectory);
         _directory = DirectoryFor(sharedStateDirectory);
+        _maxMemoryEntries = PlanLimits.SliceTestCacheCap(ceilingBytes);
         _fileHashes = new(StringComparer.FromComparison(pathComparison));
         lock (_liveLock)
         {
@@ -62,6 +69,13 @@ internal sealed partial class SliceTestCache
             _live.Add(new WeakReference<SliceTestCache>(this));
         }
     }
+
+    /// <summary>How many entries this cache keeps in memory at most, scaled from its memory ceiling.</summary>
+    public int MemoryLimit => _maxMemoryEntries;
+
+    /// <summary>How many entries a memory ceiling of <paramref name="ceilingBytes"/> bytes affords in memory: <c>clamp(ceiling / 16 MB, 512, 4096)</c>.</summary>
+    /// <param name="ceilingBytes">The engine memory ceiling in bytes, or 0 or less for the default bound.</param>
+    internal static int MemoryLimitForCeilingBytes(long ceilingBytes) => PlanLimits.SliceTestCacheCap(ceilingBytes);
 
     /// <summary>Directory where slice test cache files are stored for <paramref name="sharedStateDirectory"/>.</summary>
     public static string DirectoryFor(string sharedStateDirectory) => Path.Combine(sharedStateDirectory, "test-cache");
@@ -270,8 +284,15 @@ internal sealed partial class SliceTestCache
         if (noCache || string.IsNullOrWhiteSpace(sliceKey))
             return null;
 
-        if (_memory.TryGetValue(sliceKey, out var cached))
-            return cached;
+        lock (_memoryLock)
+        {
+            if (_memory.TryGetValue(sliceKey, out var cached))
+            {
+                _memoryOrder.Remove(sliceKey);
+                _memoryOrder.Add(sliceKey);
+                return cached;
+            }
+        }
 
         var path = PathFor(sliceKey);
         if (!File.Exists(path))
@@ -330,7 +351,12 @@ internal sealed partial class SliceTestCache
     /// <summary>Clears in-memory and on-disk cached slice results.</summary>
     public void Clear()
     {
-        _memory.Clear();
+        lock (_memoryLock)
+        {
+            _memory.Clear();
+            _memoryOrder.Clear();
+        }
+
         _fileHashes.Clear();
         try
         {
@@ -349,8 +375,14 @@ internal sealed partial class SliceTestCache
     /// <returns>How many in-memory entries were dropped.</returns>
     public int ReleaseIdle()
     {
-        var dropped = _memory.Count + _fileHashes.Count;
-        _memory.Clear();
+        int dropped;
+        lock (_memoryLock)
+        {
+            dropped = _memory.Count + _fileHashes.Count;
+            _memory.Clear();
+            _memoryOrder.Clear();
+        }
+
         _fileHashes.Clear();
         return dropped;
     }
@@ -525,9 +557,18 @@ internal sealed partial class SliceTestCache
 
     private void RememberInMemory(SliceCacheResult result)
     {
-        if (_memory.Count >= MaxMemoryEntries && !_memory.ContainsKey(result.SliceKey))
-            _memory.Clear();
-        _memory[result.SliceKey] = result;
+        lock (_memoryLock)
+        {
+            _memory[result.SliceKey] = result;
+            _memoryOrder.Remove(result.SliceKey);
+            _memoryOrder.Add(result.SliceKey);
+            while (_memory.Count > _maxMemoryEntries && _memoryOrder.Count > 0)
+            {
+                var oldest = _memoryOrder[0];
+                _memoryOrder.RemoveAt(0);
+                _memory.TryRemove(oldest, out _);
+            }
+        }
     }
 
     private void PruneDiskIfNeeded()

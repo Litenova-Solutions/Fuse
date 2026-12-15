@@ -53,10 +53,10 @@ internal static class ErrorMessages
     public static string SessionNeedsPattern() => "a session needs at least one path pattern; name one after --paths";
 
     /// <summary>The message for <see cref="ErrorCode.InvalidPath"/> when a registration names more patterns than one holds.</summary>
-    public static string TooManySessionPatterns(int count) => $"a session holds at most 32 path patterns, not {count}; name fewer";
+    public static string TooManySessionPatterns(int count) => $"a session holds at most 256 path patterns, not {count}; name fewer";
 
     /// <summary>The message for <see cref="ErrorCode.InvalidPath"/> when too many sessions are registered at once.</summary>
-    public static string TooManyRegisteredSessions() => "at most 64 sessions can be registered at once; end one with fuse session end <name>";
+    public static string TooManyRegisteredSessions() => "at most 512 sessions can be registered at once; end one with fuse session end <name>";
 
     /// <summary>The message for <see cref="ErrorCode.InvalidPath"/> when a session pattern names a path outside the repository.</summary>
     public static string SessionPatternOutsideRepository(string pattern) => $"\"{pattern}\" is outside this repository; name a pattern inside it";

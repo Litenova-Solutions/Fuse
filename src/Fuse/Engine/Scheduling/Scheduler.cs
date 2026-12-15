@@ -6,9 +6,12 @@ namespace Fuse.Engine.Scheduling;
 /// <summary>
 ///     Admits requests to a bounded pool of readers instead of one request lock: as many readers as the machine
 ///     has cores minus one for the writer, ordered by lane. Interactive hooks run before commands and MCP calls,
-///     which run before background work, in arrival order inside a lane. A request that will not start before its
-///     wait ends is refused at once with its queue position and an estimate; an identical check already in flight
-///     is shared instead of started again.
+///     which run before background work. Each lane waits in its own linked queue, so enqueue, dequeue and
+///     cancellation removal take constant time. At most <see cref="InteractiveBurstCap"/> interactive grants run
+///     in a row while a command waits, command grants rotate fairly across the sessions that wait, and heavy
+///     requests (judge, refactor and partition) hold at most half the readers. A request that will not start
+///     before its wait ends is refused at once with its queue position and an estimate; an identical check
+///     already in flight is shared instead of started again.
 /// </summary>
 /// <remarks>
 ///     Status, ping and session registration never enter this queue: status reads the newest generation and a
@@ -21,9 +24,32 @@ internal sealed class Scheduler : IDisposable
     /// <summary>How many recent durations of one lane the median is taken from.</summary>
     private const int MedianWindow = 20;
 
+    /// <summary>How many interactive grants may run in a row while a command waiter waits before a command grant runs.</summary>
+    internal const int InteractiveBurstCap = 4;
+
+    /// <summary>The median an estimate uses for a lane that has finished nothing yet, until real durations replace it.</summary>
+    private static readonly Dictionary<SchedulerLane, long> ColdStartMedians = new()
+    {
+        [SchedulerLane.Interactive] = 250,
+        [SchedulerLane.Command] = 1000,
+        [SchedulerLane.Background] = 2000,
+    };
+
     private readonly Lock _lock = new();
-    private readonly List<Waiter> _waiters = [];
+    private readonly LinkedList<Waiter> _interactiveWaiters = [];
+    private readonly LinkedList<Waiter> _backgroundWaiters = [];
+    private readonly Dictionary<string, CommandBucket> _commandBuckets = new(StringComparer.Ordinal);
+    private readonly LinkedList<string> _commandSessionOrder = [];
+    private readonly HashSet<SchedulerLease> _runningHeavyLeases = [];
     private readonly List<SchedulerLease> _running = [];
+    private LinkedListNode<string>? _commandCursor;
+    private int _queuedCount;
+    private int _queuedCommand;
+    private int _runningInteractive;
+    private int _runningCommand;
+    private int _runningBackground;
+    private int _runningHeavy;
+    private int _interactiveBurst;
     private readonly Dictionary<SchedulerLane, List<long>> _durations = new()
     {
         [SchedulerLane.Interactive] = [],
@@ -52,7 +78,25 @@ internal sealed class Scheduler : IDisposable
         get
         {
             lock (_lock)
-                return _waiters.Count;
+                return _queuedCount;
+        }
+    }
+
+    /// <summary>How many heavy requests may hold readers at once: half the pool, at least one, so a heavy-only pool still runs.</summary>
+    internal int HeavyLimit => Math.Max(1, ReaderCount / 2);
+
+    /// <summary>How many requests wait in <paramref name="lane"/> now.</summary>
+    /// <param name="lane">The lane to count.</param>
+    internal int QueuedCountFor(SchedulerLane lane)
+    {
+        lock (_lock)
+        {
+            return lane switch
+            {
+                SchedulerLane.Interactive => _interactiveWaiters.Count,
+                SchedulerLane.Background => _backgroundWaiters.Count,
+                _ => _queuedCommand,
+            };
         }
     }
 
@@ -93,7 +137,19 @@ internal sealed class Scheduler : IDisposable
         _ => SchedulerLane.Command,
     };
 
-    /// <summary>The recent median duration of <paramref name="lane"/> in milliseconds, or 0 when the lane has finished nothing yet.</summary>
+    /// <summary>True when <paramref name="request"/> is a heavy operation: a judge, a refactor plan or a partition.</summary>
+    /// <param name="request">The request to classify.</param>
+    public static bool IsHeavy(EngineRequest request) =>
+        request is EngineRequest.Judge or EngineRequest.PlanRefactor or EngineRequest.Partition;
+
+    /// <summary>True when a holder named by its request kind is a heavy operation, for callers that pass no explicit heavy flag.</summary>
+    /// <param name="holder">What the waiter will hold the reader as.</param>
+    internal static bool IsHeavyHolder(string holder) => holder is "Judge" or "PlanRefactor" or "Partition";
+
+    /// <summary>
+    ///     The recent median duration of <paramref name="lane"/> in milliseconds, or its cold-start seed when the
+    ///     lane has finished nothing yet.
+    /// </summary>
     public long MedianMsFor(SchedulerLane lane)
     {
         lock (_lock)
@@ -109,12 +165,14 @@ internal sealed class Scheduler : IDisposable
 
     /// <summary>
     ///     The queue position a request of <paramref name="lane"/> would take now, and the wait that position
-    ///     implies: the position times the lane's recent median. Position 0 means a reader takes it at once.
+    ///     implies at the lane's effective concurrency. Position 0 means a reader takes it at once. The estimate
+    ///     is recomputed from the queues and running counts on every call, so it follows every grant, release and
+    ///     recorded duration while a request ages in the queue.
     /// </summary>
     public (int Position, long EstimatedWaitMs) EstimateFor(SchedulerLane lane)
     {
         lock (_lock)
-            return EstimateLocked(lane);
+            return EstimateLocked(lane, "", false);
     }
 
     /// <summary>
@@ -125,18 +183,24 @@ internal sealed class Scheduler : IDisposable
     /// <param name="holder">What is about to hold the reader, as the next waiter's phase line names it.</param>
     /// <param name="waitMs">How long the caller waits for the answer, or 0 when it named none; a request that will not start before it ends is refused.</param>
     /// <param name="cancellationToken">Stops waiting; the reader is then not held.</param>
+    /// <param name="session">The session the request belongs to, for round-robin fairness in the command lane, or null when it carries none.</param>
+    /// <param name="heavy">Whether the request is a heavy operation subject to the heavy cap, or null to read it from <paramref name="holder"/>.</param>
     /// <exception cref="SchedulerBusyException">The requests ahead, at the lane's recent median, will not start this request before its wait ends.</exception>
-    public async Task<SchedulerLease> EnterAsync(SchedulerLane lane, string holder, long waitMs, CancellationToken cancellationToken)
+    public async Task<SchedulerLease> EnterAsync(SchedulerLane lane, string holder, long waitMs, CancellationToken cancellationToken, string? session = null, bool? heavy = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var waiter = new Waiter(lane, holder, Stopwatch.GetTimestamp());
+        var sessionKey = string.IsNullOrEmpty(session) ? "" : session;
+        var isHeavy = heavy ?? IsHeavyHolder(holder);
+        var waiter = new Waiter(lane, holder, sessionKey, isHeavy, Stopwatch.GetTimestamp());
         lock (_lock)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            var (position, estimate) = EstimateLocked(lane);
-            if (waitMs > 0 && position > 0 && estimate > waitMs)
+            var (position, estimate) = EstimateLocked(lane, sessionKey, isHeavy);
+            // A seeded cold-start median informs the estimate but never refuses on its own: only a lane with a
+            // real recorded duration may refuse, so the first requests on a cold engine queue instead.
+            if (waitMs > 0 && position > 0 && estimate > waitMs && _durations[lane].Count > 0)
                 throw new SchedulerBusyException(position, estimate);
-            _waiters.Add(waiter);
+            EnqueueLocked(waiter);
             GrantLocked();
             if (waiter.Completion.Task.IsCompletedSuccessfully)
                 return waiter.Completion.Task.Result;
@@ -152,7 +216,7 @@ internal sealed class Scheduler : IDisposable
             {
                 if (waiter.Completion.Task.IsCompletedSuccessfully)
                     return waiter.Completion.Task.Result;
-                _waiters.Remove(waiter);
+                RemoveWaiterLocked(waiter);
             }
 
             throw;
@@ -257,6 +321,21 @@ internal sealed class Scheduler : IDisposable
         lock (_lock)
         {
             _running.Remove(lease);
+            switch (lease.Lane)
+            {
+                case SchedulerLane.Interactive:
+                    _runningInteractive--;
+                    break;
+                case SchedulerLane.Background:
+                    _runningBackground--;
+                    break;
+                default:
+                    _runningCommand--;
+                    break;
+            }
+
+            if (_runningHeavyLeases.Remove(lease))
+                _runningHeavy--;
             RecordLocked(lease.Lane, Math.Max(0, (Stopwatch.GetTimestamp() - lease.DequeuedAt) * 1000 / Stopwatch.Frequency));
             if (!_disposed)
                 GrantLocked(lease.Holder);
@@ -271,12 +350,25 @@ internal sealed class Scheduler : IDisposable
             if (_disposed)
                 return;
             _disposed = true;
-            waiting = [.. _waiters];
-            _waiters.Clear();
+            waiting = [.. _interactiveWaiters, .. _backgroundWaiters];
+            foreach (var bucket in _commandBuckets.Values)
+                waiting.AddRange(bucket.Waiters);
+            _interactiveWaiters.Clear();
+            _backgroundWaiters.Clear();
+            _commandBuckets.Clear();
+            _commandSessionOrder.Clear();
+            _commandCursor = null;
+            _queuedCount = 0;
+            _queuedCommand = 0;
+            _interactiveBurst = 0;
         }
 
         foreach (var waiter in waiting)
+        {
+            waiter.Node = null;
             waiter.Completion.TrySetCanceled();
+        }
+
         _background.Cancel();
         _background.Dispose();
     }
@@ -302,56 +394,264 @@ internal sealed class Scheduler : IDisposable
         }
     }
 
+    /// <summary>Appends <paramref name="waiter"/> to its lane queue: the tail for interactive and background, its session bucket for commands.</summary>
+    /// <param name="waiter">The waiter to queue.</param>
+    private void EnqueueLocked(Waiter waiter)
+    {
+        _queuedCount++;
+        switch (waiter.Lane)
+        {
+            case SchedulerLane.Interactive:
+                waiter.Node = _interactiveWaiters.AddLast(waiter);
+                break;
+            case SchedulerLane.Background:
+                waiter.Node = _backgroundWaiters.AddLast(waiter);
+                break;
+            default:
+                if (!_commandBuckets.TryGetValue(waiter.Session, out var bucket))
+                {
+                    bucket = new CommandBucket(_commandSessionOrder.AddLast(waiter.Session));
+                    _commandBuckets[waiter.Session] = bucket;
+                }
+
+                waiter.Node = bucket.Waiters.AddLast(waiter);
+                _queuedCommand++;
+                break;
+        }
+    }
+
+    /// <summary>Removes a cancelled <paramref name="waiter"/> from its queue in constant time; a waiter already granted is left alone.</summary>
+    /// <param name="waiter">The waiter to remove.</param>
+    private void RemoveWaiterLocked(Waiter waiter)
+    {
+        var node = waiter.Node;
+        if (node?.List is null)
+            return;
+        waiter.Node = null;
+        _queuedCount--;
+        switch (waiter.Lane)
+        {
+            case SchedulerLane.Interactive:
+                _interactiveWaiters.Remove(node);
+                break;
+            case SchedulerLane.Background:
+                _backgroundWaiters.Remove(node);
+                break;
+            default:
+                _queuedCommand--;
+                var bucket = _commandBuckets[waiter.Session];
+                bucket.Waiters.Remove(node);
+                if (bucket.Waiters.Count == 0)
+                    RemoveCommandBucketLocked(waiter.Session, bucket);
+                break;
+        }
+    }
+
+    /// <summary>Removes an empty command bucket and its session from the rotation. When the cursor pointed at this session it moves to the one before it, so the next peek, which starts after the cursor, takes the session that followed this one.</summary>
+    /// <param name="session">The session whose bucket emptied.</param>
+    /// <param name="bucket">The empty bucket.</param>
+    private void RemoveCommandBucketLocked(string session, CommandBucket bucket)
+    {
+        if (ReferenceEquals(_commandCursor, bucket.OrderNode))
+            _commandCursor = bucket.OrderNode.Previous;
+        _commandSessionOrder.Remove(bucket.OrderNode);
+        _commandBuckets.Remove(session);
+    }
+
     /// <summary>
-    ///     Admits waiters while a reader is free: the first interactive waiter, then the first command waiter, then
-    ///     the first background waiter, each in arrival order. The waiter a release admits names what held a reader
-    ///     while it waited: the longest-running reader still running, or, when that release emptied the pool, the
-    ///     holder it released, whose reader is the one the waiter waited for.
+    ///     The next command waiter in round-robin session order: the session after the one served last, wrapping
+    ///     around, skipping a session whose head is heavy while the heavy cap is full. Null when no session waits
+    ///     or every waiting head is heavy-blocked.
+    /// </summary>
+    private Waiter? PeekCommandLocked()
+    {
+        if (_commandBuckets.Count == 0)
+            return null;
+        var node = _commandCursor?.Next ?? _commandSessionOrder.First;
+        for (var i = 0; i < _commandSessionOrder.Count; i++)
+        {
+            var head = _commandBuckets[node!.Value].Waiters.First!.Value;
+            if (!head.Heavy || _runningHeavy < HeavyLimit)
+                return head;
+            node = node.Next ?? _commandSessionOrder.First;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    ///     Admits waiters while a reader is free: interactive first, but at most <see cref="InteractiveBurstCap"/>
+    ///     interactive grants in a row while an eligible command waits, then the next command in round-robin
+    ///     session order, then background. The waiter a release admits names what held a reader while it waited:
+    ///     the longest-running reader still running, or, when that release emptied the pool, the holder it
+    ///     released, whose reader is the one the waiter waited for.
     /// </summary>
     /// <param name="releasedHolder">What the release that admits the next waiter held, or null when a new arrival admits it.</param>
     private void GrantLocked(string? releasedHolder = null)
     {
-        while (_running.Count < ReaderCount && _waiters.Count > 0)
+        while (_running.Count < ReaderCount && _queuedCount > 0)
         {
             // One reader stays free for interactive requests, so an agent's post-edit or stop never waits behind long
-            // command checks and test plans; background work takes at most one reader.
-            var nonInteractive = _running.Count(r => r.Lane != SchedulerLane.Interactive);
+            // command checks and test plans; background work takes at most one reader, and heavy work at most the
+            // heavy cap even while readers stand free for lighter commands.
+            var nonInteractive = _runningCommand + _runningBackground;
             var commandLimit = Math.Max(1, ReaderCount - 1);
-            var next = _waiters.Find(w => w.Lane == SchedulerLane.Interactive)
-                ?? (nonInteractive < commandLimit ? _waiters.Find(w => w.Lane == SchedulerLane.Command) : null)
-                ?? (nonInteractive < commandLimit && !_running.Any(r => r.Lane == SchedulerLane.Background)
-                    ? _waiters.Find(w => w.Lane == SchedulerLane.Background)
-                    : null);
+            var commandCandidate = nonInteractive < commandLimit ? PeekCommandLocked() : null;
+            var interactiveCandidate = _interactiveWaiters.First?.Value;
+            Waiter? next;
+            if (interactiveCandidate is not null && commandCandidate is not null && _interactiveBurst >= InteractiveBurstCap)
+                next = commandCandidate;
+            else if (interactiveCandidate is not null)
+                next = interactiveCandidate;
+            else if (commandCandidate is not null)
+                next = commandCandidate;
+            else if (nonInteractive < commandLimit && _runningBackground == 0)
+                next = _backgroundWaiters.First?.Value;
+            else
+                next = null;
             if (next is null)
                 break;
-            _waiters.Remove(next);
+
+            DequeueLocked(next);
+            if (next.Lane == SchedulerLane.Interactive)
+            {
+                _interactiveBurst++;
+                if (_interactiveWaiters.Count == 0)
+                    _interactiveBurst = 0;
+            }
+            else if (next.Lane == SchedulerLane.Command)
+            {
+                _interactiveBurst = 0;
+            }
+
             var now = Stopwatch.GetTimestamp();
             var longest = _running.Count == 0 ? null : _running.MaxBy(r => now - r.DequeuedAt);
             var gateHolder = longest is { } running ? running.Holder : releasedHolder;
             releasedHolder = null;
             var lease = new SchedulerLease(this, next.Lane, next.Holder, TimeSpan.FromTicks((now - next.Since) * TimeSpan.TicksPerSecond / Stopwatch.Frequency), gateHolder, now);
             _running.Add(lease);
+            switch (next.Lane)
+            {
+                case SchedulerLane.Interactive:
+                    _runningInteractive++;
+                    break;
+                case SchedulerLane.Background:
+                    _runningBackground++;
+                    break;
+                default:
+                    _runningCommand++;
+                    break;
+            }
+
+            if (next.Heavy)
+            {
+                _runningHeavyLeases.Add(lease);
+                _runningHeavy++;
+            }
+
             next.Completion.TrySetResult(lease);
         }
     }
 
-    private (int Position, long EstimatedWaitMs) EstimateLocked(SchedulerLane lane)
+    /// <summary>Removes a granted <paramref name="waiter"/> from its queue and counts, advancing the command cursor past its session.</summary>
+    /// <param name="waiter">The waiter a reader takes.</param>
+    private void DequeueLocked(Waiter waiter)
     {
-        if (_running.Count < ReaderCount)
+        var node = waiter.Node!;
+        waiter.Node = null;
+        _queuedCount--;
+        switch (waiter.Lane)
+        {
+            case SchedulerLane.Interactive:
+                _interactiveWaiters.Remove(node);
+                break;
+            case SchedulerLane.Background:
+                _backgroundWaiters.Remove(node);
+                break;
+            default:
+                _queuedCommand--;
+                var bucket = _commandBuckets[waiter.Session];
+                bucket.Waiters.Remove(node);
+                _commandCursor = bucket.OrderNode;
+                if (bucket.Waiters.Count == 0)
+                    RemoveCommandBucketLocked(waiter.Session, bucket);
+                break;
+        }
+    }
+
+    /// <summary>
+    ///     The position a new waiter of <paramref name="lane"/> for <paramref name="session"/> would take and its
+    ///     wait at that lane's effective concurrency: the whole pool for interactive, the pool minus the reserved
+    ///     reader (and the heavy cap for heavy work) for command, and one for background. Position 0 only when a
+    ///     reader and the lane's cap would take it at once, so a capped lane reports a wait even while readers
+    ///     stand free for other lanes.
+    /// </summary>
+    /// <param name="lane">The lane to estimate for.</param>
+    /// <param name="session">The session a new command waiter would carry, or empty for an unspecified one.</param>
+    /// <param name="heavy">Whether the new waiter is heavy.</param>
+    private (int Position, long EstimatedWaitMs) EstimateLocked(SchedulerLane lane, string session, bool heavy)
+    {
+        var commandLimit = Math.Max(1, ReaderCount - 1);
+        var nonInteractive = _runningCommand + _runningBackground;
+        var effectiveConcurrency = lane switch
+        {
+            SchedulerLane.Interactive => ReaderCount,
+            SchedulerLane.Background => 1,
+            _ => heavy ? Math.Min(commandLimit, HeavyLimit) : commandLimit,
+        };
+        var ahead = lane switch
+        {
+            SchedulerLane.Interactive => _interactiveWaiters.Count,
+            SchedulerLane.Background => _queuedCount,
+            _ => CommandAheadLocked(session),
+        };
+        var canTakeNow = ahead == 0 && _running.Count < ReaderCount && lane switch
+        {
+            SchedulerLane.Interactive => true,
+            SchedulerLane.Background => _runningBackground == 0 && nonInteractive < commandLimit,
+            _ => nonInteractive < commandLimit && (!heavy || _runningHeavy < HeavyLimit),
+        };
+        if (canTakeNow)
             return (0, 0);
-        // Only the waiters that will start before this one count: a higher lane, or the same lane queued earlier.
-        var ahead = _waiters.Count(w => Priority(w.Lane) < Priority(lane) || w.Lane == lane);
         var position = ahead + 1;
         var median = MedianLocked(lane);
-        var rounds = (position + ReaderCount - 1) / ReaderCount;
+        var rounds = (position + effectiveConcurrency - 1) / effectiveConcurrency;
         return (position, rounds * median);
+    }
+
+    /// <summary>
+    ///     How many grants run before a new command waiter of <paramref name="session"/>: the interactive grants
+    ///     the burst cap still allows ahead of it, then one round-robin grant per session ahead of it in the
+    ///     rotation plus the waiters queued ahead of it in its own session. An unspecified session counts every
+    ///     queued command.
+    /// </summary>
+    /// <param name="session">The session a new command waiter would carry, or empty for an unspecified one.</param>
+    private int CommandAheadLocked(string session)
+    {
+        var allowance = Math.Clamp(InteractiveBurstCap - _interactiveBurst, 0, InteractiveBurstCap);
+        var ahead = Math.Min(_interactiveWaiters.Count, allowance);
+        if (_commandBuckets.Count == 0)
+            return ahead;
+        if (session.Length == 0)
+            return ahead + _queuedCommand;
+        if (!_commandBuckets.TryGetValue(session, out var own))
+            return ahead + _commandSessionOrder.Count;
+        ahead += own.Waiters.Count;
+        var node = _commandCursor?.Next ?? _commandSessionOrder.First;
+        while (node is not null && node != own.OrderNode)
+        {
+            ahead++;
+            node = node.Next;
+        }
+
+        return ahead;
     }
 
     private long MedianLocked(SchedulerLane lane)
     {
         var values = _durations[lane];
         if (values.Count == 0)
-            return 0;
+            return ColdStartMedians[lane];
         var sorted = values.Order().ToList();
         return sorted[sorted.Count / 2];
     }
@@ -364,24 +664,39 @@ internal sealed class Scheduler : IDisposable
             values.RemoveRange(0, values.Count - MedianWindow);
     }
 
-    private static int Priority(SchedulerLane lane) => lane switch
+    /// <summary>One session bucket of the command lane: its waiting requests in arrival order and its place in the rotation.</summary>
+    private sealed class CommandBucket
     {
-        SchedulerLane.Interactive => 0,
-        SchedulerLane.Command => 1,
-        _ => 2,
-    };
+        public CommandBucket(LinkedListNode<string> orderNode)
+        {
+            OrderNode = orderNode;
+        }
 
-    /// <summary>One request waiting for a reader: its lane, what it will hold the reader as, and when it arrived.</summary>
+        /// <summary>The bucket's requests in arrival order.</summary>
+        public LinkedList<Waiter> Waiters { get; } = [];
+
+        /// <summary>The bucket's session in the rotation order.</summary>
+        public LinkedListNode<string> OrderNode { get; }
+    }
+
+    /// <summary>
+    ///     One request waiting for a reader: its lane, what it will hold the reader as, its session, whether it is
+    ///     heavy and when it arrived. Its queue node makes cancellation removal constant time.
+    /// </summary>
     private sealed class Waiter
     {
         private readonly SchedulerLane _lane;
         private readonly string _holder;
+        private readonly string _session;
+        private readonly bool _heavy;
         private readonly long _since;
 
-        public Waiter(SchedulerLane lane, string holder, long since)
+        public Waiter(SchedulerLane lane, string holder, string session, bool heavy, long since)
         {
             _lane = lane;
             _holder = holder;
+            _session = session;
+            _heavy = heavy;
             _since = since;
         }
 
@@ -389,7 +704,16 @@ internal sealed class Scheduler : IDisposable
 
         public string Holder => _holder;
 
+        /// <summary>The session the request belongs to, or empty when it carries none.</summary>
+        public string Session => _session;
+
+        /// <summary>True when the request is a heavy operation subject to the heavy cap.</summary>
+        public bool Heavy => _heavy;
+
         public long Since => _since;
+
+        /// <summary>Its node in its lane queue, or null once granted, removed or disposed.</summary>
+        public LinkedListNode<Waiter>? Node { get; set; }
 
         public TaskCompletionSource<SchedulerLease> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }

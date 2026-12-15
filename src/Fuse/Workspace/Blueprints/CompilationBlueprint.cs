@@ -52,7 +52,8 @@ internal sealed partial class CompilationBlueprint
         Dictionary<string, string> inputHashes,
         Dictionary<string, string> assetsHashes,
         List<BlueprintProject> projects,
-        Dictionary<string, List<string>>? knownSources = null)
+        Dictionary<string, List<string>>? knownSources = null,
+        Dictionary<string, string>? entryHashes = null)
     {
         Version = version;
         Build = build;
@@ -62,6 +63,7 @@ internal sealed partial class CompilationBlueprint
         AssetsHashes = assetsHashes;
         Projects = projects;
         KnownSources = knownSources ?? new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        EntryHashes = entryHashes ?? new Dictionary<string, string>(StringComparer.Ordinal);
     }
 
     /// <summary>Schema version of this blueprint file.</summary>
@@ -95,6 +97,17 @@ internal sealed partial class CompilationBlueprint
     ///     every variant of that project.
     /// </summary>
     public Dictionary<string, List<string>> KnownSources { get; }
+
+    /// <summary>
+    ///     The validation hash of each stored project variant, keyed by <see cref="VariantKey(string, string)"/>:
+    ///     the project file, its evaluation inputs and analyzer configuration files, its masked restore output,
+    ///     and the project files of every project it references, hashed together (see
+    ///     <see cref="EntryHash"/>).
+    ///     An entry whose hash still matches is reused as it stands, so editing one project file re-evaluates
+    ///     only the projects whose entry hash it changes: its own, and its dependents'. Blueprints written
+    ///     before entries carried a hash hold an empty map, and every entry of theirs re-evaluates once.
+    /// </summary>
+    public Dictionary<string, string> EntryHashes { get; }
 
     /// <summary>Key naming one blueprint variant: its stored project path and target framework, empty when the variant names none.</summary>
     internal static string VariantKey(string projectPath, string? targetFramework) =>
@@ -224,6 +237,67 @@ internal sealed partial class CompilationBlueprint
         }
     }
 
+    /// <summary>
+    ///     The validation hash of one project variant of <paramref name="node"/> for <paramref name="targetFramework"/>:
+    ///     its project file, the evaluation inputs and analyzer configuration files that decide it, its masked
+    ///     restore output, and the project files of its whole reference closure, so a referenced project's edit
+    ///     invalidates the dependent's entry as well as its own. Hashes already computed for the whole graph are
+    ///     taken from <paramref name="inputs"/> when given, so the entry check costs no second pass over the
+    ///     project files; the restore output hash is the stamp-cached <see cref="HashAssets(RepoRoot, string)"/>.
+    /// </summary>
+    internal static string EntryHash(RepoRoot root, RepoGraph graph, ProjectNode node, string? targetFramework, IReadOnlyDictionary<string, string>? inputs)
+    {
+        string HashOf(RepoPath path) =>
+            inputs is not null && inputs.TryGetValue(path.Relative, out var known) ? known
+            : File.Exists(path.Absolute) ? BlueprintFiles.HashFile(path.Absolute)
+            : "missing";
+
+        var lines = new List<string>
+        {
+            FormatVersion.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            CurrentBuild,
+            VariantKey(node.Path.Relative, targetFramework),
+        };
+        foreach (var member in graph.ClosureOf(node).OrderBy(p => p.Path.Relative, StringComparer.Ordinal))
+        {
+            lines.Add("project:" + member.Path.Relative + "=" + HashOf(member.Path));
+            lines.Add("assets:" + member.AssetsFile.Relative + "=" + (HashAssets(root, member.AssetsFile.Absolute) ?? "missing"));
+        }
+
+        foreach (var input in node.EvaluationInputs.OrderBy(p => p.Relative, StringComparer.Ordinal))
+            lines.Add("input:" + input.Relative + "=" + HashOf(input));
+        foreach (var config in node.AnalyzerConfigFiles.OrderBy(p => p.Relative, StringComparer.Ordinal))
+            lines.Add("config:" + config.Relative + "=" + HashOf(config));
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', lines))));
+    }
+
+    /// <summary>
+    ///     The most recently written readable blueprint under <paramref name="sharedStateDirectory"/>, whatever key
+    ///     it was stored under, or null when none reads. It is the salvage base for per-project entries: when the
+    ///     whole-graph key misses because one project file changed, the entries that still validate are kept from
+    ///     the newest blueprint instead of re-evaluating every project.
+    /// </summary>
+    public static CompilationBlueprint? TryReadLatest(string sharedStateDirectory)
+    {
+        try
+        {
+            var directory = DirectoryFor(sharedStateDirectory);
+            if (!Directory.Exists(directory))
+                return null;
+            foreach (var file in Directory.EnumerateFiles(directory, "*.json").OrderByDescending(File.GetLastWriteTimeUtc))
+            {
+                if (TryReadFile(file) is { } blueprint)
+                    return blueprint;
+            }
+
+            return null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>True when this blueprint's key and input hashes match <paramref name="key"/> and <paramref name="inputs"/>.</summary>
     public bool MatchesInputs(string key, IReadOnlyDictionary<string, string> inputs)
     {
@@ -288,8 +362,14 @@ internal sealed partial class CompilationBlueprint
         return true;
     }
 
-    /// <summary>Returns a new blueprint merging <paramref name="updatedProjects"/>, <paramref name="updatedAssets"/> and <paramref name="updatedKnownSources"/> into this blueprint.</summary>
-    public CompilationBlueprint Merge(string sourceRoot, Dictionary<string, string> inputHashes, Dictionary<string, string> updatedAssets, IReadOnlyList<BlueprintProject> updatedProjects, IReadOnlyDictionary<string, List<string>>? updatedKnownSources = null)
+    /// <summary>
+    ///     Returns a new blueprint merging <paramref name="updatedProjects"/>, <paramref name="updatedAssets"/>,
+    ///     <paramref name="updatedKnownSources"/> and <paramref name="updatedEntryHashes"/> into this blueprint:
+    ///     replacement is per variant, so a variant the update did not capture keeps its stored entry and hash,
+    ///     and <paramref name="key"/> when given names the merged blueprint, for a salvage merge across a changed
+    ///     whole-graph key.
+    /// </summary>
+    public CompilationBlueprint Merge(string sourceRoot, Dictionary<string, string> inputHashes, Dictionary<string, string> updatedAssets, IReadOnlyList<BlueprintProject> updatedProjects, IReadOnlyDictionary<string, List<string>>? updatedKnownSources = null, string? key = null, IReadOnlyDictionary<string, string>? updatedEntryHashes = null)
     {
         var mergedAssets = new Dictionary<string, string>(AssetsHashes, StringComparer.Ordinal);
         foreach (var (path, hash) in updatedAssets)
@@ -317,14 +397,26 @@ internal sealed partial class CompilationBlueprint
                 mergedKnownSources.Remove(variant);
             foreach (var path in replacedPaths)
                 mergedKnownSources.Remove(path);
-            foreach (var (key, sources) in updatedKnownSources)
+            foreach (var (sourceKey, sources) in updatedKnownSources)
             {
-                if (replacedVariants.Contains(key) || replacedPaths.Contains(key))
-                    mergedKnownSources[key] = sources;
+                if (replacedVariants.Contains(sourceKey) || replacedPaths.Contains(sourceKey))
+                    mergedKnownSources[sourceKey] = sources;
             }
         }
 
-        return new CompilationBlueprint(FormatVersion, CurrentBuild, Key, sourceRoot, inputHashes, mergedAssets, mergedProjects, mergedKnownSources);
+        var mergedEntryHashes = new Dictionary<string, string>(EntryHashes, StringComparer.Ordinal);
+        foreach (var variant in replacedVariants)
+            mergedEntryHashes.Remove(variant);
+        if (updatedEntryHashes is not null)
+        {
+            foreach (var (variant, hash) in updatedEntryHashes)
+            {
+                if (replacedVariants.Contains(variant))
+                    mergedEntryHashes[variant] = hash;
+            }
+        }
+
+        return new CompilationBlueprint(FormatVersion, CurrentBuild, key ?? Key, sourceRoot, inputHashes, mergedAssets, mergedProjects, mergedKnownSources, mergedEntryHashes);
     }
 
     /// <summary>Atomically writes this blueprint to <paramref name="filePath"/> using a staging file and directory write lock.</summary>

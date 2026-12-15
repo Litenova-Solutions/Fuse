@@ -22,6 +22,11 @@ internal sealed class RepoGraph
     private readonly Dictionary<RepoPath, List<ProjectNode>> _nonSourceOwners;
     private readonly Dictionary<RepoPath, List<ProjectNode>> _additionalFileOwners;
     private readonly HashSet<RepoPath> _excludedSources;
+    private readonly DirectoryTrie _directoryTrie;
+    private readonly Dictionary<RepoPath, IReadOnlyList<ProjectNode>> _closures = [];
+    private readonly Dictionary<RepoPath, IReadOnlyList<ProjectNode>> _dependents = [];
+    private ulong[][] _closureBits;
+    private ulong[][] _dependentsBits;
 
     private RepoGraph(IReadOnlyList<ProjectNode> projects, IReadOnlyList<string> failures)
     {
@@ -65,6 +70,132 @@ internal sealed class RepoGraph
                     dependents.Add(project);
             }
         }
+
+        _directoryTrie = new DirectoryTrie(projects);
+        _closureBits = [];
+        _dependentsBits = [];
+        PrecomputeReachability(projects);
+    }
+
+    /// <summary>
+    ///     Precomputes, once for the life of the graph, the transitive closure and dependents of every project as a
+    ///     bitset over project indexes and as the ordered list the answers have always returned, so neither answer
+    ///     walks the reference graph on a request. The walk that builds each list is the walk the answer used to run.
+    /// </summary>
+    private void PrecomputeReachability(IReadOnlyList<ProjectNode> projects)
+    {
+        var indexByPath = new Dictionary<RepoPath, int>();
+        for (var i = 0; i < projects.Count; i++)
+            indexByPath[projects[i].Path] = i;
+        var words = (projects.Count + 63) / 64;
+        var closureBits = new ulong[projects.Count][];
+        var dependentsBits = new ulong[projects.Count][];
+        for (var i = 0; i < projects.Count; i++)
+        {
+            closureBits[i] = new ulong[words];
+            dependentsBits[i] = new ulong[words];
+            var project = projects[i];
+
+            var result = new List<ProjectNode>();
+            var seen = new HashSet<RepoPath>();
+            var stack = new Stack<ProjectNode>([project]);
+            while (stack.Count > 0)
+            {
+                var current = stack.Pop();
+                if (!seen.Add(current.Path))
+                    continue;
+                result.Add(current);
+                if (indexByPath.TryGetValue(current.Path, out var at))
+                    closureBits[i][at / 64] |= 1UL << (at % 64);
+                foreach (var reference in current.References)
+                {
+                    if (_byPath.TryGetValue(reference, out var node))
+                        stack.Push(node);
+                }
+            }
+
+            _closures[project.Path] = result;
+
+            var dependentResult = new List<ProjectNode>();
+            var dependentSeen = new HashSet<RepoPath> { project.Path };
+            var queue = new Queue<ProjectNode>([project]);
+            while (queue.Count > 0)
+            {
+                foreach (var dependent in _directDependents[queue.Dequeue().Path])
+                {
+                    if (dependentSeen.Add(dependent.Path))
+                    {
+                        dependentResult.Add(dependent);
+                        if (indexByPath.TryGetValue(dependent.Path, out var at))
+                            dependentsBits[i][at / 64] |= 1UL << (at % 64);
+                        queue.Enqueue(dependent);
+                    }
+                }
+            }
+
+            _dependents[project.Path] = dependentResult;
+        }
+
+        _closureBits = closureBits;
+        _dependentsBits = dependentsBits;
+    }
+
+    /// <summary>True when the closure bitset of the project at <paramref name="from"/> holds the project at <paramref name="to"/>.</summary>
+    internal bool ClosureReaches(int from, int to) =>
+        from >= 0 && from < _closureBits.Length && to >= 0 && to < Projects.Count && (_closureBits[from][to / 64] & (1UL << (to % 64))) != 0;
+
+    /// <summary>True when the dependents bitset of the project at <paramref name="from"/> holds the project at <paramref name="to"/>.</summary>
+    internal bool DependentsReach(int from, int to) =>
+        from >= 0 && from < _dependentsBits.Length && to >= 0 && to < Projects.Count && (_dependentsBits[from][to / 64] & (1UL << (to % 64))) != 0;
+
+    /// <summary>
+    ///     The project a directory prefix names deepest: a sorted trie over directory segments, built once from the
+    ///     project directories, so the deepest containing project is a walk down the segments of the path asked
+    ///     about instead of a scan over every project.
+    /// </summary>
+    private sealed class DirectoryTrie
+    {
+        private sealed class Node
+        {
+            public Dictionary<string, Node> Children { get; } = new(StringComparer.FromComparison(RepoPath.Comparison));
+
+            public ProjectNode? Project { get; set; }
+        }
+
+        private readonly Node _root = new();
+
+        public DirectoryTrie(IReadOnlyList<ProjectNode> projects)
+        {
+            foreach (var project in projects)
+            {
+                var node = _root;
+                foreach (var segment in Segments(project.Directory.Absolute))
+                    node = node.Children.TryGetValue(segment, out var child) ? child : node.Children[segment] = new Node();
+                // Two projects in one directory share the deepest node; the first in graph order answers for it,
+                // as the scan over every project did.
+                node.Project ??= project;
+            }
+        }
+
+        /// <summary>The deepest project whose directory holds <paramref name="path"/>, or null when none does.</summary>
+        public ProjectNode? DeepestContaining(RepoPath path)
+        {
+            var segments = Segments(path.Absolute);
+            var node = _root;
+            ProjectNode? best = null;
+            for (var i = 0; i < segments.Count - 1; i++)
+            {
+                if (!node.Children.TryGetValue(segments[i], out var child))
+                    break;
+                node = child;
+                best = node.Project ?? best;
+            }
+
+            return best;
+        }
+
+        private static List<string> Segments(string absolute) =>
+            [.. absolute.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries)];
     }
 
     public IReadOnlyList<ProjectNode> Projects { get; }
@@ -88,12 +219,7 @@ internal sealed class RepoGraph
         // A source an evaluation left out, such as one a Compile Remove names, is not compiled either.
         if (!PathRules.IsSource(path.Absolute) || _nonSourceOwners.ContainsKey(path) || _excludedSources.Contains(path))
             return [];
-        ProjectNode? best = null;
-        foreach (var project in Projects)
-        {
-            if (path.IsUnder(project.Directory) && (best is null || project.Directory.Absolute.Length > best.Directory.Absolute.Length))
-                best = project;
-        }
+        var best = _directoryTrie.DeepestContaining(path);
 
         // A new file belongs to the deepest project directory holding it, unless it sits in build output, or that
         // project takes its compile items only as named and did not name this file.
@@ -118,19 +244,15 @@ internal sealed class RepoGraph
     /// <summary>The deepest project whose directory holds <paramref name="path"/>, or null when no project directory holds it or it sits in build output.</summary>
     public ProjectNode? ContainingProject(RepoPath path)
     {
-        ProjectNode? best = null;
-        foreach (var project in Projects)
-        {
-            if (path.IsUnder(project.Directory) && (best is null || project.Directory.Absolute.Length > best.Directory.Absolute.Length))
-                best = project;
-        }
-
+        var best = _directoryTrie.DeepestContaining(path);
         return best is null || PathRules.IsBuildOutput(best.Directory.Absolute, path.Absolute) ? null : best;
     }
 
     /// <summary>Every project that references <paramref name="project"/>, directly or transitively.</summary>
     public IReadOnlyList<ProjectNode> DependentsOf(ProjectNode project)
     {
+        if (_dependents.TryGetValue(project.Path, out var dependents))
+            return dependents;
         var result = new List<ProjectNode>();
         var seen = new HashSet<RepoPath> { project.Path };
         var queue = new Queue<ProjectNode>([project]);
@@ -152,6 +274,8 @@ internal sealed class RepoGraph
     /// <summary><paramref name="project"/> and every project it references, directly or transitively.</summary>
     public IReadOnlyList<ProjectNode> ClosureOf(ProjectNode project)
     {
+        if (_closures.TryGetValue(project.Path, out var closure))
+            return closure;
         var result = new List<ProjectNode>();
         var seen = new HashSet<RepoPath>();
         var stack = new Stack<ProjectNode>([project]);
@@ -194,17 +318,27 @@ internal sealed class RepoGraph
     /// </summary>
     public static async Task<RepoGraph> EvaluateAsync(RepoRoot root, Action<string>? log, CancellationToken cancellationToken)
     {
-        // -z gives one NUL-separated path per project file, exactly as it is on disk; without it git C-quotes a path that
-        // holds a quote, a backslash or a control character, and the two are not the same string.
+        // One listing answers for the whole cold start: the project files, the source files an evaluation left
+        // out, and the auto-imports the stored graph keys on, instead of a directory walk per question. -z gives
+        // one NUL-separated path per file, exactly as it is on disk; without it git C-quotes a path that holds a
+        // quote, a backslash or a control character, and the two are not the same string.
         var listing = await ProcessRunner.RunAsync(
             "git",
-            ["-c", "core.quotepath=off", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.csproj"],
+            ["--no-optional-locks", "-c", "core.quotepath=off", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
             root.Path,
             cancellationToken).ConfigureAwait(false);
         if (listing.ExitCode != 0)
             throw new FuseException(ErrorCode.LoadFailed, $"git cannot list the repository's files ({listing.Output.Split('\0', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()}); see `git status`");
+        var listed = listing.Output.Split('\0', StringSplitOptions.RemoveEmptyEntries);
         var ignore = FuseIgnore.Read(root);
-        var candidates = listing.Output.Split('\0', StringSplitOptions.RemoveEmptyEntries)
+        var candidates = listed
+            .Where(relative => relative.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+            .Select(root.PathOf)
+            .Where(p => File.Exists(p.Absolute))
+            .Distinct()
+            .ToList();
+        var listedSources = listed
+            .Where(PathRules.IsSource)
             .Select(root.PathOf)
             .Where(p => File.Exists(p.Absolute))
             .Distinct()
@@ -241,10 +375,10 @@ internal sealed class RepoGraph
             return stored;
         // The evaluation inputs are hashed before the evaluation and again after it. An input that changed while
         // MSBuild was reading the projects can leave the graph torn between two evaluations, so it is not stored.
-        var before = GraphStore.SnapshotInputs(root, paths);
-        var graph = Evaluate(root, paths, cancellationToken);
+        var before = GraphStore.SnapshotInputs(root, paths, listed);
+        var graph = Evaluate(root, paths, listedSources, cancellationToken);
         if (before is not null
-            && GraphStore.SnapshotInputs(root, [.. graph.Projects.Select(p => p.Path)]) is { } after
+            && GraphStore.SnapshotInputs(root, [.. graph.Projects.Select(p => p.Path)], listed) is { } after
             && GraphStore.SnapshotMatches(before, after))
             GraphStore.Store(root, graph);
         return graph;
@@ -261,7 +395,7 @@ internal sealed class RepoGraph
         return null;
     }
 
-    private static RepoGraph Evaluate(RepoRoot root, List<RepoPath> paths, CancellationToken cancellationToken)
+    private static RepoGraph Evaluate(RepoRoot root, List<RepoPath> paths, IReadOnlyList<RepoPath> listedSources, CancellationToken cancellationToken)
     {
         // Evaluation is CPU-bound and independent per project. A ProjectCollection is not thread-safe, so each worker
         // evaluates with its own; results keep the input order so the graph is deterministic.
@@ -280,7 +414,7 @@ internal sealed class RepoGraph
             {
                 try
                 {
-                    nodes[i] = EvaluateOne(root, local.Value ?? throw new InvalidOperationException("project collection is missing."), paths[i]);
+                    nodes[i] = EvaluateOne(root, local.Value ?? throw new InvalidOperationException("project collection is missing."), paths[i], listedSources);
                 }
                 catch (InvalidProjectFileException e)
                 {
@@ -297,7 +431,7 @@ internal sealed class RepoGraph
         return new RepoGraph([.. nodes.OfType<ProjectNode>()], [.. failures.OfType<string>()]);
     }
 
-    private static ProjectNode EvaluateOne(RepoRoot root, ProjectCollection collection, RepoPath path)
+    private static ProjectNode EvaluateOne(RepoRoot root, ProjectCollection collection, RepoPath path, IReadOnlyList<RepoPath> listedSources)
     {
         var outer = collection.LoadProject(path.Absolute);
         var evaluations = new List<Project> { outer };
@@ -311,7 +445,7 @@ internal sealed class RepoGraph
 
         try
         {
-            return ToNode(root, evaluations);
+            return ToNode(root, evaluations, listedSources);
         }
         finally
         {
@@ -320,7 +454,7 @@ internal sealed class RepoGraph
         }
     }
 
-    private static ProjectNode ToNode(RepoRoot root, List<Project> evaluations)
+    private static ProjectNode ToNode(RepoRoot root, List<Project> evaluations, IReadOnlyList<RepoPath> listedSources)
     {
         var project = evaluations[0];
         var dir = project.DirectoryPath;
@@ -426,7 +560,7 @@ internal sealed class RepoGraph
 
         // A file the project compiles is a source even when another item also names it.
         nonSources.ExceptWith(sources);
-        var excludedSources = ExcludedSourcesOf(root, dir, sources, additionalFiles);
+        var excludedSources = ExcludedSourcesOf(root, dir, sources, additionalFiles, listedSources);
         var analyzerConfigFiles = AnalyzerConfigFilesOf(root, dir, sources, additionalFiles, analyzerConfigItems);
         var isTest = isTestProperty || packages.Any(p => TestFrameworkPackages.Contains(p, StringComparer.OrdinalIgnoreCase));
         // The project itself says whether it is a platform test application; global.json only decides how dotnet test
@@ -478,30 +612,20 @@ internal sealed class RepoGraph
 
     /// <summary>
     ///     The source files under <paramref name="directory"/> that no evaluation named as a Compile, Razor or
-    ///     AdditionalFiles item, outside build output. A file a <c>Compile Remove</c> takes out is one of them, so it
-    ///     never falls back to this project through its directory.
+    ///     AdditionalFiles item, outside build output, taken from <paramref name="listedSources"/> (the one git
+    ///     listing of the cold start) instead of a walk of the directory. A file a <c>Compile Remove</c> takes out
+    ///     is one of them, so it never falls back to this project through its directory.
     /// </summary>
-    private static List<RepoPath> ExcludedSourcesOf(RepoRoot root, string directory, HashSet<RepoPath> sources, HashSet<RepoPath> additionalFiles)
+    private static List<RepoPath> ExcludedSourcesOf(RepoRoot root, string directory, HashSet<RepoPath> sources, HashSet<RepoPath> additionalFiles, IReadOnlyList<RepoPath> listedSources)
     {
+        var directoryPath = root.PathOf(directory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
         var excluded = new List<RepoPath>();
-        try
+        foreach (var path in listedSources)
         {
-            foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
-            {
-                if (!PathRules.IsSource(file) || PathRules.IsBuildOutput(directory, file))
-                    continue;
-                var relative = Path.GetRelativePath(directory, file);
-                if (relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Any(s => s.Equals(".git", StringComparison.Ordinal)))
-                    continue;
-                var path = root.PathOf(file);
-                if (!sources.Contains(path) && !additionalFiles.Contains(path))
-                    excluded.Add(path);
-            }
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-        {
-            // A directory that cannot be listed contributes the files already found; the compile-items flag still
-            // keeps a later file out of a project that names its sources itself.
+            if (!path.IsUnder(directoryPath) || PathRules.IsBuildOutput(directory, path.Absolute))
+                continue;
+            if (!sources.Contains(path) && !additionalFiles.Contains(path))
+                excluded.Add(path);
         }
 
         excluded.Sort((a, b) => string.Compare(a.Relative, b.Relative, StringComparison.Ordinal));

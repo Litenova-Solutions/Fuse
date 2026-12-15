@@ -19,16 +19,24 @@ internal sealed class SymbolReferenceFinder
 
     private readonly RepoRoot _root;
     private readonly SyntaxTokenIndex _tokenIndex;
+    private readonly Func<int>? _innerParallelism;
     private readonly ConcurrentDictionary<string, HashSet<RepoPath>> _cache = new(StringComparer.Ordinal);
     private readonly List<string> _cacheOrder = [];
     private readonly Lock _cacheLock = new();
     private volatile bool _tokenIndexLoaded;
 
-    public SymbolReferenceFinder(RepoRoot root, SyntaxTokenIndex tokenIndex)
+    /// <param name="root">The repository the baseline documents belong to.</param>
+    /// <param name="tokenIndex">The syntax token index that narrows the searches.</param>
+    /// <param name="innerParallelism">The degree of parallelism the name scan runs at, read at every scan, or null for one loop per logical core. The engine passes its scheduler's inner parallelism here through the reach.</param>
+    public SymbolReferenceFinder(RepoRoot root, SyntaxTokenIndex tokenIndex, Func<int>? innerParallelism = null)
     {
         _root = root;
         _tokenIndex = tokenIndex;
+        _innerParallelism = innerParallelism;
     }
+
+    /// <summary>The degree of parallelism the name scan runs at now, clamped between 1 and the logical core count.</summary>
+    internal int InnerParallelism => Math.Clamp(_innerParallelism?.Invoke() ?? Environment.ProcessorCount, 1, Math.Max(1, Environment.ProcessorCount));
 
     /// <summary>Syntax token and inheritance index used to narrow symbol searches.</summary>
     internal SyntaxTokenIndex TokenIndex => _tokenIndex;
@@ -130,7 +138,7 @@ internal sealed class SymbolReferenceFinder
         var nameHits = new ConcurrentBag<(RepoPath File, int Index)>();
         await Parallel.ForEachAsync(
             textDocuments,
-            new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = cancellationToken },
+            new ParallelOptions { MaxDegreeOfParallelism = InnerParallelism, CancellationToken = cancellationToken },
             async (item, ct) =>
             {
                 var text = (await item.Document.GetTextAsync(ct).ConfigureAwait(false)).ToString();

@@ -30,12 +30,19 @@ internal sealed class VirtualBuildRunner
     internal const string FallbackMode = "fallback";
 
     private readonly RepoWorkspace _workspace;
+    private readonly Func<int>? _innerParallelism;
 
-    internal VirtualBuildRunner(RepoWorkspace workspace)
+    /// <param name="workspace">The warm solution the closure compiles in.</param>
+    /// <param name="innerParallelism">The degree of parallelism the closure compilation runs at, read at every compile, or null for one loop per logical core. The engine passes its scheduler's inner parallelism here.</param>
+    internal VirtualBuildRunner(RepoWorkspace workspace, Func<int>? innerParallelism = null)
     {
         ArgumentNullException.ThrowIfNull(workspace);
         _workspace = workspace;
+        _innerParallelism = innerParallelism;
     }
+
+    /// <summary>The degree of parallelism the closure compilation runs at now, clamped between 1 and the logical core count.</summary>
+    private int InnerParallelism => Math.Clamp(_innerParallelism?.Invoke() ?? Environment.ProcessorCount, 1, Math.Max(1, Environment.ProcessorCount));
 
     /// <summary>
     ///     Verifies the build <paramref name="verify"/> names, answered with
@@ -209,70 +216,110 @@ internal sealed class VirtualBuildRunner
     }
 
     /// <summary>
-    ///     Compiles every project of <paramref name="closure"/> from source in the generation's source view, runs
-    ///     its analyzers, and emits into a null stream. Compiler, analyzer and emit diagnostics are merged per
-    ///     project and framework, so one error a multi-targeted project has in each framework is reported once.
-    ///     Warnings are counted always and listed only when <paramref name="includeWarnings"/> is true.
+    ///     Compiles every project of <paramref name="closure"/> from source in the generation's source view, in
+    ///     parallel at <see cref="InnerParallelism"/>, runs its analyzers, and emits into a null stream. Compiler,
+    ///     analyzer and emit diagnostics are merged per project and framework in closure order, so one error a
+    ///     multi-targeted project has in each framework is reported once and the refusal, when one project has
+    ///     no compilation, is the first such project in that order. Warnings are counted always and listed only
+    ///     when <paramref name="includeWarnings"/> is true.
     /// </summary>
     /// <returns>The errors, the listed warnings, the total warning count, and a refusal when a project has no compilation.</returns>
     private async Task<(List<BuildVerifyReport.DiagnosticItem> Errors, List<BuildVerifyReport.DiagnosticItem> Warnings, int WarningCount, string? Refusal)> CompileClosureAsync(
         Generation generation, IReadOnlyList<ProjectNode> closure, bool includeWarnings, CancellationToken cancellationToken)
     {
+        var work = new List<(ProjectNode Node, Project Project)>();
+        foreach (var node in closure)
+        {
+            foreach (var project in ProjectsOf(generation, node))
+                work.Add((node, project));
+        }
+
+        var results = new CompileResult[work.Count];
+        await Parallel.ForEachAsync(
+            Enumerable.Range(0, work.Count),
+            new ParallelOptions { MaxDegreeOfParallelism = InnerParallelism, CancellationToken = cancellationToken },
+            async (index, ct) =>
+            {
+                var (node, project) = work[index];
+                results[index] = await CompileOneAsync(node, project, ct).ConfigureAwait(false);
+            }).ConfigureAwait(false);
+
         var errors = new List<BuildVerifyReport.DiagnosticItem>();
         var warnings = new List<BuildVerifyReport.DiagnosticItem>();
         var warningCount = 0;
         var seen = new HashSet<(string Project, string Id, string File, int Line, int Column, string Message)>();
-        foreach (var node in closure)
+        string? refusal = null;
+        foreach (var result in results)
         {
-            foreach (var project in ProjectsOf(generation, node))
+            refusal ??= result.Refusal;
+            foreach (var (item, isError) in result.Diagnostics)
             {
-                var compilation = await project.GetCompilationAsync(cancellationToken).ConfigureAwait(false);
-                if (compilation is null)
-                    return (errors, warnings, warningCount, $"project {node.Name} has no compilation in the warm solution");
-                var analyzers = project.AnalyzerReferences
-                    .SelectMany(reference => reference.GetAnalyzers(LanguageNames.CSharp))
-                    .ToImmutableArray();
-                var withAnalyzers = analyzers.IsEmpty
-                    ? null
-                    : compilation.WithAnalyzers(analyzers, new CompilationWithAnalyzersOptions(project.AnalyzerOptions, onAnalyzerException: null, concurrentAnalysis: true, logAnalyzerExecutionTime: false));
-                void Add(Diagnostic diagnostic)
+                if (!seen.Add((item.Project, item.Code, item.File, item.Line, item.Column, item.Message)))
+                    continue;
+                if (isError)
                 {
-                    if (diagnostic.Severity is not (DiagnosticSeverity.Error or DiagnosticSeverity.Warning))
-                        return;
-                    var item = ToItem(diagnostic, node.Name);
-                    if (!seen.Add((item.Project, item.Code, item.File, item.Line, item.Column, item.Message)))
-                        return;
-                    if (diagnostic.Severity == DiagnosticSeverity.Error)
-                    {
-                        errors.Add(item);
-                    }
-                    else
-                    {
-                        warningCount++;
-                        if (includeWarnings)
-                            warnings.Add(item);
-                    }
+                    errors.Add(item);
                 }
-
-                foreach (var diagnostic in compilation.GetDiagnostics(cancellationToken))
-                    Add(diagnostic);
-                if (withAnalyzers is not null)
+                else
                 {
-                    foreach (var diagnostic in await withAnalyzers.GetAnalyzerDiagnosticsAsync(cancellationToken).ConfigureAwait(false))
-                        Add(diagnostic);
+                    warningCount++;
+                    if (includeWarnings)
+                        warnings.Add(item);
                 }
-
-                // Emit reports the errors of the emit itself, such as a missing entry point, that a compilation's
-                // own diagnostics do not carry; the ones it repeats are dropped by the same dedupe.
-                var emit = (withAnalyzers?.Compilation ?? compilation).Emit(Stream.Null, cancellationToken: cancellationToken);
-                foreach (var diagnostic in emit.Diagnostics)
-                    Add(diagnostic);
             }
         }
 
         errors.Sort(CompareItems);
         warnings.Sort(CompareItems);
-        return (errors, warnings, warningCount, null);
+        return (errors, warnings, warningCount, refusal);
+    }
+
+    /// <summary>One compiled project-framework's diagnostics, deduplicated within it, or its refusal when it has no compilation.</summary>
+    /// <param name="Diagnostics">The deduplicated diagnostics with the error flag each carries.</param>
+    /// <param name="Refusal">Why the project cannot compile, or null when it compiled.</param>
+    private sealed record CompileResult(IReadOnlyList<(BuildVerifyReport.DiagnosticItem Item, bool IsError)> Diagnostics, string? Refusal);
+
+    /// <summary>Compiles one project-framework from source, runs its analyzers and emits into a null stream.</summary>
+    /// <param name="node">The closure project the compilation belongs to, named on its diagnostics.</param>
+    /// <param name="project">The Roslyn project-framework to compile.</param>
+    /// <param name="cancellationToken">Cancels the compilation, the analyzers and the emit.</param>
+    /// <returns>Its deduplicated error and warning diagnostics, or a refusal when it has no compilation.</returns>
+    private async Task<CompileResult> CompileOneAsync(ProjectNode node, Project project, CancellationToken cancellationToken)
+    {
+        var compilation = await project.GetCompilationAsync(cancellationToken).ConfigureAwait(false);
+        if (compilation is null)
+            return new CompileResult([], $"project {node.Name} has no compilation in the warm solution");
+        var analyzers = project.AnalyzerReferences
+            .SelectMany(reference => reference.GetAnalyzers(LanguageNames.CSharp))
+            .ToImmutableArray();
+        var withAnalyzers = analyzers.IsEmpty
+            ? null
+            : compilation.WithAnalyzers(analyzers, new CompilationWithAnalyzersOptions(project.AnalyzerOptions, onAnalyzerException: null, concurrentAnalysis: true, logAnalyzerExecutionTime: false));
+        var diagnostics = new List<(BuildVerifyReport.DiagnosticItem Item, bool IsError)>();
+        var seen = new HashSet<(string Project, string Id, string File, int Line, int Column, string Message)>();
+        void Add(Diagnostic diagnostic)
+        {
+            if (diagnostic.Severity is not (DiagnosticSeverity.Error or DiagnosticSeverity.Warning))
+                return;
+            var item = ToItem(diagnostic, node.Name);
+            if (seen.Add((item.Project, item.Code, item.File, item.Line, item.Column, item.Message)))
+                diagnostics.Add((item, diagnostic.Severity == DiagnosticSeverity.Error));
+        }
+
+        foreach (var diagnostic in compilation.GetDiagnostics(cancellationToken))
+            Add(diagnostic);
+        if (withAnalyzers is not null)
+        {
+            foreach (var diagnostic in await withAnalyzers.GetAnalyzerDiagnosticsAsync(cancellationToken).ConfigureAwait(false))
+                Add(diagnostic);
+        }
+
+        // Emit reports the errors of the emit itself, such as a missing entry point, that a compilation's
+        // own diagnostics do not carry; the ones it repeats are dropped by the same dedupe.
+        var emit = (withAnalyzers?.Compilation ?? compilation).Emit(Stream.Null, cancellationToken: cancellationToken);
+        foreach (var diagnostic in emit.Diagnostics)
+            Add(diagnostic);
+        return new CompileResult(diagnostics, null);
     }
 
     /// <summary>One diagnostic as the wire carries it: the file relative to the root, its one-based line and column, and the project that produced it.</summary>

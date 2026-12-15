@@ -19,11 +19,13 @@ internal sealed class CandidateBinding
 
     private readonly RepoWorkspace _workspace;
     private readonly IntroducedErrors _introduced;
+    private readonly Func<int>? _innerParallelism;
 
-    public CandidateBinding(RepoWorkspace workspace, IntroducedErrors introduced)
+    public CandidateBinding(RepoWorkspace workspace, IntroducedErrors introduced, Func<int>? innerParallelism = null)
     {
         _workspace = workspace;
         _introduced = introduced;
+        _innerParallelism = innerParallelism;
     }
 
     /// <summary>Binds what <paramref name="reach"/> names, leaving out the targets, which are already bound.</summary>
@@ -75,7 +77,7 @@ internal sealed class CandidateBinding
         var bag = new ConcurrentBag<CompilerError>();
         await Parallel.ForEachAsync(
             bound,
-            new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = cancellationToken },
+            new ParallelOptions { MaxDegreeOfParallelism = IntroducedErrors.ResolveInnerParallelism(_innerParallelism), CancellationToken = cancellationToken },
             async (node, ct) =>
             {
                 foreach (var error in await _introduced.InProjectAsync(node, generation, binding, ct).ConfigureAwait(false))

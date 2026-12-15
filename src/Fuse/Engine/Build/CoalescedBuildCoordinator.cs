@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Security;
 using System.Text;
@@ -14,13 +15,14 @@ namespace Fuse.Engine.Build;
 
 /// <summary>
 ///     Runs the MSBuild builds of the <c>VerifyBuild</c> requests that fall back to real MSBuild, coalesced: requests
-///     arriving within one 400 ms window join one batch, and the batch's distinct <c>.csproj</c> targets (at most 32)
-///     build in a single ephemeral traversal invocation under a machine-wide build admission slot and the
-///     repository build lock, contained through the shared build containment. The diagnostics of that one
-///     build are demultiplexed to each waiting caller filtered to its requested project closure, plus the errors no
-///     project in the batch owns, and each caller answers with mode <c>coalesced-msbuild</c>. The engine stays
-///     read-only: the traversal project and the build log live in the repository state directory, never in the tree,
-///     and no restore is run on its own.
+///     arriving within one 400 ms window join one batch, packed best-fit to at most 32 distinct <c>.csproj</c>
+///     targets, and the batch builds in a single ephemeral traversal invocation under a machine-wide build
+///     admission slot and the repository build lock, contained through the shared build containment. Up to two
+///     batch pipelines overlap, so a batch collected while an earlier build runs does not wait for it to finish.
+///     The diagnostics of that one build are demultiplexed to each waiting caller filtered to its requested
+///     project closure, plus the errors no project in the batch owns, and each caller answers with mode
+///     <c>coalesced-msbuild</c>. The engine stays read-only: the traversal project and the build log live in the
+///     repository state directory, never in the tree, and no restore is run on its own.
 /// </summary>
 internal sealed class CoalescedBuildCoordinator : IDisposable
 {
@@ -29,6 +31,15 @@ internal sealed class CoalescedBuildCoordinator : IDisposable
 
     /// <summary>At most this many distinct projects one coalesced build invocation carries.</summary>
     internal const int MaxProjectsPerBatch = 32;
+
+    /// <summary>How many batch pipelines may build at once; a pipeline takes its own machine-wide build admission slot.</summary>
+    internal const int MaxConcurrentPipelines = 2;
+
+    /// <summary>At most this many project-reference lists the cache keeps; past it the cache clears.</summary>
+    private const int MaxCachedProjectReferences = 512;
+
+    /// <summary>Cached <c>ProjectReference</c> includes by project path, stamped by file write time and length so an edited project file re-reads.</summary>
+    private static readonly ConcurrentDictionary<string, (long WriteTicksUtc, long Length, IReadOnlyList<string> References)> ProjectReferenceCache = new(StringComparer.Ordinal);
 
     /// <summary>How long the first request of a batch waits for more requests to join it.</summary>
     internal static readonly TimeSpan DefaultCoalescingWindow = TimeSpan.FromMilliseconds(400);
@@ -62,6 +73,10 @@ internal sealed class CoalescedBuildCoordinator : IDisposable
     private readonly Action<string>? _log;
     private readonly object _gate = new();
     private readonly List<PendingRequest> _pending = [];
+    private readonly HashSet<Task> _pipelines = [];
+
+    /// <summary>Serializes only the launch prefix of overlapping pipelines (closure, stamp and build invocation) so builds start in batch order while still overlapping.</summary>
+    private readonly SemaphoreSlim _launchGate = new(1, 1);
     private readonly CancellationTokenSource _shutdown = new();
     private TaskCompletionSource _arrived = NewSignal();
     private bool _disposed;
@@ -161,7 +176,7 @@ internal sealed class CoalescedBuildCoordinator : IDisposable
             pendings = [];
             for (var offset = 0; offset < projects.Count; offset += MaxProjectsPerBatch)
             {
-                var pending = new PendingRequest(projects.Skip(offset).Take(MaxProjectsPerBatch).ToList(), request.IncludeWarnings);
+                var pending = new PendingRequest(projects.Skip(offset).Take(MaxProjectsPerBatch).ToList(), request.IncludeWarnings, cancellationToken);
                 pendings.Add(pending);
                 _pending.Add(pending);
             }
@@ -249,7 +264,18 @@ internal sealed class CoalescedBuildCoordinator : IDisposable
         pending.Completion.TrySetCanceled(cancellationToken);
     }
 
-    /// <summary>The collection loop: wait for the first caller, collect its window, build one batch, repeat.</summary>
+    /// <summary>How many project-reference lists the cache keeps now.</summary>
+    internal static int CachedProjectReferences => ProjectReferenceCache.Count;
+
+    /// <summary>Drops every cached project-reference list.</summary>
+    internal static void ClearProjectReferencesCache() => ProjectReferenceCache.Clear();
+
+    /// <summary>
+    ///     The collection loop: wait for the first caller, collect its window, pack one batch best-fit, and launch
+    ///     its pipeline without waiting for it, so the next batch collects while up to
+    ///     <see cref="MaxConcurrentPipelines"/> builds overlap. A batch whose callers all cancelled before launch
+    ///     never builds.
+    /// </summary>
     private async Task RunLoopAsync()
     {
         try
@@ -275,7 +301,10 @@ internal sealed class CoalescedBuildCoordinator : IDisposable
                 var batch = DrainBatch();
                 if (batch.Count == 0)
                     continue;
-                await RunBatchAsync(batch).ConfigureAwait(false);
+                await WaitForPipelineSlotAsync(_shutdown.Token).ConfigureAwait(false);
+                if (AllCallersCancelled(batch))
+                    continue;
+                LaunchPipeline(batch);
             }
         }
         catch (OperationCanceledException) when (_shutdown.IsCancellationRequested)
@@ -290,6 +319,50 @@ internal sealed class CoalescedBuildCoordinator : IDisposable
         {
             FailPending(ShutdownReason);
         }
+    }
+
+    /// <summary>Waits until fewer than <see cref="MaxConcurrentPipelines"/> pipelines run, pruning finished ones.</summary>
+    /// <param name="cancellationToken">Cancels the wait, at shutdown.</param>
+    private async Task WaitForPipelineSlotAsync(CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            Task[] active;
+            lock (_gate)
+            {
+                _pipelines.RemoveWhere(pipeline => pipeline.IsCompleted);
+                active = [.. _pipelines];
+            }
+
+            if (active.Length < MaxConcurrentPipelines)
+                return;
+            await Task.WhenAny(active).WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>True when every caller of <paramref name="batch"/> cancelled its wait before the batch launches.</summary>
+    /// <param name="batch">The callers packed for one batch.</param>
+    private static bool AllCallersCancelled(IReadOnlyList<PendingRequest> batch) =>
+        batch.All(pending => pending.CancellationToken.IsCancellationRequested || pending.Completion.Task.IsCanceled);
+
+    /// <summary>Starts one batch pipeline and tracks it until it finishes; the pipeline answers its own callers.</summary>
+    /// <param name="batch">The callers whose distinct projects build together.</param>
+    private void LaunchPipeline(List<PendingRequest> batch)
+    {
+        var pipeline = RunBatchAsync(batch);
+        lock (_gate)
+            _pipelines.Add(pipeline);
+        _ = pipeline.ContinueWith(
+            static (finished, state) =>
+            {
+                var coordinator = (CoalescedBuildCoordinator)state!;
+                lock (coordinator._gate)
+                    coordinator._pipelines.Remove(finished);
+            },
+            this,
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
     }
 
     /// <summary>Answers every queued caller ineligible, as shutdown does.</summary>
@@ -308,9 +381,10 @@ internal sealed class CoalescedBuildCoordinator : IDisposable
     }
 
     /// <summary>
-    ///     Takes the queued callers of one batch in arrival order. A caller joins only while the batch's distinct
-    ///     projects stay within <see cref="MaxProjectsPerBatch"/>; the first caller that does not fit waits for the
-    ///     next batch with everyone behind it.
+    ///     Packs one batch best-fit: the earliest queued caller always joins, then repeatedly the caller whose
+    ///     new distinct projects best fill the room left within <see cref="MaxProjectsPerBatch"/> (the largest
+    ///     marginal count that fits, earliest on a tie), so a caller that fits is not held behind an earlier
+    ///     caller that does not. A caller that fits nowhere waits for the next batch, where it is earliest.
     /// </summary>
     private List<PendingRequest> DrainBatch()
     {
@@ -318,16 +392,38 @@ internal sealed class CoalescedBuildCoordinator : IDisposable
         var projects = new HashSet<string>(PathComparer);
         lock (_gate)
         {
-            while (_pending.Count > 0)
+            if (_pending.Count == 0)
+                return batch;
+            var first = _pending[0];
+            _pending.RemoveAt(0);
+            batch.Add(first);
+            projects.UnionWith(first.Projects);
+            while (_pending.Count > 0 && projects.Count < MaxProjectsPerBatch)
             {
-                var next = _pending[0];
-                var merged = new HashSet<string>(projects, PathComparer);
-                merged.UnionWith(next.Projects);
-                if (batch.Count > 0 && merged.Count > MaxProjectsPerBatch)
+                var bestIndex = -1;
+                var bestMarginal = -1;
+                for (var i = 0; i < _pending.Count; i++)
+                {
+                    var marginal = 0;
+                    foreach (var project in _pending[i].Projects)
+                    {
+                        if (!projects.Contains(project))
+                            marginal++;
+                    }
+
+                    if (projects.Count + marginal <= MaxProjectsPerBatch && marginal > bestMarginal)
+                    {
+                        bestIndex = i;
+                        bestMarginal = marginal;
+                    }
+                }
+
+                if (bestIndex < 0)
                     break;
+                var next = _pending[bestIndex];
+                _pending.RemoveAt(bestIndex);
                 batch.Add(next);
-                _pending.RemoveAt(0);
-                projects = merged;
+                projects.UnionWith(next.Projects);
             }
         }
 
@@ -366,18 +462,53 @@ internal sealed class CoalescedBuildCoordinator : IDisposable
     /// <param name="batch">The callers whose distinct projects build together.</param>
     private async Task RunBatchCoreAsync(List<PendingRequest> batch)
     {
-        var closures = batch.Select(pending => ClosureOf(pending.Projects)).ToList();
-        var universe = closures.SelectMany(closure => closure).Distinct(PathComparer).ToList();
-        var targets = batch.SelectMany(pending => pending.Projects)
-            .Distinct(PathComparer)
-            .OrderBy(project => project, PathComparer)
-            .ToList();
-        var (treeHash, treeFiles) = await TryStampAsync(_shutdown.Token).ConfigureAwait(false);
+        if (AllCallersCancelled(batch))
+            return;
+
+        // The launch prefix runs under the launch gate in batch order; the build itself then overlaps the next
+        // pipeline, which stamps and launches only after this build has started.
+        await _launchGate.WaitAsync(_shutdown.Token).ConfigureAwait(false);
+        List<HashSet<string>> closures;
+        List<string> universe;
+        Task<BuildOutcome> buildTask;
+        string? treeHash;
+        int treeFiles;
+        try
+        {
+            closures = batch.Select(pending => ClosureOf(pending.Projects)).ToList();
+            universe = closures.SelectMany(closure => closure).Distinct(PathComparer).ToList();
+            var targets = batch.SelectMany(pending => pending.Projects)
+                .Distinct(PathComparer)
+                .OrderBy(project => project, PathComparer)
+                .ToList();
+            (treeHash, treeFiles) = await TryStampAsync(_shutdown.Token).ConfigureAwait(false);
+
+            // Every caller cancelled while the batch was stamped: cancelling before launch leaves nothing to
+            // build, so the build does not start for nobody.
+            if (AllCallersCancelled(batch))
+                return;
+            buildTask = _runBuild(targets, _shutdown.Token);
+        }
+        catch (OperationCanceledException) when (_shutdown.IsCancellationRequested)
+        {
+            DeliverFallback(batch, ShutdownReason);
+            return;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            _log?.Invoke($"fuse: the coalesced build could not run: {e.Message}");
+            DeliverFallback(batch, $"the coalesced build could not run: {e.Message}");
+            return;
+        }
+        finally
+        {
+            _launchGate.Release();
+        }
 
         BuildOutcome outcome;
         try
         {
-            outcome = await _runBuild(targets, _shutdown.Token).ConfigureAwait(false);
+            outcome = await buildTask.ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (_shutdown.IsCancellationRequested)
         {
@@ -508,9 +639,50 @@ internal sealed class CoalescedBuildCoordinator : IDisposable
         }
     }
 
-    /// <summary>The <c>ProjectReference</c> includes of the project at <paramref name="projectPath"/>, or none when it cannot be read.</summary>
+    /// <summary>
+    ///     The <c>ProjectReference</c> includes of the project at <paramref name="projectPath"/>, or none when it
+    ///     cannot be read. Successful reads are cached by path and stamped by the file's write time and length, so
+    ///     a batch repeated over unchanged projects does not re-read them and an edited project file re-reads on
+    ///     the next batch.
+    /// </summary>
     /// <param name="projectPath">The absolute normalized project path.</param>
     private static IReadOnlyList<string> ProjectReferencesOf(string projectPath)
+    {
+        long writeTicks = 0;
+        long length = 0;
+        var stamped = false;
+        try
+        {
+            var info = new FileInfo(projectPath);
+            if (info.Exists)
+            {
+                writeTicks = info.LastWriteTimeUtc.Ticks;
+                length = info.Length;
+                stamped = true;
+                if (ProjectReferenceCache.TryGetValue(projectPath, out var cached)
+                    && cached.WriteTicksUtc == writeTicks && cached.Length == length)
+                    return cached.References;
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            // Unstamped: the read below answers what it can and nothing is cached.
+        }
+
+        var references = ReadProjectReferences(projectPath);
+        if (stamped && references is not null)
+        {
+            if (ProjectReferenceCache.Count >= MaxCachedProjectReferences)
+                ProjectReferenceCache.Clear();
+            ProjectReferenceCache[projectPath] = (writeTicks, length, references);
+        }
+
+        return references ?? [];
+    }
+
+    /// <summary>The <c>ProjectReference</c> includes of one project file, or null when it cannot be read.</summary>
+    /// <param name="projectPath">The absolute normalized project path.</param>
+    private static IReadOnlyList<string>? ReadProjectReferences(string projectPath)
     {
         try
         {
@@ -527,7 +699,7 @@ internal sealed class CoalescedBuildCoordinator : IDisposable
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or XmlException)
         {
-            return [];
+            return null;
         }
     }
 
@@ -844,16 +1016,18 @@ internal sealed class CoalescedBuildCoordinator : IDisposable
         }
     }
 
-    /// <summary>One caller waiting for its batch: its projects, its warnings choice, and where its answer goes.</summary>
+    /// <summary>One caller waiting for its batch: its projects, its warnings choice, its cancellation token, and where its answer goes.</summary>
     private sealed class PendingRequest
     {
         /// <summary>Creates a waiting caller.</summary>
         /// <param name="projects">The caller's absolute normalized targets, at most one batch.</param>
         /// <param name="includeWarnings">Whether the caller asked for warnings alongside errors.</param>
-        public PendingRequest(IReadOnlyList<string> projects, bool includeWarnings)
+        /// <param name="cancellationToken">The caller's token, cancelled when its wait ends.</param>
+        public PendingRequest(IReadOnlyList<string> projects, bool includeWarnings, CancellationToken cancellationToken)
         {
             Projects = projects;
             IncludeWarnings = includeWarnings;
+            CancellationToken = cancellationToken;
         }
 
         /// <summary>The caller's targets.</summary>
@@ -861,6 +1035,9 @@ internal sealed class CoalescedBuildCoordinator : IDisposable
 
         /// <summary>Whether the caller asked for warnings.</summary>
         public bool IncludeWarnings { get; }
+
+        /// <summary>The caller's cancellation token.</summary>
+        public CancellationToken CancellationToken { get; }
 
         /// <summary>Where the caller's report is delivered.</summary>
         public TaskCompletionSource<BuildVerifyReport> Completion { get; } =

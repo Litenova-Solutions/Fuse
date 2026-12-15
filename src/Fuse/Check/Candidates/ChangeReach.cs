@@ -3,6 +3,7 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using Fuse.Changes;
 using Fuse.Changes.Model;
+using Fuse.Check.Diagnostics;
 using Fuse.Check.Model;
 using Fuse.Graph;
 using Fuse.Paths;
@@ -59,16 +60,18 @@ internal sealed class ChangeReach
 
     private readonly RepoWorkspace _workspace;
     private readonly SymbolReferenceFinder _finder;
+    private readonly Func<int>? _innerParallelism;
 
-    public ChangeReach(RepoWorkspace workspace)
-        : this(workspace, new SyntaxTokenIndex(workspace.Root, workspace.Log))
+    public ChangeReach(RepoWorkspace workspace, Func<int>? innerParallelism = null)
+        : this(workspace, new SyntaxTokenIndex(workspace.Root, workspace.Log), innerParallelism)
     {
     }
 
-    public ChangeReach(RepoWorkspace workspace, SyntaxTokenIndex tokenIndex)
+    public ChangeReach(RepoWorkspace workspace, SyntaxTokenIndex tokenIndex, Func<int>? innerParallelism = null)
     {
         _workspace = workspace;
-        _finder = new SymbolReferenceFinder(workspace.Root, tokenIndex);
+        _innerParallelism = innerParallelism;
+        _finder = new SymbolReferenceFinder(workspace.Root, tokenIndex, innerParallelism);
     }
 
     /// <summary>Syntax token and inheritance index used to narrow symbol searches.</summary>
@@ -352,7 +355,7 @@ internal sealed class ChangeReach
             var routeHits = new ConcurrentBag<(int Index, List<RepoPath> Files)>();
             await Parallel.ForEachAsync(
                 workItems,
-                new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = cancellationToken },
+                new ParallelOptions { MaxDegreeOfParallelism = IntroducedErrors.ResolveInnerParallelism(_innerParallelism), CancellationToken = cancellationToken },
                 async (item, ct) =>
                 {
                     var files = new List<RepoPath>();

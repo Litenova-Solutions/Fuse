@@ -98,8 +98,8 @@ internal sealed class Checker
         // so a plan probed on one path is not probed again on the other.
         var analyzers = new AnalyzerSelector(() => workspace.ConfigurationGeneration, workspace.Log);
         _introduced = new IntroducedErrors(workspace, _innerParallelism, analyzers);
-        _reach = new ChangeReach(workspace);
-        _candidates = new CandidateBinding(workspace, _introduced);
+        _reach = new ChangeReach(workspace, _innerParallelism);
+        _candidates = new CandidateBinding(workspace, _introduced, _innerParallelism);
         _sessions = sessions;
         _attribution = new SessionAttribution(workspace, _introduced, sessions, _innerParallelism);
         _generated = new GeneratedSource(workspace.Root);

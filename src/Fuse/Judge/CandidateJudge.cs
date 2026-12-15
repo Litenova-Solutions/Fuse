@@ -28,6 +28,7 @@ internal sealed class CandidateJudge
     private readonly RepoWorkspace _workspace;
     private readonly RepoRoot _root;
     private readonly SessionEdits? _sessions;
+    private readonly Func<int>? _innerParallelism;
 
     /// <summary>The generation and green-subset fork each verdict was judged with, keyed by the verdict instance.</summary>
     private readonly ConditionalWeakTable<JudgeVerdict, JudgedExtras> _judged = [];
@@ -35,11 +36,13 @@ internal sealed class CandidateJudge
     /// <param name="workspace">The repository's projects and views.</param>
     /// <param name="root">The repository, which turns a diff's paths into values.</param>
     /// <param name="sessions">The sessions that wrote the working tree's files, whose writer map joins the candidates' own for the <c>CausedBy</c> each error carries, or null when no session is recorded.</param>
-    public CandidateJudge(RepoWorkspace workspace, RepoRoot root, SessionEdits? sessions = null)
+    /// <param name="innerParallelism">The degree of parallelism one judging loop runs at, read at every loop, or null for one loop per logical core. The engine passes its scheduler's inner parallelism here.</param>
+    public CandidateJudge(RepoWorkspace workspace, RepoRoot root, SessionEdits? sessions = null, Func<int>? innerParallelism = null)
     {
         _workspace = workspace;
         _root = root;
         _sessions = sessions;
+        _innerParallelism = innerParallelism;
     }
 
     /// <summary>
@@ -106,9 +109,9 @@ internal sealed class CandidateJudge
         generation = await EnsureTouchLoadedAsync(generation, touched, overlay, cancellationToken).ConfigureAwait(false);
         var bases = await ForkChecker.ReadBasesAsync(generation, touched, cancellationToken).ConfigureAwait(false);
         var sessionWriters = _sessions?.WritersOf(touched) ?? new Dictionary<RepoPath, IReadOnlySet<string>>();
-        var introduced = new IntroducedErrors(_workspace);
-        var reacher = new ChangeReach(_workspace);
-        var binding = new CandidateBinding(_workspace, introduced);
+        var introduced = new IntroducedErrors(_workspace, _innerParallelism);
+        var reacher = new ChangeReach(_workspace, _innerParallelism);
+        var binding = new CandidateBinding(_workspace, introduced, _innerParallelism);
         try
         {
             return mode == JudgeMode.Combine
@@ -204,7 +207,7 @@ internal sealed class CandidateJudge
         var verdicts = new CandidateScore[prepared.Count];
         await Parallel.ForEachAsync(
             prepared.Select((candidate, index) => (candidate, index)),
-            new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = cancellationToken },
+            new ParallelOptions { MaxDegreeOfParallelism = IntroducedErrors.ResolveInnerParallelism(_innerParallelism), CancellationToken = cancellationToken },
             async (item, ct) =>
             {
                 verdicts[item.index] = await RaceOneAsync(item.candidate, judgeRoot, sessionWriters, generation, bases, introduced, reacher, binding, ct).ConfigureAwait(false);
@@ -227,7 +230,7 @@ internal sealed class CandidateJudge
     }
 
     /// <summary>Scores one candidate: its fork's introduced errors, or why its patch does not apply.</summary>
-    private static async Task<CandidateScore> RaceOneAsync(
+    private async Task<CandidateScore> RaceOneAsync(
         PreparedCandidate prepared,
         RepoRoot judgeRoot,
         IReadOnlyDictionary<RepoPath, IReadOnlySet<string>> sessionWriters,
@@ -250,7 +253,7 @@ internal sealed class CandidateJudge
         var unsummarizedBaseline = ViewSummaryApplicator.UnsummarizeForProjects(generation.Baseline, generation.SourceBaseline, affectedIds);
         var (fork, touched) = await ForkChecker.ForkAsync(unsummarized, generation.Graph, buffers, cancellationToken).ConfigureAwait(false);
         var owned = touched.Where(p => generation.Graph.OwnersOf(p).Count > 0).ToList();
-        var (errors, reach, breaks) = await ForkChecker.CheckForkAsync(fork, generation with { Baseline = unsummarizedBaseline }, owned, introduced, reacher, binding, cancellationToken).ConfigureAwait(false);
+        var (errors, reach, breaks) = await ForkChecker.CheckForkAsync(fork, generation with { Baseline = unsummarizedBaseline }, owned, introduced, reacher, binding, cancellationToken, _innerParallelism).ConfigureAwait(false);
         var ordered = errors.Distinct().OrderBy(e => e.Path, StringComparer.Ordinal).ThenBy(e => e.Line).ThenBy(e => e.Column).ToList();
         var writers = WriterMap([prepared], sessionWriters);
         var reported = CauseLines.Attach(ordered, reach, judgeRoot, owned, writers).Take(MaxReportedErrors).Select(Score).ToArray();
@@ -312,7 +315,7 @@ internal sealed class CandidateJudge
         var combinedBaseline = ViewSummaryApplicator.UnsummarizeForProjects(generation.Baseline, generation.SourceBaseline, combinedIds);
         var (fork, touched) = await ForkChecker.ForkAsync(combinedBase, generation.Graph, buffers, cancellationToken).ConfigureAwait(false);
         var owned = touched.Where(p => generation.Graph.OwnersOf(p).Count > 0).ToList();
-        var (errors, reach, breaks) = await ForkChecker.CheckForkAsync(fork, generation with { Baseline = combinedBaseline }, owned, introduced, reacher, binding, cancellationToken).ConfigureAwait(false);
+        var (errors, reach, breaks) = await ForkChecker.CheckForkAsync(fork, generation with { Baseline = combinedBaseline }, owned, introduced, reacher, binding, cancellationToken, _innerParallelism).ConfigureAwait(false);
         var ordered = errors.Distinct().OrderBy(e => e.Path, StringComparer.Ordinal).ThenBy(e => e.Line).ThenBy(e => e.Column).ToList();
         var reported = CauseLines.Attach(ordered, reach, judgeRoot, owned, WriterMap(prepared, sessionWriters)).Take(MaxReportedErrors).Select(Score).ToArray();
         var ranked = new List<CandidateScore>(prepared.Count);
@@ -393,7 +396,7 @@ internal sealed class CandidateJudge
     }
 
     /// <summary>Checks one subset of the candidates on its own fork for the bisect: clean when it applies and introduces no error, else the first conflict or error.</summary>
-    private static async Task<(bool Clean, string? FirstError)> EvaluateSubsetAsync(
+    private async Task<(bool Clean, string? FirstError)> EvaluateSubsetAsync(
         IReadOnlyList<PreparedCandidate> subset,
         Generation generation,
         IReadOnlyDictionary<RepoPath, string?> bases,
@@ -423,7 +426,7 @@ internal sealed class CandidateJudge
         var combinedBaseline = ViewSummaryApplicator.UnsummarizeForProjects(generation.Baseline, generation.SourceBaseline, ids);
         var (fork, touched) = await ForkChecker.ForkAsync(combinedBase, generation.Graph, buffers, cancellationToken).ConfigureAwait(false);
         var owned = touched.Where(p => generation.Graph.OwnersOf(p).Count > 0).ToList();
-        var (errors, _, _) = await ForkChecker.CheckForkAsync(fork, generation with { Baseline = combinedBaseline }, owned, introduced, reacher, binding, cancellationToken).ConfigureAwait(false);
+        var (errors, _, _) = await ForkChecker.CheckForkAsync(fork, generation with { Baseline = combinedBaseline }, owned, introduced, reacher, binding, cancellationToken, _innerParallelism).ConfigureAwait(false);
         if (errors.Count == 0)
             return (true, null);
         var first = errors.Distinct().OrderBy(e => e.Path, StringComparer.Ordinal).ThenBy(e => e.Line).ThenBy(e => e.Column).First();

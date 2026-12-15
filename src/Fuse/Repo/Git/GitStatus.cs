@@ -20,7 +20,7 @@ internal static class GitStatus
         // read from the repository, not from git's spelling of it.
         var result = await ProcessRunner.RunAsync(
             "git",
-            ["-c", "core.quotepath=off", "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames", "--ignored=no"],
+            ["--no-optional-locks", "-c", "core.quotepath=off", "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames", "--ignored=no"],
             root.Path,
             cancellationToken).ConfigureAwait(false);
         if (result.ExitCode != 0)
@@ -49,6 +49,7 @@ internal static class GitStatus
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
         };
+        psi.ArgumentList.Add("--no-optional-locks");
         psi.ArgumentList.Add("check-ignore");
         psi.ArgumentList.Add("--stdin");
         psi.ArgumentList.Add("-z");

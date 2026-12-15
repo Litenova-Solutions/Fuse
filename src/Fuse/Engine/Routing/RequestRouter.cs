@@ -97,9 +97,9 @@ internal sealed class RequestRouter : IDisposable
         _speculativeWarmer = new SpeculativeTestWarmer(_workspace, _planner, scheduler, budget, log.Write);
         _background = new BackgroundCheck(_checkRoute.LiveSessionFiles, _checkRoute.BackgroundKey, _answers, RunBackgroundCheckAsync, log.Write, warmer: _speculativeWarmer);
         _inspectionRoute = new InspectionRoute(_workspace, scheduler, _requestLog, log, judge, budget, _answers, checker, _background, _preloader, _warmer, _sessions, guards, _speculativeWarmer);
-        _navigationRoute = new NavigationRoute(_workspace, checker.TokenIndex);
-        _refactorRoute = new RefactorRoute(_workspace, root, _sessions, guards, checker.TokenIndex, checker.Introduced);
-        _virtualBuild = new VirtualBuildRunner(_workspace);
+        _navigationRoute = new NavigationRoute(_workspace, checker.TokenIndex, () => scheduler.InnerParallelism);
+        _refactorRoute = new RefactorRoute(_workspace, root, _sessions, guards, checker.TokenIndex, checker.Introduced, () => scheduler.InnerParallelism);
+        _virtualBuild = new VirtualBuildRunner(_workspace, () => scheduler.InnerParallelism);
         _coalescedBuild = new CoalescedBuildCoordinator(root, log: log.Write);
         _watchHub = watchHub;
     }
@@ -257,7 +257,7 @@ internal sealed class RequestRouter : IDisposable
                 _inspectionRoute.ScheduleBackground(_shutdown);
             }
         }
-        if (request is EngineRequest.BeginSession or EngineRequest.EndSession or EngineRequest.SessionGuard or EngineRequest.RecordSessionEdits)
+        if (request is EngineRequest.BeginSession or EngineRequest.BeginSessions or EngineRequest.RefreshSession or EngineRequest.EndSession or EngineRequest.SessionGuard or EngineRequest.ListGuards or EngineRequest.RecordSessionEdits)
             return await _sessionRoute.SessionAsync(request, cancellationToken).ConfigureAwait(false);
         if (request is EngineRequest.WatchStream watch)
             return await _sessionRoute.WatchFirstAsync(watch, cancellationToken).ConfigureAwait(false);
@@ -279,7 +279,7 @@ internal sealed class RequestRouter : IDisposable
         SchedulerLease lease;
         try
         {
-            lease = await _scheduler.EnterAsync(lane, RequestLog.KindOf(request), request.WaitMs, cancellationToken).ConfigureAwait(false);
+            lease = await _scheduler.EnterAsync(lane, RequestLog.KindOf(request), request.WaitMs, cancellationToken, session: RequestLog.SessionOf(request)).ConfigureAwait(false);
         }
         catch (SchedulerBusyException busy)
         {

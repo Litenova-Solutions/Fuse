@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using Fuse.Identity;
 using Fuse.Paths;
 using Fuse.Telemetry;
 using Microsoft.CodeAnalysis;
@@ -22,13 +23,13 @@ internal sealed class SessionViews
     private readonly int _maxKept;
 
     /// <summary>The most session views kept when no memory ceiling is specified; past it the view used least recently goes.</summary>
-    internal const int DefaultMaxKept = 32;
+    internal const int DefaultMaxKept = PlanLimits.MinSessionViews;
 
-    /// <summary>The least session views an instance keeps, whatever its memory ceiling.</summary>
-    internal const int MinMaxKept = 8;
+    /// <summary>The least session views an instance keeps, whatever its memory ceiling, sourced from <see cref="PlanLimits.MinSessionViews"/>.</summary>
+    internal const int MinMaxKept = PlanLimits.MinSessionViews;
 
-    /// <summary>The most session views an instance keeps, whatever its memory ceiling.</summary>
-    internal const int MaxMaxKept = 64;
+    /// <summary>The most session views an instance keeps, whatever its memory ceiling, sourced from <see cref="PlanLimits.MaxSessionViews"/>.</summary>
+    internal const int MaxMaxKept = PlanLimits.MaxSessionViews;
 
     /// <summary>
     ///     The default most session views kept, when no memory ceiling is specified. An instance built with a
@@ -36,9 +37,6 @@ internal sealed class SessionViews
     ///     and <see cref="MaxMaxKept"/>.
     /// </summary>
     internal const int MaxKept = DefaultMaxKept;
-
-    /// <summary>Bytes of memory ceiling per kept session view when the limit is scaled from a ceiling.</summary>
-    private const long CeilingBytesPerKeptView = 256L * 1024 * 1024;
 
     /// <summary>Minimum ceiling one engine holds to in bytes, as the memory budget resolves it: 768 MB.</summary>
     private const long MinCeilingBytes = 768L * 1024 * 1024;
@@ -66,18 +64,13 @@ internal sealed class SessionViews
     public int KeptLimit => _maxKept;
 
     /// <summary>
-    ///     How many session views a memory ceiling of <paramref name="ceilingBytes"/> bytes affords: one per 256 MB
-    ///     of ceiling, clamped between <see cref="MinMaxKept"/> and <see cref="MaxMaxKept"/>. A ceiling of 0 or less
-    ///     is unspecified and keeps <see cref="DefaultMaxKept"/>.
+    ///     How many session views a memory ceiling of <paramref name="ceilingBytes"/> bytes affords:
+    ///     <c>clamp(ceiling / 128 MB, 16, 256)</c>, as <see cref="PlanLimits.SessionViewsCap(long)"/> computes it. A
+    ///     ceiling of 0 or less is unspecified and keeps <see cref="DefaultMaxKept"/>.
     /// </summary>
     /// <param name="ceilingBytes">The engine memory ceiling in bytes, or 0 when unspecified.</param>
-    internal static int MaxKeptForCeilingBytes(long ceilingBytes)
-    {
-        if (ceilingBytes <= 0)
-            return DefaultMaxKept;
-        var scaled = ceilingBytes / CeilingBytesPerKeptView;
-        return scaled >= MaxMaxKept ? MaxMaxKept : Math.Clamp((int)scaled, MinMaxKept, MaxMaxKept);
-    }
+    internal static int MaxKeptForCeilingBytes(long ceilingBytes) =>
+        ceilingBytes <= 0 ? DefaultMaxKept : PlanLimits.SessionViewsCap(ceilingBytes);
 
     /// <summary>
     ///     The default engine memory ceiling in bytes, resolved as the memory budget resolves it without naming the

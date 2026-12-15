@@ -32,7 +32,7 @@ internal sealed class HeadResolver
             return head;
         if (head is null)
         {
-            var resolved = await ProcessRunner.RunAsync("git", ["rev-parse", "--verify", "-q", "HEAD"], _root.Path, cancellationToken).ConfigureAwait(false);
+            var resolved = await ProcessRunner.RunAsync("git", ["--no-optional-locks", "rev-parse", "--verify", "-q", "HEAD"], _root.Path, cancellationToken).ConfigureAwait(false);
             if (resolved.ExitCode == 0 && IsObjectId(resolved.Output.Trim()))
             {
                 head = resolved.Output.Trim();
@@ -41,10 +41,10 @@ internal sealed class HeadResolver
             {
                 // An unborn HEAD names a branch no commit has reached yet. Other branches may hold commits, and
                 // everything in the working tree is still new against it, so it reads as a repository with no HEAD.
-                var symbolic = await ProcessRunner.RunAsync("git", ["symbolic-ref", "-q", "HEAD"], _root.Path, cancellationToken).ConfigureAwait(false);
+                var symbolic = await ProcessRunner.RunAsync("git", ["--no-optional-locks", "symbolic-ref", "-q", "HEAD"], _root.Path, cancellationToken).ConfigureAwait(false);
                 if (symbolic.ExitCode == 0)
                     return null;
-                var anyCommit = await ProcessRunner.RunAsync("git", ["rev-list", "-n", "1", "--all"], _root.Path, cancellationToken).ConfigureAwait(false);
+                var anyCommit = await ProcessRunner.RunAsync("git", ["--no-optional-locks", "rev-list", "-n", "1", "--all"], _root.Path, cancellationToken).ConfigureAwait(false);
                 if (anyCommit.ExitCode == 0 && anyCommit.Output.Trim().Length == 0)
                     return null; // No commits yet: everything is new.
                 throw GitFailure(_root, "resolving HEAD", anyCommit.ExitCode != 0 ? anyCommit : resolved);
@@ -52,7 +52,7 @@ internal sealed class HeadResolver
         }
 
         // A new HEAD must be readable, or every file would look new and a broken commit would pass as clean.
-        var readable = await ProcessRunner.RunAsync("git", ["cat-file", "-e", head + "^{tree}"], _root.Path, cancellationToken).ConfigureAwait(false);
+        var readable = await ProcessRunner.RunAsync("git", ["--no-optional-locks", "cat-file", "-e", head + "^{tree}"], _root.Path, cancellationToken).ConfigureAwait(false);
         if (readable.ExitCode != 0)
             throw GitFailure(_root, $"reading commit {head[..Math.Min(12, head.Length)]}", readable);
         return head;

@@ -37,6 +37,7 @@ internal sealed class RefactorPlanner
     private readonly IntroducedErrors _introduced;
     private readonly ChangeReach _reacher;
     private readonly CandidateBinding _binding;
+    private readonly Func<int>? _innerParallelism;
     private readonly bool _ownsIntroduced;
 
     /// <param name="workspace">The repository's warm workspace and views.</param>
@@ -45,13 +46,15 @@ internal sealed class RefactorPlanner
     /// <param name="findGuardViolations">Callback querying frozen surface guards for changed declarations.</param>
     /// <param name="tokenIndex">Optional shared syntax token index warmed across engine requests.</param>
     /// <param name="introduced">Optional shared introduced-error collector with warm analyzer profiles and baseline store.</param>
+    /// <param name="innerParallelism">The degree of parallelism the transform and verification loops run at, read at every loop, or null for one loop per logical core. The engine passes its scheduler's inner parallelism here.</param>
     internal RefactorPlanner(
         RepoWorkspace workspace,
         RepoRoot root,
         SessionEdits sessions,
         Func<IReadOnlyList<RepoPath>, IReadOnlyDictionary<RepoPath, IReadOnlyList<string>>, IReadOnlyList<RefactorGuardViolation>> findGuardViolations,
         SyntaxTokenIndex? tokenIndex = null,
-        IntroducedErrors? introduced = null)
+        IntroducedErrors? introduced = null,
+        Func<int>? innerParallelism = null)
     {
         ArgumentNullException.ThrowIfNull(workspace);
         ArgumentNullException.ThrowIfNull(root);
@@ -63,9 +66,10 @@ internal sealed class RefactorPlanner
         _findGuardViolations = findGuardViolations;
         _tokenIndex = tokenIndex ?? new SyntaxTokenIndex(root, workspace.Log);
         _ownsIntroduced = introduced is null;
-        _introduced = introduced ?? new IntroducedErrors(workspace);
-        _reacher = new ChangeReach(workspace, _tokenIndex);
-        _binding = new CandidateBinding(workspace, _introduced);
+        _innerParallelism = innerParallelism;
+        _introduced = introduced ?? new IntroducedErrors(workspace, innerParallelism);
+        _reacher = new ChangeReach(workspace, _tokenIndex, innerParallelism);
+        _binding = new CandidateBinding(workspace, _introduced, innerParallelism);
     }
 
     /// <summary>Plans and verifies <paramref name="command"/> against a fresh generation without touching disk.</summary>
@@ -302,10 +306,10 @@ internal sealed class RefactorPlanner
         CancellationToken cancellationToken) => command switch
         {
             RefactorCommand.Rename rename => RenameTransform.ApplyAsync(sourceSolution, _root, graph, scopeIds, rename, cancellationToken),
-            RefactorCommand.Move move => MoveTransform.ApplyAsync(sourceSolution, _root, graph, scopeIds, move, cancellationToken, _tokenIndex),
+            RefactorCommand.Move move => MoveTransform.ApplyAsync(sourceSolution, _root, graph, scopeIds, move, cancellationToken, _tokenIndex, _innerParallelism),
             RefactorCommand.AdjustNamespaces adjust => AdjustNamespacesTransform.ApplyAsync(sourceSolution, _root, graph, scopeIds, adjust, cancellationToken, _tokenIndex),
             RefactorCommand.FixUsings fix => FixUsingsTransform.ApplyAsync(sourceSolution, _root, fix.Paths, cancellationToken),
-            RefactorCommand.Batch batch => BatchTransform.ApplyAsync(sourceSolution, _root, graph, scopeIds, batch, cancellationToken, _tokenIndex),
+            RefactorCommand.Batch batch => BatchTransform.ApplyAsync(sourceSolution, _root, graph, scopeIds, batch, cancellationToken, _tokenIndex, _innerParallelism),
             _ => throw new UnreachableException($"unsupported refactor command {command.GetType().Name}"),
         };
 
@@ -476,7 +480,7 @@ internal sealed class RefactorPlanner
                 _introduced,
                 _reacher,
                 _binding,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken, _innerParallelism).ConfigureAwait(false);
             var ordered = errors
                 .Distinct()
                 .OrderBy(e => e.Path, StringComparer.Ordinal)

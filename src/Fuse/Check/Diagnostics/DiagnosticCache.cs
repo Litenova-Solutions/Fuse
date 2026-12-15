@@ -5,6 +5,7 @@ using Fuse.Changes;
 using Fuse.Check.Analyzers;
 using Fuse.Check.Model;
 using Fuse.Check.Pipeline;
+using Fuse.Identity;
 using Fuse.Paths;
 using Microsoft.CodeAnalysis;
 namespace Fuse.Check.Diagnostics;
@@ -17,8 +18,21 @@ namespace Fuse.Check.Diagnostics;
 /// </summary>
 internal sealed class DiagnosticCache
 {
+    /// <summary>The most baseline file entries kept; past it the entry used least recently goes.</summary>
+    internal const int MaxFileEntries = PlanLimits.MaxDiagnosticFileEntries;
+
+    /// <summary>The most baseline project entries kept; past it the entry used least recently goes.</summary>
+    internal const int MaxProjectEntries = PlanLimits.MaxDiagnosticProjectEntries;
+
     private readonly ConcurrentDictionary<(int Generation, RepoPath Path), BaselineFile> _baselineFiles = new();
     private readonly ConcurrentDictionary<(int Generation, ProjectId Project), IReadOnlyList<CompilerError>> _baselineProjects = new();
+
+    /// <summary>Guards the use order of the kept baseline and working-tree entries, so the entry used least recently is the one that goes.</summary>
+    private readonly Lock _cacheLock = new();
+
+    private readonly List<(int Generation, RepoPath Path)> _baselineFileOrder = [];
+    private readonly List<(int Generation, ProjectId Project)> _baselineProjectOrder = [];
+    private readonly List<DocumentId> _currentFileOrder = [];
     private readonly CompilationAnalyses _analyses;
     private readonly Lock _baselineLock = new();
 
@@ -72,7 +86,12 @@ internal sealed class DiagnosticCache
         {
             if (generation == _currentFilesGeneration)
                 return;
-            _currentFiles.Clear();
+            lock (_cacheLock)
+            {
+                _currentFiles.Clear();
+                _currentFileOrder.Clear();
+            }
+
             _declarationFingerprints.Clear();
             _currentFilesGeneration = generation;
             _analyses.StopAll(baseline: false);
@@ -98,10 +117,13 @@ internal sealed class DiagnosticCache
             // A generation a check still pins keeps its results and runs: another check ending must not drop
             // what a pinned check is still reading.
             var pinnedOlder = _baselinePins.Keys.Any(g => g < generation);
-            foreach (var key in _baselineFiles.Keys.Where(k => k.Generation < generation && !_baselinePins.ContainsKey(k.Generation)).ToList())
-                _baselineFiles.TryRemove(key, out _);
-            foreach (var key in _baselineProjects.Keys.Where(k => k.Generation < generation && !_baselinePins.ContainsKey(k.Generation)).ToList())
-                _baselineProjects.TryRemove(key, out _);
+            lock (_cacheLock)
+            {
+                foreach (var key in _baselineFiles.Keys.Where(k => k.Generation < generation && !_baselinePins.ContainsKey(k.Generation)).ToList())
+                    RemoveBaselineFileLocked(key);
+                foreach (var key in _baselineProjects.Keys.Where(k => k.Generation < generation && !_baselinePins.ContainsKey(k.Generation)).ToList())
+                    RemoveBaselineProjectLocked(key);
+            }
             if (!pinnedOlder)
                 _analyses.StopAll(baseline: true);
             _cachedGeneration = generation;
@@ -133,10 +155,13 @@ internal sealed class DiagnosticCache
             }
 
             _baselinePins.Remove(generation);
-            foreach (var key in _baselineFiles.Keys.Where(k => k.Generation == generation).ToList())
-                _baselineFiles.TryRemove(key, out _);
-            foreach (var key in _baselineProjects.Keys.Where(k => k.Generation == generation).ToList())
-                _baselineProjects.TryRemove(key, out _);
+            lock (_cacheLock)
+            {
+                foreach (var key in _baselineFiles.Keys.Where(k => k.Generation == generation).ToList())
+                    RemoveBaselineFileLocked(key);
+                foreach (var key in _baselineProjects.Keys.Where(k => k.Generation == generation).ToList())
+                    RemoveBaselineProjectLocked(key);
+            }
             if (_baselinePins.Count == 0)
                 _analyses.StopAll(baseline: true);
         }
@@ -169,9 +194,13 @@ internal sealed class DiagnosticCache
     /// </summary>
     internal void ReleaseBaselineProject(ProjectId project, IReadOnlyList<RepoPath> paths, int generation)
     {
-        _baselineProjects.TryRemove((generation, project), out _);
-        foreach (var path in paths)
-            _baselineFiles.TryRemove((generation, path), out _);
+        lock (_cacheLock)
+        {
+            RemoveBaselineProjectLocked((generation, project));
+            foreach (var path in paths)
+                RemoveBaselineFileLocked((generation, path));
+        }
+
         _analyses.Release(project, baseline: true);
     }
 
@@ -182,18 +211,31 @@ internal sealed class DiagnosticCache
     /// </summary>
     internal void ReleaseBaseline()
     {
-        _baselineFiles.Clear();
-        _baselineProjects.Clear();
+        lock (_cacheLock)
+        {
+            _baselineFiles.Clear();
+            _baselineProjects.Clear();
+            _baselineFileOrder.Clear();
+            _baselineProjectOrder.Clear();
+        }
+
         _analyses.StopAll(baseline: true);
     }
 
     /// <summary>True when the baseline file result for <paramref name="generation"/> and <paramref name="path"/> is kept and covers <paramref name="compilationWide"/>.</summary>
     internal bool TryGetBaselineFile(int generation, RepoPath path, bool compilationWide, out IReadOnlyList<CompilerError> errors)
     {
-        if (_baselineFiles.TryGetValue((generation, path), out var cached) && (cached.CompilationWide || !compilationWide))
+        lock (_cacheLock)
         {
-            errors = cached.Errors;
-            return true;
+            if (_baselineFiles.TryGetValue((generation, path), out var cached))
+            {
+                TouchBaselineFileLocked((generation, path));
+                if (cached.CompilationWide || !compilationWide)
+                {
+                    errors = cached.Errors;
+                    return true;
+                }
+            }
         }
 
         errors = [];
@@ -201,16 +243,28 @@ internal sealed class DiagnosticCache
     }
 
     /// <summary>Keeps the baseline file result for <paramref name="generation"/> and <paramref name="path"/>.</summary>
-    internal void StoreBaselineFile(int generation, RepoPath path, IReadOnlyList<CompilerError> errors, bool compilationWide) =>
-        _baselineFiles[(generation, path)] = new BaselineFile(errors, compilationWide);
+    internal void StoreBaselineFile(int generation, RepoPath path, IReadOnlyList<CompilerError> errors, bool compilationWide)
+    {
+        lock (_cacheLock)
+        {
+            var key = (generation, path);
+            _baselineFiles[key] = new BaselineFile(errors, compilationWide);
+            TouchBaselineFileLocked(key);
+            EvictBaselineFilesLocked();
+        }
+    }
 
     /// <summary>True when the baseline project result for <paramref name="generation"/> and <paramref name="project"/> is kept.</summary>
     internal bool TryGetBaselineProject(int generation, ProjectId project, out IReadOnlyList<CompilerError> errors)
     {
-        if (_baselineProjects.TryGetValue((generation, project), out var cached))
+        lock (_cacheLock)
         {
-            errors = cached;
-            return true;
+            if (_baselineProjects.TryGetValue((generation, project), out var cached))
+            {
+                TouchBaselineProjectLocked((generation, project));
+                errors = cached;
+                return true;
+            }
         }
 
         errors = [];
@@ -218,8 +272,16 @@ internal sealed class DiagnosticCache
     }
 
     /// <summary>Keeps the baseline project result for <paramref name="generation"/> and <paramref name="project"/>.</summary>
-    internal void StoreBaselineProject(int generation, ProjectId project, IReadOnlyList<CompilerError> errors) =>
-        _baselineProjects[(generation, project)] = errors;
+    internal void StoreBaselineProject(int generation, ProjectId project, IReadOnlyList<CompilerError> errors)
+    {
+        lock (_cacheLock)
+        {
+            var key = (generation, project);
+            _baselineProjects[key] = errors;
+            TouchBaselineProjectLocked(key);
+            EvictBaselineProjectsLocked();
+        }
+    }
 
     /// <summary>
     ///     Drops the working-tree results and declaration fingerprints of <paramref name="projects"/> and stops their
@@ -231,8 +293,14 @@ internal sealed class DiagnosticCache
         var ids = projects as IReadOnlyCollection<ProjectId> ?? [.. projects];
         if (ids.Count == 0)
             return;
-        foreach (var key in _currentFiles.Keys.Where(k => ids.Contains(k.ProjectId)).ToList())
-            _currentFiles.TryRemove(key, out _);
+        lock (_cacheLock)
+        {
+            foreach (var key in _currentFiles.Keys.Where(k => ids.Contains(k.ProjectId)).ToList())
+            {
+                _currentFiles.TryRemove(key, out _);
+                _currentFileOrder.Remove(key);
+            }
+        }
         foreach (var key in _declarationFingerprints.Keys.Where(k => ids.Contains(k.Project)).ToList())
             _declarationFingerprints.TryRemove(key, out _);
         foreach (var id in ids)
@@ -245,10 +313,17 @@ internal sealed class DiagnosticCache
     /// <summary>True when the working-tree file <paramref name="id"/> is kept under <paramref name="key"/>.</summary>
     internal bool TryGetCurrentFile(DocumentId id, FileKey key, out IReadOnlyList<CompilerError> errors)
     {
-        if (_currentFiles.TryGetValue(id, out var cached) && cached.Key == key)
+        lock (_cacheLock)
         {
-            errors = cached.Errors;
-            return true;
+            if (_currentFiles.TryGetValue(id, out var cached))
+            {
+                TouchCurrentFileLocked(id);
+                if (cached.Key == key)
+                {
+                    errors = cached.Errors;
+                    return true;
+                }
+            }
         }
 
         errors = [];
@@ -256,8 +331,83 @@ internal sealed class DiagnosticCache
     }
 
     /// <summary>Keeps the working-tree file <paramref name="id"/>'s errors under <paramref name="key"/>.</summary>
-    internal void StoreCurrentFile(DocumentId id, FileKey key, IReadOnlyList<CompilerError> errors) =>
-        _currentFiles[id] = new CachedFile(key, errors);
+    internal void StoreCurrentFile(DocumentId id, FileKey key, IReadOnlyList<CompilerError> errors)
+    {
+        lock (_cacheLock)
+        {
+            _currentFiles[id] = new CachedFile(key, errors);
+            TouchCurrentFileLocked(id);
+            EvictCurrentFilesLocked();
+        }
+    }
+
+    /// <summary>Moves a baseline file entry to most recently used. The caller holds <see cref="_cacheLock"/>.</summary>
+    private void TouchBaselineFileLocked((int Generation, RepoPath Path) key)
+    {
+        _baselineFileOrder.Remove(key);
+        _baselineFileOrder.Add(key);
+    }
+
+    /// <summary>Drops the baseline file entries used least recently past <see cref="MaxFileEntries"/>. The caller holds <see cref="_cacheLock"/>.</summary>
+    private void EvictBaselineFilesLocked()
+    {
+        while (_baselineFiles.Count > MaxFileEntries && _baselineFileOrder.Count > 0)
+        {
+            var oldest = _baselineFileOrder[0];
+            _baselineFileOrder.RemoveAt(0);
+            _baselineFiles.TryRemove(oldest, out _);
+        }
+    }
+
+    /// <summary>Removes one baseline file entry and its place in the use order. The caller holds <see cref="_cacheLock"/>.</summary>
+    private void RemoveBaselineFileLocked((int Generation, RepoPath Path) key)
+    {
+        _baselineFiles.TryRemove(key, out _);
+        _baselineFileOrder.Remove(key);
+    }
+
+    /// <summary>Moves a baseline project entry to most recently used. The caller holds <see cref="_cacheLock"/>.</summary>
+    private void TouchBaselineProjectLocked((int Generation, ProjectId Project) key)
+    {
+        _baselineProjectOrder.Remove(key);
+        _baselineProjectOrder.Add(key);
+    }
+
+    /// <summary>Drops the baseline project entries used least recently past <see cref="MaxProjectEntries"/>. The caller holds <see cref="_cacheLock"/>.</summary>
+    private void EvictBaselineProjectsLocked()
+    {
+        while (_baselineProjects.Count > MaxProjectEntries && _baselineProjectOrder.Count > 0)
+        {
+            var oldest = _baselineProjectOrder[0];
+            _baselineProjectOrder.RemoveAt(0);
+            _baselineProjects.TryRemove(oldest, out _);
+        }
+    }
+
+    /// <summary>Removes one baseline project entry and its place in the use order. The caller holds <see cref="_cacheLock"/>.</summary>
+    private void RemoveBaselineProjectLocked((int Generation, ProjectId Project) key)
+    {
+        _baselineProjects.TryRemove(key, out _);
+        _baselineProjectOrder.Remove(key);
+    }
+
+    /// <summary>Moves a working-tree file entry to most recently used. The caller holds <see cref="_cacheLock"/>.</summary>
+    private void TouchCurrentFileLocked(DocumentId id)
+    {
+        _currentFileOrder.Remove(id);
+        _currentFileOrder.Add(id);
+    }
+
+    /// <summary>Drops the working-tree file entries used least recently past <see cref="MaxFileEntries"/>. The caller holds <see cref="_cacheLock"/>.</summary>
+    private void EvictCurrentFilesLocked()
+    {
+        while (_currentFiles.Count > MaxFileEntries && _currentFileOrder.Count > 0)
+        {
+            var oldest = _currentFileOrder[0];
+            _currentFileOrder.RemoveAt(0);
+            _currentFiles.TryRemove(oldest, out _);
+        }
+    }
 
     /// <summary>
     ///     What a working-tree file's compiler and per-file analyzer errors depend on: its text, the declarations of

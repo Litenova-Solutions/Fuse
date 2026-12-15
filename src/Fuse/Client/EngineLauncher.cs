@@ -16,14 +16,56 @@ namespace Fuse.Client;
 /// </summary>
 internal static class EngineLauncher
 {
-    /// <summary>Starts an engine for <paramref name="root"/>. A redundant start is harmless: the second engine fails to take the root's mutex and exits.</summary>
+    /// <summary><c>engine-start.lock</c>: the per-repository start lock's file name inside the repository's state directory.</summary>
+    private const string EngineStartLockName = "engine-start.lock";
+
+    /// <summary>
+    ///     Starts an engine for <paramref name="root"/>, single-flight across clients: the per-repository start lock
+    ///     (<see cref="EngineStartLockName"/>) is held while the process is launched, so concurrent clients starting an
+    ///     engine for one repository launch one process between them and the rest return at once, the starter being
+    ///     already on its way. A client that finds the lock held starts nothing; its connect loop asks again if the
+    ///     pipe never appears, and the operating system releases the lock when its holder exits, so a starter that
+    ///     dies before launching leaves no lock behind. A redundant start is harmless either way: a second engine
+    ///     fails to take the root's mutex and exits.
+    /// </summary>
     public static void Start(string root)
     {
         var (fileName, arguments) = Command(root);
+        var (startLock, heldByOther) = EngineStartLock(root);
+        if (heldByOther)
+            return;
+        using var hold = startLock;
         if (OperatingSystem.IsWindows())
             StartWindows(fileName, arguments, root);
         else
             StartUnix(fileName, arguments, root);
+    }
+
+    /// <summary>The path of the per-repository start lock inside <paramref name="stateDirectory"/>.</summary>
+    internal static string EngineStartLockPath(string stateDirectory) => Path.Combine(stateDirectory, EngineStartLockName);
+
+    /// <summary>
+    ///     The start lock for <paramref name="root"/>: held by the caller until the engine process is launched, or held
+    ///     by another client already launching it, or null with neither when the
+    ///     repository's state directory cannot be found or written and the launch proceeds unlocked.
+    /// </summary>
+    private static (IDisposable? Handle, bool HeldByOther) EngineStartLock(string root)
+    {
+        var stateDirectory = RepoRoot.Find(root)?.StateDirectory;
+        if (stateDirectory is null)
+            return (null, false);
+        try
+        {
+            Directory.CreateDirectory(stateDirectory);
+            var handle = new FileStream(EngineStartLockPath(stateDirectory), FileMode.OpenOrCreate, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
+            return (handle, false);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Another client holds the lock and is starting the engine, or the lock cannot be written at all; the
+            // connect loop simply asks again when no pipe appears, so neither answer can strand a caller.
+            return (null, true);
+        }
     }
 
     private static (string FileName, List<string> Arguments) Command(string root)
@@ -87,18 +129,37 @@ internal static class EngineLauncher
         EngineHome(LocalState.EngineCopies, EngineVersion.Build, () => EngineVersion.ManagedDirectory
             ?? throw new InvalidOperationException($"this build of Fuse has no {EngineVersion.ManagedAssembly} to run the engine from; reinstall Fuse with dotnet tool update -g Fuse"));
 
+    /// <summary><c>engine-copy-&lt;build&gt;.lock</c>: the per-build copy lock's file name inside the engine copies directory.</summary>
+    private const string EngineCopyLockPrefix = "engine-copy-";
+
+    /// <summary>How long a copier waits for the per-build copy lock before copying without it: copying is seconds, so a wait past this means the holder is gone or stuck.</summary>
+    private static readonly TimeSpan EngineCopyLockWait = TimeSpan.FromSeconds(30);
+
+    /// <summary>A staging copy younger than this may belong to a copier that is still working under a lock this process could not take.</summary>
+    private static readonly TimeSpan StagingGrace = TimeSpan.FromMinutes(10);
+
     /// <summary>
     ///     The copy of build <paramref name="build"/> under <paramref name="copies"/>, made from <paramref name="source"/>
     ///     when it has no complete copy yet. A copy is complete once its <c>.complete</c> marker exists, which is written
     ///     last. A copy directory without the marker, such as one a cleanup deleted part of, is replaced, and when it cannot
-    ///     be replaced because something still holds a file in it, the engine runs from the fresh copy beside it.
+    ///     be replaced because something still holds a file in it, the engine runs from the fresh copy beside it. The
+    ///     copy is made under the per-build lock (<c>engine-copy-&lt;build&gt;.lock</c> in <paramref name="copies"/>), so
+    ///     concurrent clients copy a build once between them: the waiters find the marker when their turn comes.
+    ///     Staging directories an interrupted copier left behind are removed once they are older than
+    ///     <see cref="StagingGrace"/>, which only a lock holder may judge, no live copier holding that build's lock.
     /// </summary>
     internal static string EngineHome(string copies, string build, Func<string> source)
     {
+        Directory.CreateDirectory(copies);
         var home = Path.Combine(copies, build.Replace('/', '-'));
         var marker = Path.Combine(home, ".complete");
         if (File.Exists(marker))
             return home;
+
+        using var copyLock = AcquireEngineCopyLock(copies, build);
+        if (File.Exists(marker))
+            return home;
+        RemoveOrphanStaging(home);
 
         var staging = home + "." + Guid.NewGuid().ToString("N")[..8];
         CopyDirectory(source(), staging);
@@ -126,6 +187,69 @@ internal static class EngineLauncher
         // Another client copied the same build first; use theirs.
         Directory.Delete(staging, recursive: true);
         return home;
+    }
+
+    /// <summary>The path of the per-build copy lock for <paramref name="build"/> inside <paramref name="copies"/>.</summary>
+    internal static string EngineCopyLockPath(string copies, string build) =>
+        Path.Combine(copies, EngineCopyLockPrefix + build.Replace('/', '-') + ".lock");
+
+    /// <summary>
+    ///     The per-build copy lock for <paramref name="build"/>, held until disposed so the operating system releases it
+    ///     when the holder exits. Waits up to <see cref="EngineCopyLockWait"/> for a copier ahead of this one, then
+    ///     returns null and the caller copies unlocked rather than not at all; the move into place resolves the race, as
+    ///     it did before the lock existed. The lock file stays after its holder releases it, so the path a lock was
+    ///     taken through still names the file the next copier opens.
+    /// </summary>
+    private static FileStream? AcquireEngineCopyLock(string copies, string build)
+    {
+        var path = EngineCopyLockPath(copies, build);
+        var deadline = Environment.TickCount64 + (long)EngineCopyLockWait.TotalMilliseconds;
+        while (true)
+        {
+            try
+            {
+                return new FileStream(path, FileMode.OpenOrCreate, FileAccess.Write, FileShare.None, 1);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                if (Environment.TickCount64 >= deadline)
+                    return null;
+                Thread.Sleep(25);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Deletes the staging copies of <paramref name="home"/>'s build that an interrupted copier left behind, once
+    ///     they are older than <see cref="StagingGrace"/>. Called only under the build's copy lock, so no live copier
+    ///     owns a staging directory it could still move into place; a staging directory that cannot be deleted stays
+    ///     for the next copier to judge.
+    /// </summary>
+    private static void RemoveOrphanStaging(string home)
+    {
+        var parent = Path.GetDirectoryName(home);
+        if (parent is null)
+            return;
+        var prefix = Path.GetFileName(home) + ".";
+        try
+        {
+            foreach (var staging in Directory.EnumerateDirectories(parent))
+            {
+                if (!Path.GetFileName(staging).StartsWith(prefix, StringComparison.Ordinal)
+                    || DateTime.UtcNow - Directory.GetLastWriteTimeUtc(staging) <= StagingGrace)
+                    continue;
+                try
+                {
+                    Directory.Delete(staging, recursive: true);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                }
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+        }
     }
 
     private static bool TryMove(string source, string target)

@@ -189,7 +189,7 @@ public class SyncCoalescingTests
     }
 
     [Fact]
-    public async Task Known_sync_past_the_incremental_bound_refreshes_every_delta()
+    public async Task Known_sync_with_33_reports_refreshes_incrementally()
     {
         using var repo = FixtureRepo.CreateStandard();
         using var workspace = new RepoWorkspace(repo.Root, _ => { });
@@ -202,7 +202,7 @@ public class SyncCoalescingTests
 
         await overlay.SyncAndPinAsync(paths, TestContext.Current.CancellationToken);
 
-        Assert.Equal(refreshesBefore, overlay.IncrementalDeltaRefreshes);
+        Assert.Equal(refreshesBefore + 1, overlay.IncrementalDeltaRefreshes);
         Assert.Equal(1, overlay.DeltaCount);
         Assert.True(overlay.TryGetDelta(path, out var text));
         Assert.Contains("a - b", text!.ToString(), StringComparison.Ordinal);

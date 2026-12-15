@@ -97,7 +97,20 @@ internal sealed class WorkspaceSync
                 await ReloadAsync(reevaluate, reevaluate.Trigger, cancellationToken).ConfigureAwait(false);
                 break;
             case SyncResult.Reload reload:
-                await ReloadAsync(reload, reload.Trigger, cancellationToken).ConfigureAwait(false);
+                // The tracker already reseeded from git and hands back only the incremental diff, so the loaded
+                // projects stay open and just the diff is patched into both views, instead of closing every
+                // project and reopening it. With nothing open the patch applies nothing and the next load reads
+                // the working tree, exactly as a patch does.
+                _log($"incremental patch: Reload trigger={reload.Trigger} ({reload.Paths.Count} path(s))");
+                await PatchAsync(new SyncResult.Patch(reload.Paths, []), cancellationToken).ConfigureAwait(false);
+                _unfinished = null;
+                break;
+            case SyncResult.ConfigReload configReload:
+                // Only analyzer configuration files changed: patch them (and any sources in the result) into both
+                // views, without evaluating the projects again.
+                _log($"config reload: {configReload.Trigger}");
+                await PatchAsync(new SyncResult.Patch(configReload.Paths, []), cancellationToken).ConfigureAwait(false);
+                _unfinished = null;
                 break;
             case SyncResult.Patch patch:
                 await PatchAsync(patch, cancellationToken).ConfigureAwait(false);
@@ -140,8 +153,10 @@ internal sealed class WorkspaceSync
         _views.RebuildAsync(cancellationToken);
 
     /// <summary>
-    ///     Acts on <see cref="SyncResult.Reevaluate"/> and <see cref="SyncResult.Reload"/>, which differ only in whether
-    ///     the projects are evaluated before every project is closed.
+    ///     Acts on <see cref="SyncResult.Reevaluate"/>: the projects are evaluated again and every project is closed,
+    ///     then the ones that were loaded reopen. A <see cref="SyncResult.Reload"/> needs none of that, because project
+    ///     configuration held and the tracker hands back only the incremental diff, which <see cref="PatchAsync"/>
+    ///     applies to the still-open projects.
     /// </summary>
     /// <remarks>
     ///     The result is finished once every project is closed and both views are empty: from then on the graph, the

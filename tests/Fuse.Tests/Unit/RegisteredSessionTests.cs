@@ -152,7 +152,7 @@ public class RegisteredSessionTests
         InTempFiles((sessions, registrations) =>
         {
             var edits = new SessionEdits(Root, sessions, registrations);
-            var tooMany = Assert.Throws<FuseException>(() => edits.BeginRegistration("w1", Enumerable.Range(0, 33).Select(i => $"Lib{i}/**").ToArray()));
+            var tooMany = Assert.Throws<FuseException>(() => edits.BeginRegistration("w1", Enumerable.Range(0, 257).Select(i => $"Lib{i}/**").ToArray()));
             Assert.Equal(ErrorCode.InvalidPath, tooMany.Code);
             for (var i = 0; i < SessionEdits.MaxLiveRegistrations; i++)
                 edits.BeginRegistration($"w{i}", ["Lib/**"]);

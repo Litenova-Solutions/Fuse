@@ -22,6 +22,7 @@ internal readonly struct RepoPath : IEquatable<RepoPath>
 {
     private readonly RepoRoot _root;
     private readonly int _hash;
+    private readonly string? _relative;
 
     /// <summary>Only <see cref="RepoRoot.PathOf"/> calls this, with the absolute path it has already canonicalized.</summary>
     internal RepoPath(RepoRoot root, string absolute)
@@ -29,6 +30,7 @@ internal readonly struct RepoPath : IEquatable<RepoPath>
         _root = root;
         Absolute = absolute;
         _hash = absolute.GetHashCode(EffectiveComparison);
+        _relative = Path.GetRelativePath(root.Path, absolute).Replace('\\', '/');
     }
 
     /// <summary>
@@ -46,8 +48,11 @@ internal readonly struct RepoPath : IEquatable<RepoPath>
     /// <summary>The absolute path, in the spelling the root gave it. File system, Roslyn and MSBuild calls take this.</summary>
     public string Absolute { get; }
 
-    /// <summary>The path relative to the repository root with forward slashes, as git and the wire write it.</summary>
-    public string Relative => Path.GetRelativePath(_root.Path, Absolute).Replace('\\', '/');
+    /// <summary>
+    ///     The path relative to the repository root with forward slashes, as git and the wire write it. It is computed
+    ///     once when the value is created, because paths are read by relative form far more often than they are made.
+    /// </summary>
+    public string Relative => _relative ?? Path.GetRelativePath(_root.Path, Absolute).Replace('\\', '/');
 
     /// <summary>The last segment of the path: the file name with its extension, or the directory name.</summary>
     public string FileName => Path.GetFileName(Absolute);

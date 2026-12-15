@@ -62,7 +62,7 @@ internal static partial class GraphStore
             // A file MSBuild imports without being named, created or deleted since the graph was stored, is
             // another evaluation even though no project file changed.
             var storedAuto = stored.Inputs.Keys.Where(k => AutoImportNames.Contains(Path.GetFileName(k))).Order(StringComparer.Ordinal).ToList();
-            if (!storedAuto.SequenceEqual(AutoImports(root), StringComparer.Ordinal))
+            if (!storedAuto.SequenceEqual(AutoImports(root, paths), StringComparer.Ordinal))
                 return null;
             // A lock file or a nuget.config that appeared since the graph was stored is another evaluation too.
             var storedLockAndConfig = stored.Inputs.Keys.Where(k => LockAndConfigNames.Contains(Path.GetFileName(k))).Order(StringComparer.Ordinal).ToList();
@@ -152,7 +152,7 @@ internal static partial class GraphStore
                 }
             }
 
-            foreach (var relative in AutoImports(root))
+            foreach (var relative in AutoImports(root, paths))
             {
                 if (inputs.ContainsKey(relative))
                     continue;
@@ -274,7 +274,7 @@ internal static partial class GraphStore
     ///     nuget.config files, and the resolved SDK and MSBuild version. Null when a project file cannot be read.
     ///     <see cref="RepoGraph"/> takes it before an evaluation and again after, and stores only when the two agree.
     /// </summary>
-    internal static Dictionary<string, string>? SnapshotInputs(RepoRoot root, IReadOnlyList<RepoPath> paths)
+    internal static Dictionary<string, string>? SnapshotInputs(RepoRoot root, IReadOnlyList<RepoPath> paths, IReadOnlyList<string>? knownFiles = null)
     {
         try
         {
@@ -286,7 +286,7 @@ internal static partial class GraphStore
                 inputs[path.Relative] = HashFile(path.Absolute);
             }
 
-            foreach (var relative in AutoImports(root))
+            foreach (var relative in AutoImports(root, paths, knownFiles))
                 inputs[relative] = HashFile(root.PathOf(relative).Absolute);
             foreach (var relative in LockAndConfigFiles(root, paths))
                 inputs[relative] = HashFile(root.PathOf(relative).Absolute);
@@ -352,21 +352,43 @@ internal static partial class GraphStore
     private static string RestoreStoredPath(RepoRoot root, string stored) =>
         stored.StartsWith(AbsolutePrefix, StringComparison.Ordinal) ? stored[AbsolutePrefix.Length..] : root.PathOf(stored).Absolute;
 
-    /// <summary>Every file under the root MSBuild imports without a project naming it, by repository-relative path, outside build output.</summary>
-    private static List<string> AutoImports(RepoRoot root)
+    /// <summary>
+    ///     Every file MSBuild imports without a project naming it, by repository-relative path, outside build output,
+    ///     found without walking the tree: the well-known names in each project directory of <paramref name="paths"/>
+    ///     and its ancestors up to the root, which is where MSBuild looks them up (an ignored such file is found the
+    ///     same way, as <c>BlueprintFiles</c> finds it), plus every matching file among <paramref name="knownFiles"/>
+    ///     when the caller already listed the tree with git, so one listing answers for the whole cold start.
+    /// </summary>
+    private static List<string> AutoImports(RepoRoot root, IReadOnlyList<RepoPath> paths, IReadOnlyList<string>? knownFiles = null)
     {
-        var result = new List<string>();
-        foreach (var name in AutoImportNames)
+        var result = new HashSet<string>(StringComparer.Ordinal);
+        var seenDirs = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var path in paths)
         {
-            foreach (var file in System.IO.Directory.EnumerateFiles(root.Path, name, SearchOption.AllDirectories))
+            for (string? directory = Path.GetDirectoryName(path.Absolute); directory is not null && root.Contains(directory) && seenDirs.Add(directory); directory = Path.GetDirectoryName(directory))
             {
-                if (!PathRules.IsBuildOutput(root.Path, file))
-                    result.Add(root.PathOf(file).Relative);
+                foreach (var name in AutoImportNames)
+                {
+                    var candidate = Path.Combine(directory, name);
+                    if (File.Exists(candidate) && !PathRules.IsBuildOutput(root.Path, candidate))
+                        result.Add(root.PathOf(candidate).Relative);
+                }
             }
         }
 
-        result.Sort(StringComparer.Ordinal);
-        return result;
+        if (knownFiles is not null)
+        {
+            foreach (var relative in knownFiles)
+            {
+                if (AutoImportNames.Contains(Path.GetFileName(relative), StringComparer.Ordinal)
+                    && !PathRules.IsBuildOutput(root.Path, root.PathOf(relative).Absolute))
+                    result.Add(relative);
+            }
+        }
+
+        var sorted = result.ToList();
+        sorted.Sort(StringComparer.Ordinal);
+        return sorted;
     }
 
     private static string FileFor(string sharedStateDirectory, string key) =>

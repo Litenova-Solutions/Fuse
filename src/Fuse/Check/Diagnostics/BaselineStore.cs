@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Fuse.Check.Model;
 using Fuse.Graph;
+using Fuse.Identity;
 using Fuse.Paths;
 using Fuse.Workspace.Blueprints;
 using Fuse.Workspace.Views;
@@ -315,7 +316,7 @@ internal sealed partial class BaselineStore
         }
     }
 
-    /// <summary>Deletes every stored key but the two most recently written, so the store stays bounded with no setting.</summary>
+    /// <summary>Deletes every stored key but the <see cref="PlanLimits.MaxBaselineStoreKeys"/> most recently written, so the store stays bounded with no setting.</summary>
     public static void Prune(string stateDirectory)
     {
         try
@@ -323,7 +324,7 @@ internal sealed partial class BaselineStore
             var directory = Path.Combine(stateDirectory, "baseline");
             if (!Directory.Exists(directory))
                 return;
-            foreach (var key in Directory.EnumerateDirectories(directory).Select(d => (Path: d, Written: LatestWrite(d))).OrderByDescending(k => k.Written).Skip(2).ToList())
+            foreach (var key in Directory.EnumerateDirectories(directory).Select(d => (Path: d, Written: LatestWrite(d))).OrderByDescending(k => k.Written).Skip(PlanLimits.MaxBaselineStoreKeys).ToList())
             {
                 try
                 {

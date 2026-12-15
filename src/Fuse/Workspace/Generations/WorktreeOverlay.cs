@@ -16,9 +16,6 @@ namespace Fuse.Workspace.Generations;
 /// </summary>
 internal sealed class WorktreeOverlay : IDisposable
 {
-    /// <summary>The most known paths a sync may carry for its deltas to refresh only those paths.</summary>
-    private const int MaxIncrementalDeltaPaths = 32;
-
     private readonly Action<string> _log;
     private readonly SemaphoreSlim _writer = new(1, 1);
     private readonly Lock _deltaLock = new();
@@ -424,12 +421,14 @@ internal sealed class WorktreeOverlay : IDisposable
 
     /// <summary>
     ///     The paths whose deltas a refresh of only those paths reaches, or null when any delta needs the
-    ///     full refresh. With known paths named, only a small known set qualifies, only when HEAD and the
-    ///     project configuration held through the sync, and only when every path that entered or left the
-    ///     changed set is one the caller named. A named path outside both sets refreshed nothing before and
-    ///     refreshes nothing now, so it is left out; a named path that left the changed set stays in, so its
-    ///     stale delta is removed. Without known paths, the paths that entered or left the changed set are
-    ///     the refresh set, still only within the bound and under the same HEAD and configuration hold.
+    ///     full refresh. With known paths named, the refresh qualifies whenever HEAD and the project
+    ///     configuration held through the sync and every path that entered or left the changed set is one the
+    ///     caller named, however many paths were named: refreshing the named paths reads each changed file
+    ///     once, as the full refresh would, and leaves every unchanged dirty file unread. A named path
+    ///     outside both sets refreshed nothing before and refreshes nothing now, so it is left out; a named
+    ///     path that left the changed set stays in, so its stale delta is removed. Without known paths, the
+    ///     paths that entered or left the changed set are the refresh set, under the same HEAD and
+    ///     configuration hold, again at any size: a dirty tree of thousands of files re-reads only its diff.
     /// </summary>
     private List<RepoPath>? IncrementalDeltaRefreshPaths(
         IReadOnlyCollection<RepoPath> known,
@@ -437,8 +436,6 @@ internal sealed class WorktreeOverlay : IDisposable
         string? headBefore,
         int configurationBefore)
     {
-        if (known.Count > MaxIncrementalDeltaPaths)
-            return null;
         if (!string.Equals(Tracker.Head, headBefore, StringComparison.Ordinal))
             return null;
         if (Projects.ConfigurationGeneration != configurationBefore)
@@ -453,7 +450,7 @@ internal sealed class WorktreeOverlay : IDisposable
             foreach (var path in dirtyBefore)
                 if (!changedSet.Contains(path))
                     enteredOrLeft.Add(path);
-            return enteredOrLeft.Count <= MaxIncrementalDeltaPaths ? enteredOrLeft : null;
+            return enteredOrLeft;
         }
 
         var knownSet = new HashSet<RepoPath>(known);

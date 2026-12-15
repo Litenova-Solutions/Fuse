@@ -28,6 +28,7 @@ internal sealed class RefactorRoute
     private readonly RepoRoot _root;
     private readonly RefactorPlanner _planner;
     private readonly AutoFixPlanner _autoFixPlanner;
+    private readonly Func<int>? _innerParallelism;
 
     internal RefactorRoute(
         RepoWorkspace workspace,
@@ -35,13 +36,15 @@ internal sealed class RefactorRoute
         SessionEdits sessions,
         SurfaceGuardStore guards,
         SyntaxTokenIndex? tokenIndex = null,
-        IntroducedErrors? introduced = null)
+        IntroducedErrors? introduced = null,
+        Func<int>? innerParallelism = null)
     {
         ArgumentNullException.ThrowIfNull(workspace);
         ArgumentNullException.ThrowIfNull(root);
         ArgumentNullException.ThrowIfNull(sessions);
         ArgumentNullException.ThrowIfNull(guards);
         _root = root;
+        _innerParallelism = innerParallelism;
         IReadOnlyList<RefactorGuardViolation> GuardCheck(
             IReadOnlyList<RepoPath> changedFiles,
             IReadOnlyDictionary<RepoPath, IReadOnlyList<string>> changedDeclarations) =>
@@ -50,7 +53,7 @@ internal sealed class RefactorRoute
                     v.GuardName ?? string.Empty,
                     v.ViolatedPattern ?? string.Empty,
                     v.Declaration ?? string.Empty))];
-        _planner = new RefactorPlanner(workspace, root, sessions, GuardCheck, tokenIndex, introduced);
+        _planner = new RefactorPlanner(workspace, root, sessions, GuardCheck, tokenIndex, introduced, _innerParallelism);
         _autoFixPlanner = new AutoFixPlanner(workspace, root, sessions, GuardCheck, tokenIndex, introduced);
     }
 

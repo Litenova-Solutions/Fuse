@@ -114,7 +114,7 @@ public class ChangeTrackerTests
     }
 
     [Fact]
-    public async Task A_watcher_error_reevaluates_and_seeds_again_from_git()
+    public async Task A_watcher_error_reseeds_and_reloads_when_only_a_source_changed()
     {
         using var repo = Repo();
         var watched = new WatchedPaths(repo.Root);
@@ -122,10 +122,27 @@ public class ChangeTrackerTests
         repo.Replace("Lib/Calc.cs", "public class Calc {}", "public class Calc { public int A => 1; }");
         watched.RecordError("Too many changes at once in directory");
 
+        var reload = Assert.IsType<SyncResult.Reload>(await tracker.SyncAsync([], TestContext.Current.CancellationToken));
+
+        Assert.Equal("watcher error: Too many changes at once in directory (1 changed files)", reload.Trigger);
+        // git status finds the edit whether or not its event arrived.
+        Assert.Contains(repo.PathOf("Lib/Calc.cs"), reload.Paths);
+        Assert.Equal([repo.PathOf("Lib/Calc.cs")], tracker.Changed);
+    }
+
+    [Fact]
+    public async Task A_watcher_error_with_a_project_file_change_reevaluates()
+    {
+        using var repo = Repo();
+        var watched = new WatchedPaths(repo.Root);
+        using var tracker = await StartAsync(repo, watched);
+        repo.Replace("Lib/Calc.cs", "public class Calc {}", "public class Calc { public int A => 1; }");
+        watched.Record(repo.Full("Lib/Lib.csproj"), appearedOrVanished: false);
+        watched.RecordError("Too many changes at once in directory");
+
         var reevaluate = Assert.IsType<SyncResult.Reevaluate>(await tracker.SyncAsync([], TestContext.Current.CancellationToken));
 
         Assert.Equal("watcher error: Too many changes at once in directory", reevaluate.Trigger);
-        // git status finds the edit whether or not its event arrived.
         Assert.Contains(repo.PathOf("Lib/Calc.cs"), reevaluate.Paths);
         Assert.Equal([repo.PathOf("Lib/Calc.cs")], tracker.Changed);
     }
@@ -208,8 +225,9 @@ public class ChangeTrackerTests
 
         Assert.Equal([repo.PathOf("Lib/Calc.cs")], tracker.Changed);
         // The watcher's error was taken by the sync that failed; the next one still knows the events are not the whole change.
-        var reevaluate = Assert.IsType<SyncResult.Reevaluate>(await tracker.SyncAsync([], TestContext.Current.CancellationToken));
-        Assert.Equal("watcher error: Too many changes at once in directory", reevaluate.Trigger);
+        // No project file changed and Calc.cs entered and left nothing, so the reseed diff is empty and the retry reads as a reload.
+        var reload = Assert.IsType<SyncResult.Reload>(await tracker.SyncAsync([], TestContext.Current.CancellationToken));
+        Assert.Equal("watcher error: Too many changes at once in directory (0 changed files)", reload.Trigger);
         Assert.Equal([repo.PathOf("Lib/Calc.cs")], tracker.Changed);
     }
 

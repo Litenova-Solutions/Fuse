@@ -98,6 +98,7 @@ internal sealed class GitBlobReader : IDisposable
             UseShellExecute = false,
             CreateNoWindow = true,
         };
+        psi.ArgumentList.Add("--no-optional-locks");
         psi.ArgumentList.Add("cat-file");
         psi.ArgumentList.Add("--batch");
         var process = Process.Start(psi) ?? throw new IOException("could not start git");

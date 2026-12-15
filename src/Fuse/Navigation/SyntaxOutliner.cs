@@ -31,8 +31,13 @@ internal static class SyntaxOutliner
     }
 
     /// <summary>The syntax-only outline of the files <paramref name="scope"/> covers, sorted by repository-relative path.</summary>
+    /// <param name="generation">The pinned generation whose documents are outlined.</param>
+    /// <param name="root">The repository owning the files.</param>
+    /// <param name="scope">The files and mode to outline.</param>
+    /// <param name="cancellationToken">Cancels the outline.</param>
+    /// <param name="innerParallelism">The degree of parallelism the multi-file outline runs at, or null for one loop per logical core. The engine passes its scheduler's inner parallelism here.</param>
     /// <exception cref="FuseException">The scope names nothing, matches no C# file, or matches more than its mode covers.</exception>
-    public static async Task<OutlineResult> OutlineAsync(Generation generation, RepoRoot root, OutlineScope scope, CancellationToken cancellationToken)
+    public static async Task<OutlineResult> OutlineAsync(Generation generation, RepoRoot root, OutlineScope scope, CancellationToken cancellationToken, Func<int>? innerParallelism = null)
     {
         ArgumentNullException.ThrowIfNull(generation);
         ArgumentNullException.ThrowIfNull(root);
@@ -54,7 +59,7 @@ internal static class SyntaxOutliner
         {
             await Parallel.ForEachAsync(
                 Enumerable.Range(0, files.Count),
-                new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = cancellationToken },
+                new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(innerParallelism?.Invoke() ?? Environment.ProcessorCount, 1, Math.Max(1, Environment.ProcessorCount)), CancellationToken = cancellationToken },
                 async (i, ct) =>
                 {
                     outlinedSlots[i] = await OutlineOneAsync(generation, documentsByPath, files[i], typesOnly, ct).ConfigureAwait(false);

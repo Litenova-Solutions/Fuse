@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Fuse.Check.Candidates;
 using Fuse.Check.Model;
+using Fuse.Identity;
 using Fuse.Paths;
 namespace Fuse.Check.Pipeline;
 
@@ -16,8 +17,8 @@ namespace Fuse.Check.Pipeline;
 /// </summary>
 internal sealed class KeptCheck
 {
-    /// <summary>The most answers kept; past it the answer unused the longest goes.</summary>
-    internal const int MaxEntries = 64;
+    /// <summary>The most answers a store built with no memory ceiling keeps; past it the answer unused the longest goes.</summary>
+    internal const int MaxEntries = PlanLimits.MinKeptAnswers;
 
     /// <summary>
     ///     The most changed files a kept answer is keyed by. Past it the kept answer costs more hashing than it saves,
@@ -48,6 +49,20 @@ internal sealed class KeptCheck
     private readonly Dictionary<string, CheckResult> _answers = new(StringComparer.Ordinal);
     private readonly List<string> _order = [];
     private readonly Lock _lock = new();
+    private readonly int _maxEntries;
+
+    /// <param name="ceilingBytes">The engine memory ceiling in bytes the kept-answer bound scales from, or 0 for the default bound.</param>
+    public KeptCheck(long ceilingBytes = 0)
+    {
+        _maxEntries = PlanLimits.KeptAnswersCap(ceilingBytes);
+    }
+
+    /// <summary>How many answers this store keeps at most, scaled from its memory ceiling.</summary>
+    public int KeptLimit => _maxEntries;
+
+    /// <summary>How many answers a memory ceiling of <paramref name="ceilingBytes"/> bytes affords: <c>clamp(ceiling / 32 MB, 64, 512)</c>.</summary>
+    /// <param name="ceilingBytes">The engine memory ceiling in bytes, or 0 or less for the default bound.</param>
+    internal static int KeptLimitForCeilingBytes(long ceilingBytes) => PlanLimits.KeptAnswersCap(ceilingBytes);
 
     /// <summary>How many file hashes are kept, by absolute path.</summary>
     internal static int CachedFileHashes => FileHashes.Count;
@@ -99,7 +114,7 @@ internal sealed class KeptCheck
                 return;
             }
 
-            if (_order.Count >= MaxEntries)
+            if (_order.Count >= _maxEntries)
             {
                 _answers.Remove(_order[0]);
                 _order.RemoveAt(0);

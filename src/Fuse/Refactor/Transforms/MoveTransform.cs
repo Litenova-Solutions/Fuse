@@ -32,6 +32,8 @@ internal static class MoveTransform
     /// <param name="scopeProjectIds">The owning projects and their dependents to search for callers.</param>
     /// <param name="command">The sources, destination, and namespace flag of the move.</param>
     /// <param name="cancellationToken">Stops waiting for Roslyn.</param>
+    /// <param name="tokenIndex">The syntax token index that narrows the caller search, or null to scan every scoped document.</param>
+    /// <param name="innerParallelism">The degree of parallelism the caller scans and updates run at, read at every loop, or null for one loop per logical core. The engine passes its scheduler's inner parallelism here.</param>
     /// <returns>The transformed solution with file moves, no deletions, and one conflict per refusal.</returns>
     internal static async Task<TransformStepResult> ApplyAsync(
         Solution solution,
@@ -40,7 +42,8 @@ internal static class MoveTransform
         IReadOnlySet<ProjectId> scopeProjectIds,
         RefactorCommand.Move command,
         CancellationToken cancellationToken,
-        SyntaxTokenIndex? tokenIndex = null)
+        SyntaxTokenIndex? tokenIndex = null,
+        Func<int>? innerParallelism = null)
     {
         ArgumentNullException.ThrowIfNull(solution);
         ArgumentNullException.ThrowIfNull(root);
@@ -119,7 +122,7 @@ internal static class MoveTransform
             }
         }
 
-        working = await UpdateCallersAsync(solution, working, relocatedIds, root, graph, scopeProjectIds, entries.Distinct().ToList(), conflicts, cancellationToken, tokenIndex).ConfigureAwait(false);
+        working = await UpdateCallersAsync(solution, working, relocatedIds, root, graph, scopeProjectIds, entries.Distinct().ToList(), conflicts, cancellationToken, tokenIndex, innerParallelism).ConfigureAwait(false);
         var moves = pairs.Where(p => !p.Source.Equals(p.Target)).ToList();
         var advisory = entries.Select(e => e.OldFullName).Concat(entries.Select(e => e.OldNamespace))
             .Where(s => s.Length != 0).Distinct(StringComparer.Ordinal).ToList();
@@ -370,6 +373,8 @@ internal static class MoveTransform
     /// <param name="moved">Old and new names, source and target files, and target projects of the moved types.</param>
     /// <param name="conflicts">Collects one conflict per missing reference or ambiguity.</param>
     /// <param name="cancellationToken">Stops waiting for Roslyn.</param>
+    /// <param name="tokenIndex">The syntax token index that narrows the caller search, or null to scan every scoped document.</param>
+    /// <param name="innerParallelism">The degree of parallelism the caller scans and updates run at, or null for one loop per logical core.</param>
     /// <returns>The solution with every caller updated.</returns>
     internal static async Task<Solution> UpdateCallersAsync(
         Solution originalSolution,
@@ -381,7 +386,8 @@ internal static class MoveTransform
         IReadOnlyList<(string OldFullName, string NewFullName, string OldNamespace, string NewNamespace, RepoPath SourceFile, RepoPath TargetFile, ProjectNode? TargetProject)> moved,
         List<RefactorConflict> conflicts,
         CancellationToken cancellationToken,
-        SyntaxTokenIndex? tokenIndex = null)
+        SyntaxTokenIndex? tokenIndex = null,
+        Func<int>? innerParallelism = null)
     {
         ArgumentNullException.ThrowIfNull(originalSolution);
         ArgumentNullException.ThrowIfNull(solution);
@@ -414,7 +420,7 @@ internal static class MoveTransform
         }
 
         var textualByName = renames.Count > 0
-            ? await TextualReferencingDocumentsByNameAsync(solution, scopeProjectIds, renames.Keys, tokenIndex, cancellationToken).ConfigureAwait(false)
+            ? await TextualReferencingDocumentsByNameAsync(solution, scopeProjectIds, renames.Keys, tokenIndex, cancellationToken, innerParallelism).ConfigureAwait(false)
             : new Dictionary<string, List<DocumentId>>(StringComparer.Ordinal);
 
         var working = solution;
@@ -494,7 +500,7 @@ internal static class MoveTransform
                 var results = new (DocumentId Id, SyntaxNode? UpdatedRoot, List<RefactorConflict> Conflicts)[callers.Count];
                 await Parallel.ForEachAsync(
                     Enumerable.Range(0, callers.Count),
-                    new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = cancellationToken },
+                    new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(innerParallelism?.Invoke() ?? Environment.ProcessorCount, 1, Math.Max(1, Environment.ProcessorCount)), CancellationToken = cancellationToken },
                     async (i, ct) =>
                     {
                         var (id, info) = callers[i];
@@ -695,12 +701,19 @@ internal static class MoveTransform
     }
 
     /// <summary>Scans candidate C# documents in scope once in parallel for mentions of any moved old dotted type name.</summary>
+    /// <param name="solution">The solution holding the candidate documents.</param>
+    /// <param name="scopeProjectIds">The projects to scan, or every project when empty.</param>
+    /// <param name="oldFullNames">The old dotted type names to scan for.</param>
+    /// <param name="tokenIndex">The syntax token index that narrows the scan, or null to scan every scoped document.</param>
+    /// <param name="cancellationToken">Stops waiting for Roslyn.</param>
+    /// <param name="innerParallelism">The degree of parallelism the scan runs at, or null for one loop per logical core.</param>
     private static async Task<Dictionary<string, List<DocumentId>>> TextualReferencingDocumentsByNameAsync(
         Solution solution,
         IReadOnlySet<ProjectId> scopeProjectIds,
         IEnumerable<string> oldFullNames,
         SyntaxTokenIndex? tokenIndex,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<int>? innerParallelism = null)
     {
         var names = oldFullNames.Where(n => n.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
         var result = new Dictionary<string, List<DocumentId>>(StringComparer.Ordinal);
@@ -749,7 +762,7 @@ internal static class MoveTransform
         var hits = new ConcurrentBag<(string Name, DocumentId Id)>();
         await Parallel.ForEachAsync(
             documents,
-            new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = cancellationToken },
+            new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(innerParallelism?.Invoke() ?? Environment.ProcessorCount, 1, Math.Max(1, Environment.ProcessorCount)), CancellationToken = cancellationToken },
             async (document, ct) =>
             {
                 var text = (await document.GetTextAsync(ct).ConfigureAwait(false)).ToString();

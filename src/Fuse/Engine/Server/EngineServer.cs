@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.IO.Pipes;
 using System.Runtime;
 using System.Runtime.InteropServices;
-using System.Text;
 using System.Text.Json;
 using Fuse.Check.Diagnostics;
 using Fuse.Engine.Routing;
@@ -227,105 +226,190 @@ internal static class EngineServer
     {
         await using (pipe.ConfigureAwait(false))
         {
+            // One bounded reader for the connection's frames, at the largest request kind's limit: the kind is known
+            // only once the frame is read, and a judge request may carry that kind's candidate diffs. The loop below
+            // is the connection's only reader while requests run, so its stream ending is the disconnect signal for
+            // every request in flight: cancelling the connection token stops their work, integrated with the framing
+            // instead of a competing one-byte read on the same stream. Requests are handled concurrently per
+            // connection and answered in whichever order they finish, each answer echoing its request's id, so a
+            // client that sends without waiting correlates by that id; a client that waits for each answer, as every
+            // one-request client does, sees the same order it always saw.
+            var reader = new PipeLineReader(pipe, ProtocolLimits.MaxJudgeRequestBytes);
+            using var connection = CancellationTokenSource.CreateLinkedTokenSource(shutdown.Token);
+            var writer = PipeFraming.CreateWriter(pipe);
+            using var writeLock = new SemaphoreSlim(1, 1);
+            var handlers = new List<Task>();
+            var handlersLock = new Lock();
+
+            async Task WriteResponseAsync(EngineResponse response, CancellationToken cancellationToken)
+            {
+                await writeLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    ProtocolJson.Serialize(writer, response);
+                    writer.GetSpan(1)[0] = (byte)'\n';
+                    writer.Advance(1);
+                    if ((await writer.FlushAsync(cancellationToken).ConfigureAwait(false)).IsCompleted)
+                        throw new IOException("the client closed the connection");
+                }
+                finally
+                {
+                    writeLock.Release();
+                }
+            }
+
+            async Task HandleFrameAsync(EngineRequest request)
+            {
+                state.Begin();
+                try
+                {
+                    using var requestCancellation = CancellationTokenSource.CreateLinkedTokenSource(connection.Token);
+                    EngineResponse response;
+                    try
+                    {
+                        response = await router.HandleAsync(request, requestCancellation.Token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        response = new EngineResponse.Unanswered(ErrorCode.Timeout, "the request is cancelled");
+                    }
+                    catch (Exception e) when (e is not OperationCanceledException)
+                    {
+                        // The boundary before the scheduler: a failure the router did not answer still answers.
+                        log.Write($"request failed: {e}");
+                        response = new EngineResponse.Unanswered(ErrorCode.Internal, $"internal error: {e.Message} (details in {log.FilePath})");
+                    }
+
+                    if (request.RequestId.Length > 0 && response.RequestId is null)
+                        response = response with { RequestId = request.RequestId };
+                    var cancelled = requestCancellation.IsCancellationRequested;
+                    if (!cancelled && !connection.IsCancellationRequested)
+                    {
+                        try
+                        {
+                            await WriteResponseAsync(response, requestCancellation.Token).ConfigureAwait(false);
+                        }
+                        catch (Exception e) when (e is IOException or OperationCanceledException or ObjectDisposedException)
+                        {
+                            await connection.CancelAsync().ConfigureAwait(false);
+                            return;
+                        }
+                    }
+
+                    if (request is EngineRequest.ShutDown)
+                    {
+                        if (await router.TryReleaseWorktreeAsync(request.WorktreeRoot).ConfigureAwait(false))
+                        {
+                            // The shutting-down connection named a secondary worktree this engine releases and
+                            // keeps serving the others through; this connection closes with its handler.
+                            await connection.CancelAsync().ConfigureAwait(false);
+                            return;
+                        }
+
+                        await shutdown.CancelAsync().ConfigureAwait(false);
+                        await connection.CancelAsync().ConfigureAwait(false);
+                    }
+                }
+                finally
+                {
+                    state.End();
+                }
+            }
+
             try
             {
-                // A batch client sends its next request on the same connection once it has read the answer. The
-                // disconnect watch below reads that request's first byte, which starts the next line.
-                byte? pending = null;
-                while (true)
+                while (!connection.IsCancellationRequested && !shutdown.IsCancellationRequested)
                 {
-                    var line = pending is { } first
-                        ? await ReadRestOfLineAsync(pipe, first, shutdown.Token).ConfigureAwait(false)
-                        : await PipeFraming.ReadLineAsync(pipe, shutdown.Token).ConfigureAwait(false);
-                    pending = null;
-                    if (line is null)
-                        return;
+                    PipeLineReader.Frame frame;
+                    try
+                    {
+                        frame = await reader.ReadFrameAsync(connection.Token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        break;
+                    }
+                    catch (InvalidDataException e)
+                    {
+                        log.Write($"request line could not be read: {e.Message}");
+                        try
+                        {
+                            await WriteResponseAsync(new EngineResponse.Unanswered(ErrorCode.Internal, $"the request could not be read (details in {log.FilePath})"), CancellationToken.None).ConfigureAwait(false);
+                        }
+                        catch (Exception writeError) when (writeError is IOException or OperationCanceledException or ObjectDisposedException)
+                        {
+                        }
+
+                        break;
+                    }
+                    catch (IOException)
+                    {
+                        // The client went away; nothing to answer.
+                        break;
+                    }
+
+                    if (frame.IsCleanEof)
+                        break;
+                    if (frame.IsTruncatedEof)
+                    {
+                        log.Write("request line was cut off by the client disconnecting; closing the connection");
+                        break;
+                    }
+
                     state.Touch();
-                    // Before scheduling, one boundary: a line that is not a readable request answers Unanswered
-                    // instead of dropping the connection without a word.
                     EngineRequest request;
                     try
                     {
                         // The build id is read before the request's case, which a client of another build may name differently or
-                        // not at all, so every such client gets Restart.
-                        var buildId = ProtocolJson.ReadBuildId(line);
+                        // not at all, so every such client gets Restart. Restart keeps its exact minimal shape, without
+                        // the request id echo, so a client of any build reads it as it always has.
+                        var buildId = ProtocolJson.ReadBuildId(frame.Bytes.Span);
                         if (buildId != EngineVersion.Build)
                         {
                             // A request of 5.0.0 names its build id otherwise, so none is read from it.
-                            log.Write($"client build {buildId ?? "(none)"} differs; draining for {ClientProcessPath(line)} so the client can start a matching engine");
-                            await WriteAsync(pipe, new EngineResponse.Restart(), CancellationToken.None).ConfigureAwait(false);
+                            log.Write($"client build {buildId ?? "(none)"} differs; draining for {ClientProcessPath(frame.Bytes)} so the client can start a matching engine");
+                            try
+                            {
+                                await WriteResponseAsync(new EngineResponse.Restart(), CancellationToken.None).ConfigureAwait(false);
+                            }
+                            catch (Exception writeError) when (writeError is IOException or OperationCanceledException or ObjectDisposedException)
+                            {
+                            }
+
                             await acceptStop.CancelAsync().ConfigureAwait(false);
-                            return;
+                            break;
                         }
 
-                        var parsed = ProtocolJson.ReadRequest(line);
+                        var parsed = ProtocolJson.ReadRequest(frame.Bytes.Span);
                         if (parsed is null)
-                            return;
+                            break;
                         request = parsed;
                     }
                     catch (JsonException e)
                     {
                         log.Write($"request line could not be read: {e.Message}");
-                        await WriteAsync(pipe, new EngineResponse.Unanswered(ErrorCode.Internal, $"the request could not be read (details in {log.FilePath})"), CancellationToken.None).ConfigureAwait(false);
-                        return;
-                    }
-                    if (request is EngineRequest.WatchStream watch)
-                    {
-                        await StreamWatchAsync(pipe, hub, watch, state, shutdown, log).ConfigureAwait(false);
-                        return;
-                    }
-
-                    state.Begin();
-                    try
-                    {
-                        using var requestCancellation = CancellationTokenSource.CreateLinkedTokenSource(shutdown.Token);
-                        // While the request runs the client sends nothing, so a read that ends means it disconnected:
-                        // stop the work. After the answer is written the pending read ends with the next request's
-                        // first byte on a batch connection, which starts the next line.
-                        var disconnect = WatchDisconnectAsync(pipe, requestCancellation);
-                        EngineResponse response;
                         try
                         {
-                            response = await router.HandleAsync(request, requestCancellation.Token).ConfigureAwait(false);
+                            await WriteResponseAsync(new EngineResponse.Unanswered(ErrorCode.Internal, $"the request could not be read (details in {log.FilePath})"), CancellationToken.None).ConfigureAwait(false);
                         }
-                        catch (OperationCanceledException)
+                        catch (Exception writeError) when (writeError is IOException or OperationCanceledException or ObjectDisposedException)
                         {
-                            response = new EngineResponse.Unanswered(ErrorCode.Timeout, "the request is cancelled");
-                        }
-                        catch (Exception e) when (e is not OperationCanceledException)
-                        {
-                            // The boundary before the scheduler: a failure the router did not answer still answers.
-                            log.Write($"request failed: {e}");
-                            response = new EngineResponse.Unanswered(ErrorCode.Internal, $"internal error: {e.Message} (details in {log.FilePath})");
                         }
 
-                        if (!requestCancellation.IsCancellationRequested)
-                            await WriteAsync(pipe, response, requestCancellation.Token).ConfigureAwait(false);
-
-                        // Let the client read the answer and close its end first: on Unix, where the pipe is a socket,
-                        // cancelling the pending read can reset the connection before the client has read the answer.
-                        await AwaitResponseTailAsync(disconnect).ConfigureAwait(false);
-                        if (request is EngineRequest.ShutDown)
-                        {
-                            if (await router.TryReleaseWorktreeAsync(request.WorktreeRoot).ConfigureAwait(false))
-                            {
-                                await requestCancellation.CancelAsync().ConfigureAwait(false);
-                                await disconnect.ConfigureAwait(false);
-                                return;
-                            }
-
-                            await shutdown.CancelAsync().ConfigureAwait(false);
-                            await requestCancellation.CancelAsync().ConfigureAwait(false);
-                            await disconnect.ConfigureAwait(false);
-                            return;
-                        }
-
-                        await requestCancellation.CancelAsync().ConfigureAwait(false);
-                        pending = await disconnect.ConfigureAwait(false);
+                        break;
                     }
-                    finally
+
+                    if (request is EngineRequest.WatchStream watch)
                     {
-                        state.End();
+                        await StreamWatchAsync(reader, WriteResponseAsync, hub, watch, state, shutdown, log).ConfigureAwait(false);
+                        continue;
+                    }
+
+                    var handler = HandleFrameAsync(request);
+                    lock (handlersLock)
+                    {
+                        handlers.RemoveAll(task => task.IsCompleted);
+                        handlers.Add(handler);
                     }
                 }
             }
@@ -337,57 +421,73 @@ internal static class EngineServer
             {
                 log.Write($"request failed: {e}");
             }
-        }
-    }
-
-    /// <summary>
-    ///     Reads one newline-terminated UTF-8 line that starts with <paramref name="first"/>, the byte the disconnect
-    ///     watch read, then continues on <paramref name="stream"/> the way <see cref="PipeFraming.ReadLineAsync"/> does.
-    /// </summary>
-    /// <returns>The line without its newline.</returns>
-    private static async Task<string> ReadRestOfLineAsync(Stream stream, byte first, CancellationToken cancellationToken)
-    {
-        using var line = new MemoryStream();
-        line.WriteByte(first);
-        if (first == (byte)'\n')
-            return "";
-        var buffer = new byte[4096];
-        while (true)
-        {
-            var read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
-            if (read == 0)
-                return Encoding.UTF8.GetString(line.GetBuffer(), 0, (int)line.Length);
-            var newline = Array.IndexOf(buffer, (byte)'\n', 0, read);
-            if (newline >= 0)
+            finally
             {
-                line.Write(buffer, 0, newline);
-                return Encoding.UTF8.GetString(line.GetBuffer(), 0, (int)line.Length);
-            }
+                await connection.CancelAsync().ConfigureAwait(false);
+                Task[] running;
+                lock (handlersLock)
+                    running = [.. handlers];
+                try
+                {
+                    await Task.WhenAll(running).ConfigureAwait(false);
+                }
+                catch (Exception)
+                {
+                    // A handler faults only through what it already logged and answered as Unanswered.
+                }
 
-            line.Write(buffer, 0, read);
+                reader.Complete();
+                try
+                {
+                    writer.Complete();
+                }
+                catch (Exception e) when (e is IOException or ObjectDisposedException)
+                {
+                }
+            }
         }
     }
 
     /// <summary>
     ///     Streams the events a <see cref="EngineRequest.WatchStream"/> subscription reads, one
     ///     <see cref="EngineResponse.WatchEventPushed"/> line each, until the client disconnects or the engine stops.
-    ///     A disconnect ends the subscription silently: the client going away is not a failure.
+    ///     A disconnect ends the subscription silently: the client going away is not a failure. Each event carries
+    ///     the hub sequence number <see cref="WatchHub.Publish"/> stamped on it, so a client that rejoins after a
+    ///     drop names the last sequence it delivered as <c>ResumeAfter</c> and the stream continues in order from
+    ///     there. The connection reader, otherwise idle while streaming, is the disconnect watch: its stream
+    ///     ending cancels the subscription, with no competing read on the stream.
     /// </summary>
-    private static async Task StreamWatchAsync(NamedPipeServerStream pipe, WatchHub hub, EngineRequest.WatchStream watch, IdleClock state, CancellationTokenSource shutdown, EngineLog log)
+    private static async Task StreamWatchAsync(PipeLineReader reader, Func<EngineResponse, CancellationToken, Task> write, WatchHub hub, EngineRequest.WatchStream watch, IdleClock state, CancellationTokenSource shutdown, EngineLog log)
     {
         // A watch stream is not a request the idle clock waits for: it touches the clock once at its start, so a
         // long-lived subscription neither holds the engine open nor counts as activity while it streams.
         WatchStreamBegan(state);
         using var subscription = CancellationTokenSource.CreateLinkedTokenSource(shutdown.Token);
-        // The client sends nothing after its request, so a read that ends means it disconnected: end the stream.
-        var disconnect = WatchDisconnectAsync(pipe, subscription);
+        var disconnect = WatchDisconnectAsync(reader, subscription);
         try
         {
-            await foreach (var watchEvent in hub.SubscribeAsync(watch.Scope, subscription.Token).ConfigureAwait(false))
+            await foreach (var watchEvent in hub.SubscribeAsync(watch.Scope, watch.ResumeAfter, watch.WorktreeRootFilter, subscription.Token).ConfigureAwait(false))
             {
                 if (subscription.IsCancellationRequested)
                     break;
-                await WriteAsync(pipe, new EngineResponse.WatchEventPushed(watchEvent), subscription.Token).ConfigureAwait(false);
+                EngineResponse response = new EngineResponse.WatchEventPushed(watchEvent);
+                if (watch.RequestId.Length > 0)
+                    response = response with { RequestId = watch.RequestId };
+                await write(response, subscription.Token).ConfigureAwait(false);
+            }
+        }
+        catch (FuseException e) when (e.Code == ErrorCode.Busy)
+        {
+            // Too many live subscriptions: answer the refusal instead of dropping the connection silently.
+            EngineResponse response = new EngineResponse.Unanswered(ErrorCode.Busy, e.Message);
+            if (watch.RequestId.Length > 0)
+                response = response with { RequestId = watch.RequestId };
+            try
+            {
+                await write(response, subscription.Token).ConfigureAwait(false);
+            }
+            catch (Exception writeError) when (writeError is IOException or OperationCanceledException or ObjectDisposedException)
+            {
             }
         }
         catch (Exception e) when (e is IOException or OperationCanceledException or ObjectDisposedException)
@@ -402,6 +502,25 @@ internal static class EngineServer
         {
             await subscription.CancelAsync().ConfigureAwait(false);
             await disconnect.ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    ///     The disconnect watch of a watch stream: the next frame on the connection reader, which a watch client never
+    ///     sends. The stream ending between frames, inside a frame, or with a frame against the protocol all cancel
+    ///     <paramref name="subscription"/>; the watch's own cancellation, which the read observes, is swallowed.
+    /// </summary>
+    private static async Task WatchDisconnectAsync(PipeLineReader reader, CancellationTokenSource subscription)
+    {
+        try
+        {
+            _ = await reader.ReadFrameAsync(subscription.Token).ConfigureAwait(false);
+            await subscription.CancelAsync().ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is IOException or OperationCanceledException or ObjectDisposedException)
+        {
+            if (!subscription.IsCancellationRequested)
+                await subscription.CancelAsync().ConfigureAwait(false);
         }
     }
 
@@ -460,14 +579,14 @@ internal static class EngineServer
     internal static void WatchStreamBegan(IdleClock state) => state.Touch();
 
     /// <summary>
-    ///     The process path of the client that sent <paramref name="line"/>, or "(unknown)". The request id starts with
+    ///     The process path of the client that sent <paramref name="frame"/>, or "(unknown)". The request id starts with
     ///     the client's process id, which names the process while it runs.
     /// </summary>
-    private static string ClientProcessPath(string line)
+    private static string ClientProcessPath(ReadOnlyMemory<byte> frame)
     {
         try
         {
-            using var document = JsonDocument.Parse(line);
+            using var document = JsonDocument.Parse(frame);
             if (document.RootElement.ValueKind != JsonValueKind.Object)
                 return "(unknown)";
             if (!document.RootElement.TryGetProperty(RequestIdProperty, out var id) || id.ValueKind != JsonValueKind.String)
@@ -482,32 +601,6 @@ internal static class EngineServer
         catch (Exception e) when (e is JsonException or ArgumentException or InvalidOperationException or NotSupportedException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
             return "(unknown)";
-        }
-    }
-
-    /// <summary>
-    ///     Reads one byte: null when the client disconnected, which cancels <paramref name="request"/>, else the byte
-    ///     itself, which starts the next request's line on a batch connection.
-    /// </summary>
-    private static async Task<byte?> WatchDisconnectAsync(Stream pipe, CancellationTokenSource request)
-    {
-        var buffer = new byte[1];
-        try
-        {
-            var read = await pipe.ReadAsync(buffer, request.Token).ConfigureAwait(false);
-            if (read == 0)
-            {
-                await request.CancelAsync().ConfigureAwait(false);
-                return null;
-            }
-
-            return buffer[0];
-        }
-        catch (Exception e) when (e is IOException or OperationCanceledException or ObjectDisposedException)
-        {
-            if (!request.IsCancellationRequested)
-                await request.CancelAsync().ConfigureAwait(false);
-            return null;
         }
     }
 
@@ -613,12 +706,6 @@ internal static class EngineServer
         return MemoryBudget.MachineNeedsMemory(engines, total) && MemoryBudget.IsIdlest(engines, Environment.ProcessId);
     }
 
-    private static async Task WriteAsync(Stream stream, EngineResponse response, CancellationToken cancellationToken)
-    {
-        var bytes = Encoding.UTF8.GetBytes(ProtocolJson.Serialize(response) + "\n");
-        await stream.WriteAsync(bytes, cancellationToken).ConfigureAwait(false);
-        await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
-    }
 
     [DllImport("libc")]
     private static extern int setsid();

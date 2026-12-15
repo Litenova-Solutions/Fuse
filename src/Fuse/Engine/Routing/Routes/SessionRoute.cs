@@ -27,6 +27,32 @@ internal sealed class SessionRoute
         _watchHub = watchHub;
         _root = root;
         _log = log;
+        if (watchHub is not null)
+            sessions.RegistrationChanged = change => PublishRegistrationChange(watchHub, change);
+    }
+
+    /// <summary>Publishes one registration change to watchers: a begin or refresh as <see cref="WatchEvent.SessionBegan"/>, every other ending as <see cref="WatchEvent.SessionEnded"/> with its reason.</summary>
+    private void PublishRegistrationChange(WatchHub hub, SessionEdits.RegistrationChange change)
+    {
+        if (change.Reason == SessionEdits.ReasonBegan)
+        {
+            hub.Publish(new WatchEvent.SessionBegan
+            {
+                Session = change.Session,
+                WorktreeRoot = _root.Path,
+                Patterns = [.. change.Patterns],
+                Pid = change.Pid,
+            });
+        }
+        else
+        {
+            hub.Publish(new WatchEvent.SessionEnded
+            {
+                Session = change.Session,
+                WorktreeRoot = _root.Path,
+                Reason = change.Reason,
+            });
+        }
     }
 
     /// <summary>
@@ -41,8 +67,11 @@ internal sealed class SessionRoute
         return Task.FromResult(request switch
         {
             EngineRequest.BeginSession begin => BeginSession(begin),
+            EngineRequest.BeginSessions begins => BeginSessions(begins),
+            EngineRequest.RefreshSession refresh => RefreshSession(refresh),
             EngineRequest.EndSession end => EndSession(end),
             EngineRequest.SessionGuard guard => GuardSession(guard),
+            EngineRequest.ListGuards => ListGuards(),
             EngineRequest.RecordSessionEdits edits => RecordSessionEdits(edits),
             _ => throw new UnreachableException($"{request.GetType().Name} is not a session request"),
         });
@@ -56,8 +85,16 @@ internal sealed class SessionRoute
     {
         if (_watchHub is null)
             return new EngineResponse.WatchEventPushed(HeartbeatFor(watch.Scope));
-        await foreach (var watchEvent in _watchHub.SubscribeAsync(watch.Scope, cancellationToken).ConfigureAwait(false))
-            return new EngineResponse.WatchEventPushed(watchEvent);
+        try
+        {
+            await foreach (var watchEvent in _watchHub.SubscribeAsync(watch.Scope, watch.ResumeAfter, watch.WorktreeRootFilter, cancellationToken).ConfigureAwait(false))
+                return new EngineResponse.WatchEventPushed(watchEvent);
+        }
+        catch (FuseException e)
+        {
+            return ResponseMapper.Unanswered(e);
+        }
+
         throw new UnreachableException("a watch subscription ends only when cancelled");
     }
 
@@ -74,7 +111,7 @@ internal sealed class SessionRoute
     {
         try
         {
-            _sessions.BeginRegistration(begin.Name, begin.Paths, begin.Pid);
+            _sessions.BeginRegistration(begin.Name, begin.Paths, begin.Pid, begin.ProcessStartTicks);
             return new EngineResponse.Acknowledged();
         }
         catch (FuseException e)
@@ -87,6 +124,46 @@ internal sealed class SessionRoute
             return new EngineResponse.Unanswered(ErrorCode.Internal, $"internal error: {e.Message} (details in {_log.FilePath})");
         }
     }
+
+    /// <summary>Registers every session <paramref name="begins"/> names, atomically: one validation, one lock, one record write.</summary>
+    private EngineResponse BeginSessions(EngineRequest.BeginSessions begins)
+    {
+        try
+        {
+            _sessions.BeginRegistrations(
+                [.. begins.Sessions.Select(s => new SessionEdits.RegistrationSpec(s.Name, s.Paths, s.Pid, s.ProcessStartTicks))]);
+            return new EngineResponse.Acknowledged();
+        }
+        catch (FuseException e)
+        {
+            return ResponseMapper.Unanswered(e);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            _log.Write($"BeginSessions failed: {e}");
+            return new EngineResponse.Unanswered(ErrorCode.Internal, $"internal error: {e.Message} (details in {_log.FilePath})");
+        }
+    }
+
+    /// <summary>Refreshes the registration <paramref name="refresh"/> names, restarting its 4 hours.</summary>
+    private EngineResponse RefreshSession(EngineRequest.RefreshSession refresh)
+    {
+        try
+        {
+            return _sessions.RefreshRegistration(refresh.Name)
+                ? new EngineResponse.Acknowledged()
+                : new EngineResponse.Unanswered(ErrorCode.NoRegisteredSession, ErrorMessages.NoRegisteredSession(refresh.Name));
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            _log.Write($"RefreshSession failed: {e}");
+            return new EngineResponse.Unanswered(ErrorCode.Internal, $"internal error: {e.Message} (details in {_log.FilePath})");
+        }
+    }
+
+    /// <summary>Lists every frozen guard now registered.</summary>
+    private EngineResponse.GuardsListed ListGuards() =>
+        new EngineResponse.GuardsListed([.. _guards.ListGuards()]);
 
     /// <summary>Ends the registration that <paramref name="end"/> names.</summary>
     private EngineResponse EndSession(EngineRequest.EndSession end)

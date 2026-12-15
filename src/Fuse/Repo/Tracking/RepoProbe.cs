@@ -17,7 +17,7 @@ internal static class RepoProbe
         // The index answers for tracked projects without touching the working tree; untracked ones need a scan.
         foreach (var listing in new[] { new[] { "--cached" }, ["--others", "--exclude-standard"] })
         {
-            var result = await ProcessRunner.RunAsync("git", ["-c", "core.quotepath=off", "ls-files", "-z", .. listing, "--", "*.csproj"], root.Path, cancellationToken).ConfigureAwait(false);
+            var result = await ProcessRunner.RunAsync("git", ["--no-optional-locks", "-c", "core.quotepath=off", "ls-files", "-z", .. listing, "--", "*.csproj"], root.Path, cancellationToken).ConfigureAwait(false);
             if (result.ExitCode != 0)
                 return true; // git could not answer; let the engine report the problem.
             foreach (var relative in result.Output.Split('\0', StringSplitOptions.RemoveEmptyEntries))

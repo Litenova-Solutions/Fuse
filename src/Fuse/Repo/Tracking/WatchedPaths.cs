@@ -31,7 +31,7 @@ internal sealed class WatchedPaths : IDisposable
         {
             IncludeSubdirectories = true,
             NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size,
-            InternalBufferSize = 64 * 1024,
+            InternalBufferSize = 256 * 1024,
         };
         _watcher.Changed += (_, e) => Record(e.FullPath, appearedOrVanished: false);
         _watcher.Created += (_, e) => Record(e.FullPath, appearedOrVanished: true);
@@ -53,7 +53,7 @@ internal sealed class WatchedPaths : IDisposable
     /// </param>
     public void Record(string path, bool appearedOrVanished)
     {
-        var entry = _root.PathOf(path);
+        var entry = _root.PathOf(ResolveSymlinks(path));
         if (IsIgnored(entry))
             return;
         if (PathRules.IsSource(path))
@@ -155,13 +155,43 @@ internal sealed class WatchedPaths : IDisposable
         return false;
     }
 
+    /// <summary>
+    ///     The absolute path <paramref name="path"/> names with every symlinked directory on the way resolved to the
+    ///     folder it points at, so a source reached through a linked folder is the same path git lists for the file
+    ///     itself. A path with no link on it, or one that cannot be probed, keeps its spelling.
+    /// </summary>
+    internal static string ResolveSymlinks(string path)
+    {
+        try
+        {
+            var current = Path.GetPathRoot(path) ?? "";
+            var resolved = current;
+            foreach (var segment in path[current.Length..].Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries))
+            {
+                var candidate = Path.Combine(resolved.Length == 0 ? current : resolved, segment);
+                var target = Directory.Exists(candidate)
+                    ? new DirectoryInfo(candidate).ResolveLinkTarget(returnFinalTarget: true)
+                    : File.Exists(candidate)
+                        ? new FileInfo(candidate).ResolveLinkTarget(returnFinalTarget: true)
+                        : null;
+                resolved = target?.FullName ?? candidate;
+            }
+
+            return resolved.Length == 0 ? path : resolved;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return path;
+        }
+    }
+
     /// <summary>The files under <paramref name="directory"/>, at any depth, that the tracker follows.</summary>
     private List<RepoPath> FilesUnder(RepoPath directory)
     {
         try
         {
             return Directory.EnumerateFiles(directory.Absolute, "*", SearchOption.AllDirectories)
-                .Select(_root.PathOf)
+                .Select(file => _root.PathOf(ResolveSymlinks(file)))
                 .Where(f => !IsIgnored(f))
                 .ToList();
         }

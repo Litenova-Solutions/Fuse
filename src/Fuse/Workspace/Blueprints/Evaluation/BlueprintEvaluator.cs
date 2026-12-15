@@ -58,7 +58,7 @@ internal static class BlueprintEvaluator
     {
         var closure = ExpandClosure(graph, projects);
         var inputs = CompilationBlueprint.ComputeInputs(root, graph);
-        if (TryReadValid(root, inputs) is { } hit && hit.Covers(root, closure, allowZeroRestore: true, expectedVariants: ExpectedVariants(closure)))
+        if (TryReadValid(root, inputs) is { } hit && EntriesValidate(root, graph, hit, closure, inputs?.InputHashes))
             return new ExtractionOutcome(hit, new Dictionary<RepoPath, string>());
 
         var extraction = _extractionLocks.GetOrAdd(root.SharedStateDirectory, _ => new SemaphoreSlim(1, 1));
@@ -67,18 +67,21 @@ internal static class BlueprintEvaluator
         {
             // An extraction that ran while this call waited may have covered the closure already.
             var cached = TryReadValid(root, inputs);
-            if (cached is not null && cached.Covers(root, closure, allowZeroRestore: true, expectedVariants: ExpectedVariants(closure)))
+            if (cached is not null && EntriesValidate(root, graph, cached, closure, inputs?.InputHashes))
                 return new ExtractionOutcome(cached, new Dictionary<RepoPath, string>());
 
-            // Only evaluate projects whose blueprint entry is missing or whose local assets changed.
-            var toExtract = MissingOrStaleProjects(root, cached, closure, ExpectedVariants(closure));
+            // Only evaluate projects whose per-project blueprint entry no longer validates: the entry under
+            // the current whole-graph key when there is one, otherwise the newest stored blueprint as the
+            // salvage base, whose still-valid entries are kept and merged under the new key.
+            var salvage = cached ?? CompilationBlueprint.TryReadLatest(root.SharedStateDirectory);
+            var toExtract = MissingOrStaleProjects(root, graph, salvage, closure, inputs?.InputHashes);
             var unrestored = toExtract.Where(p => !File.Exists(p.AssetsFile.Absolute)).Select(p => p.Path.Relative).Distinct(StringComparer.Ordinal).ToList();
             if (unrestored.Count > 0)
                 throw RestoreNeeded(unrestored);
 
             var started = Environment.TickCount64;
-            var outcome = await ExtractAsync(root, graph, toExtract, cached, cancellationToken).ConfigureAwait(false);
-            outcome = await RetryTransientAsync(root, graph, toExtract, outcome, log, cancellationToken).ConfigureAwait(false);
+            var outcome = await ExtractAsync(root, graph, toExtract, salvage, inputs, cancellationToken).ConfigureAwait(false);
+            outcome = await RetryTransientAsync(root, graph, toExtract, outcome, inputs, log, cancellationToken).ConfigureAwait(false);
             if (outcome.Blueprint is not null && outcome.Failures.Count == 0 && outcome.TransientFailure is null && outcome.MissingVariantPaths is not { Count: > 0 } && inputs is not null)
                 outcome.Blueprint.TryWrite(CompilationBlueprint.FileFor(root.SharedStateDirectory, outcome.Blueprint.Key));
             log($"blueprint evaluated {toExtract.Count} project(s) in {Environment.TickCount64 - started} ms ({outcome.Failures.Count} failed)");
@@ -101,6 +104,7 @@ internal static class BlueprintEvaluator
         RepoGraph graph,
         IReadOnlyList<ProjectNode> attempted,
         ExtractionOutcome outcome,
+        (string Key, Dictionary<string, string> InputHashes)? inputs,
         Action<string> log,
         CancellationToken cancellationToken)
     {
@@ -116,7 +120,7 @@ internal static class BlueprintEvaluator
             return outcome with { TransientFailure = null };
         cancellationToken.ThrowIfCancellationRequested();
         log($"blueprint extraction hit a transient failure, retrying {retry.Count} project(s): {FirstLine(outcome.TransientFailure ?? "a variant was not captured")}");
-        var second = await ExtractAsync(root, graph, retry, outcome.Blueprint, cancellationToken).ConfigureAwait(false);
+        var second = await ExtractAsync(root, graph, retry, outcome.Blueprint, inputs, cancellationToken).ConfigureAwait(false);
         var failures = new Dictionary<RepoPath, string>(outcome.Failures);
         foreach (var (failedPath, reason) in second.Failures)
             failures[failedPath] = reason;
@@ -145,7 +149,8 @@ internal static class BlueprintEvaluator
         if (blueprint is null)
             return null;
         var closure = ExpandClosure(graph, projects);
-        return blueprint.Covers(root, closure, allowZeroRestore: true, expectedVariants: ExpectedVariants(closure)) ? blueprint : null;
+        var inputs = CompilationBlueprint.ComputeInputs(root, graph);
+        return inputs is not null && EntriesValidate(root, graph, blueprint, closure, inputs.Value.InputHashes) ? blueprint : null;
     }
 
     /// <summary>
@@ -157,23 +162,177 @@ internal static class BlueprintEvaluator
         RepoGraph graph,
         IReadOnlyList<ProjectNode> projects,
         CompilationBlueprint? existing,
+        CancellationToken cancellationToken) =>
+        ExtractAsync(root, graph, projects, existing, inputs: null, cancellationToken);
+
+    /// <summary>
+    ///     Extracts <paramref name="projects"/> ephemerally, taking the whole-graph <paramref name="inputs"/>
+    ///     the caller already computed instead of computing them a second time here.
+    /// </summary>
+    internal static Task<ExtractionOutcome> ExtractAsync(
+        RepoRoot root,
+        RepoGraph graph,
+        IReadOnlyList<ProjectNode> projects,
+        CompilationBlueprint? existing,
+        (string Key, Dictionary<string, string> InputHashes)? inputs,
         CancellationToken cancellationToken)
     {
         EnsureMsBuildRegistered();
-        return OpenAndExtractAsync(root, graph, projects, existing, cancellationToken);
+        return OpenAndExtractAsync(root, graph, projects, existing, inputs, cancellationToken);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void EnsureMsBuildRegistered() => MsBuildSetup.EnsureRegistered();
 
+    /// <summary>
+    ///     From this many projects in one extraction, bounded parallel workspaces run instead of one workspace
+    ///     opening them in turn: each worker opens a disjoint share in its own workspace, which is the strategy
+    ///     the cold-start spike (<see cref="MeasureExtractionStrategiesAsync"/>) adopts for large closures,
+    ///     because one shared workspace makes every open wait behind the MSBuild evaluation before it while
+    ///     independent workspaces evaluate their shares at once. Below it, one workspace opens all, the winner
+    ///     for small closures, where a second workspace would only repay its own creation.
+    /// </summary>
+    private const int ParallelExtractionProjectThreshold = 8;
+
+    /// <summary>How many workspaces a parallel extraction runs at most: bounded at 4, scaled by processor count.</summary>
+    private static int ParallelExtractionWorkers(int projects) =>
+        Math.Min(projects, Math.Clamp(Environment.ProcessorCount / 2, 2, 4));
+
+    /// <summary>One workspace extraction before merging: its captured projects and hashes, its failures, and its transient host failure.</summary>
+    private sealed class WorkspaceExtraction
+    {
+        public List<CompilationBlueprint.BlueprintProject> Projects { get; } = [];
+        public Dictionary<string, string> AssetsHashes { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, List<string>> KnownSources { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, RepoPath> ExpectedVariantPaths { get; } = new(StringComparer.Ordinal);
+        public Dictionary<RepoPath, string> Failures { get; } = [];
+        public string? TransientFailure { get; set; }
+    }
+
+    private static WorkspaceExtraction MergeExtractions(IReadOnlyList<WorkspaceExtraction> parts)
+    {
+        var merged = new WorkspaceExtraction { TransientFailure = parts.Select(part => part.TransientFailure).FirstOrDefault(failure => failure is not null) };
+        // A project another worker opened as a reference is captured there too, so each variant is kept once,
+        // preferring a capture that names its target framework over one that only inferred it from a name.
+        var keptVariants = new HashSet<string>(StringComparer.Ordinal);
+        var keptByPath = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var part in parts)
+        {
+            foreach (var project in part.Projects)
+            {
+                var variant = CompilationBlueprint.VariantKey(project.Identity.ProjectPath, project.Identity.TargetFramework);
+                if (keptByPath.TryGetValue(project.Identity.ProjectPath, out var at)
+                    && merged.Projects[at].Identity.TargetFramework is null
+                    && project.Identity.TargetFramework is not null)
+                {
+                    keptVariants.Remove(CompilationBlueprint.VariantKey(merged.Projects[at].Identity.ProjectPath, merged.Projects[at].Identity.TargetFramework));
+                    merged.Projects[at] = project;
+                    keptVariants.Add(variant);
+                    continue;
+                }
+
+                if (keptVariants.Add(variant))
+                {
+                    keptByPath[project.Identity.ProjectPath] = merged.Projects.Count;
+                    merged.Projects.Add(project);
+                }
+            }
+            foreach (var (path, hash) in part.AssetsHashes)
+                merged.AssetsHashes[path] = hash;
+            foreach (var (key, sources) in part.KnownSources)
+                merged.KnownSources[key] = sources;
+            foreach (var (key, path) in part.ExpectedVariantPaths)
+                merged.ExpectedVariantPaths[key] = path;
+            foreach (var (path, reason) in part.Failures)
+                merged.Failures.TryAdd(path, reason);
+        }
+
+        return merged;
+    }
+
+    private static List<IReadOnlyList<ProjectNode>> Partition(IReadOnlyList<ProjectNode> projects, int workers)
+    {
+        var parts = new List<ProjectNode>[workers];
+        for (var i = 0; i < workers; i++)
+            parts[i] = [];
+        for (var i = 0; i < projects.Count; i++)
+            parts[i % workers].Add(projects[i]);
+        return [.. parts.Where(part => part.Count > 0)];
+    }
+
+    /// <summary>
+    ///     Extracts <paramref name="projects"/> with the adopted strategy: sequential opens in one workspace for
+    ///     a small set, bounded parallel workspaces (2 to 4) for a large one. The whole-graph inputs are computed
+    ///     once here when the caller did not hand them in, and merged into <paramref name="existing"/> under the
+    ///     current key, keeping every still-valid entry of a salvage base.
+    /// </summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static async Task<ExtractionOutcome> OpenAndExtractAsync(
         RepoRoot root,
         RepoGraph graph,
         IReadOnlyList<ProjectNode> projects,
         CompilationBlueprint? existing,
+        (string Key, Dictionary<string, string> InputHashes)? inputs,
         CancellationToken cancellationToken)
     {
+        var computed = inputs ?? CompilationBlueprint.ComputeInputs(root, graph);
+        WorkspaceExtraction extracted;
+        if (projects.Count >= ParallelExtractionProjectThreshold)
+        {
+            var partitions = Partition(projects, ParallelExtractionWorkers(projects.Count));
+            var parts = await Task.WhenAll(partitions.Select(part => ExtractInWorkspaceAsync(root, graph, part, cancellationToken, projects))).ConfigureAwait(false);
+            extracted = MergeExtractions(parts);
+        }
+        else
+        {
+            extracted = await ExtractInWorkspaceAsync(root, graph, projects, cancellationToken).ConfigureAwait(false);
+        }
+
+        var blueprintProjects = extracted.Projects;
+        var capturedVariants = new HashSet<string>(blueprintProjects.Select(p => CompilationBlueprint.VariantKey(p.Identity.ProjectPath, p.Identity.TargetFramework)), StringComparer.Ordinal);
+        var missingVariantPaths = new HashSet<RepoPath>(extracted.ExpectedVariantPaths
+            .Where(kv => !capturedVariants.Contains(kv.Key))
+            .Select(kv => kv.Value));
+
+        var key = computed?.Key ?? existing?.Key ?? Guid.NewGuid().ToString("N");
+        var inputHashes = computed?.InputHashes ?? existing?.InputHashes ?? new Dictionary<string, string>(StringComparer.Ordinal);
+        var entryHashes = EntryHashesOf(root, graph, blueprintProjects, inputHashes);
+        var blueprint = existing is not null
+            ? existing.Merge(root.Path, inputHashes, extracted.AssetsHashes, blueprintProjects, extracted.KnownSources, key, entryHashes)
+            : new CompilationBlueprint(CompilationBlueprint.FormatVersion, CompilationBlueprint.CurrentBuild, key, root.Path, inputHashes, extracted.AssetsHashes, blueprintProjects, extracted.KnownSources, entryHashes);
+
+        return new ExtractionOutcome(blueprint, extracted.Failures, extracted.TransientFailure, missingVariantPaths);
+    }
+
+    /// <summary>The per-project entry hash of each captured variant, from the whole-graph input hashes already computed.</summary>
+    private static Dictionary<string, string> EntryHashesOf(RepoRoot root, RepoGraph graph, IReadOnlyList<CompilationBlueprint.BlueprintProject> captured, IReadOnlyDictionary<string, string>? inputs)
+    {
+        var hashes = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var blueprintProject in captured)
+        {
+            if (graph.Find(root.PathOf(blueprintProject.Identity.ProjectPath)) is { } node)
+                hashes[CompilationBlueprint.VariantKey(blueprintProject.Identity.ProjectPath, blueprintProject.Identity.TargetFramework)] =
+                    CompilationBlueprint.EntryHash(root, graph, node, blueprintProject.Identity.TargetFramework, inputs);
+        }
+
+        return hashes;
+    }
+
+    /// <summary>
+    ///     Opens <paramref name="toOpen"/> in one ephemeral <see cref="MSBuildWorkspace"/> and captures every
+    ///     project variant the workspace holds, attributing each failure to the project that was opening when
+    ///     it struck. The workspace is disposed before the captures are read, so only MSBuild's static caches
+    ///     stay resident.
+    /// </summary>
+    private static async Task<WorkspaceExtraction> ExtractInWorkspaceAsync(
+        RepoRoot root,
+        RepoGraph graph,
+        IReadOnlyList<ProjectNode> toOpen,
+        CancellationToken cancellationToken,
+        IReadOnlyList<ProjectNode>? extractionSet = null)
+    {
+        var extracted = new WorkspaceExtraction();
+        var extractionPaths = extractionSet is null ? null : new HashSet<RepoPath>(extractionSet.Select(node => node.Path));
         var failures = new ConcurrentDictionary<RepoPath, string>();
         string? transientFailure = null;
         RepoPath? currentProject = null;
@@ -201,7 +360,7 @@ internal static class BlueprintEvaluator
                     failures.TryAdd(failed, e.Diagnostic.Message);
             });
 
-            foreach (var project in projects)
+            foreach (var project in toOpen)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (workspace.CurrentSolution.Projects.Any(p => project.Path.Matches(p.FilePath)))
@@ -225,43 +384,78 @@ internal static class BlueprintEvaluator
             extractedSolution = workspace.CurrentSolution;
         }
 
-        var failureMap = new Dictionary<RepoPath, string>(failures);
-        var blueprintProjects = new List<CompilationBlueprint.BlueprintProject>();
-        var assetsHashes = new Dictionary<string, string>(StringComparer.Ordinal);
-        var knownSources = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        var expectedVariantPaths = new Dictionary<string, RepoPath>(StringComparer.Ordinal);
+        foreach (var (path, reason) in failures)
+            extracted.Failures[path] = reason;
+        extracted.TransientFailure = transientFailure;
         foreach (var roslynProject in extractedSolution.Projects)
         {
             if (roslynProject.FilePath is null)
                 continue;
             var node = graph.Find(root.PathOf(roslynProject.FilePath));
-            var bp = await CaptureProjectAsync(root, extractedSolution, roslynProject, node, cancellationToken).ConfigureAwait(false);
+            var bp = await CaptureProjectAsync(root, extractedSolution, roslynProject, node, cancellationToken, extractionPaths).ConfigureAwait(false);
             var variantKey = CompilationBlueprint.VariantKey(
                 CompilationBlueprint.StorePath(root, roslynProject.FilePath),
                 bp?.Identity.TargetFramework ?? InferTargetFrameworkFromName(roslynProject.Name));
-            expectedVariantPaths[variantKey] = node?.Path ?? root.PathOf(CompilationBlueprint.ResolvePath(root, CompilationBlueprint.StorePath(root, roslynProject.FilePath)));
+            extracted.ExpectedVariantPaths[variantKey] = node?.Path ?? root.PathOf(CompilationBlueprint.ResolvePath(root, CompilationBlueprint.StorePath(root, roslynProject.FilePath)));
             if (bp is not null)
-                blueprintProjects.Add(bp);
+                extracted.Projects.Add(bp);
             if (node is null)
                 continue;
             if (File.Exists(node.AssetsFile.Absolute) && CompilationBlueprint.HashAssets(root, node.AssetsFile.Absolute) is { } hash)
-                assetsHashes[node.AssetsFile.Relative] = hash;
-            knownSources[variantKey] = [.. node.Sources.Select(s => s.Relative).Order(StringComparer.Ordinal)];
+                extracted.AssetsHashes[node.AssetsFile.Relative] = hash;
+            extracted.KnownSources[variantKey] = [.. node.Sources.Select(s => s.Relative).Order(StringComparer.Ordinal)];
         }
 
-        var capturedVariants = new HashSet<string>(blueprintProjects.Select(p => CompilationBlueprint.VariantKey(p.Identity.ProjectPath, p.Identity.TargetFramework)), StringComparer.Ordinal);
-        var missingVariantPaths = new HashSet<RepoPath>(expectedVariantPaths
-            .Where(kv => !capturedVariants.Contains(kv.Key))
-            .Select(kv => kv.Value));
+        return extracted;
+    }
 
-        var computed = CompilationBlueprint.ComputeInputs(root, graph);
-        var key = computed?.Key ?? existing?.Key ?? Guid.NewGuid().ToString("N");
-        var inputHashes = computed?.InputHashes ?? existing?.InputHashes ?? new Dictionary<string, string>(StringComparer.Ordinal);
-        var blueprint = existing is not null && string.Equals(existing.Key, key, StringComparison.Ordinal)
-            ? existing.Merge(root.Path, inputHashes, assetsHashes, blueprintProjects, knownSources)
-            : new CompilationBlueprint(CompilationBlueprint.FormatVersion, CompilationBlueprint.CurrentBuild, key, root.Path, inputHashes, assetsHashes, blueprintProjects, knownSources);
+    /// <summary>One measured extraction strategy of the cold-start spike: its name, its wall time, the variants it captured, filtered to the measured closure, and the failure it attributed to each project that failed.</summary>
+    internal sealed record SpikeMeasurement(string Strategy, long ElapsedMs, IReadOnlyList<string> CapturedVariants, IReadOnlyDictionary<RepoPath, string> Failures);
 
-        return new ExtractionOutcome(blueprint, failureMap, transientFailure, missingVariantPaths);
+    /// <summary>
+    ///     The cold-start spike: measures four extraction strategies over the same closure of
+    ///     <paramref name="projects"/> on this repository (a 24-project fixture in tests) with phase timings and
+    ///     failure attribution, so the winner is a measurement rather than a guess. Sequential opens every
+    ///     project in one workspace; solution-level opens every project the graph evaluated; roots-only opens
+    ///     only the closure roots no other listed project references; bounded parallel workspaces (2 to 4) open
+    ///     disjoint shares at once. Captured variants are filtered to the closure, so the strategies compare
+    ///     like for like. Production adopts the parallel strategy past
+    ///     <see cref="ParallelExtractionProjectThreshold"/> projects and sequential opens below it.
+    /// </summary>
+    internal static async Task<IReadOnlyList<SpikeMeasurement>> MeasureExtractionStrategiesAsync(
+        RepoRoot root,
+        RepoGraph graph,
+        IReadOnlyList<ProjectNode> projects,
+        CancellationToken cancellationToken)
+    {
+        var closurePaths = new HashSet<string>(ExpandClosure(graph, projects).Select(p => p.Path.Relative), StringComparer.Ordinal);
+        async Task<SpikeMeasurement> Measure(string strategy, Func<Task<WorkspaceExtraction>> run)
+        {
+            var started = Environment.TickCount64;
+            var extracted = await run().ConfigureAwait(false);
+            var variants = extracted.Projects
+                .Select(p => CompilationBlueprint.VariantKey(p.Identity.ProjectPath, p.Identity.TargetFramework))
+                .Where(key => closurePaths.Contains(key[..key.IndexOf('|')]))
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal)
+                .ToList();
+            return new SpikeMeasurement(strategy, Environment.TickCount64 - started, variants, extracted.Failures);
+        }
+
+        var referenced = new HashSet<RepoPath>(projects.SelectMany(p => p.References));
+        var roots = projects.Where(p => !referenced.Contains(p.Path)).ToList();
+        return
+        [
+            await Measure("sequential opens", () => ExtractInWorkspaceAsync(root, graph, projects, cancellationToken, projects)).ConfigureAwait(false),
+            await Measure("solution-level open", () => ExtractInWorkspaceAsync(root, graph, graph.Projects, cancellationToken, projects)).ConfigureAwait(false),
+            await Measure("roots-only open", () => ExtractInWorkspaceAsync(root, graph, roots.Count > 0 ? roots : projects, cancellationToken, projects)).ConfigureAwait(false),
+            await Measure("bounded parallel workspaces", async () =>
+            {
+                var partitions = Partition(projects, ParallelExtractionWorkers(projects.Count));
+                var parts = await Task.WhenAll(partitions.Select(part => ExtractInWorkspaceAsync(root, graph, part, cancellationToken, projects))).ConfigureAwait(false);
+                return MergeExtractions(parts);
+            }).ConfigureAwait(false),
+        ];
     }
 
     private static async Task<CompilationBlueprint.BlueprintProject?> CaptureProjectAsync(
@@ -269,7 +463,8 @@ internal static class BlueprintEvaluator
         Solution solution,
         Project project,
         ProjectNode? node,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        HashSet<RepoPath>? extractionPaths = null)
     {
         if (project.FilePath is null)
             return null;
@@ -353,6 +548,21 @@ internal static class BlueprintEvaluator
                     target.Name,
                     [.. pr.Aliases],
                     pr.EmbedInteropTypes));
+            }
+        }
+
+        // A parallel extraction opens disjoint shares in disjoint workspaces, so a reference whose target
+        // another workspace opened is absent from this solution: the graph names it, and the target is part
+        // of this extraction, so the captured reference is restored from the graph (aliases and interop
+        // embedding default, as an unopened target has none recorded here).
+        if (node is not null && extractionPaths is not null)
+        {
+            var capturedReferences = new HashSet<string>(projectRefs.Select(reference => reference.TargetProjectPath), StringComparer.Ordinal);
+            foreach (var reference in node.References)
+            {
+                var stored = CompilationBlueprint.StorePath(root, reference.Absolute);
+                if (extractionPaths.Contains(reference) && capturedReferences.Add(stored))
+                    projectRefs.Add(new CompilationBlueprint.BlueprintProjectReference(stored, Path.GetFileNameWithoutExtension(reference.Absolute), [], false));
             }
         }
 
@@ -455,21 +665,41 @@ internal static class BlueprintEvaluator
     internal static List<(string ProjectPath, string? TargetFramework)> ExpectedVariants(IEnumerable<ProjectNode> closure) =>
         [.. closure.SelectMany(node => node.TargetFrameworks.Select(framework => (node.Path.Relative, (string?)framework)))];
 
-    private static List<ProjectNode> MissingOrStaleProjects(RepoRoot root, CompilationBlueprint? cached, List<ProjectNode> closure, IEnumerable<(string ProjectPath, string? TargetFramework)>? expectedVariants = null)
+    /// <summary>
+    ///     True when <paramref name="blueprint"/> covers <paramref name="closure"/> and every entry it would
+    ///     serve still validates against <paramref name="inputs"/>. Coverage alone is not enough: a salvage
+    ///     merge stores its blueprint under the current key while keeping the entries it did not capture,
+    ///     so an entry one project file edit made stale can sit under a key that matches, and serving it
+    ///     would answer from the pre-edit project. A closure member with no restore output of its own is
+    ///     the zero-restore secondary worktree case, whose entry hash names the missing assets; there
+    ///     coverage, which judges the assets through the stored source root, decides.
+    /// </summary>
+    private static bool EntriesValidate(RepoRoot root, RepoGraph graph, CompilationBlueprint blueprint, List<ProjectNode> closure, IReadOnlyDictionary<string, string>? inputs) =>
+        blueprint.Covers(root, closure, allowZeroRestore: true, expectedVariants: ExpectedVariants(closure))
+        && (closure.Any(p => !File.Exists(p.AssetsFile.Absolute))
+            || MissingOrStaleProjects(root, graph, blueprint, closure, inputs).Count == 0);
+
+    /// <summary>
+    ///     The projects of <paramref name="closure"/> whose per-project blueprint entry in <paramref name="cached"/>
+    ///     is missing or no longer validates. Coverage is keyed by variant, then each variant's entry hash is
+    ///     recomputed from <paramref name="inputs"/> (the whole-graph hashes the caller already computed, with the
+    ///     restore output taken from its stamp cache): a project whose own file, an import, a configuration file,
+    ///     its restore output, or a referenced project's file changed re-evaluates, and no other project does, so
+    ///     editing one project file costs only the affected entries. A blueprint whose entries carry no hash (one
+    ///     written before entry hashes) validates nothing and re-evaluates its whole closure once. Merge keeps the
+    ///     variants a later extraction did not capture, so a stale entry re-extracts its project without losing
+    ///     the other target frameworks.
+    /// </summary>
+    private static List<ProjectNode> MissingOrStaleProjects(RepoRoot root, RepoGraph graph, CompilationBlueprint? cached, List<ProjectNode> closure, IReadOnlyDictionary<string, string>? inputs)
     {
         if (cached is null)
             return closure;
-        // Coverage is keyed by variant, then grouped by project path. A node is covered only when every
-        // variant it evaluates for is captured and its restore output still matches; a node that names no
-        // target frameworks is covered when any captured variant of its project is present. Merge keeps
-        // the variants a later extraction did not capture, so a stale restore re-extracts the project
-        // without losing the other target frameworks.
         var coveredVariants = cached.Projects
             .GroupBy(p => p.Identity.ProjectPath, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => new HashSet<string>(g.Select(p => CompilationBlueprint.VariantKey(p.Identity.ProjectPath, p.Identity.TargetFramework)), StringComparer.Ordinal), StringComparer.Ordinal);
         var coveredPaths = new HashSet<string>(coveredVariants.Keys, StringComparer.Ordinal);
         var expectedByPath = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
-        foreach (var (projectPath, targetFramework) in expectedVariants ?? ExpectedVariants(closure))
+        foreach (var (projectPath, targetFramework) in ExpectedVariants(closure))
         {
             if (!expectedByPath.TryGetValue(projectPath, out var keys))
                 expectedByPath[projectPath] = keys = new HashSet<string>(StringComparer.Ordinal);
@@ -479,19 +709,26 @@ internal static class BlueprintEvaluator
         var stale = new List<ProjectNode>();
         foreach (var node in closure)
         {
-            if (!coveredPaths.Contains(node.Path.Relative)
-                || (expectedByPath.TryGetValue(node.Path.Relative, out var expectedKeys) && !expectedKeys.IsSubsetOf(coveredVariants[node.Path.Relative])))
+            var relative = node.Path.Relative;
+            if (!coveredPaths.Contains(relative)
+                || (expectedByPath.TryGetValue(relative, out var expectedKeys) && !expectedKeys.IsSubsetOf(coveredVariants[relative])))
             {
                 stale.Add(node);
                 continue;
             }
 
-            if (File.Exists(node.AssetsFile.Absolute))
+            var variantsToCheck = expectedByPath.TryGetValue(relative, out var expected) ? expected : coveredVariants[relative];
+            var entryStale = variantsToCheck.Any(variant =>
             {
-                var hash = CompilationBlueprint.HashAssets(root, node.AssetsFile.Absolute);
-                if (!cached.AssetsHashes.TryGetValue(node.AssetsFile.Relative, out var expected) || !string.Equals(hash, expected, StringComparison.Ordinal))
-                    stale.Add(node);
-            }
+                if (!cached.EntryHashes.TryGetValue(variant, out var storedHash))
+                    return true;
+                var separator = variant.IndexOf('|');
+                var targetFramework = separator >= 0 && separator + 1 < variant.Length ? variant[(separator + 1)..] : null;
+                var current = CompilationBlueprint.EntryHash(root, graph, node, targetFramework, inputs);
+                return !string.Equals(current, storedHash, StringComparison.Ordinal);
+            });
+            if (entryStale)
+                stale.Add(node);
         }
 
         return ExpandClosureFromList(stale, closure);

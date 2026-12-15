@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using Fuse.Identity;
 using Fuse.Paths;
 using Fuse.Protocol.Check;
+using Fuse.Workspace.Views;
 namespace Fuse.Engine.Background;
 
 /// <summary>
@@ -16,8 +17,8 @@ namespace Fuse.Engine.Background;
 /// </summary>
 internal sealed partial class AnswerStore
 {
-    /// <summary>The most answers kept in memory; past it the answer unused the longest goes.</summary>
-    private const int MaxEntries = 32;
+    /// <summary>How many answers this store keeps at most, scaled from its memory ceiling: <c>clamp(ceiling / 32 MB, 64, 512)</c>.</summary>
+    private readonly int _maxEntries;
 
     private readonly string _stateDirectory;
     private readonly Action<string>? _log;
@@ -27,14 +28,25 @@ internal sealed partial class AnswerStore
     private readonly List<string> _order = [];
     private readonly Dictionary<string, Entry> _bySession = new(StringComparer.Ordinal);
 
-    /// <summary>The sessions with a kept answer, in the order they last kept one; past <see cref="MaxEntries"/> the one that kept one longest ago goes, so a session answer holds no report past the answers the store holds.</summary>
+    /// <summary>The sessions with a kept answer, least recently used first; past the kept limit the session used longest ago goes, so a session answer holds no report past the answers the store holds.</summary>
     private readonly List<string> _sessionOrder = [];
 
-    public AnswerStore(string stateDirectory, Action<string>? log = null)
+    /// <param name="ceilingBytes">The engine memory ceiling in bytes the kept-answer bound scales from, or 0 to resolve the default ceiling as the session views do.</param>
+    public AnswerStore(string stateDirectory, Action<string>? log = null, long ceilingBytes = 0)
     {
         _stateDirectory = stateDirectory;
         _log = log;
+        _maxEntries = ceilingBytes > 0
+            ? PlanLimits.KeptAnswersCap(ceilingBytes)
+            : PlanLimits.KeptAnswersCap(SessionViews.ResolveDefaultCeilingBytes());
     }
+
+    /// <summary>How many answers this store keeps at most in memory, scaled from its memory ceiling.</summary>
+    public int KeptLimit => _maxEntries;
+
+    /// <summary>How many answers a memory ceiling of <paramref name="ceilingBytes"/> bytes affords: <c>clamp(ceiling / 32 MB, 64, 512)</c>.</summary>
+    /// <param name="ceilingBytes">The engine memory ceiling in bytes.</param>
+    internal static int KeptLimitForCeilingBytes(long ceilingBytes) => PlanLimits.KeptAnswersCap(ceilingBytes);
 
     /// <summary>The kept answer for <paramref name="key"/>, or false when nothing is kept for it.</summary>
     public bool TryGet(string key, [NotNullWhen(true)] out CheckReport? report)
@@ -61,6 +73,8 @@ internal sealed partial class AnswerStore
         {
             if (_bySession.TryGetValue(session, out var entry) && entry?.Report is { } kept)
             {
+                _sessionOrder.Remove(session);
+                _sessionOrder.Add(session);
                 report = kept;
                 return true;
             }
@@ -75,9 +89,8 @@ internal sealed partial class AnswerStore
     ///     past the cap, and writes it as the session file of <paramref name="session"/> when it names one. A
     ///     result whose analyzers did not finish is kept for nothing: it holds only what finished in time, so a
     ///     repeat runs the check again. A session keeps the answer of its newest generation: an answer of an
-    ///     older generation that finishes late writes no session file over the newer one. At most
-    ///     <see cref="MaxEntries"/> sessions hold a report in memory; a session past that holds its answer in
-    ///     its session file alone.
+    ///     older generation that finishes late writes no session file over the newer one. At most the kept
+    ///     limit sessions hold a report in memory; a session past that holds its answer in its session file alone.
     /// </summary>
     /// <param name="generation">The generation the answer was pinned from.</param>
     /// <param name="tree">The tree stamp of the changed files the answer covers.</param>
@@ -92,13 +105,15 @@ internal sealed partial class AnswerStore
         {
             if (_answers.TryGetValue(key, out var existing) && existing.Generation == generation && existing.Tree == tree)
             {
-                // The waiters of one shared check keep the same answer once.
+                // The waiters of one shared check keep the same answer once; keeping it again counts as its use.
+                _order.Remove(key);
+                _order.Add(key);
             }
             else
             {
                 if (_answers.ContainsKey(key))
                     _order.Remove(key);
-                else if (_order.Count >= MaxEntries)
+                else if (_order.Count >= _maxEntries)
                 {
                     _answers.Remove(_order[0]);
                     _order.RemoveAt(0);
@@ -116,7 +131,7 @@ internal sealed partial class AnswerStore
                 _sessionOrder.Add(session);
                 // The session file on disk keeps the answer a reader streams, so the report held for the
                 // session that kept one longest ago goes with the answers past the cap.
-                while (_sessionOrder.Count > MaxEntries)
+                while (_sessionOrder.Count > _maxEntries)
                 {
                     var oldest = _sessionOrder[0];
                     _sessionOrder.RemoveAt(0);

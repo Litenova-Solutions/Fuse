@@ -27,7 +27,17 @@ internal static partial class GateOperation
 
     internal sealed record GateArguments(string? Session, bool Brief, bool Autofix, bool RunTests, int MaxFailures, bool Json);
 
-    public static ParseResult<GateArguments> Parse(IReadOnlyList<string> args)
+    public static ParseResult<GateArguments> Parse(IReadOnlyList<string> args) => Parse(args, null);
+
+    /// <summary>
+    ///     Parses <c>fuse gate</c>'s arguments. <paramref name="environmentSessionRaw"/> is the
+    ///     <c>FUSE_SESSION</c> value in the caller's environment, passed in so the parse stays pure: when no
+    ///     <c>--session</c> names the session and the environment value names none a session can be recorded
+    ///     under, the parse is refused instead of quietly running unattributed, as <c>fuse test</c> refuses it.
+    /// </summary>
+    /// <param name="args">The words after <c>gate</c>.</param>
+    /// <param name="environmentSessionRaw">The raw <c>FUSE_SESSION</c> environment value, or null when unset.</param>
+    public static ParseResult<GateArguments> Parse(IReadOnlyList<string> args, string? environmentSessionRaw)
     {
         string? session = null;
         var brief = false;
@@ -89,6 +99,15 @@ internal static partial class GateOperation
             return new ParseResult<GateArguments>.Refused($"fuse: '{token}' is not a fuse gate option\n{Usage}");
         }
 
+        // With no --session, FUSE_SESSION in the environment names the session. A value this build cannot record
+        // a session under is refused on the command line, where the caller can fix it; hooks keep failing open.
+        if (session is null && environmentSessionRaw is { Length: > 0 })
+        {
+            if (SessionOperation.SessionFromValue(environmentSessionRaw) is null)
+                return new ParseResult<GateArguments>.Refused("fuse: FUSE_SESSION names no session this build can record; unset FUSE_SESSION or set it to the session's name");
+            session = environmentSessionRaw;
+        }
+
         return new ParseResult<GateArguments>.Parsed(new GateArguments(session, brief, autofix, runTests, maxFailures, json));
     }
 
@@ -100,7 +119,7 @@ internal static partial class GateOperation
         CancellationToken cancellationToken)
     {
         var watch = Stopwatch.StartNew();
-        var parsed = Parse(args);
+        var parsed = Parse(args, Environment.GetEnvironmentVariable(SessionOperation.SessionVariable));
         if (parsed is ParseResult<GateArguments>.Refused refused)
             return new OperationResult(Outcome.Unanswered, refused.Message);
         var arguments = ((ParseResult<GateArguments>.Parsed)parsed).Value;

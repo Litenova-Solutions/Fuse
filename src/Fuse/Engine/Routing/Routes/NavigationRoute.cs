@@ -20,12 +20,14 @@ internal sealed class NavigationRoute
 {
     private readonly RepoWorkspace _workspace;
     private readonly SyntaxTokenIndex? _tokenIndex;
+    private readonly Func<int>? _innerParallelism;
 
-    internal NavigationRoute(RepoWorkspace workspace, SyntaxTokenIndex? tokenIndex = null)
+    internal NavigationRoute(RepoWorkspace workspace, SyntaxTokenIndex? tokenIndex = null, Func<int>? innerParallelism = null)
     {
         ArgumentNullException.ThrowIfNull(workspace);
         _workspace = workspace;
         _tokenIndex = tokenIndex;
+        _innerParallelism = innerParallelism;
     }
 
     /// <summary>
@@ -48,7 +50,7 @@ internal sealed class NavigationRoute
             outline.Spec.Paths,
             outline.Spec.Project,
             outline.Spec.TypesOnly ? OutlineMode.TypesOnly : OutlineMode.Skeleton);
-        var result = await SyntaxOutliner.OutlineAsync(generation, _workspace.Root, scope, cancellationToken).ConfigureAwait(false);
+        var result = await SyntaxOutliner.OutlineAsync(generation, _workspace.Root, scope, cancellationToken, innerParallelism: _innerParallelism).ConfigureAwait(false);
         return new EngineResponse.OutlineAnswered(ToReport(result));
     }
 

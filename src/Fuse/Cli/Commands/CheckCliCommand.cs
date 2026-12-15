@@ -19,6 +19,14 @@ internal static class CheckCliCommand
         }
 
         var arguments = ((ParseResult<CheckArguments>.Parsed)parsed).Value;
+        // fuse check takes no --session: a set-but-invalid FUSE_SESSION is refused here, where the caller can fix
+        // it, instead of quietly running unattributed. Hooks keep failing open instead.
+        if (EnvironmentSessionRefusal(Environment.GetEnvironmentVariable(SessionOperation.SessionVariable)) is { } refusal)
+        {
+            Console.Error.WriteLine(refusal);
+            return 2;
+        }
+
         var root = CommandDispatcher.RequireRoot();
         if (root is null)
             return 2;
@@ -60,6 +68,17 @@ internal static class CheckCliCommand
             cancellationToken).ConfigureAwait(false);
         return CommandDispatcher.Print(result);
     }
+
+    /// <summary>
+    ///     The refusal for a set-but-invalid <c>FUSE_SESSION</c> value, or null when the value names no session
+    ///     problem: unset, empty, or a name a session can be recorded under. Passed the raw environment value so
+    ///     the decision stays pure, as <c>TestCliCommand.ParseTest</c> decides it.
+    /// </summary>
+    /// <param name="environmentSessionRaw">The raw <c>FUSE_SESSION</c> environment value, or null when unset.</param>
+    internal static string? EnvironmentSessionRefusal(string? environmentSessionRaw) =>
+        environmentSessionRaw is { Length: > 0 } && SessionOperation.SessionFromValue(environmentSessionRaw) is null
+            ? "fuse: FUSE_SESSION names no session this build can record; unset FUSE_SESSION or set it to the session's name"
+            : null;
 
     /// <summary>Whether <paramref name="spec"/> scopes a check: a directory that exists, or a pattern with a wildcard.</summary>
     internal static bool IsScopedSpec(string spec)

@@ -31,7 +31,8 @@ internal static class ForkChecker
         IntroducedErrors introduced,
         ChangeReach reacher,
         CandidateBinding binding,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<int>? innerParallelism = null)
     {
         var unsummarized = ViewSummaryApplicator.UnsummarizeForProjects(fork, generation.SourceCurrent, AffectedIds(generation, targets));
         var forkGeneration = generation with { Current = unsummarized };
@@ -40,7 +41,7 @@ internal static class ForkChecker
         var errors = new ConcurrentBag<CompilerError>();
         var bindTargetsTask = Parallel.ForEachAsync(
             targets,
-            new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = cancellationToken },
+            new ParallelOptions { MaxDegreeOfParallelism = IntroducedErrors.ResolveInnerParallelism(innerParallelism), CancellationToken = cancellationToken },
             async (target, ct) =>
             {
                 foreach (var error in await introduced.InFileOfAsync(unsummarized, target, forkGeneration, context, ct).ConfigureAwait(false))

@@ -57,6 +57,21 @@ internal static class EngineServer
             _ = setsid();
         Directory.SetCurrentDirectory(root.Path);
 
+        // Enforce single-instance with a persistent non-DeleteOnClose file lock (POSIX flock on Unix,
+        // exclusive share on Windows). Named Mutex alone can fail to exclude concurrent engines on Linux.
+        Directory.CreateDirectory(root.StateDirectory);
+        var lockPath = Path.Combine(root.StateDirectory, "engine.lock");
+        FileStream? instanceLock = null;
+        try
+        {
+            instanceLock = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1);
+        }
+        catch (IOException)
+        {
+            return 0;
+        }
+
+        using var holdInstanceLock = instanceLock;
         using var mutex = new Mutex(false, "fuse-engine-" + root.PipeName);
         try
         {

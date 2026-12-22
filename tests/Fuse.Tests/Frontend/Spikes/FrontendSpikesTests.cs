@@ -237,7 +237,7 @@ public class FrontendSpikesTests
 
         var workstation = 125 * Gb;
         var largeCeiling = MachineMemoryBudget.ResolveEngineCeilingBytes(workstation);
-        Assert.Equal(16 * Gb, largeCeiling);
+        Assert.Equal(workstation / 4, largeCeiling);
         var largeSidecar = MachineMemoryBudget.CombinedSidecarBudgetBytes(largeCeiling, 100 * Gb);
         Assert.Equal(6 * Gb, largeSidecar);
         Assert.True(largeCeiling + largeSidecar <= workstation);

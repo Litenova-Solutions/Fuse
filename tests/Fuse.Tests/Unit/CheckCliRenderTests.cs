@@ -76,7 +76,10 @@ public class CheckCliRenderTests
         Assert.Equal("removed: public int Add(int a, int b)", first.RootElement.GetProperty("cause").GetString());
         using var second = JsonDocument.Parse(lines[1]);
         Assert.False(second.RootElement.TryGetProperty("cause", out _));
-        Assert.Equal("fuse: 2 error(s) introduced in 2 file(s) (App)", lines[^1]);
+        using var summary = JsonDocument.Parse(lines[^1]);
+        Assert.False(summary.RootElement.GetProperty("ok").GetBoolean());
+        Assert.Equal(2, summary.RootElement.GetProperty("errorCount").GetInt32());
+        Assert.Equal(2, summary.RootElement.GetProperty("errorFileCount").GetInt32());
     }
 
     [Fact]
@@ -90,6 +93,8 @@ public class CheckCliRenderTests
         var lines = result.Text.Split('\n');
         Assert.Equal(26, lines.Length);
         Assert.DoesNotContain("last-check-results.txt", lines[^1], StringComparison.Ordinal);
+        using var summary = JsonDocument.Parse(lines[^1]);
+        Assert.Equal(25, summary.RootElement.GetProperty("errorCount").GetInt32());
     }
 
     [Fact]
@@ -98,7 +103,10 @@ public class CheckCliRenderTests
         var result = CheckOperation.Render(new CheckReport([], 3, [], [], 0, false, 0, 0, 0), null, int.MaxValue, json: true);
 
         Assert.Equal(0, result.ExitCode);
-        Assert.Equal("fuse: no errors introduced (3 file(s) checked)", result.Text);
+        using var summary = JsonDocument.Parse(result.Text);
+        Assert.True(summary.RootElement.GetProperty("ok").GetBoolean());
+        Assert.Equal(0, summary.RootElement.GetProperty("errorCount").GetInt32());
+        Assert.Equal(3, summary.RootElement.GetProperty("filesChecked").GetInt32());
     }
 
     [Fact]

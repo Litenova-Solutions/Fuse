@@ -11,8 +11,8 @@ internal static class MachineMemoryBudget
     /// <summary>Minimum ceiling one engine holds to, in bytes: 768 MB.</summary>
     internal const long MinEngineCeilingBytes = 768L * 1024 * 1024;
 
-    /// <summary>Maximum ceiling one engine holds to, in bytes: 16 GB.</summary>
-    internal const long MaxEngineCeilingBytes = 16L * 1024 * 1024 * 1024;
+    /// <summary>Maximum ceiling one engine holds to, in bytes: 32 GB.</summary>
+    internal const long MaxEngineCeilingBytes = 32L * 1024 * 1024 * 1024;
 
     /// <summary>Unified fallback engine ceiling when physical RAM cannot be read: 1 GB.</summary>
     internal const long FallbackEngineCeilingBytes = 1L * 1024 * 1024 * 1024;
@@ -27,7 +27,7 @@ internal static class MachineMemoryBudget
     /// <summary>
     ///     Resolves the engine memory ceiling in bytes: honors <paramref name="configuredHardLimit"/> when set,
     ///     falls back to <see cref="FallbackEngineCeilingBytes"/> when total memory is unknown, otherwise takes
-    ///     one quarter of physical RAM clamped between 768 MB and 16 GB, scaling down dynamically when multiple
+    ///     one quarter of physical RAM clamped between 768 MB and 32 GB, scaling down dynamically when multiple
     ///     repository engines run concurrently on the same machine.
     /// </summary>
     /// <param name="totalPhysicalBytes">Total physical or container memory in bytes, or 0 when unreadable.</param>

@@ -16,7 +16,7 @@ public class MachineMemoryBudgetTests
         Assert.Equal(4 * Gb, MachineMemoryBudget.ResolveEngineCeilingBytes(16 * Gb));
         Assert.Equal(8 * Gb, MachineMemoryBudget.ResolveEngineCeilingBytes(32 * Gb));
         Assert.Equal(16 * Gb, MachineMemoryBudget.ResolveEngineCeilingBytes(64 * Gb));
-        Assert.Equal(16 * Gb, MachineMemoryBudget.ResolveEngineCeilingBytes(128 * Gb));
+        Assert.Equal(32 * Gb, MachineMemoryBudget.ResolveEngineCeilingBytes(128 * Gb));
         Assert.Equal(3 * Gb, MachineMemoryBudget.ResolveEngineCeilingBytes(64 * Gb, activeEngineCount: 1, configuredHardLimit: 3 * Gb));
     }
 

@@ -166,10 +166,7 @@ public class TestAdmissionPoolTests
             var waiting = Acquire(directory, 4, Roomy(), OsMemoryPressure.None);
             await Task.Delay(TimeSpan.FromMilliseconds(100));
             first.Dispose();
-            var finished = await Task.WhenAny(waiting, Task.Delay(TimeSpan.FromSeconds(5)));
-            Assert.Same(waiting, finished);
-
-            var slot = await waiting;
+            var slot = await waiting.WaitAsync(TimeSpan.FromSeconds(5));
             Assert.NotNull(slot);
             Assert.True(slot.IsHeld);
             Assert.Equal(0, slot.Index);

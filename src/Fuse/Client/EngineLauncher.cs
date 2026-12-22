@@ -57,7 +57,9 @@ internal static class EngineLauncher
         try
         {
             Directory.CreateDirectory(stateDirectory);
-            var handle = new FileStream(EngineStartLockPath(stateDirectory), FileMode.OpenOrCreate, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
+            // Keep the lock file on disk (no FileOptions.DeleteOnClose): unlinking on close lets concurrent
+            // Unix clients recreate the path on a new inode and start duplicate engines while the first boots.
+            var handle = new FileStream(EngineStartLockPath(stateDirectory), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1);
             return (handle, false);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

@@ -9,7 +9,7 @@ namespace Fuse.Paths;
 internal static class PathRules
 {
     private static readonly string[] SourceExtensions = [".cs", ".razor", ".cshtml"];
-    private static readonly string[] ProjectExtensions = [".csproj", ".props", ".targets", ".editorconfig", ".globalconfig"];
+    private static readonly string[] ProjectExtensions = [".csproj", ".props", ".targets", ".sln", ".slnx", ".editorconfig", ".globalconfig"];
     private static readonly string[] SvelteModuleExtensions = [".svelte.ts", ".svelte.js", ".svelte.mts", ".svelte.mjs"];
     private static readonly string[] FrontendSourceExtensions = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".svelte"];
     private static readonly string[] FrontendLockFileNames = ["package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lockb", "bun.lock"];

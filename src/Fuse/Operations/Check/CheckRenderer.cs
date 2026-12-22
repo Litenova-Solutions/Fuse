@@ -98,7 +98,7 @@ internal static class CheckRenderer
     }
 
     /// <param name="maxShown">How many errors to print, or <see cref="int.MaxValue"/> for every error.</param>
-    /// <param name="json">True for one JSON object per error instead of text, with the summary as the last line.</param>
+    /// <param name="json">True for one JSON object per error instead of text, with a JSON summary object as the last line.</param>
     /// <param name="treeStamp">The stamp a <c>fuse check</c> summary carries, or null to print none.</param>
     /// <param name="includeNonCSharp">False to leave the changed files Fuse does not check out of the summary.</param>
     /// <param name="brief">True to render <see cref="ReportedRepairPacket"/> details (and fallback source windows).</param>
@@ -160,12 +160,42 @@ internal static class CheckRenderer
 
         if (report.ErrorCount == 0)
         {
+            if (json)
+            {
+                var summaryJson = DiagnosticJson.CheckSummaryLine(
+                    ok: true,
+                    errorCount: 0,
+                    errorFileCount: 0,
+                    filesChecked: report.FilesChecked,
+                    loadMs: report.LoadMs,
+                    bindMs: report.BindMs,
+                    analyzersUnfinished: report.AnalyzersUnfinished,
+                    nonCSharpChanged: report.NonCSharpChanged,
+                    durationSeconds: seconds);
+                return new OperationResult(Outcome.Clean, summaryJson);
+            }
+
             var whose = report.LeftToOtherSessions > 0 ? " by this session's edits" : "";
             var where = scoped is null ? "" : $" in {scoped} and what it reaches";
             text.Append($"fuse: no errors introduced{whose}{where} ({report.FilesChecked} file(s) checked{summaryTail}{treeStamp}){Duration.In(seconds)}");
             if (note is not null)
                 text.Append('\n').Append(note);
             return new OperationResult(Outcome.Clean, text.ToString());
+        }
+
+        if (json)
+        {
+            text.Append(DiagnosticJson.CheckSummaryLine(
+                ok: false,
+                errorCount: report.ErrorCount,
+                errorFileCount: report.ErrorFileCount,
+                filesChecked: report.FilesChecked,
+                loadMs: report.LoadMs,
+                bindMs: report.BindMs,
+                analyzersUnfinished: report.AnalyzersUnfinished,
+                nonCSharpChanged: report.NonCSharpChanged,
+                durationSeconds: seconds));
+            return new OperationResult(Outcome.ProblemsFound, text.ToString());
         }
 
         // The counts are the engine's, over every error it found; the errors it sends are capped, and so are those printed.

@@ -58,7 +58,7 @@ internal sealed class RequestRouter : IDisposable
     private readonly Lock _worktreeLock = new();
 
     private readonly Dictionary<string, RequestRouter> _worktreeRouters = new(StringComparer.Ordinal);
-    private Task? _initialization;
+    private Task<TimeSpan>? _initialization;
     private CancellationToken _shutdown;
 
     public RequestRouter(RepoRoot root, EngineLog log, WatchHub? watchHub = null)
@@ -116,14 +116,15 @@ internal sealed class RequestRouter : IDisposable
 
     /// <summary>Evaluates projects, then preloads the projects that already have uncommitted changes.</summary>
     /// <param name="cancellationToken">The engine's shutdown token, which also stops the background load of dependents.</param>
-    public Task InitializeAsync(CancellationToken cancellationToken)
+    public Task<TimeSpan> InitializeAsync(CancellationToken cancellationToken)
     {
         _shutdown = cancellationToken;
         return _initialization ??= InitializeCoreAsync(cancellationToken);
     }
 
-    private async Task InitializeCoreAsync(CancellationToken cancellationToken)
+    private async Task<TimeSpan> InitializeCoreAsync(CancellationToken cancellationToken)
     {
+        var loadTimer = Stopwatch.StartNew();
         await _requestLock.EnterAsync(RequestGate.Initialization, cancellationToken).ConfigureAwait(false);
         try
         {
@@ -156,6 +157,8 @@ internal sealed class RequestRouter : IDisposable
         }
 
         _inspectionRoute.ScheduleBackground(_shutdown);
+        loadTimer.Stop();
+        return loadTimer.Elapsed;
     }
 
     /// <summary>

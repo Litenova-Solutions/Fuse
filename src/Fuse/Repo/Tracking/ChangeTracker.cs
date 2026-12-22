@@ -13,10 +13,18 @@ namespace Fuse.Repo.Tracking;
 internal sealed class ChangeTracker : IDisposable
 {
     /// <summary>
-    ///     The most changed sources a sync patches one at a time. Past it, reloading the projects and reading git status
-    ///     again costs less than comparing and applying each file.
+    ///     The default changed sources a sync patches one at a time. Past the scaled limit, reloading the projects and
+    ///     reading git status again costs less than comparing and applying each file.
     /// </summary>
     internal const int MaxPatchedPaths = 300;
+
+    private int _maxPatchedPaths = MaxPatchedPaths;
+
+    /// <summary>The active changed-source limit before a sync reloads projects.</summary>
+    internal int PatchedLimit => Volatile.Read(ref _maxPatchedPaths);
+
+    /// <summary>Updates the changed-source limit scaled from engine memory ceiling and tree size.</summary>
+    internal void UpdatePatchedLimit(int limit) => Volatile.Write(ref _maxPatchedPaths, Math.Max(MaxPatchedPaths, limit));
 
     /// <summary>How many changed non-sources <see cref="NonSourceSample"/> keeps: the first by sorted relative path.</summary>
     private const int MaxNonSourceSample = 6;
@@ -246,7 +254,7 @@ internal sealed class ChangeTracker : IDisposable
         // as a frontend re-evaluation beside the diff. Only a moved HEAD, or a structural project
         // file among the changes (one that names a project, an import or a package, as opposed to an analyzer
         // configuration file), still evaluates the projects again: either can mean a watcher-lost project change.
-        if (headMoved || watched.WatcherErrors.Count > 0 || paths.Count > MaxPatchedPaths)
+        if (headMoved || watched.WatcherErrors.Count > 0 || paths.Count > PatchedLimit)
         {
             var reported = paths.Count;
             var beforeChanged = new HashSet<RepoPath>(_changed.Keys);
@@ -321,7 +329,7 @@ internal sealed class ChangeTracker : IDisposable
                 return new SyncResult.Reevaluate(paths, structural[^1].Absolute);
             if (frontendDiff.Count > 0)
                 return new SyncResult.FrontendReevaluate(diff, [.. frontendDiff], LastFrontendTrigger(frontendDiff));
-            if (seededConfigs.Count > 0 && reported <= MaxPatchedPaths)
+            if (seededConfigs.Count > 0 && reported <= PatchedLimit)
                 return new SyncResult.ConfigReload(diff, seededConfigs[^1].Absolute);
             return new SyncResult.Reload(diff, $"{reported} changed files");
         }

@@ -86,4 +86,68 @@ internal static class PlanLimits
             return MinSliceTestCacheEntries;
         return (int)Math.Clamp(ceilingBytes / (16L * 1024 * 1024), MinSliceTestCacheEntries, MaxSliceTestCacheEntries);
     }
+
+    /// <summary>Minimum changed sources before a sync reloads projects.</summary>
+    public const int MinReloadAt = 300;
+
+    /// <summary>Minimum changed files before a check skips its kept answer.</summary>
+    public const int MinKeptAnswerAt = 500;
+
+    /// <summary>Minimum files in reach before a check binds whole projects.</summary>
+    public const int MinWholeProjectAt = 500;
+
+    /// <summary>Minimum touched paths before a sync re-evaluates projects.</summary>
+    public const int MinTouchedLimit = 2000;
+
+    /// <summary>Computes the changed-source reload cutoff from host memory ceiling and workspace C# source count.</summary>
+    public static int ReloadAt(long ceilingBytes, int totalCsFiles)
+    {
+        var ceilingGb = ceilingBytes > 0 ? ceilingBytes / (1024L * 1024 * 1024) : 0;
+        var cap = ceilingGb >= 32 ? 2500 : 800;
+        var scaled = Math.Max(MinReloadAt, Math.Max(0, totalCsFiles) / 15);
+        return Math.Clamp(scaled, MinReloadAt, cap);
+    }
+
+    /// <summary>Computes the kept-answer changed-file cutoff from host memory ceiling and workspace C# source count.</summary>
+    public static int KeptAnswerAt(long ceilingBytes, int totalCsFiles)
+    {
+        var ceilingGb = ceilingBytes > 0 ? ceilingBytes / (1024L * 1024 * 1024) : 0;
+        var cap = ceilingGb >= 32 ? 3000 : 1000;
+        var scaled = Math.Max(MinKeptAnswerAt, Math.Max(0, totalCsFiles) / 10);
+        return Math.Clamp(scaled, MinKeptAnswerAt, cap);
+    }
+
+    /// <summary>Computes the whole-project binding cutoff from host memory ceiling and workspace C# source count.</summary>
+    public static int WholeProjectAt(long ceilingBytes, int totalCsFiles)
+    {
+        var ceilingGb = ceilingBytes > 0 ? ceilingBytes / (1024L * 1024 * 1024) : 0;
+        var cap = ceilingGb >= 32 ? 2000 : 1000;
+        var scaled = Math.Max(MinWholeProjectAt, Math.Max(0, totalCsFiles) / 15);
+        return Math.Clamp(scaled, MinWholeProjectAt, cap);
+    }
+
+    /// <summary>Computes the touched-path re-evaluation cutoff from host memory ceiling and workspace C# source count.</summary>
+    public static int TouchedLimit(long ceilingBytes, int totalCsFiles)
+    {
+        var ceilingGb = ceilingBytes > 0 ? ceilingBytes / (1024L * 1024 * 1024) : 0;
+        var cap = ceilingGb >= 32 ? 12000 : 4000;
+        var scaled = Math.Max(MinTouchedLimit, Math.Max(0, totalCsFiles) / 4);
+        return Math.Clamp(scaled, MinTouchedLimit, cap);
+    }
+
+    /// <summary>Computes the file-hash cache entry cap proportional to the kept-answer cutoff.</summary>
+    public static int FileHashEntriesCap(int keptAnswerAt) =>
+        Math.Max(2048, Math.Max(MinKeptAnswerAt, keptAnswerAt) * 4);
+
+    /// <summary>Scales idle engine exit duration proportionally to cold workspace load cost, between 30 minutes and 2 hours.</summary>
+    public static TimeSpan IdleExitAfter(TimeSpan coldLoadDuration)
+    {
+        var baseExit = TimeSpan.FromMinutes(30);
+        var maxExit = TimeSpan.FromHours(2);
+        if (coldLoadDuration <= TimeSpan.FromSeconds(10))
+            return baseExit;
+        var extraMinutes = (coldLoadDuration.TotalSeconds - 10) * 3.0;
+        var scaled = baseExit + TimeSpan.FromMinutes(extraMinutes);
+        return scaled > maxExit ? maxExit : scaled;
+    }
 }

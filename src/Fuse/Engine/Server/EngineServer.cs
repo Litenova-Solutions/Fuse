@@ -83,9 +83,18 @@ internal static class EngineServer
         var runningLock = new Lock();
         var hub = new WatchHub();
         using var router = new RequestRouter(root, log, hub);
-        _ = router.InitializeAsync(shutdown.Token);
-
         var state = new IdleClock(TimeProvider.System);
+        var initTask = router.InitializeAsync(shutdown.Token);
+        _ = initTask.ContinueWith(
+            static (t, s) =>
+            {
+                if (t.IsCompletedSuccessfully)
+                    ((IdleClock)s!).RecordLoadDuration(t.Result);
+            },
+            state,
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
         var watchdog = WatchIdleAsync(root, router, state, shutdown, log);
         var acceptFailures = 0;
         try

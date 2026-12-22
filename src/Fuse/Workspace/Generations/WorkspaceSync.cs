@@ -18,7 +18,13 @@ internal sealed class WorkspaceSync
     private readonly ProjectLoader _projects;
     private readonly SolutionViews _views;
     private readonly Action<string> _log;
-    private readonly int _maxChurn;
+    private int _maxChurn;
+
+    /// <summary>The active churn bound before a sync re-evaluates projects.</summary>
+    internal int MaxChurn => Volatile.Read(ref _maxChurn);
+
+    /// <summary>Updates the churn bound scaled from engine memory ceiling and tree size.</summary>
+    internal void UpdateMaxChurn(int maxChurn) => Volatile.Write(ref _maxChurn, Math.Max(SolutionViews.MaxTouchedPaths, maxChurn));
 
     /// <summary>
     ///     The additional files the last sync patched because they differed from HEAD. One that matches HEAD again
@@ -75,19 +81,19 @@ internal sealed class WorkspaceSync
         var result = await _tracker.SyncAsync(knownPaths, cancellationToken, confirmWithDisk).ConfigureAwait(false);
         if (_unfinished is { } unfinished)
             result = unfinished.Then(result);
-        if (result is SyncResult.Patch overflowing && _views.ChurnCount is var churn && churn > _maxChurn)
+        if (result is SyncResult.Patch overflowing && _views.ChurnCount is var churn && churn > MaxChurn)
         {
             // Re-evaluates the projects as a project-file change does, so the paths a rebuild re-applies beyond the
             // changed set stay bounded however long the engine runs. Changed files never count: every rebuild applies
             // them, so a tree with more changed files than the bound does not re-evaluate on every sync. The churn
             // paths are left out: they match HEAD again and the re-evaluation reopens the projects from disk, so
             // re-applying them would grow the touched set past the bound again and re-evaluate on every sync.
-            _log($"touched set passed {_maxChurn} paths that no longer differ from HEAD ({churn} of them, {_tracker.Changed.Count} changed file(s)); re-evaluating projects and resetting it");
+            _log($"touched set passed {MaxChurn} paths that no longer differ from HEAD ({churn} of them, {_tracker.Changed.Count} changed file(s)); re-evaluating projects and resetting it");
             var paths = new HashSet<RepoPath>(_tracker.Changed);
             foreach (var directory in overflowing.VanishedDirectories)
                 paths.UnionWith(_views.FilesUnder(directory));
             _views.ResetTouched();
-            result = new SyncResult.Reevaluate(paths, $"touched set passed {_maxChurn} paths");
+            result = new SyncResult.Reevaluate(paths, $"touched set passed {MaxChurn} paths");
         }
 
         _unfinished = result;

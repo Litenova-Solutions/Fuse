@@ -50,6 +50,25 @@ internal sealed class KeptCheck
     private readonly List<string> _order = [];
     private readonly Lock _lock = new();
     private readonly int _maxEntries;
+    private int _maxChangedFiles = MaxChangedFiles;
+    private static int _maxFileHashEntries = MaxFileHashEntries;
+
+    /// <summary>The active changed-file limit before kept answers are skipped.</summary>
+    public int MaxChangedFilesLimit => Volatile.Read(ref _maxChangedFiles);
+
+    /// <summary>Updates the kept-answer changed-file limit and raises the file-hash cache cap proportionally.</summary>
+    public void UpdateChangedFilesLimit(int maxChangedFiles)
+    {
+        var effective = Math.Max(MaxChangedFiles, maxChangedFiles);
+        Volatile.Write(ref _maxChangedFiles, effective);
+        var hashCap = PlanLimits.FileHashEntriesCap(effective);
+        int current;
+        while ((current = Volatile.Read(ref _maxFileHashEntries)) < hashCap)
+        {
+            if (Interlocked.CompareExchange(ref _maxFileHashEntries, hashCap, current) == current)
+                break;
+        }
+    }
 
     /// <param name="ceilingBytes">The engine memory ceiling in bytes the kept-answer bound scales from, or 0 for the default bound.</param>
     public KeptCheck(long ceilingBytes = 0)
@@ -227,7 +246,8 @@ internal sealed class KeptCheck
             FileHashes[absolute] = (stamp.Length, stamp.WrittenTicks, hash);
             FileHashOrder.Remove(absolute);
             FileHashOrder.Add(absolute);
-            while (FileHashes.Count > MaxFileHashEntries && FileHashOrder.Count > 0)
+            var hashCap = Volatile.Read(ref _maxFileHashEntries);
+            while (FileHashes.Count > hashCap && FileHashOrder.Count > 0)
             {
                 var oldest = FileHashOrder[0];
                 FileHashOrder.RemoveAt(0);

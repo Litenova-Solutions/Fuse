@@ -253,7 +253,7 @@ internal sealed class CheckRoute
                 .Distinct()];
         }
 
-        if (keptFiles.Count > KeptCheck.MaxChangedFiles)
+        if (keptFiles.Count > _checker.KeptLimit)
             return (null, null);
         var kept = KeptCheck.KeyFor(
             scopeKey,
@@ -388,7 +388,7 @@ internal sealed class CheckRoute
             return (null, null);
         }
 
-        if (generation.Changed.Count >= KeptCheck.MaxChangedFiles)
+        if (generation.Changed.Count >= _checker.KeptLimit)
             return (null, null);
         var counts = new List<(string Relative, int Lines)>();
         foreach (var path in generation.Changed)

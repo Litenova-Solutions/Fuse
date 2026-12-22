@@ -1,5 +1,4 @@
 using System.Runtime;
-using Fuse.Check.Candidates;
 using Fuse.Check.Pipeline;
 using Fuse.Check.Sessions;
 using Fuse.Contracts;
@@ -24,7 +23,6 @@ using Fuse.Repo.Git;
 using Fuse.Repo.Tracking;
 using Fuse.Telemetry;
 using Fuse.Workspace.Generations;
-using Fuse.Workspace.Views;
 namespace Fuse.Engine.Routing;
 
 /// <summary>
@@ -383,11 +381,19 @@ internal sealed class InspectionRoute : IDisposable
         var changed = generation.Changed;
         lock (_statusLock)
         {
+            var totalCsFiles = TotalSourceCount(generation);
+            var reloadAt = PlanLimits.ReloadAt(_budget.CeilingBytes, totalCsFiles);
+            var keptAt = PlanLimits.KeptAnswerAt(_budget.CeilingBytes, totalCsFiles);
+            var wholeAt = PlanLimits.WholeProjectAt(_budget.CeilingBytes, totalCsFiles);
+            var touchedLimit = PlanLimits.TouchedLimit(_budget.CeilingBytes, totalCsFiles);
+            _workspace.Tracker.UpdatePatchedLimit(reloadAt);
+            _workspace.PrimaryOverlay.Sync.UpdateMaxChurn(touchedLimit);
+            _checker.UpdateLimits(_budget.CeilingBytes, totalCsFiles);
             if (generation.ConfigurationGeneration != _touchedConfigurationGeneration)
             {
                 // The touched set resets only when it passed its limit and the next sync re-evaluated; a reload that
                 // did not pass it keeps the paths it already held.
-                if (_touchedPaths.Count > SolutionViews.MaxTouchedPaths)
+                if (_touchedPaths.Count > touchedLimit)
                     _touchedPaths.Clear();
                 _touchedConfigurationGeneration = generation.ConfigurationGeneration;
             }
@@ -407,14 +413,22 @@ internal sealed class InspectionRoute : IDisposable
                 MemoryLoadBytes = _budget.Assess().MemoryLoadBytes,
                 TouchedCount = _touchedPaths.Count,
                 ReloadMs = reloadMs,
-                Limits = new EngineLimits(
-                    ChangeTracker.MaxPatchedPaths,
-                    KeptCheck.MaxChangedFiles,
-                    CandidateBinding.WholeProjectThreshold,
-                    SolutionViews.MaxTouchedPaths),
+                Limits = new EngineLimits(reloadAt, keptAt, wholeAt, touchedLimit),
             };
             return status;
         }
+    }
+
+    /// <summary>Counts C# source files known to the graph or loaded workspace projects for tree-size scaling.</summary>
+    internal static int TotalSourceCount(Generation generation)
+    {
+        var loadedCount = 0;
+        foreach (var project in generation.Current.Projects)
+            loadedCount += project.Documents.Count();
+        var graphCount = 0;
+        foreach (var node in generation.Graph.Projects)
+            graphCount += node.Sources.Count;
+        return Math.Max(loadedCount, graphCount);
     }
 
     /// <summary>

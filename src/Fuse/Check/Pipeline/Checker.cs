@@ -110,6 +110,16 @@ internal sealed class Checker
         _spanChecker = new SpanChecker(workspace.Root, analyzers);
     }
 
+    /// <summary>The active changed-file cutoff past which kept answers are skipped.</summary>
+    internal int KeptLimit => _kept.MaxChangedFilesLimit;
+
+    /// <summary>Updates scaled limits across kept-answer caching and candidate binding from engine ceiling and workspace size.</summary>
+    internal void UpdateLimits(long ceilingBytes, int totalCsFiles)
+    {
+        _kept.UpdateChangedFilesLimit(PlanLimits.KeptAnswerAt(ceilingBytes, totalCsFiles));
+        _candidates.UpdateWholeProjectLimit(PlanLimits.WholeProjectAt(ceilingBytes, totalCsFiles));
+    }
+
     /// <param name="scope">The files to check, or every change since HEAD.</param>
     /// <param name="phases">Collects how long each phase of this check took; <see cref="PhaseTimes.None"/> collects nothing.</param>
     /// <param name="cancellationToken">Cancels the check.</param>
@@ -276,8 +286,8 @@ internal sealed class Checker
         if (scopedFrontendFiles.Count > 0)
             changedForLimit = [.. changedForLimit.Concat(scopedFrontendFiles).Distinct()];
         string? keptKey = null;
-        if (changedForLimit.Count > KeptCheck.MaxChangedFiles)
-            _workspace.Log($"check: kept answer skipped, {changedForLimit.Count} changed file(s) past {KeptCheck.MaxChangedFiles}");
+        if (changedForLimit.Count > _kept.MaxChangedFilesLimit)
+            _workspace.Log($"check: kept answer skipped, {changedForLimit.Count} changed file(s) past {_kept.MaxChangedFilesLimit}");
         else if (fresh)
         {
             List<RepoPath> keptFiles = sessionKeep is not null

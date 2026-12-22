@@ -72,6 +72,12 @@ internal sealed record CheckReport(
     /// <summary>How long folding the changed files into the views took, in milliseconds; 0 when the answer carries no phase times.</summary>
     public long SyncMs { get; init; }
 
+    /// <summary>How long loading owning and dependent projects took, in milliseconds; 0 when the answer carries no phase times.</summary>
+    public long LoadMs { get; init; }
+
+    /// <summary>How long binding target and candidate compilations took, in milliseconds; 0 when the answer carries no phase times.</summary>
+    public long BindMs { get; init; }
+
     /// <summary>How long the analyzers ran while binding the targets, in milliseconds; 0 when the answer carries no phase times.</summary>
     public long AnalyzerMs { get; init; }
 }

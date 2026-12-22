@@ -103,7 +103,7 @@ internal static class PlanLimits
     public static int ReloadAt(long ceilingBytes, int totalCsFiles)
     {
         var ceilingGb = ceilingBytes > 0 ? ceilingBytes / (1024L * 1024 * 1024) : 0;
-        var cap = ceilingGb >= 32 ? 2500 : 800;
+        var cap = ceilingGb >= 30 ? 2500 : 800;
         var scaled = Math.Max(MinReloadAt, Math.Max(0, totalCsFiles) / 15);
         return Math.Clamp(scaled, MinReloadAt, cap);
     }
@@ -112,7 +112,7 @@ internal static class PlanLimits
     public static int KeptAnswerAt(long ceilingBytes, int totalCsFiles)
     {
         var ceilingGb = ceilingBytes > 0 ? ceilingBytes / (1024L * 1024 * 1024) : 0;
-        var cap = ceilingGb >= 32 ? 3000 : 1000;
+        var cap = ceilingGb >= 30 ? 3000 : 1000;
         var scaled = Math.Max(MinKeptAnswerAt, Math.Max(0, totalCsFiles) / 10);
         return Math.Clamp(scaled, MinKeptAnswerAt, cap);
     }
@@ -121,7 +121,7 @@ internal static class PlanLimits
     public static int WholeProjectAt(long ceilingBytes, int totalCsFiles)
     {
         var ceilingGb = ceilingBytes > 0 ? ceilingBytes / (1024L * 1024 * 1024) : 0;
-        var cap = ceilingGb >= 32 ? 2000 : 1000;
+        var cap = ceilingGb >= 30 ? 2000 : 1000;
         var scaled = Math.Max(MinWholeProjectAt, Math.Max(0, totalCsFiles) / 15);
         return Math.Clamp(scaled, MinWholeProjectAt, cap);
     }
@@ -130,7 +130,7 @@ internal static class PlanLimits
     public static int TouchedLimit(long ceilingBytes, int totalCsFiles)
     {
         var ceilingGb = ceilingBytes > 0 ? ceilingBytes / (1024L * 1024 * 1024) : 0;
-        var cap = ceilingGb >= 32 ? 12000 : 4000;
+        var cap = ceilingGb >= 30 ? 12000 : 4000;
         var scaled = Math.Max(MinTouchedLimit, Math.Max(0, totalCsFiles) / 4);
         return Math.Clamp(scaled, MinTouchedLimit, cap);
     }

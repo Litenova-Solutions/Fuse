@@ -442,6 +442,44 @@ internal sealed class SyntaxTokenIndex
         return result;
     }
 
+    /// <summary>
+    ///     The paths among <paramref name="universe"/> that declare a type whose base-type list names
+    ///     <paramref name="baseTypeName"/>, or null when any path in <paramref name="universe"/> has no indexed entry,
+    ///     so narrowing by the index could miss a match and the caller must scan them all.
+    /// </summary>
+    /// <param name="baseTypeName">The base type or interface simple name to match directly.</param>
+    /// <param name="universe">The candidate paths narrowing would restrict.</param>
+    /// <returns>The paths whose declared types name <paramref name="baseTypeName"/>, or null when the index does not cover the universe.</returns>
+    public IReadOnlyList<RepoPath>? DirectDerivedCandidates(string baseTypeName, IReadOnlyCollection<RepoPath> universe)
+    {
+        ArgumentNullException.ThrowIfNull(baseTypeName);
+        ArgumentNullException.ThrowIfNull(universe);
+        ReloadIfReleased();
+        lock (_lock)
+        {
+            var indexed = new HashSet<RepoPath>();
+            foreach (var key in _entryLookup.Keys)
+                indexed.Add(key.Path);
+            foreach (var path in universe)
+            {
+                if (!indexed.Contains(path))
+                    return null;
+            }
+
+            var result = new List<RepoPath>();
+            if (!_baseTypeToEntries.TryGetValue(baseTypeName, out var entryIndexes))
+                return result;
+            var wanted = new HashSet<RepoPath>(universe);
+            foreach (var entryIndex in entryIndexes)
+            {
+                if (_entries[entryIndex] is { } entry && wanted.Contains(entry.Path))
+                    result.Add(entry.Path);
+            }
+
+            return result;
+        }
+    }
+
     private HashSet<RepoPath> CandidateRepoPaths(IEnumerable<string> identifiers, IEnumerable<string> baseTypeNames)
     {
         var result = new HashSet<RepoPath>();

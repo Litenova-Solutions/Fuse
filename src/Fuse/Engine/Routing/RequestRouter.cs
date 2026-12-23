@@ -363,6 +363,8 @@ internal sealed class RequestRouter : IDisposable
                 return await _navigationRoute.OutlineAsync(outline, phases, cancellationToken).ConfigureAwait(false);
             if (request is EngineRequest.SymbolRefs refs)
                 return await _navigationRoute.SymbolRefsAsync(refs, phases, cancellationToken).ConfigureAwait(false);
+            if (request is EngineRequest.Find find)
+                return await _navigationRoute.FindAsync(find, phases, cancellationToken).ConfigureAwait(false);
             if (request is EngineRequest.PlanRefactor plan)
                 return await _refactorRoute.PlanAsync(plan, phases, cancellationToken).ConfigureAwait(false);
             if (request is EngineRequest.PlanAutoFix autoFix)

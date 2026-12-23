@@ -135,6 +135,23 @@ public class SwarmRunOperationTests
     }
 
     [Fact]
+    public void Claim_progress_line_falls_back_to_the_worktree_folder_name()
+    {
+        var withSlot = new PlanReport.ClaimEntry("slice-a", 1, "backend", "slot-1", "/w/slice", "plan-run-slice-a", "base");
+        Assert.Equal("[swarm] claimed slice-a in slot-1 (attempt 1)", SwarmRunOperation.ClaimProgressLine(withSlot, 1));
+
+        var emptySlot = new PlanReport.ClaimEntry("slice-a", 1, "backend", "", "/w/slice", "plan-run-slice-a", "base");
+        Assert.Equal("[swarm] claimed slice-a in slice (attempt 2)", SwarmRunOperation.ClaimProgressLine(emptySlot, 2));
+
+        var nullSlot = new PlanReport.ClaimEntry("slice-a", 1, "backend", null!, "/w/slice/", "plan-run-slice-a", "base");
+        Assert.Equal("[swarm] claimed slice-a in slice (attempt 1)", SwarmRunOperation.ClaimProgressLine(nullSlot, 1));
+
+        var noLocation = new PlanReport.ClaimEntry("slice-a", 1, "backend", "", null!, "plan-run-slice-a", "base");
+        Assert.Equal("[swarm] claimed slice-a (attempt 1)", SwarmRunOperation.ClaimProgressLine(noLocation, 1));
+        Assert.DoesNotContain("  ", SwarmRunOperation.ClaimProgressLine(noLocation, 1), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Prompt_includes_the_brief_the_owned_files_and_the_rework_diagnostics()
     {
         var claim = new PlanReport.ClaimEntry("slice-a", 1, "backend", "slot-1", "/w/slice", "plan-run-slice-a", "base") { OwnedFiles = ["Lib/A.cs"] };

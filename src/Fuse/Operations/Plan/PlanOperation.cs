@@ -247,6 +247,9 @@ internal static class PlanOperation
                 $"fuse: claimed slice {claim.SliceId} in {claim.SlotName}, but its worktree slot could not be prepared: {provision.Error}\n{releaseNote}");
         }
 
+        if (args.SkipBrief)
+            return PlanRenderer.RenderClaim(claim, null, args.Json);
+
         return await BriefForClaimAsync(root, args, transport, claim, claimReport.BaseHeadOid, cancellationToken).ConfigureAwait(false);
     }
 

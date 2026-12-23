@@ -129,7 +129,7 @@ internal static class SwarmRunOperation
             {
                 while (active.Count < effectiveWorkers && !workers.IsCancellationRequested)
                 {
-                    var (claim, claimRefusal) = await ClaimAsync(root, args.PlanId, plan, workers.Token).ConfigureAwait(false);
+                    var (claim, claimRefusal) = await ClaimAsync(root, args.PlanId, args.BriefPath is not null, plan, workers.Token).ConfigureAwait(false);
                     if (claimRefusal is not null)
                         return claimRefusal;
                     if (claim is null)
@@ -467,16 +467,18 @@ internal static class SwarmRunOperation
     /// <summary>Claims the next ready slice, which is a rework slice while one remains.</summary>
     /// <param name="root">The repository whose engine answers and whose pool provisions the slot.</param>
     /// <param name="planId">The plan identifier.</param>
+    /// <param name="skipBrief">When true, skips the Roslyn context brief request because the caller provided a brief file.</param>
     /// <param name="plan">Runs one plan command.</param>
     /// <param name="cancellationToken">Cancels the claim.</param>
     /// <returns>The claim, null when nothing is ready, or the refusal to print.</returns>
     private static async Task<(PlanReport.ClaimEntry? Entry, OperationResult? Refusal)> ClaimAsync(
         RepoRoot root,
         string planId,
+        bool skipBrief,
         Func<RepoRoot, PlanArguments, CancellationToken, Task<OperationResult>> plan,
         CancellationToken cancellationToken)
     {
-        var result = await plan(root, PlanCommandArguments("next", planId), cancellationToken).ConfigureAwait(false);
+        var result = await plan(root, PlanCommandArguments("next", planId, skipBrief: skipBrief), cancellationToken).ConfigureAwait(false);
         if (result.Outcome == Outcome.Unanswered)
             return (null, result);
         try
@@ -514,9 +516,10 @@ internal static class SwarmRunOperation
     /// <param name="planId">The plan identifier.</param>
     /// <param name="sliceId">The slice a release names, or null.</param>
     /// <param name="reason">The reason a release records, or null.</param>
+    /// <param name="skipBrief">When true, skips the Roslyn context brief request on claim.</param>
     /// <returns>The plan arguments, printed as JSON.</returns>
-    private static PlanArguments PlanCommandArguments(string command, string planId, string? sliceId = null, string? reason = null) =>
-        new(command, planId, sliceId, ReworkSliceId: null, reason, PlanArguments.DefaultWorkers, [], BriefArguments.DefaultBudgetBytes, Json: true);
+    private static PlanArguments PlanCommandArguments(string command, string planId, string? sliceId = null, string? reason = null, bool skipBrief = false) =>
+        new(command, planId, sliceId, ReworkSliceId: null, reason, PlanArguments.DefaultWorkers, [], BriefArguments.DefaultBudgetBytes, Json: true, SkipBrief: skipBrief);
 
     /// <summary>Each slice's owning projects, from the plan status.</summary>
     /// <param name="status">The plan status report.</param>

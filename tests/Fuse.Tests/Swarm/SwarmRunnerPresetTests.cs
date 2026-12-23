@@ -58,6 +58,10 @@ public class SwarmRunnerPresetTests
         var text = SwarmPromptComposer.Compose(null, "plan-run", claim, attempt: 1, [], []);
 
         Assert.Contains("`fuse check <changed-files> --brief`", text, StringComparison.Ordinal);
+        Assert.Contains("`fuse find <query>`", text, StringComparison.Ordinal);
+        Assert.Contains("`fuse outline <paths>`", text, StringComparison.Ordinal);
+        Assert.Contains("`fuse refs --symbol <name> --callers`", text, StringComparison.Ordinal);
+        Assert.Contains("`fuse impact <paths>`", text, StringComparison.Ordinal);
         Assert.Contains("`dotnet build <project> -m:1 --disable-build-servers`", text, StringComparison.Ordinal);
         Assert.Contains("Never run `git reset`", text, StringComparison.Ordinal);
         Assert.Contains("Never modify files outside the slice's owned files and folders.", text, StringComparison.Ordinal);

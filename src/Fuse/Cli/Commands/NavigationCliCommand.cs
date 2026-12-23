@@ -66,4 +66,35 @@ internal static class NavigationCliCommand
 
         return CommandDispatcher.Print(result);
     }
+
+    /// <summary>
+    ///     Runs <c>fuse find</c>: instant syntax-only symbol discovery across the repository's declared types, base
+    ///     types, and members, without loading a semantic compilation. A refusal prints to standard error and exits 2.
+    /// </summary>
+    /// <param name="args">The tokens after the command name.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>0 on success (even with no matches), 2 on refusal or unanswered engine error.</returns>
+    internal static async Task<int> FindAsync(string[] args, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        var parsed = FindArguments.Parse(args);
+        if (parsed is ParseResult<FindArguments>.Refused refused)
+        {
+            Console.Error.WriteLine(refused.Message);
+            return 2;
+        }
+
+        var arguments = ((ParseResult<FindArguments>.Parsed)parsed).Value;
+        var root = CommandDispatcher.RequireRoot();
+        if (root is null)
+            return 2;
+        var result = await FindOperation.RunAsync(root, arguments, cancellationToken).ConfigureAwait(false);
+        if (result.Outcome == Outcome.Unanswered)
+        {
+            Console.Error.WriteLine(result.Text);
+            return 2;
+        }
+
+        return CommandDispatcher.Print(result);
+    }
 }

@@ -200,7 +200,7 @@ internal static class SwarmRunOperation
                         workers.Token);
                     active[task] = new ActiveSlice(claim, attempt);
                     peak = Math.Max(peak, active.Count);
-                    Report($"[swarm] claimed {claim.SliceId} in {claim.SlotName} (attempt {attempt})");
+                    Report(ClaimProgressLine(claim, attempt));
                 }
 
                 if (active.Count == 0)
@@ -472,6 +472,38 @@ internal static class SwarmRunOperation
             root,
             new SwarmArguments(SwarmArguments.OperationMode.Verify, args.PlanId, Wave: null, Apply: false, Json: true, NoTests: args.NoTests, SliceIds: sliceIds),
             cancellationToken);
+    }
+
+    /// <summary>
+    ///     The progress line for a claimed slice: its slot name, or the worktree folder's name when the claim names no
+    ///     slot, so the run never prints an empty location.
+    /// </summary>
+    /// <param name="claim">The claimed slice.</param>
+    /// <param name="attempt">The one-based attempt about to run.</param>
+    /// <returns>The line the run reports.</returns>
+    internal static string ClaimProgressLine(PlanReport.ClaimEntry claim, int attempt)
+    {
+        ArgumentNullException.ThrowIfNull(claim);
+        var location = ClaimLocation(claim);
+        return location.Length == 0
+            ? $"[swarm] claimed {claim.SliceId} (attempt {attempt})"
+            : $"[swarm] claimed {claim.SliceId} in {location} (attempt {attempt})";
+    }
+
+    /// <summary>
+    ///     Where a claim runs: its slot name, else the last segment of its worktree path, else the worktree path
+    ///     itself, else nothing.
+    /// </summary>
+    /// <param name="claim">The claimed slice.</param>
+    /// <returns>The location text, or an empty string when the claim names none.</returns>
+    private static string ClaimLocation(PlanReport.ClaimEntry claim)
+    {
+        if (!string.IsNullOrWhiteSpace(claim.SlotName))
+            return claim.SlotName;
+        if (string.IsNullOrWhiteSpace(claim.WorktreePath))
+            return "";
+        var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(claim.WorktreePath));
+        return name.Length > 0 ? name : claim.WorktreePath;
     }
 
     /// <summary>Lands verified slices through <see cref="SwarmLandOperation"/>, applying to the main tree when the run asked.</summary>

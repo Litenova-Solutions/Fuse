@@ -47,7 +47,9 @@ internal static class CommandUsage
                                     print projects, files, and test projects affected by the named paths
           fuse outline <paths...> [--project <name>] [--types] [--json]
                                     print compact C# symbol outlines with line numbers and XML doc summaries
-          fuse refs (--at <path:line:col> | --symbol <name>) [--implementations] [--max <n>] [--json]
+          fuse find [<query>] [--types] [--derived <baseType>] [--project <name>] [--max <n>] [--json]
+                                    search the syntax index for declarations without compiling
+          fuse refs (--at <path:line:col> | --symbol <name>) [--implementations] [--callers | --kind <kind>] [--max <n>] [--json]
                                     find definitions, implementations, overrides, derived types, and references
           fuse refactor <rename|move|adjust-namespaces|fix-usings|batch> [options] [--diff] [--apply]
                                     plan compiler-verified C# refactorings (preview by default; --apply writes disk)
@@ -231,12 +233,24 @@ internal static class CommandUsage
           --json            print the OutlineReport JSON object
         """;
 
+    internal const string Find = """
+        fuse find [<query>] [--types] [--derived <baseType>] [--project <name>] [--max <n>] [--json]
+          search Fuse's syntax index for C# declarations whose name contains <query>, without compiling.
+          --types               list only top-level types, one line each
+          --derived <baseType>  list the types derived from <baseType>
+          --project <name>      search only the named project
+          --max <n>             show at most n matches
+          --json                print the matches as one JSON object
+        """;
+
     internal const string Refs = """
-        fuse refs (--at <path:line:col> | --symbol <qualified-name>) [--implementations] [--max <n>] [--json]
+        fuse refs (--at <path:line:col> | --symbol <qualified-name>) [--implementations] [--callers | --kind <kind>] [--max <n>] [--json]
           find semantic definitions, implementations, overrides, derived types, and references of one C# symbol.
           --at <path:line:col>       address a symbol by 1-based line and column
           --symbol <qualified-name>  address a symbol by qualified type or member name
           --implementations          expand all interface implementations, overrides, and derived classes
+          --callers                  show only call references, one line each
+          --kind <kind>              show one reference kind: call, read, write, type, base, attribute, using, or cref
           --max <n>                  show at most n references (1 to 10000; default 100)
           --json                     print the SymbolRefsReport JSON object
         """;

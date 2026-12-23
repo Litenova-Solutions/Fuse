@@ -33,7 +33,7 @@ public class McpSwarmToolsTests
     {
         var tool = Assert.Single(McpCommand.Tools, t => t.Name == "fuse_inspect");
 
-        Assert.Equal(["outline", "refs", "brief", "partition"], EnumOf(tool, "mode"));
+        Assert.Equal(["outline", "find", "refs", "graph", "impact", "brief", "partition"], EnumOf(tool, "mode"));
         var properties = tool.InputSchema.GetProperty("properties");
         Assert.True(properties.TryGetProperty("budget", out _));
         Assert.True(properties.TryGetProperty("workers", out _));
@@ -52,8 +52,8 @@ public class McpSwarmToolsTests
     }
 
     [Theory]
-    [InlineData("""{}""", """fuse: mode takes "outline", "refs", "brief" or "partition"; give one to choose what fuse_inspect reads""")]
-    [InlineData("""{"mode":"watch"}""", "fuse: mode takes \"outline\", \"refs\", \"brief\" or \"partition\", not \"watch\"")]
+    [InlineData("""{}""", """fuse: mode takes "outline", "find", "refs", "graph", "impact", "brief" or "partition"; give one to choose what fuse_inspect reads""")]
+    [InlineData("""{"mode":"watch"}""", "fuse: mode takes \"outline\", \"find\", \"refs\", \"graph\", \"impact\", \"brief\" or \"partition\", not \"watch\"")]
     public async Task Inspect_without_a_known_mode_names_all_four_modes(string arguments, string text)
     {
         using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string> { ["Lib/Lib.csproj"] = "<Project />" });

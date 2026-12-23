@@ -42,8 +42,10 @@ internal static class InstructionsFile
 
         Navigate and refactor
 
-        - `fuse outline <paths...>` prints the declarations in files, directories or patterns. `--types` prints one line per type, `--project <name>` outlines one project.
-        - `fuse refs --at <path:line:col>` (or `--symbol <name>`) prints where a symbol is defined, implemented and referenced.
+        - `fuse find <query> [--types] [--derived <base>]` searches Fuse's syntax index for declarations without compiling. `fuse outline <paths...>` prints the declarations in files, directories or patterns; `--types` prints one line per type, and `--project <name>` outlines one project.
+        - `fuse refs --at <path:line:col>` (or `--symbol <name>`) prints where a symbol is defined, implemented and referenced. `--callers` keeps only call sites, and `--kind <kind>` one reference kind.
+        - `fuse graph` prints the project dependency graph, its coupling clusters and its test ownership. `fuse impact <paths...>` prints the projects, files and test projects the named paths reach.
+        - Search with `fuse find` before you fall back to a raw text grep for a C# symbol: the index answers without a compile.
         - `fuse refactor` previews `rename`, `move`, `adjust-namespaces`, `fix-usings` and `batch` without editing anything. Add `--apply` to write the previewed changes.
         - `fuse fix [paths...]` previews deterministic auto-fixes for introduced compiler errors (missing or unused usings, interface stubs, unambiguous member typos, `async` signatures). Add `--apply` to write the verified fixes. `fuse gate --autofix` runs the same fixes for a session, then rechecks.
         - `fuse brief <paths...>` prints a byte-budgeted context pack for a worker slice: owned files and projects, referenced type outlines, test fixtures, and active frozen guards.

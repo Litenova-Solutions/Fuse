@@ -222,7 +222,7 @@ internal static class PlanOperation
         // One-shot CLI `fuse plan next` exits as soon as it prints the claim for the caller/agent, so it must not
         // bind the lease to its own transient process id (which would reap the slice on the very next command).
         var claimRequest = new EngineRequest.PlanClaim(
-            planId, Guid.NewGuid().ToString("N"), freeSlot, slotPath, Pid: null, ProcessStartTicks: null);
+            planId, Guid.NewGuid().ToString("N"), freeSlot, slotPath, Pid: null, ProcessStartTicks: null, SkipBrief: args.SkipBrief);
         var (claimReport, claimRefusal) = await SendPlanAsync(root, transport, claimRequest, cancellationToken).ConfigureAwait(false);
         if (claimRefusal is not null)
             return claimRefusal;

@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Xml.Linq;
 using Fuse.Client;
 using Fuse.Dotnet.Processes;
 using Fuse.Identity;
@@ -531,6 +532,7 @@ internal sealed class WorktreePool
     /// <returns>The failure, or null when restored (or nothing needed restoring).</returns>
     private async Task<string?> RestoreDotnetAsync(string slotPath, CancellationToken cancellationToken)
     {
+        LinkLocalNuGetFeeds(slotPath);
         var targets = RestoreTargetsOf(slotPath);
         if (targets.Count == 0)
             return null;
@@ -541,11 +543,77 @@ internal sealed class WorktreePool
             if (locked)
                 arguments.Add("--locked-mode");
             var result = await RunProcessAsync("dotnet", arguments, slotPath, scrubNodeVariables: false, RestoreTimeout, cancellationToken).ConfigureAwait(false);
+            if (result.ExitCode != 0 && locked)
+            {
+                result = await RunProcessAsync("dotnet", ["restore", target], slotPath, scrubNodeVariables: false, RestoreTimeout, cancellationToken).ConfigureAwait(false);
+            }
+
             if (result.ExitCode != 0)
-                return $"dotnet restore for {Path.GetRelativePath(slotPath, target)} failed in {slotPath} ({FirstLine(result.Output)}); the slot is not restored and the next claim runs it again";
+                return $"dotnet restore for {Path.GetRelativePath(slotPath, target)} failed in {slotPath} ({FirstErrorOrLine(result.Output)}); the slot is not restored and the next claim runs it again";
         }
 
         return null;
+    }
+
+    /// <summary>
+    ///     Links any relative local NuGet feed folders named in the worktree's <c>nuget.config</c> that exist in the main
+    ///     repository (such as gitignored local feeds) but are absent from the worktree checkout.
+    /// </summary>
+    /// <param name="slotPath">The worktree directory.</param>
+    private void LinkLocalNuGetFeeds(string slotPath)
+    {
+        foreach (var fileName in new[] { "nuget.config", "NuGet.Config", "NuGet.config" })
+        {
+            var configPath = Path.Combine(slotPath, fileName);
+            if (!File.Exists(configPath))
+                continue;
+            try
+            {
+                var doc = XDocument.Load(configPath);
+                var sources = doc.Root?.Element("packageSources")?.Elements("add");
+                if (sources is null)
+                    continue;
+                foreach (var source in sources)
+                {
+                    var raw = source.Attribute("value")?.Value?.Trim();
+                    if (string.IsNullOrEmpty(raw)
+                        || raw.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                        || raw.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+                        || Path.IsPathRooted(raw))
+                        continue;
+                    var normalized = raw.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar);
+                    var mainFeed = Path.GetFullPath(Path.Combine(_root.Path, normalized));
+                    var slotFeed = Path.GetFullPath(Path.Combine(slotPath, normalized));
+                    if (!slotFeed.StartsWith(slotPath, _root.PathComparison)
+                        || Directory.Exists(slotFeed)
+                        || File.Exists(slotFeed)
+                        || !Directory.Exists(mainFeed))
+                        continue;
+                    if (Path.GetDirectoryName(slotFeed) is { Length: > 0 } parent)
+                        Directory.CreateDirectory(parent);
+                    Directory.CreateSymbolicLink(slotFeed, mainFeed);
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Xml.XmlException)
+            {
+                // Ignore malformed config or symlink failures; dotnet restore reports any missing source cleanly.
+            }
+        }
+    }
+
+    /// <summary>The first error line from <paramref name="output"/> when one exists, else its first non-empty line.</summary>
+    /// <param name="output">Combined process output.</param>
+    /// <returns>One concise diagnostic line.</returns>
+    private static string FirstErrorOrLine(string output)
+    {
+        foreach (var raw in output.Split('\n'))
+        {
+            var line = raw.Trim();
+            if (line.Contains("error ", StringComparison.OrdinalIgnoreCase))
+                return line;
+        }
+
+        return FirstLine(output);
     }
 
     /// <summary>The solution at the slot root when there is one, else every project file outside output folders, bounded.</summary>

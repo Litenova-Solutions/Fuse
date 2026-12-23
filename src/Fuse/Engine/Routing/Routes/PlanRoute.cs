@@ -570,7 +570,9 @@ internal sealed class PlanRoute : IDisposable
             return null;
         try
         {
-            var generation = await _workspace.SyncAndPinAsync([], cancellationToken).ConfigureAwait(false);
+            if (!await _workspace.TrySyncAsync(TimeSpan.FromMilliseconds(250), cancellationToken).ConfigureAwait(false))
+                return null;
+            var generation = _workspace.PinGeneration();
             var brief = await ContextBriefBuilder.BuildAsync(
                 _workspace, generation, slice.OwnedFiles, ContextBriefBuilder.DefaultBudgetBytes, cancellationToken)
                 .ConfigureAwait(false);

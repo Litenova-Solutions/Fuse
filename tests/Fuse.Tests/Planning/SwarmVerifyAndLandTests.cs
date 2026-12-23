@@ -43,17 +43,20 @@ public class SwarmVerifyAndLandTests
     /// <param name="wave">Wave index.</param>
     /// <param name="worktreePath">Slot worktree path, if the slice holds one.</param>
     /// <param name="dependencies">Upstream slice ids.</param>
+    /// <param name="ownedFiles">The repository-relative files the slice owns.</param>
     /// <returns>The slice entry.</returns>
     private static PlanReport.SliceEntry Slice(
         string sliceId,
         string status,
         int wave = 0,
         string? worktreePath = null,
-        string[]? dependencies = null) =>
+        string[]? dependencies = null,
+        string[]? ownedFiles = null) =>
         new(sliceId, "key-" + sliceId, wave, "backend", 1, status)
         {
             Dependencies = dependencies ?? [],
             WorktreePath = worktreePath,
+            OwnedFiles = ownedFiles ?? [],
         };
 
     /// <summary>A plan report answering status for <paramref name="slices"/> at the given oids.</summary>
@@ -120,6 +123,27 @@ public class SwarmVerifyAndLandTests
         Assert.True(parsed.Apply);
         Assert.True(parsed.Json);
         Assert.Null(parsed.Wave);
+    }
+
+    [Fact]
+    public void Verify_arguments_parse_repeatable_slice_ids_and_refuse_them_on_land()
+    {
+        var parsed = Assert.IsType<ParseResult<SwarmArguments>.Parsed>(
+            SwarmArguments.Parse(["verify", "p1", "--slice", "w0-s1", "--slice=w0-s2", "--no-tests"])).Value;
+        Assert.Equal(SwarmArguments.OperationMode.Verify, parsed.Mode);
+        Assert.Equal("p1", parsed.PlanId);
+        Assert.True(parsed.NoTests);
+        Assert.Equal(["w0-s1", "w0-s2"], parsed.SliceIds ?? []);
+
+        var none = Assert.IsType<ParseResult<SwarmArguments>.Parsed>(
+            SwarmArguments.Parse(["verify", "p1"])).Value;
+        Assert.Null(none.SliceIds);
+
+        var land = Assert.IsType<ParseResult<SwarmArguments>.Refused>(
+            SwarmArguments.Parse(["land", "p1", "--slice", "w0-s1"]));
+        Assert.Contains("--slice applies to verify, not land", land.Message, StringComparison.Ordinal);
+        Assert.IsType<ParseResult<SwarmArguments>.Refused>(SwarmArguments.Parse(["verify", "p1", "--slice"]));
+        Assert.IsType<ParseResult<SwarmArguments>.Refused>(SwarmArguments.Parse(["verify", "p1", "--slice="]));
     }
 
     [Fact]
@@ -204,6 +228,19 @@ public class SwarmVerifyAndLandTests
             testOutput: "shadow tests were not run: the combined fork was not kept for shadow testing"));
         Assert.False(unknown.TestsRule);
         Assert.False(unknown.Passed);
+    }
+
+    [Fact]
+    public void Strict_green_rule_holds_the_tests_clause_when_tests_were_skipped()
+    {
+        var skipped = Report([CleanVerdict("w1-s1")], testsPassed: null, testOutput: null);
+        var rule = SwarmVerifyOperation.GreenRuleOf(skipped, skipTests: true);
+        Assert.True(rule.TestsRule);
+        Assert.True(rule.Passed);
+
+        var notSkipped = SwarmVerifyOperation.GreenRuleOf(skipped);
+        Assert.False(notSkipped.TestsRule);
+        Assert.False(notSkipped.Passed);
     }
 
     [Fact]
@@ -305,6 +342,32 @@ public class SwarmVerifyAndLandTests
         Assert.Contains(unclassified[0].Errors, error => error.Contains("unclassified", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void Slice_outcomes_queue_rework_for_an_edit_another_slice_owns()
+    {
+        var report = Report([CleanVerdict("w0-s1")]);
+        var judged = new[]
+        {
+            Slice("w0-s1", "claimed", ownedFiles: ["Lib/A.cs"]),
+            Slice("w0-s2", "claimed", ownedFiles: ["Lib/B.cs"]),
+        };
+        var touched = new Dictionary<string, string[]> { ["w0-s1"] = ["Lib/A.cs", "Lib\\B.cs"] };
+
+        var outcomes = SwarmVerifyOperation.SliceOutcomes(report, [judged[0]], touched, judged);
+
+        Assert.False(outcomes[0].Passed);
+        Assert.Contains("out-of-scope edit: 'Lib/B.cs' is owned by slice 'w0-s2'", outcomes[0].Errors);
+        Assert.Equal(["w0-s2"], outcomes[0].ConflictPartners);
+
+        var inScope = SwarmVerifyOperation.SliceOutcomes(
+            report,
+            [judged[0]],
+            new Dictionary<string, string[]> { ["w0-s1"] = ["Lib/A.cs"] },
+            judged);
+        Assert.True(inScope[0].Passed);
+        Assert.Empty(inScope[0].ConflictPartners);
+    }
+
     /// <summary>The fixture repository's HEAD commit.</summary>
     /// <param name="repo">The fixture repository.</param>
     /// <returns>The HEAD oid.</returns>
@@ -362,7 +425,7 @@ public class SwarmVerifyAndLandTests
     }
 
     [Fact]
-    public async Task Verify_records_verified_for_a_clean_slice_over_the_integration_overlay()
+    public async Task Verify_judges_the_warm_main_workspace_before_any_slice_lands()
     {
         using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string> { ["Lib/A.cs"] = "public class A {}\n" });
         var planId = "test-verify-clean";
@@ -392,11 +455,112 @@ public class SwarmVerifyAndLandTests
             Assert.True(spec.RunTests);
             var candidate = Assert.Single(spec.Candidates);
             Assert.Equal("w1-s1", candidate.Name);
-            Assert.Equal(SwarmVerifyOperation.IntegrationPath(repo.Root, planId), candidate.WorktreeRoot);
+            Assert.Equal(repo.Root.Path, candidate.WorktreeRoot);
+            Assert.False(Directory.Exists(SwarmVerifyOperation.IntegrationPath(repo.Root, planId)));
             Assert.Contains("public int X", candidate.Diff, StringComparison.Ordinal);
             var record = Assert.Single(engine.Requests.OfType<EngineRequest.PlanRecordVerify>());
             Assert.Equal("w1-s1", record.SliceId);
             Assert.True(record.Passed);
+        }
+        finally
+        {
+            SwarmVerifyOperation.Transport = original;
+            CleanupPool(repo, planId);
+        }
+    }
+
+    [Fact]
+    public async Task Verify_with_slice_ids_judges_only_the_named_slice()
+    {
+        using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string> { ["Lib/A.cs"] = "public class A {}\n" });
+        var planId = "test-verify-slice";
+        var baseOid = HeadOid(repo);
+        var slot1 = AddSlot(repo, planId, "slot-1");
+        var slot2 = AddSlot(repo, planId, "slot-2");
+        File.WriteAllText(Path.Combine(slot1, "Lib/A.cs"), "public class A { public int X => 1; }\n");
+        File.WriteAllText(Path.Combine(slot2, "Lib/C.cs"), "public class C {}\n");
+        var engine = new FakeEngine
+        {
+            Answer = request => request switch
+            {
+                EngineRequest.PlanStatus => new EngineResponse.PlanReportAnswered(StatusReport(
+                    planId,
+                    baseOid,
+                    baseOid,
+                    Slice("w0-s1", "claimed", worktreePath: slot1),
+                    Slice("w0-s2", "claimed", worktreePath: slot2))),
+                EngineRequest.Judge => new EngineResponse.JudgeAnswered(Report([CleanVerdict("w0-s1")])),
+                EngineRequest.PlanRecordVerify => new EngineResponse.PlanReportAnswered(new PlanReport("verified", planId)),
+                _ => throw new InvalidOperationException(request.GetType().Name),
+            },
+        };
+        var original = SwarmVerifyOperation.Transport;
+        SwarmVerifyOperation.Transport = engine.Send;
+        try
+        {
+            var result = await SwarmVerifyOperation.RunAsync(
+                repo.Root,
+                ["verify", planId, "--slice", "w0-s1"],
+                TestContext.Current.CancellationToken);
+
+            Assert.Equal(Outcome.Clean, result.Outcome);
+            var candidate = Assert.Single(Assert.Single(engine.JudgeSpecs).Candidates);
+            Assert.Equal("w0-s1", candidate.Name);
+            var record = Assert.Single(engine.Requests.OfType<EngineRequest.PlanRecordVerify>());
+            Assert.Equal("w0-s1", record.SliceId);
+            Assert.True(record.Passed);
+
+            var missing = await SwarmVerifyOperation.RunAsync(
+                repo.Root,
+                ["verify", planId, "--slice", "w9-s9"],
+                TestContext.Current.CancellationToken);
+            Assert.Equal(Outcome.Unanswered, missing.Outcome);
+            Assert.Contains("w9-s9", missing.Text, StringComparison.Ordinal);
+            Assert.Single(engine.JudgeSpecs);
+        }
+        finally
+        {
+            SwarmVerifyOperation.Transport = original;
+            CleanupPool(repo, planId);
+        }
+    }
+
+    [Fact]
+    public async Task Verify_passes_the_no_tests_flag_through_the_gate()
+    {
+        using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string> { ["Lib/A.cs"] = "public class A {}\n" });
+        var planId = "test-verify-no-tests";
+        var baseOid = HeadOid(repo);
+        var slot = AddSlot(repo, planId, "slot-1");
+        File.WriteAllText(Path.Combine(slot, "Lib/A.cs"), "public class A { public int X => 1; }\n");
+        var engine = new FakeEngine
+        {
+            Answer = request => request switch
+            {
+                EngineRequest.PlanStatus => new EngineResponse.PlanReportAnswered(
+                    StatusReport(planId, baseOid, baseOid, Slice("w1-s1", "claimed", worktreePath: slot))),
+                EngineRequest.Judge => new EngineResponse.JudgeAnswered(Report(
+                    [CleanVerdict("w1-s1")],
+                    testsPassed: null,
+                    testOutput: null)),
+                EngineRequest.PlanRecordVerify => new EngineResponse.PlanReportAnswered(new PlanReport("verified", planId)),
+                _ => throw new InvalidOperationException(request.GetType().Name),
+            },
+        };
+        var original = SwarmVerifyOperation.Transport;
+        SwarmVerifyOperation.Transport = engine.Send;
+        try
+        {
+            var result = await SwarmVerifyOperation.RunAsync(
+                repo.Root,
+                ["verify", planId, "--no-tests"],
+                TestContext.Current.CancellationToken);
+
+            Assert.Equal(Outcome.Clean, result.Outcome);
+            Assert.False(Assert.Single(engine.JudgeSpecs).RunTests);
+            var record = Assert.Single(engine.Requests.OfType<EngineRequest.PlanRecordVerify>());
+            Assert.True(record.Passed);
+            Assert.Empty(record.Errors);
         }
         finally
         {

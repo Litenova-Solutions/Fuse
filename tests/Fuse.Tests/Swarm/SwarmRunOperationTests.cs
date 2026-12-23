@@ -242,21 +242,176 @@ public class SwarmRunOperationTests
         Assert.Equal("muse", workers.Invocations[1].RunnerToken);
     }
 
+    [Fact]
+    public async Task Run_holds_same_project_slices_until_every_sibling_exits_then_verifies_them_together()
+    {
+        var timeline = new Timeline();
+        var plan = new FakePlan(Plan, workers: 2, timeline, ("a", 0, []), ("b", 0, []))
+            .WithProjects("a", "App.csproj")
+            .WithProjects("b", "App.csproj");
+        var workers = new FakeWorkers(timeline);
+        workers.Delays["a"] = 10;
+        workers.Delays["b"] = 80;
+        var lines = new List<string>();
+        var args = Arguments(2, land: true, json: true);
+
+        var result = await SwarmRunOperation.RunAsync(
+            FixtureRepo.CheckoutRoot, args, plan.RunAsync, workers.RunAsync, plan.VerifyAsync, plan.LandAsync, TestContext.Current.CancellationToken, lines.Add);
+
+        Assert.True(result.Outcome == Outcome.Clean, result.Text);
+        Assert.Equal("landed", plan.StatusOf("a"));
+        Assert.Equal("landed", plan.StatusOf("b"));
+        Assert.Single(plan.VerifyBatches);
+        Assert.Equal(["a", "b"], plan.VerifyBatches[0].OrderBy(id => id, StringComparer.Ordinal).ToArray());
+        Assert.Contains(lines, line => line.Contains("waiting a for 1 sibling", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Run_streams_different_project_slices_so_one_lands_while_the_other_still_runs()
+    {
+        var timeline = new Timeline();
+        var plan = new FakePlan(Plan, workers: 2, timeline, ("a", 0, []), ("b", 0, []))
+            .WithProjects("a", "A.csproj")
+            .WithProjects("b", "B.csproj");
+        var workers = new FakeWorkers(timeline);
+        workers.Delays["a"] = 10;
+        workers.Delays["b"] = 250;
+        var args = Arguments(2, land: true, json: true);
+
+        var result = await SwarmRunOperation.RunAsync(
+            FixtureRepo.CheckoutRoot, args, plan.RunAsync, workers.RunAsync, plan.VerifyAsync, plan.LandAsync, TestContext.Current.CancellationToken);
+
+        Assert.True(result.Outcome == Outcome.Clean, result.Text);
+        Assert.Equal("landed", plan.StatusOf("a"));
+        Assert.Equal("landed", plan.StatusOf("b"));
+        Assert.Contains(plan.VerifyBatches, batch => batch.SequenceEqual(["a"]));
+        var landA = timeline.IndexOf("land:a");
+        var exitB = timeline.IndexOf("exit:b");
+        Assert.True(landA >= 0 && exitB >= 0, string.Join(",", timeline.Snapshot()));
+        Assert.True(landA < exitB, $"a landed at {landA} but b exited at {exitB}: {string.Join(",", timeline.Snapshot())}");
+    }
+
+    [Fact]
+    public async Task Run_retries_only_the_slice_whose_verify_goes_unanswered_and_lets_siblings_finish()
+    {
+        var plan = new FakePlan(Plan, workers: 2, ("a", 0, []), ("b", 0, []))
+            .WithProjects("a", "A.csproj")
+            .WithProjects("b", "B.csproj");
+        plan.UnansweredVerifyOnce.Add("a");
+        var workers = new FakeWorkers();
+        workers.Delays["a"] = 10;
+        workers.Delays["b"] = 250;
+        var args = Arguments(2, land: true, json: true, maxRework: 1);
+
+        var result = await SwarmRunOperation.RunAsync(
+            FixtureRepo.CheckoutRoot, args, plan.RunAsync, workers.RunAsync, plan.VerifyAsync, plan.LandAsync, TestContext.Current.CancellationToken);
+
+        Assert.True(result.Outcome == Outcome.Clean, result.Text);
+        Assert.Equal("landed", plan.StatusOf("a"));
+        Assert.Equal("landed", plan.StatusOf("b"));
+        Assert.Equal(2, workers.Invocations.Count(invocation => invocation.SliceId == "a"));
+        Assert.Equal(1, workers.Invocations.Count(invocation => invocation.SliceId == "b"));
+        var report = JsonNode.Parse(result.Text)!;
+        Assert.Equal(1, (int?)report["reworkedSlices"]);
+        Assert.Empty(report["escalatedSlices"]!.AsArray());
+    }
+
+    [Fact]
+    public async Task Run_resumes_by_landing_verified_slices_and_releasing_stale_claims_before_new_work()
+    {
+        var timeline = new Timeline();
+        var plan = new FakePlan(Plan, workers: 1, timeline, ("old", 0, []), ("stale", 0, []), ("fresh", 0, []))
+            .WithProjects("old", "Old.csproj")
+            .WithProjects("stale", "Stale.csproj")
+            .WithProjects("fresh", "Fresh.csproj");
+        plan.Seed("old", "verified");
+        plan.Seed("stale", "claimed");
+        var workers = new FakeWorkers(timeline);
+        var args = Arguments(1, land: true, json: true);
+
+        var result = await SwarmRunOperation.RunAsync(
+            FixtureRepo.CheckoutRoot, args, plan.RunAsync, workers.RunAsync, plan.VerifyAsync, plan.LandAsync, TestContext.Current.CancellationToken);
+
+        Assert.True(result.Outcome == Outcome.Clean, result.Text);
+        Assert.Equal("landed", plan.StatusOf("old"));
+        Assert.Equal("landed", plan.StatusOf("stale"));
+        Assert.Equal("landed", plan.StatusOf("fresh"));
+        Assert.Contains(plan.ReleaseCalls, call => call.SliceId == "stale" && call.Reason.Contains("resume", StringComparison.Ordinal));
+        Assert.DoesNotContain(workers.Invocations, invocation => invocation.SliceId == "old");
+        Assert.Contains(workers.Invocations, invocation => invocation.SliceId == "stale");
+        var landOld = timeline.IndexOf("land:old");
+        var claimStale = timeline.IndexOf("claim:stale");
+        Assert.True(landOld >= 0 && claimStale >= 0, string.Join(",", timeline.Snapshot()));
+        Assert.True(landOld < claimStale, $"old landed at {landOld} but stale claimed at {claimStale}");
+    }
+
+    [Fact]
+    public async Task Run_reports_progress_lines_through_the_callback()
+    {
+        var plan = new FakePlan(Plan, workers: 1, ("a", 0, []));
+        var workers = new FakeWorkers();
+        var lines = new List<string>();
+        var args = Arguments(1, land: true, json: false);
+
+        var result = await SwarmRunOperation.RunAsync(
+            FixtureRepo.CheckoutRoot, args, plan.RunAsync, workers.RunAsync, plan.VerifyAsync, plan.LandAsync, TestContext.Current.CancellationToken, lines.Add);
+
+        Assert.True(result.Outcome == Outcome.Clean, result.Text);
+        Assert.Contains(lines, line => line.StartsWith("[swarm] claimed a in ", StringComparison.Ordinal));
+        Assert.Contains(lines, line => line.StartsWith("[swarm] exited a in ", StringComparison.Ordinal));
+        Assert.Contains("[swarm] verified a", lines);
+        Assert.Contains("[swarm] landed a", lines);
+    }
+
     private static SwarmRunArguments Arguments(int workers, bool land, bool json, int maxRework = 2) =>
         new(Plan, ["agentastic"], workers, null, maxRework, null, 300, 1200, land, Apply: false, NoTests: false, json);
 
     private sealed record FakeSlice(string Id, int Wave, string[] Dependencies);
 
-    /// <summary>A compiled plan in memory: claims ready slices in the ledger's order, verifies and lands them.</summary>
+    /// <summary>A thread-safe event log shared by the plan and the workers, so a test can order landings against exits.</summary>
+    private sealed class Timeline
+    {
+        private readonly object _gate = new();
+        private readonly List<string> _events = [];
+
+        public void Record(string value)
+        {
+            lock (_gate)
+                _events.Add(value);
+        }
+
+        public int IndexOf(string value)
+        {
+            lock (_gate)
+                return _events.IndexOf(value);
+        }
+
+        public string[] Snapshot()
+        {
+            lock (_gate)
+                return [.. _events];
+        }
+    }
+
+    /// <summary>A compiled plan in memory: claims ready slices in the ledger's order, verifies a batch and lands them.</summary>
     private sealed class FakePlan
     {
         private readonly object _gate = new();
         private readonly string _planId;
+        private readonly Timeline _timeline;
         private readonly Dictionary<string, string> _status = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, string[]> _projects = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, int> _attempts = new(StringComparer.Ordinal);
 
         public FakePlan(string planId, int workers, params (string Id, int Wave, string[] Dependencies)[] slices)
+            : this(planId, workers, new Timeline(), slices)
+        {
+        }
+
+        public FakePlan(string planId, int workers, Timeline timeline, params (string Id, int Wave, string[] Dependencies)[] slices)
         {
             _planId = planId;
+            _timeline = timeline;
             Workers = workers;
             foreach (var (id, wave, dependencies) in slices)
             {
@@ -270,6 +425,24 @@ public class SwarmRunOperationTests
         public List<FakeSlice> Slices { get; } = [];
 
         public Dictionary<string, Func<int, bool>> Verdicts { get; } = new(StringComparer.Ordinal);
+
+        public HashSet<string> UnansweredVerifyOnce { get; } = new(StringComparer.Ordinal);
+
+        public List<string[]> VerifyBatches { get; } = [];
+
+        public List<(string SliceId, string Reason)> ReleaseCalls { get; } = [];
+
+        public FakePlan WithProjects(string sliceId, params string[] projects)
+        {
+            _projects[sliceId] = projects;
+            return this;
+        }
+
+        public void Seed(string sliceId, string status)
+        {
+            lock (_gate)
+                _status[sliceId] = status;
+        }
 
         public string StatusOf(string id)
         {
@@ -285,20 +458,32 @@ public class SwarmRunOperationTests
                 {
                     "status" => new OperationResult(Outcome.Clean, JsonSerializer.Serialize(Report(), ProtocolJson.Default.PlanReport)),
                     "next" => Claim(),
-                    "release" => Release(args.SliceId!),
+                    "release" => Release(args.SliceId!, args.Reason ?? ""),
                     _ => throw new InvalidOperationException($"unexpected plan command {args.Command}"),
                 });
             }
         }
 
-        public Task<OperationResult> VerifyAsync(RepoRoot root, SwarmRunArguments args, CancellationToken cancellationToken)
+        public Task<OperationResult> VerifyAsync(RepoRoot root, SwarmRunArguments args, IReadOnlyList<string> sliceIds, CancellationToken cancellationToken)
         {
             lock (_gate)
             {
-                foreach (var slice in Slices.Where(slice => _status[slice.Id] == "claimed"))
+                var batch = sliceIds.ToArray();
+                VerifyBatches.Add(batch);
+                var unanswered = batch.Where(UnansweredVerifyOnce.Contains).ToArray();
+                if (unanswered.Length > 0)
                 {
-                    var pass = !Verdicts.TryGetValue(slice.Id, out var verdict) || verdict(AttemptsOf(slice.Id));
-                    _status[slice.Id] = pass ? "verified" : "rework";
+                    foreach (var id in unanswered)
+                        UnansweredVerifyOnce.Remove(id);
+                    return Task.FromResult(new OperationResult(Outcome.Unanswered, "the verify engine did not answer"));
+                }
+
+                foreach (var id in batch)
+                {
+                    if (_status[id] != "claimed")
+                        continue;
+                    var pass = !Verdicts.TryGetValue(id, out var verdict) || verdict(AttemptsOf(id));
+                    _status[id] = pass ? "verified" : "rework";
                 }
             }
 
@@ -310,15 +495,16 @@ public class SwarmRunOperationTests
             lock (_gate)
             {
                 foreach (var slice in Slices.Where(slice => _status[slice.Id] == "verified"))
+                {
                     _status[slice.Id] = "landed";
+                    _timeline.Record("land:" + slice.Id);
+                }
             }
 
             return Task.FromResult(new OperationResult(Outcome.Clean, "landed"));
         }
 
         private int AttemptsOf(string id) => _attempts.GetValueOrDefault(id);
-
-        private readonly Dictionary<string, int> _attempts = new(StringComparer.Ordinal);
 
         private PlanReport Report()
         {
@@ -327,6 +513,7 @@ public class SwarmRunOperationTests
                 {
                     Dependencies = slice.Dependencies,
                     OwnedFiles = [$"Lib/{slice.Id}.cs"],
+                    Projects = _projects.GetValueOrDefault(slice.Id) ?? [],
                     ReworkErrors = _status[slice.Id] == "rework" ? [$"Lib/{slice.Id}.cs(1,1): error CS0103"] : [],
                 })
                 .ToArray();
@@ -346,6 +533,7 @@ public class SwarmRunOperationTests
                 return new OperationResult(Outcome.Clean, "{\"sliceId\":null,\"worktreePath\":null,\"sessionName\":null,\"ownedFiles\":[],\"brief\":null}");
             _status[candidate.Id] = "claimed";
             _attempts[candidate.Id] = AttemptsOf(candidate.Id) + 1;
+            _timeline.Record("claim:" + candidate.Id);
             var entry = new PlanReport.ClaimEntry(
                 candidate.Id,
                 candidate.Wave,
@@ -360,8 +548,9 @@ public class SwarmRunOperationTests
             return new OperationResult(Outcome.Clean, JsonSerializer.Serialize(entry, ProtocolJson.Default.ClaimEntry));
         }
 
-        private OperationResult Release(string sliceId)
+        private OperationResult Release(string sliceId, string reason)
         {
+            ReleaseCalls.Add((sliceId, reason));
             if (_status[sliceId] == "claimed")
                 _status[sliceId] = "pending";
             return new OperationResult(Outcome.Clean, "released");
@@ -371,11 +560,21 @@ public class SwarmRunOperationTests
     /// <summary>A worker stand-in that runs concurrently and records every attempt, its runner and its peak concurrency.</summary>
     private sealed class FakeWorkers
     {
+        private const int DefaultDelayMs = 40;
+
         private readonly object _gate = new();
+        private readonly Timeline _timeline;
         private int _current;
         private int _peak;
 
+        public FakeWorkers(Timeline? timeline = null)
+        {
+            _timeline = timeline ?? new Timeline();
+        }
+
         public List<SwarmWorkerInvocation> Invocations { get; } = [];
+
+        public Dictionary<string, int> Delays { get; } = new(StringComparer.Ordinal);
 
         public int PeakConcurrency => Volatile.Read(ref _peak);
 
@@ -390,9 +589,11 @@ public class SwarmRunOperationTests
                 _peak = Math.Max(_peak, current);
             try
             {
-                await Task.Delay(40, cancellationToken);
+                var delay = Delays.GetValueOrDefault(invocation.SliceId, DefaultDelayMs);
+                await Task.Delay(delay, cancellationToken);
+                _timeline.Record("exit:" + invocation.SliceId);
                 var quota = QuotaOnFirstRunner && invocation.RunnerToken == "agentastic";
-                return new SwarmWorkerOutcome(quota ? 1 : 0, false, false, quota, invocation.LogPath, invocation.DonePath, 40);
+                return new SwarmWorkerOutcome(quota ? 1 : 0, false, false, quota, invocation.LogPath, invocation.DonePath, delay);
             }
             finally
             {

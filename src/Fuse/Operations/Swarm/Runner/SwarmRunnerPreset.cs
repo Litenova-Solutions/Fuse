@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 namespace Fuse.Operations.Swarm.Runner;
 
@@ -47,6 +48,7 @@ internal sealed class SwarmRunnerPreset
     /// <param name="promptPath">The file holding the composed prompt.</param>
     /// <param name="donePath">The file the worker writes its completion record to, when it is asked for one.</param>
     /// <param name="sliceId">The slice identifier.</param>
+    /// <param name="concurrentWorkers">How many workers the swarm runs at once, which caps each worker's build threads.</param>
     /// <returns>The resolved runner.</returns>
     /// <exception cref="ArgumentException"><paramref name="token"/> names no runner this class resolves.</exception>
     internal static SwarmRunnerPreset Resolve(
@@ -55,11 +57,19 @@ internal sealed class SwarmRunnerPreset
         string sessionName,
         string promptPath,
         string donePath,
-        string sliceId)
+        string sliceId,
+        int concurrentWorkers = 1)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
         ArgumentException.ThrowIfNullOrWhiteSpace(worktreePath);
-        var environment = new Dictionary<string, string>(StringComparer.Ordinal) { ["FUSE_SESSION"] = sessionName };
+        var environment = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["FUSE_SESSION"] = sessionName,
+            ["DOTNET_PROCESSOR_COUNT"] = WorkerProcessorCount(concurrentWorkers, Environment.ProcessorCount).ToString(CultureInfo.InvariantCulture),
+            ["MSBUILDDISABLENODEREUSE"] = "1",
+            ["DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER"] = "1",
+            ["DOTNET_NOLOGO"] = "1",
+        };
         return token switch
         {
             "agentastic" => new SwarmRunnerPreset(
@@ -102,6 +112,19 @@ internal sealed class SwarmRunnerPreset
             _ => throw new ArgumentException($"'{token}' is not a runner", nameof(token)),
         };
     }
+
+    /// <summary>
+    ///     How many processors one worker's dotnet build may use, so a wide swarm does not start hundreds of competing
+    ///     Roslyn analyzer threads. A lone worker keeps up to eight; a swarm of two or more divides the host's
+    ///     processors between the workers, keeping at least one and at most four.
+    /// </summary>
+    /// <param name="concurrentWorkers">How many workers the swarm runs at once.</param>
+    /// <param name="hostProcessors">How many processors the host reports.</param>
+    /// <returns>The processor count the worker's build is capped to.</returns>
+    internal static int WorkerProcessorCount(int concurrentWorkers, int hostProcessors) =>
+        concurrentWorkers >= 2
+            ? Math.Clamp(hostProcessors / Math.Max(1, concurrentWorkers), 1, 4)
+            : Math.Clamp(hostProcessors, 1, 8);
 
     /// <summary>
     ///     Splits <paramref name="command"/> into a file name and an argument list without a shell, honouring single and

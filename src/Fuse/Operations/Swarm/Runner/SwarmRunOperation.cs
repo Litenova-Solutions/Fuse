@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text.Json;
 using Fuse.Dotnet.Processes;
 using Fuse.Operations.Plan;
@@ -77,18 +78,20 @@ internal static class SwarmRunOperation
     /// <param name="args">The parsed arguments.</param>
     /// <param name="plan">Runs one plan command and answers its rendered result.</param>
     /// <param name="worker">Runs one worker attempt.</param>
-    /// <param name="verify">Verifies the plan's completed slices and records their outcomes.</param>
+    /// <param name="verify">Verifies one batch of the plan's completed slices together and records their outcomes.</param>
     /// <param name="land">Lands the plan's verified slices.</param>
     /// <param name="cancellationToken">Cancels the run and kills every worker tree.</param>
+    /// <param name="progress">Receives one line per notable event; when null, the run writes them to standard error unless it prints JSON.</param>
     /// <returns>The run report, clean or with the escalated slices, or the refusal that ended the call.</returns>
     internal static async Task<OperationResult> RunAsync(
         RepoRoot root,
         SwarmRunArguments args,
         Func<RepoRoot, PlanArguments, CancellationToken, Task<OperationResult>> plan,
         Func<SwarmWorkerInvocation, CancellationToken, Task<SwarmWorkerOutcome>> worker,
-        Func<RepoRoot, SwarmRunArguments, CancellationToken, Task<OperationResult>> verify,
+        Func<RepoRoot, SwarmRunArguments, IReadOnlyList<string>, CancellationToken, Task<OperationResult>> verify,
         Func<RepoRoot, SwarmRunArguments, CancellationToken, Task<OperationResult>> land,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Action<string>? progress = null)
     {
         ArgumentNullException.ThrowIfNull(root);
         ArgumentNullException.ThrowIfNull(args);
@@ -105,7 +108,11 @@ internal static class SwarmRunOperation
         if (briefRefusal is not null)
             return briefRefusal;
 
-        var projectsBySlice = ProjectsOf(status);
+        var sink = progress ?? (args.Json ? null : (Action<string>)(line => Console.Error.WriteLine(line)));
+        void Report(string line) => sink?.Invoke(line);
+        var currentStatus = status!;
+        var projectsBySlice = ProjectsOf(currentStatus);
+        var (groups, groupOf) = BuildVerificationGroups(currentStatus);
         var swarmDirectory = Path.Combine(root.StateDirectory, "swarm", args.PlanId);
         Directory.CreateDirectory(swarmDirectory);
         using var permits = new SemaphoreSlim(effectiveWorkers, effectiveWorkers);
@@ -120,11 +127,38 @@ internal static class SwarmRunOperation
         var verified = new HashSet<string>(StringComparer.Ordinal);
         var landed = new HashSet<string>(StringComparer.Ordinal);
         var reworked = new HashSet<string>(StringComparer.Ordinal);
+        var readyToVerify = new Dictionary<string, SliceCompleted>(StringComparer.Ordinal);
         var escalations = new List<SwarmRunReport.EscalatedSlice>();
         var clock = Stopwatch.StartNew();
         var peak = 0;
         try
         {
+            foreach (var slice in currentStatus.Slices)
+            {
+                if (string.Equals(slice.Status, "verified", StringComparison.Ordinal))
+                    verified.Add(slice.SliceId);
+                else if (string.Equals(slice.Status, "landed", StringComparison.Ordinal))
+                {
+                    verified.Add(slice.SliceId);
+                    landed.Add(slice.SliceId);
+                }
+            }
+
+            if (args.Land && currentStatus.Slices.Any(slice => string.Equals(slice.Status, "verified", StringComparison.Ordinal)))
+            {
+                var resumeLand = await land(root, args, workers.Token).ConfigureAwait(false);
+                if (resumeLand.Outcome == Outcome.Unanswered)
+                    return resumeLand;
+                var (landedStatus, landedRefusal) = await StatusAsync(root, args.PlanId, plan, workers.Token).ConfigureAwait(false);
+                if (landedRefusal is not null)
+                    return landedRefusal;
+                currentStatus = landedStatus!;
+                RecordLanded(currentStatus, verified, landed, Report);
+            }
+
+            foreach (var slice in currentStatus.Slices.Where(slice => string.Equals(slice.Status, "claimed", StringComparison.Ordinal)).ToArray())
+                await ReleaseAsync(root, args.PlanId, slice.SliceId, "reclaimed stale claim on swarm resume", plan, workers.Token).ConfigureAwait(false);
+
             while (true)
             {
                 while (active.Count < effectiveWorkers && !workers.IsCancellationRequested)
@@ -156,6 +190,7 @@ internal static class SwarmRunOperation
                         args,
                         claim,
                         attempt,
+                        effectiveWorkers,
                         briefText,
                         sliceDiagnostics.Errors ?? [],
                         sliceDiagnostics.Partners ?? [],
@@ -165,6 +200,7 @@ internal static class SwarmRunOperation
                         workers.Token);
                     active[task] = new ActiveSlice(claim, attempt);
                     peak = Math.Max(peak, active.Count);
+                    Report($"[swarm] claimed {claim.SliceId} in {claim.SlotName} (attempt {attempt})");
                 }
 
                 if (active.Count == 0)
@@ -212,8 +248,14 @@ internal static class SwarmRunOperation
         async Task<OperationResult?> CompleteAsync(SliceCompleted completed)
         {
             var outcome = completed.Outcome;
+            var sliceId = completed.Claim.SliceId;
+            Report($"[swarm] exited {sliceId} in {Seconds(outcome.ElapsedMs)}s (exit={outcome.ExitCode})");
             if (outcome.TimedOut || outcome.Stalled || outcome.ExitCode != 0)
-                return await RetryOrEscalateAsync(completed.Claim.SliceId, completed.Attempt, DescribeFailure(outcome), [], outcome.LogPath).ConfigureAwait(false);
+            {
+                await RetryOrEscalateAsync(sliceId, completed.Attempt, DescribeFailure(outcome), [], outcome.LogPath).ConfigureAwait(false);
+                return await FlushGroupsAsync().ConfigureAwait(false);
+            }
+
             if (args.PostHook is { } hookCommand)
             {
                 await hookGate.WaitAsync(workers.Token).ConfigureAwait(false);
@@ -228,10 +270,175 @@ internal static class SwarmRunOperation
                 }
 
                 if (hookFailure is not null)
-                    return await RetryOrEscalateAsync(completed.Claim.SliceId, completed.Attempt, hookFailure, [], outcome.LogPath).ConfigureAwait(false);
+                {
+                    await RetryOrEscalateAsync(sliceId, completed.Attempt, hookFailure, [], outcome.LogPath).ConfigureAwait(false);
+                    return await FlushGroupsAsync().ConfigureAwait(false);
+                }
             }
 
-            return await VerifySliceAsync(completed).ConfigureAwait(false);
+            readyToVerify[sliceId] = completed;
+            var group = groupOf.GetValueOrDefault(sliceId);
+            if (group is not null && groups.TryGetValue(group, out var members) && !GroupSettled(members))
+            {
+                var remaining = members.Count(member => !string.Equals(member, sliceId, StringComparison.Ordinal)
+                    && !abandoned.Contains(member)
+                    && !verified.Contains(member)
+                    && !landed.Contains(member)
+                    && !readyToVerify.ContainsKey(member));
+                if (remaining > 0)
+                    Report($"[swarm] waiting {sliceId} for {remaining} sibling slice(s) sharing project");
+            }
+
+            return await FlushGroupsAsync().ConfigureAwait(false);
+        }
+
+        bool GroupSettled(IReadOnlyList<string> members)
+        {
+            foreach (var member in members)
+            {
+                if (abandoned.Contains(member) || verified.Contains(member) || landed.Contains(member) || readyToVerify.ContainsKey(member))
+                    continue;
+                return false;
+            }
+
+            return true;
+        }
+
+        async Task<OperationResult?> FlushGroupsAsync()
+        {
+            var progressed = true;
+            while (progressed)
+            {
+                progressed = false;
+                var candidates = readyToVerify.Keys
+                    .Select(id => groupOf.GetValueOrDefault(id))
+                    .OfType<string>()
+                    .Distinct(StringComparer.Ordinal)
+                    .ToArray();
+                foreach (var group in candidates)
+                {
+                    if (!groups.TryGetValue(group, out var members) || !GroupSettled(members))
+                        continue;
+                    var batch = members.Where(readyToVerify.ContainsKey).Select(id => readyToVerify[id]).ToArray();
+                    if (batch.Length == 0)
+                        continue;
+                    foreach (var completion in batch)
+                        readyToVerify.Remove(completion.Claim.SliceId);
+                    if (await VerifyGroupAsync(batch).ConfigureAwait(false) is { } halt)
+                        return halt;
+                    progressed = true;
+                    break;
+                }
+            }
+
+            return null;
+        }
+
+        async Task<OperationResult?> VerifyGroupAsync(IReadOnlyList<SliceCompleted> batch)
+        {
+            await verifyGate.WaitAsync(workers.Token).ConfigureAwait(false);
+            try
+            {
+                var sliceIds = batch.Select(completion => completion.Claim.SliceId).ToArray();
+                var verifyResult = await verify(root, args, sliceIds, workers.Token).ConfigureAwait(false);
+                if (verifyResult.Outcome == Outcome.Unanswered)
+                {
+                    foreach (var completion in batch)
+                        await RetryOrEscalateAsync(completion.Claim.SliceId, completion.Attempt, verifyResult.Text, [], completion.Outcome.LogPath).ConfigureAwait(false);
+                    return null;
+                }
+
+                var (after, afterRefusal) = await StatusAsync(root, args.PlanId, plan, workers.Token).ConfigureAwait(false);
+                if (afterRefusal is not null)
+                    return afterRefusal;
+                var anyVerified = false;
+                foreach (var completion in batch)
+                {
+                    var sliceId = completion.Claim.SliceId;
+                    var slice = after!.Slices.FirstOrDefault(entry => string.Equals(entry.SliceId, sliceId, StringComparison.Ordinal));
+                    if (slice is null)
+                    {
+                        await RetryOrEscalateAsync(sliceId, completion.Attempt, $"fuse: plan '{args.PlanId}' no longer holds slice '{sliceId}'", [], completion.Outcome.LogPath).ConfigureAwait(false);
+                        continue;
+                    }
+
+                    switch (slice.Status)
+                    {
+                        case "verified":
+                            if (verified.Add(sliceId))
+                                Report($"[swarm] verified {sliceId}");
+                            anyVerified = true;
+                            break;
+                        case "landed":
+                            if (verified.Add(sliceId))
+                                Report($"[swarm] verified {sliceId}");
+                            if (landed.Add(sliceId))
+                                Report($"[swarm] landed {sliceId}");
+                            anyVerified = true;
+                            break;
+                        case "rework":
+                            diagnostics[sliceId] = (slice.ReworkErrors, slice.ConflictPartners);
+                            if (completion.Attempt <= args.MaxRework)
+                            {
+                                reworked.Add(sliceId);
+                                Report($"[swarm] rework {sliceId} (attempt {completion.Attempt})");
+                            }
+                            else
+                            {
+                                await RetryOrEscalateAsync(sliceId, completion.Attempt, "rework budget exhausted", slice.ReworkErrors, completion.Outcome.LogPath).ConfigureAwait(false);
+                            }
+
+                            break;
+                        default:
+                            await RetryOrEscalateAsync(sliceId, completion.Attempt, $"the slice ended verification as '{slice.Status}'", slice.ReworkErrors, completion.Outcome.LogPath).ConfigureAwait(false);
+                            break;
+                    }
+                }
+
+                if (!args.Land || !anyVerified)
+                    return null;
+
+                var landResult = await land(root, args, workers.Token).ConfigureAwait(false);
+                if (landResult.Outcome == Outcome.Unanswered)
+                {
+                    foreach (var completion in batch)
+                    {
+                        var sliceId = completion.Claim.SliceId;
+                        if (!verified.Remove(sliceId))
+                            continue;
+                        await RetryOrEscalateAsync(sliceId, completion.Attempt, landResult.Text, [], completion.Outcome.LogPath).ConfigureAwait(false);
+                    }
+
+                    return null;
+                }
+
+                if (landResult.Outcome == Outcome.ProblemsFound)
+                {
+                    foreach (var completion in batch)
+                    {
+                        var sliceId = completion.Claim.SliceId;
+                        if (!verified.Contains(sliceId) || landed.Contains(sliceId))
+                            continue;
+                        abandoned.Add(sliceId);
+                        escalations.Add(new SwarmRunReport.EscalatedSlice(
+                            sliceId, completion.Attempt, "the slice verified but the land was refused", [], completion.Outcome.LogPath));
+                        Report($"[swarm] escalated {sliceId}: the slice verified but the land was refused");
+                    }
+
+                    return null;
+                }
+
+                var (landedReport, landedRefusal) = await StatusAsync(root, args.PlanId, plan, workers.Token).ConfigureAwait(false);
+                if (landedRefusal is not null)
+                    return landedRefusal;
+                RememberDiagnostics(landedReport!, diagnostics);
+                RecordLanded(landedReport!, verified, landed, Report);
+                return null;
+            }
+            finally
+            {
+                verifyGate.Release();
+            }
         }
 
         async Task<OperationResult?> RetryOrEscalateAsync(string sliceId, int attempt, string reason, string[] errors, string logPath)
@@ -239,92 +446,33 @@ internal static class SwarmRunOperation
             if (attempt <= args.MaxRework)
             {
                 reworked.Add(sliceId);
+                Report($"[swarm] rework {sliceId} (attempt {attempt})");
                 await ReleaseAsync(root, args.PlanId, sliceId, reason, plan, workers.Token).ConfigureAwait(false);
                 return null;
             }
 
             abandoned.Add(sliceId);
             escalations.Add(new SwarmRunReport.EscalatedSlice(sliceId, attempt, reason, errors, logPath));
+            Report($"[swarm] escalated {sliceId}: {reason}");
             await ReleaseAsync(root, args.PlanId, sliceId, reason, plan, workers.Token).ConfigureAwait(false);
             return null;
-        }
-
-        async Task<OperationResult?> VerifySliceAsync(SliceCompleted completed)
-        {
-            var sliceId = completed.Claim.SliceId;
-            await verifyGate.WaitAsync(workers.Token).ConfigureAwait(false);
-            try
-            {
-                var verifyResult = await verify(root, args, workers.Token).ConfigureAwait(false);
-                if (verifyResult.Outcome == Outcome.Unanswered)
-                    return verifyResult;
-                var (after, afterRefusal) = await StatusAsync(root, args.PlanId, plan, workers.Token).ConfigureAwait(false);
-                if (afterRefusal is not null)
-                    return afterRefusal;
-                var slice = after!.Slices.FirstOrDefault(entry => string.Equals(entry.SliceId, sliceId, StringComparison.Ordinal));
-                if (slice is null)
-                    return new OperationResult(Outcome.Unanswered, $"fuse: plan '{args.PlanId}' no longer holds slice '{sliceId}'");
-                switch (slice.Status)
-                {
-                    case "verified":
-                        verified.Add(sliceId);
-                        if (!args.Land)
-                            return null;
-                        var landResult = await land(root, args, workers.Token).ConfigureAwait(false);
-                        if (landResult.Outcome == Outcome.Unanswered)
-                            return landResult;
-                        if (landResult.Outcome == Outcome.ProblemsFound)
-                        {
-                            abandoned.Add(sliceId);
-                            escalations.Add(new SwarmRunReport.EscalatedSlice(
-                                sliceId, completed.Attempt, "the slice verified but the land was refused", [], completed.Outcome.LogPath));
-                            return null;
-                        }
-
-                        var (landedReport, landedRefusal) = await StatusAsync(root, args.PlanId, plan, workers.Token).ConfigureAwait(false);
-                        if (landedRefusal is not null)
-                            return landedRefusal;
-                        RememberDiagnostics(landedReport!, diagnostics);
-                        foreach (var entry in landedReport!.Slices)
-                        {
-                            if (!string.Equals(entry.Status, "landed", StringComparison.Ordinal))
-                                continue;
-                            landed.Add(entry.SliceId);
-                            verified.Add(entry.SliceId);
-                        }
-
-                        return null;
-                    case "rework":
-                        reworked.Add(sliceId);
-                        diagnostics[sliceId] = (slice.ReworkErrors, slice.ConflictPartners);
-                        return completed.Attempt <= args.MaxRework
-                            ? null
-                            : await RetryOrEscalateAsync(sliceId, completed.Attempt, "rework budget exhausted", slice.ReworkErrors, completed.Outcome.LogPath).ConfigureAwait(false);
-                    case "landed":
-                        verified.Add(sliceId);
-                        landed.Add(sliceId);
-                        return null;
-                    default:
-                        return await RetryOrEscalateAsync(sliceId, completed.Attempt, $"the slice ended verification as '{slice.Status}'", slice.ReworkErrors, completed.Outcome.LogPath).ConfigureAwait(false);
-                }
-            }
-            finally
-            {
-                verifyGate.Release();
-            }
         }
     }
 
     /// <summary>Verifies completed slices through <see cref="SwarmVerifyOperation"/> with the plan the run named.</summary>
     /// <param name="root">The repository whose engine answers and whose pool holds the slices.</param>
     /// <param name="args">The run arguments; the verify arguments derive from the plan.</param>
+    /// <param name="sliceIds">The batch of slices to verify together.</param>
     /// <param name="cancellationToken">Cancels the verification.</param>
     /// <returns>The verification result.</returns>
-    private static Task<OperationResult> DefaultVerifyAsync(RepoRoot root, SwarmRunArguments args, CancellationToken cancellationToken) =>
-        SwarmVerifyOperation.RunAsync(
+    private static Task<OperationResult> DefaultVerifyAsync(RepoRoot root, SwarmRunArguments args, IReadOnlyList<string> sliceIds, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(sliceIds);
+        return SwarmVerifyOperation.RunAsync(
             root,
-            new SwarmArguments(SwarmArguments.OperationMode.Verify, args.PlanId, Wave: null, Apply: false, Json: true, NoTests: args.NoTests),
+            new SwarmArguments(SwarmArguments.OperationMode.Verify, args.PlanId, Wave: null, Apply: false, Json: true, NoTests: args.NoTests, SliceIds: sliceIds),
             cancellationToken);
+    }
 
     /// <summary>Lands verified slices through <see cref="SwarmLandOperation"/>, applying to the main tree when the run asked.</summary>
     /// <param name="root">The repository whose engine answers and whose pool and main tree the land writes.</param>
@@ -345,6 +493,7 @@ internal static class SwarmRunOperation
     /// <param name="args">The run arguments that name the runners and the timeouts.</param>
     /// <param name="claim">The claimed slice.</param>
     /// <param name="attempt">The one-based attempt.</param>
+    /// <param name="concurrentWorkers">The swarm worker cap, used to scale each worker's Roslyn and MSBuild thread pool.</param>
     /// <param name="briefText">The user's brief text, or null.</param>
     /// <param name="reworkErrors">The diagnostics that blamed the previous attempt.</param>
     /// <param name="conflictPartners">The slice ids sharing a touched file with the blamed attempt.</param>
@@ -357,6 +506,7 @@ internal static class SwarmRunOperation
         SwarmRunArguments args,
         PlanReport.ClaimEntry claim,
         int attempt,
+        int concurrentWorkers,
         string? briefText,
         IReadOnlyList<string> reworkErrors,
         IReadOnlyList<string> conflictPartners,
@@ -377,7 +527,7 @@ internal static class SwarmRunOperation
             var stem = FileStem(claim.SliceId, attempt, index);
             var logPath = Path.Combine(swarmDirectory, $"worker-{stem}.log");
             var donePath = Path.Combine(swarmDirectory, $"done-{stem}.json");
-            var preset = SwarmRunnerPreset.Resolve(args.Runners[index], claim.WorktreePath, claim.SessionName, promptPath, donePath, claim.SliceId);
+            var preset = SwarmRunnerPreset.Resolve(args.Runners[index], claim.WorktreePath, claim.SessionName, promptPath, donePath, claim.SliceId, concurrentWorkers);
             lastOutcome = await worker(
                 new SwarmWorkerInvocation(
                     claim.SliceId,
@@ -540,6 +690,91 @@ internal static class SwarmRunOperation
             projects[slice.SliceId] = slice.Projects;
         return projects;
     }
+
+    /// <summary>
+    ///     Groups the slices that must verify together: within one wave, slices that share any project are one group, so a
+    ///     plan that splits one project across many slices verifies them in one call once all have exited. A slice with no
+    ///     projects, or one that shares none within its wave, is its own singleton group.
+    /// </summary>
+    /// <param name="status">The plan status report.</param>
+    /// <returns>The members of each group keyed by group id, and each slice's group id.</returns>
+    private static (Dictionary<string, string[]> Groups, Dictionary<string, string> GroupOf) BuildVerificationGroups(PlanReport status)
+    {
+        var parent = new Dictionary<string, string>(StringComparer.Ordinal);
+        string Find(string id)
+        {
+            while (!string.Equals(parent[id], id, StringComparison.Ordinal))
+            {
+                parent[id] = parent[parent[id]];
+                id = parent[id];
+            }
+
+            return id;
+        }
+
+        void Union(string left, string right)
+        {
+            var leftRoot = Find(left);
+            var rightRoot = Find(right);
+            if (string.Equals(leftRoot, rightRoot, StringComparison.Ordinal))
+                return;
+            if (string.CompareOrdinal(leftRoot, rightRoot) < 0)
+                parent[rightRoot] = leftRoot;
+            else
+                parent[leftRoot] = rightRoot;
+        }
+
+        foreach (var slice in status.Slices)
+            parent[slice.SliceId] = slice.SliceId;
+        foreach (var wave in status.Slices.GroupBy(slice => slice.Wave))
+        {
+            var members = wave.ToArray();
+            for (var i = 0; i < members.Length; i++)
+                for (var j = i + 1; j < members.Length; j++)
+                    if (SharesProject(members[i], members[j]))
+                        Union(members[i].SliceId, members[j].SliceId);
+        }
+
+        var groups = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        var groupOf = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var slice in status.Slices)
+            groupOf[slice.SliceId] = Find(slice.SliceId);
+        foreach (var pair in groupOf.GroupBy(pair => pair.Value, StringComparer.Ordinal))
+            groups[pair.Key] = [.. pair.Select(entry => entry.Key)];
+        return (groups, groupOf);
+    }
+
+    /// <summary>True when <paramref name="left"/> and <paramref name="right"/> share at least one owning project.</summary>
+    /// <param name="left">One slice.</param>
+    /// <param name="right">The other slice.</param>
+    /// <returns>True when both name a common project.</returns>
+    private static bool SharesProject(PlanReport.SliceEntry left, PlanReport.SliceEntry right) =>
+        left.Projects.Length > 0
+        && right.Projects.Length > 0
+        && left.Projects.Intersect(right.Projects, StringComparer.Ordinal).Any();
+
+    /// <summary>Records every landed slice in <paramref name="status"/> and reports each one newly seen.</summary>
+    /// <param name="status">The plan status report.</param>
+    /// <param name="verified">The slices already counted verified; a landed slice joins it.</param>
+    /// <param name="landed">The slices already counted landed; only a newly landed slice is reported.</param>
+    /// <param name="report">Receives one line per newly landed slice.</param>
+    private static void RecordLanded(PlanReport status, HashSet<string> verified, HashSet<string> landed, Action<string> report)
+    {
+        foreach (var entry in status.Slices)
+        {
+            if (!string.Equals(entry.Status, "landed", StringComparison.Ordinal))
+                continue;
+            verified.Add(entry.SliceId);
+            if (landed.Add(entry.SliceId))
+                report($"[swarm] landed {entry.SliceId}");
+        }
+    }
+
+    /// <summary>The elapsed milliseconds as seconds with two decimals, for a progress line.</summary>
+    /// <param name="milliseconds">The elapsed milliseconds.</param>
+    /// <returns>The seconds, without a unit.</returns>
+    private static string Seconds(long milliseconds) =>
+        (milliseconds / 1000.0).ToString("0.00", CultureInfo.InvariantCulture);
 
     /// <summary>Records each slice's latest rework diagnostics from a status report.</summary>
     /// <param name="report">The status report.</param>

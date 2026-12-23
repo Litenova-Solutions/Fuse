@@ -3,6 +3,7 @@ using System.Text.Json;
 using Fuse.Client;
 using Fuse.Dotnet.Processes;
 using Fuse.Operations.Judge;
+using Fuse.Operations.Worktrees;
 using Fuse.Paths;
 using Fuse.Protocol.Analysis;
 using Fuse.Protocol.Check;
@@ -12,15 +13,18 @@ using Fuse.Protocol.Transport;
 namespace Fuse.Operations.Swarm;
 
 /// <summary>
-///     <c>fuse swarm verify &lt;planId&gt; [--wave &lt;n&gt;] [--no-tests] [--json]</c>: loads each completed slice's diff from its
-///     worktree slot on the client, fails no slice on disk, and asks the engine to judge the candidates in memory
-///     against the integration worktree overlay (the AST and JavaScript three-way mergers stay in the engine; slice
-///     writer maps join there for each error's <c>CausedBy</c>). The engine runs the chunked shadow tests and the
-///     frontend check over the judged fork. Each slice then records <c>Verified</c> or <c>ReworkQueued</c> in the
-///     plan ledger with its caused-by errors, conflict partners, and landed dependencies. The strict green landing
-///     rule decides every slice: it compiles, no affected test project was omitted or left unprepared, the shadow
-///     tests passed (or no .NET test project is affected), the frontend gate passed, and no contract is stale.
-///     <see cref="SwarmLandOperation"/> reuses the loading, judging, and outcome helpers here.
+///     <c>fuse swarm verify &lt;planId&gt; [--wave &lt;n&gt;] [--slice &lt;id&gt;...] [--no-tests] [--json]</c>: loads each completed
+///     slice's diff from its worktree slot on the client, fails no slice on disk, and asks the engine to judge the
+///     candidates in memory against the integration overlay (the AST and JavaScript three-way mergers stay in the engine;
+///     slice writer maps join there for each error's <c>CausedBy</c>). Named <c>--slice</c> ids narrow the run to those
+///     slices alone, so verifying one finished slice never drags in a still-running sibling. The engine runs the chunked
+///     shadow tests and the frontend check over the judged fork. Each slice then records <c>Verified</c> or
+///     <c>ReworkQueued</c> in the plan ledger with its caused-by errors, conflict partners, and landed dependencies. The
+///     strict green landing rule decides every slice: it compiles, no affected test project was omitted or left
+///     unprepared, the shadow tests passed (or no .NET test project is affected, or <c>--no-tests</c> skipped them), the
+///     frontend gate passed, and no contract is stale. A slice that edits a file only another slice owns is queued for
+///     rework with that owner as its conflict partner. <see cref="SwarmLandOperation"/> reuses the loading, judging, and
+///     outcome helpers here.
 /// </summary>
 internal static class SwarmVerifyOperation
 {
@@ -29,6 +33,10 @@ internal static class SwarmVerifyOperation
 
     /// <summary>How long judging and shadow-testing the candidates waits for the engine before the command reports it did not answer.</summary>
     private static readonly TimeSpan JudgeTimeout = TimeSpan.FromMinutes(10);
+
+    /// <summary>How one file's relative spellings compare on the volume holding the local state folder: without regard to case on a case-insensitive volume, as a Windows or default macOS volume is.</summary>
+    private static readonly StringComparer RelativePathComparer =
+        RepoRoot.ProbeVolumeIsCaseInsensitive(LocalState.Repositories) ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
     /// <summary>Sends one request to the repository's engine; a test replaces it to capture the plan and judge requests.</summary>
     internal static Func<RepoRoot, EngineRequest, TimeSpan, CancellationToken, Task<EngineResponse>> Transport { get; set; } =
@@ -107,9 +115,17 @@ internal static class SwarmVerifyOperation
         var selected = status!.Slices
             .Where(slice => slice.Status is "claimed" or "rework")
             .Where(slice => args.Wave is null || slice.Wave == args.Wave.Value)
+            .Where(slice => args.SliceIds is not { Count: > 0 } named || named.Contains(slice.SliceId, StringComparer.Ordinal))
             .ToArray();
         if (selected.Length == 0)
         {
+            if (args.SliceIds is { Count: > 0 } requested)
+            {
+                return new OperationResult(
+                    Outcome.Unanswered,
+                    $"fuse: plan '{args.PlanId}' holds no completed slice named by --slice {string.Join(", ", requested)} to verify; claim those slices with fuse plan next and finish them first");
+            }
+
             var scope = args.Wave is { } wave ? $" in wave {wave}" : "";
             return new OperationResult(
                 Outcome.Unanswered,
@@ -118,10 +134,20 @@ internal static class SwarmVerifyOperation
 
         var integrationOid = status.IntegrationOid.Length > 0 ? status.IntegrationOid : status.BaseHeadOid;
         var integrationPath = IntegrationPath(root, args.PlanId);
-        if (await EnsureIntegrationAsync(root, args.PlanId, integrationOid, integrationPath, cancellationToken).ConfigureAwait(false) is { } ensureRefusal)
+        var judgeRoot = integrationPath;
+        if (string.Equals(integrationOid, status.BaseHeadOid, StringComparison.Ordinal)
+            && await MainHeadEqualsAsync(root, integrationOid, cancellationToken).ConfigureAwait(false))
+        {
+            // Nothing landed yet and main stands at the integration commit: judge over the warm, restored main
+            // workspace instead of creating and restoring a second integration worktree.
+            judgeRoot = root.Path;
+        }
+        else if (await EnsureIntegrationAsync(root, args.PlanId, integrationOid, integrationPath, cancellationToken).ConfigureAwait(false) is { } ensureRefusal)
+        {
             return new OperationResult(Outcome.Unanswered, ensureRefusal);
+        }
 
-        var (candidates, touchedBySlice, loadRefusal) = await LoadCandidatesAsync(root, args.PlanId, selected, integrationPath, cancellationToken).ConfigureAwait(false);
+        var (candidates, touchedBySlice, loadRefusal) = await LoadCandidatesAsync(root, args.PlanId, selected, judgeRoot, cancellationToken).ConfigureAwait(false);
         if (loadRefusal is not null)
             return new OperationResult(Outcome.Unanswered, loadRefusal);
 
@@ -129,7 +155,7 @@ internal static class SwarmVerifyOperation
         if (judgeRefusal is not null)
             return judgeRefusal;
 
-        var outcomes = SliceOutcomes(report!, selected, touchedBySlice!, status.Slices);
+        var outcomes = SliceOutcomes(report!, selected, touchedBySlice!, status.Slices, args.NoTests);
         string? recordRefusal = null;
         foreach (var outcome in outcomes)
         {
@@ -242,14 +268,14 @@ internal static class SwarmVerifyOperation
 
     /// <summary>
     ///     Loads each slice's diff from its slot worktree and rewraps it as a judge candidate named by slice id and
-    ///     routed to the integration worktree, so the engine judges every slice against the integration overlay in
-    ///     memory and never applies a patch to disk. Untracked files join the diff binary-safe through the candidate
-    ///     loader; tracked binary changes keep the loader's stanza form.
+    ///     routed to <paramref name="judgeRoot"/>, so the engine judges every slice against the overlay of that
+    ///     workspace in memory and never applies a patch to disk. Untracked files join the diff binary-safe through the
+    ///     candidate loader; tracked binary changes keep the loader's stanza form.
     /// </summary>
     /// <param name="root">The repository the pool belongs to.</param>
     /// <param name="planId">Plan identifier naming the pool folder.</param>
     /// <param name="slices">The completed slices to load.</param>
-    /// <param name="integrationPath">The integration worktree every candidate judges against.</param>
+    /// <param name="judgeRoot">The workspace every candidate judges against: the integration worktree, or main's warm working tree.</param>
     /// <param name="cancellationToken">Cancels the git reads.</param>
     /// <returns>The candidates and each slice's touched paths, or the refusal to print.</returns>
     internal static async Task<(JudgeRequest.Candidate[]? Candidates, Dictionary<string, string[]>? TouchedBySlice, string? Refusal)>
@@ -257,7 +283,7 @@ internal static class SwarmVerifyOperation
             RepoRoot root,
             string planId,
             IReadOnlyList<PlanReport.SliceEntry> slices,
-            string integrationPath,
+            string judgeRoot,
             CancellationToken cancellationToken)
     {
         var candidates = new List<JudgeRequest.Candidate>(slices.Count);
@@ -284,7 +310,7 @@ internal static class SwarmVerifyOperation
             totalBytes += bytes;
             if (totalBytes > JudgeLimits.MaxTotalDiffBytes)
                 return (null, null, $"fuse: the slices hold {totalBytes} bytes of diff, more than the {JudgeLimits.MaxTotalDiffBytes / (1024 * 1024)} MB a judge call scores; verify fewer slices at a time with --wave");
-            candidates.Add(new JudgeRequest.Candidate(slice.SliceId, loaded.Diff, integrationPath));
+            candidates.Add(new JudgeRequest.Candidate(slice.SliceId, loaded.Diff, judgeRoot));
             touchedBySlice[slice.SliceId] = TouchedPathsOf(loaded.Diff);
         }
 
@@ -320,16 +346,29 @@ internal static class SwarmVerifyOperation
         return [.. paths];
     }
 
+    /// <summary>True when the main working tree's HEAD stands at <paramref name="oid"/>, so its checkout is the warm judge root.</summary>
+    /// <param name="root">The repository whose main HEAD is read.</param>
+    /// <param name="oid">The commit the main HEAD must equal.</param>
+    /// <param name="cancellationToken">Cancels the git read.</param>
+    /// <returns>True when main's HEAD equals <paramref name="oid"/>.</returns>
+    internal static async Task<bool> MainHeadEqualsAsync(RepoRoot root, string oid, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        var (exit, head) = await GitAsync(root.Path, ["rev-parse", "HEAD"], cancellationToken).ConfigureAwait(false);
+        return exit == 0 && string.Equals(head.Trim(), oid, StringComparison.Ordinal);
+    }
+
     /// <summary>
-    ///     Creates the integration worktree at <paramref name="integrationOid"/> when the pool holds none, and refuses
-    ///     when one stands at another commit or holds uncommitted work, so a verify or land never judges against or
-    ///     overwrites somebody else's integration state.
+    ///     Creates the integration worktree at <paramref name="integrationOid"/> through the worktree pool when the pool
+    ///     holds none, so it carries the local NuGet feed links and the .NET restore a judge run needs. A worktree already
+    ///     there is refused when it stands at another commit or holds uncommitted work, so a verify or land never judges
+    ///     against or overwrites somebody else's integration state.
     /// </summary>
     /// <param name="root">The repository whose worktree list gains the integration worktree.</param>
-    /// <param name="planId">Plan identifier naming the refusal.</param>
+    /// <param name="planId">Plan identifier naming the refusal and the pool folder.</param>
     /// <param name="integrationOid">The commit the integration worktree must stand at.</param>
     /// <param name="integrationPath">The integration worktree path inside the pool.</param>
-    /// <param name="cancellationToken">Cancels the git reads.</param>
+    /// <param name="cancellationToken">Cancels the git and restore processes.</param>
     /// <returns>The refusal to print, or null when the integration worktree stands ready at the oid.</returns>
     internal static async Task<string?> EnsureIntegrationAsync(
         RepoRoot root,
@@ -338,23 +377,17 @@ internal static class SwarmVerifyOperation
         string integrationPath,
         CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(root);
         if (string.IsNullOrWhiteSpace(integrationOid))
             return $"fuse: plan '{planId}' names no integration commit; compile the plan again";
         if (!Directory.Exists(integrationPath))
         {
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(integrationPath)!);
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-            {
-                return $"fuse: cannot create the pool folder for plan '{planId}'; name a writable local state folder";
-            }
-
-            var (exit, output) = await GitAsync(root.Path, ["worktree", "add", "--detach", integrationPath, integrationOid], cancellationToken).ConfigureAwait(false);
-            return exit == 0
+            var provision = await new WorktreePool(root, ProcessRunner.Default)
+                .EnsureIntegrationAsync(planId, integrationOid, cancellationToken)
+                .ConfigureAwait(false);
+            return provision.Error is null
                 ? null
-                : $"fuse: git cannot create the integration worktree of plan '{planId}': {output.Trim()}";
+                : $"fuse: cannot prepare the integration worktree of plan '{planId}': {provision.Error}";
         }
 
         var (headExit, head) = await GitAsync(integrationPath, ["rev-parse", "HEAD"], cancellationToken).ConfigureAwait(false);
@@ -393,8 +426,9 @@ internal static class SwarmVerifyOperation
 
     /// <summary>The strict green landing rule read off <paramref name="report"/>.</summary>
     /// <param name="report">The judge report over the judged candidates.</param>
+    /// <param name="skipTests">True when <c>--no-tests</c> asked the engine to skip the shadow tests, so the tests clause holds without a test outcome.</param>
     /// <returns>The rule components; <see cref="GreenRule.Passed"/> is their conjunction.</returns>
-    internal static GreenRule GreenRuleOf(JudgeReport report)
+    internal static GreenRule GreenRuleOf(JudgeReport report, bool skipTests = false)
     {
         ArgumentNullException.ThrowIfNull(report);
         var frontendPassed = !report.Verdicts
@@ -403,7 +437,7 @@ internal static class SwarmVerifyOperation
         var noStale = !report.Conflicts.Any(IsStaleConflict)
             && !report.Verdicts.Any(verdict => verdict.ConflictReason is { } reason && IsStaleConflict(reason));
         var noAffected = report.TestOutput?.Contains("no test project is affected", StringComparison.Ordinal) == true;
-        var testsRule = report.TestsPassed == true || (report.TestsPassed is null && noAffected);
+        var testsRule = skipTests || report.TestsPassed == true || (report.TestsPassed is null && noAffected);
         return new GreenRule(
             report.Clean,
             report.OmittedTestProjects,
@@ -455,26 +489,30 @@ internal static class SwarmVerifyOperation
     /// <summary>
     ///     Maps one judge report to a ledger outcome per judged slice: the bisect green subset passes, every other
     ///     slice fails with its caused-by errors, and a failed strict green gate fails every slice even when it
-    ///     compiled, because nothing unverified by the gate may land.
+    ///     compiled, because nothing unverified by the gate may land. A slice that edits a file another slice owns
+    ///     fails too, so one worker cannot silently corrupt a sibling's work.
     /// </summary>
     /// <param name="report">The judge report over the judged slices, bisected when combining introduced errors.</param>
     /// <param name="judged">The slices the report judged, in candidate order.</param>
-    /// <param name="touchedBySlice">Each judged slice's touched paths, for conflict partners.</param>
-    /// <param name="allSlices">Every slice of the plan, for landed dependencies.</param>
+    /// <param name="touchedBySlice">Each judged slice's touched paths, for conflict partners and the ownership guard.</param>
+    /// <param name="allSlices">Every slice of the plan, for landed dependencies and each file's owner.</param>
+    /// <param name="skipTests">True when <c>--no-tests</c> skipped the shadow tests, so the tests clause holds without a test outcome.</param>
     /// <returns>One outcome per judged slice, in judged order.</returns>
     internal static IReadOnlyList<SliceOutcome> SliceOutcomes(
         JudgeReport report,
         IReadOnlyList<PlanReport.SliceEntry> judged,
         IReadOnlyDictionary<string, string[]> touchedBySlice,
-        IReadOnlyList<PlanReport.SliceEntry> allSlices)
+        IReadOnlyList<PlanReport.SliceEntry> allSlices,
+        bool skipTests = false)
     {
         ArgumentNullException.ThrowIfNull(report);
         ArgumentNullException.ThrowIfNull(judged);
         ArgumentNullException.ThrowIfNull(touchedBySlice);
         ArgumentNullException.ThrowIfNull(allSlices);
-        var rule = GreenRuleOf(report);
+        var rule = GreenRuleOf(report, skipTests);
         var gateReasons = GateReasons(report, rule);
         var verdictByName = report.Verdicts.ToDictionary(verdict => verdict.Name, StringComparer.Ordinal);
+        var ownersByFile = OwnersByFile(allSlices);
         var landedIds = allSlices
             .Where(slice => string.Equals(slice.Status, "landed", StringComparison.Ordinal))
             .Select(slice => slice.SliceId)
@@ -519,16 +557,75 @@ internal static class SwarmVerifyOperation
                 }
             }
 
+            var partners = ConflictPartnersOf(slice.SliceId, touchedBySlice).ToList();
+            foreach (var line in OutOfScopeLines(slice, touchedBySlice, ownersByFile))
+            {
+                passed = false;
+                if (!errors.Contains(line.Error))
+                    errors.Add(line.Error);
+                if (!partners.Contains(line.Owner, StringComparer.Ordinal))
+                    partners.Add(line.Owner);
+            }
+
             outcomes.Add(new SliceOutcome(
                 slice.SliceId,
                 passed,
                 passed ? [] : [.. errors],
-                ConflictPartnersOf(slice.SliceId, touchedBySlice),
+                [.. partners],
                 [.. slice.Dependencies.Where(landedIds.Contains)]));
         }
 
         return outcomes;
     }
+
+    /// <summary>Each file of the plan and the slices that own it, keyed by normalized path and owner.</summary>
+    /// <param name="allSlices">Every slice of the plan, each with the files it owns.</param>
+    /// <returns>Owning slice ids per normalized relative path.</returns>
+    private static Dictionary<string, List<string>> OwnersByFile(IReadOnlyList<PlanReport.SliceEntry> allSlices)
+    {
+        var ownersByFile = new Dictionary<string, List<string>>(RelativePathComparer);
+        foreach (var slice in allSlices)
+        {
+            foreach (var owned in slice.OwnedFiles)
+            {
+                var key = NormalizeRelativePath(owned);
+                if (!ownersByFile.TryGetValue(key, out var owners))
+                    ownersByFile[key] = owners = [];
+                if (!owners.Contains(slice.SliceId, StringComparer.Ordinal))
+                    owners.Add(slice.SliceId);
+            }
+        }
+
+        return ownersByFile;
+    }
+
+    /// <summary>The edits <paramref name="slice"/> made to files another slice owns and it does not.</summary>
+    /// <param name="slice">The judged slice.</param>
+    /// <param name="touchedBySlice">Each judged slice's touched paths.</param>
+    /// <param name="ownersByFile">Owning slice ids per normalized relative path.</param>
+    /// <returns>One line per out-of-scope file and its owner, in touched-path order.</returns>
+    private static IEnumerable<(string Error, string Owner)> OutOfScopeLines(
+        PlanReport.SliceEntry slice,
+        IReadOnlyDictionary<string, string[]> touchedBySlice,
+        Dictionary<string, List<string>> ownersByFile)
+    {
+        if (!touchedBySlice.TryGetValue(slice.SliceId, out var touched))
+            yield break;
+        var mine = slice.OwnedFiles.Select(NormalizeRelativePath).ToHashSet(RelativePathComparer);
+        foreach (var path in touched)
+        {
+            var key = NormalizeRelativePath(path);
+            if (mine.Contains(key) || !ownersByFile.TryGetValue(key, out var owners))
+                continue;
+            foreach (var owner in owners.Where(owner => !string.Equals(owner, slice.SliceId, StringComparison.Ordinal)))
+                yield return ($"out-of-scope edit: '{key}' is owned by slice '{owner}'", owner);
+        }
+    }
+
+    /// <summary>The forward-slash spelling of a repository-relative path, so one file's spellings compare equally.</summary>
+    /// <param name="path">A path from a diff line or a slice's owned files.</param>
+    /// <returns>The path with forward slashes.</returns>
+    private static string NormalizeRelativePath(string path) => path.Replace('\\', '/');
 
     /// <summary>The error lines one failing slice carries: its bisect reason, conflict, and caused-by verdict errors.</summary>
     /// <param name="sliceId">The failing slice.</param>

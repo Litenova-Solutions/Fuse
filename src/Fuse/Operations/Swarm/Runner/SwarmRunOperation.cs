@@ -182,7 +182,16 @@ internal static class SwarmRunOperation
         {
             workers.Cancel();
             if (active.Count > 0)
-                await Task.WhenAll(active.Keys).ConfigureAwait(false);
+            {
+                try
+                {
+                    await Task.WhenAll(active.Keys).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    // Workers were intentionally canceled when the loop halted or the caller canceled.
+                }
+            }
         }
 
         clock.Stop();

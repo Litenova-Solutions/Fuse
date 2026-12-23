@@ -20,6 +20,7 @@ namespace Fuse.Operations.Plan;
 /// <param name="Json">True for the JSON report instead of text.</param>
 /// <param name="Granularity">How a compile groups files into slices: <c>file</c> (default), <c>project</c>, or <c>folder</c>; compile only.</param>
 /// <param name="IncludeGenerated">True for a compile to keep generated files in scope; false (default) filters them out; compile only.</param>
+/// <param name="SkipBrief">True for <c>next</c> to return the claim without requesting a Roslyn context brief from the engine.</param>
 internal sealed record PlanArguments(
     string Command,
     string? PlanId,
@@ -31,7 +32,8 @@ internal sealed record PlanArguments(
     int BudgetBytes,
     bool Json,
     string Granularity = "file",
-    bool IncludeGenerated = false)
+    bool IncludeGenerated = false,
+    bool SkipBrief = false)
 {
     /// <summary>The usage line printed when the arguments are refused.</summary>
     internal const string Usage = "usage: fuse plan compile|validate|status|next|release|teardown <planId> [--json]";

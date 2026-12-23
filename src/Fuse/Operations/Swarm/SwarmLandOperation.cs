@@ -108,7 +108,7 @@ internal static class SwarmLandOperation
         if (judgeRefusal is not null)
             return judgeRefusal;
 
-        var outcomes = SwarmVerifyOperation.SliceOutcomes(report!, selected, touchedBySlice!, status.Slices);
+        var outcomes = SwarmVerifyOperation.SliceOutcomes(report!, selected, touchedBySlice!, status.Slices, args.NoTests);
         var landedOutcomes = outcomes.Where(outcome => outcome.Passed).ToArray();
         if (landedOutcomes.Length == 0)
         {
@@ -199,12 +199,12 @@ internal static class SwarmLandOperation
         }
 
         var reverify = reverifyReport!;
-        if (!SwarmVerifyOperation.GreenRuleOf(reverify).Passed)
+        if (!SwarmVerifyOperation.GreenRuleOf(reverify, args.NoTests).Passed)
         {
             await RollbackIntegrationAsync(integrationPath, preLandOid, landedPaths, cancellationToken).ConfigureAwait(false);
             return args.Json
                 ? new OperationResult(Outcome.ProblemsFound, JsonSerializer.Serialize(reverify, ProtocolJson.Default.JudgeReport))
-                : RenderReverifyFailed(args.PlanId, preLandOid, reverify);
+                : RenderReverifyFailed(args.PlanId, preLandOid, reverify, args.NoTests);
         }
 
         MainOriginal[] originals = [];
@@ -695,12 +695,13 @@ internal static class SwarmLandOperation
     /// <param name="planId">Plan identifier.</param>
     /// <param name="preLandOid">The integration commit the worktree was rolled back to.</param>
     /// <param name="report">The re-verification judge report.</param>
+    /// <param name="skipTests">True when <c>--no-tests</c> skipped the shadow tests, so the tests clause holds without a test outcome.</param>
     /// <returns>Problems found naming the rollback anchor.</returns>
-    private static OperationResult RenderReverifyFailed(string planId, string preLandOid, JudgeReport report)
+    private static OperationResult RenderReverifyFailed(string planId, string preLandOid, JudgeReport report, bool skipTests)
     {
         var text = new StringBuilder();
         text.Append($"fuse swarm land {planId}: the materialized integration tree failed re-verification ({report.Summary}); rolled back to {preLandOid}");
-        foreach (var reason in SwarmVerifyOperation.GateReasons(report, SwarmVerifyOperation.GreenRuleOf(report)))
+        foreach (var reason in SwarmVerifyOperation.GateReasons(report, SwarmVerifyOperation.GreenRuleOf(report, skipTests)))
             text.Append($"\n  gate: {reason}");
         foreach (var verdict in report.Verdicts)
         {

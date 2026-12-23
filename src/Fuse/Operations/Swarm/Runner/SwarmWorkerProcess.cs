@@ -25,24 +25,30 @@ internal static class SwarmWorkerProcess
 
     /// <summary>
     ///     Lowercase phrases that mark a worker log as a quota or authentication failure, so the runner tries its next
-    ///     runner instead of counting the attempt as the slice's work.
+    ///     runner instead of counting the attempt as the slice's work. The bare HTTP status codes match only as whole
+    ///     numbers, so a compiler error such as CS0429 is not read as a <c>429</c>.
     /// </summary>
     internal static readonly string[] QuotaOrAuthMarkers =
     [
+        "429",
+        "401",
+        "403",
         "quota",
+        "insufficient_quota",
         "rate limit",
+        "rate_limit",
         "rate-limit",
         "too many requests",
-        "429 too many",
+        "usage limit",
+        "credit balance",
+        "out of credits",
+        "insufficient credit",
         "unauthorized",
         "unauthenticated",
         "not authenticated",
+        "not logged in",
         "authentication failed",
         "invalid api key",
-        "usage limit",
-        "out of credits",
-        "insufficient credit",
-        "credit balance",
     ];
 
     /// <summary>Runs <paramref name="invocation"/>'s worker to completion, a stall, or its hard timeout.</summary>
@@ -89,39 +95,46 @@ internal static class SwarmWorkerProcess
 
         var stdoutPump = PumpAsync(process.StandardOutput, stdout, () => Interlocked.Exchange(ref lastOutput, Environment.TickCount64));
         var stderrPump = PumpAsync(process.StandardError, stderr, () => Interlocked.Exchange(ref lastOutput, Environment.TickCount64));
-        await FeedPromptAsync(process, invocation).ConfigureAwait(false);
+        // The prompt write does not gate the timeouts: a worker that never reads its standard input would otherwise block
+        // the monitor and outlive both timeouts and the caller's cancellation.
+        var promptWrite = FeedPromptAsync(process, invocation);
 
         var timedOut = false;
         var stalled = false;
         var cancelled = false;
-        while (!process.HasExited)
+        try
         {
-            if (cancellationToken.IsCancellationRequested)
+            while (!process.HasExited)
             {
-                cancelled = true;
-                Kill(process);
-                break;
-            }
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    cancelled = true;
+                    break;
+                }
 
-            if (stopwatch.Elapsed >= invocation.HardTimeout)
-            {
-                timedOut = true;
-                Kill(process);
-                break;
-            }
+                if (stopwatch.Elapsed >= invocation.HardTimeout)
+                {
+                    timedOut = true;
+                    break;
+                }
 
-            if (Environment.TickCount64 - Interlocked.Read(ref lastOutput) >= (long)invocation.StallTimeout.TotalMilliseconds)
-            {
-                stalled = true;
-                Kill(process);
-                break;
-            }
+                if (Environment.TickCount64 - Interlocked.Read(ref lastOutput) >= (long)invocation.StallTimeout.TotalMilliseconds)
+                {
+                    stalled = true;
+                    break;
+                }
 
-            await Task.Delay(PollMilliseconds, CancellationToken.None).ConfigureAwait(false);
+                await Task.Delay(PollMilliseconds, CancellationToken.None).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            KillProcessTree(process);
         }
 
         await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
         await Task.WhenAll(stdoutPump, stderrPump).ConfigureAwait(false);
+        await promptWrite.ConfigureAwait(false);
         stopwatch.Stop();
         if (cancelled)
             cancellationToken.ThrowIfCancellationRequested();
@@ -198,13 +211,14 @@ internal static class SwarmWorkerProcess
         }
     }
 
-    /// <summary>Kills the worker's whole process tree, ignoring a process that already exited.</summary>
+    /// <summary>Kills the worker's whole process tree on a timeout, a stall or a cancellation, ignoring a process that already exited.</summary>
     /// <param name="process">The started worker.</param>
-    private static void Kill(Process process)
+    private static void KillProcessTree(Process process)
     {
         try
         {
-            process.Kill(entireProcessTree: true);
+            if (!process.HasExited)
+                process.Kill(entireProcessTree: true);
         }
         catch (Exception e) when (e is InvalidOperationException or Win32Exception or NotSupportedException)
         {
@@ -233,11 +247,36 @@ internal static class SwarmWorkerProcess
     private static bool LooksLikeQuotaOrAuthFailure(string stdoutPath, string stderrPath) =>
         ReadsAsQuotaOrAuthFailure(ReadTail(stdoutPath)) || ReadsAsQuotaOrAuthFailure(ReadTail(stderrPath));
 
-    /// <summary>True when <paramref name="text"/> holds one of <see cref="QuotaOrAuthMarkers"/>.</summary>
-    /// <param name="text">The lowercase log tail.</param>
+    /// <summary>True when <paramref name="text"/> holds one of <see cref="QuotaOrAuthMarkers"/>, ignoring case.</summary>
+    /// <param name="text">The log tail to read; empty text never matches.</param>
     /// <returns>True when a marker appears.</returns>
-    private static bool ReadsAsQuotaOrAuthFailure(string text) =>
-        QuotaOrAuthMarkers.Any(marker => text.Contains(marker, StringComparison.Ordinal));
+    internal static bool ReadsAsQuotaOrAuthFailure(string text)
+    {
+        var lowered = text.ToLowerInvariant();
+        return QuotaOrAuthMarkers.Any(marker => HoldsMarker(lowered, marker));
+    }
+
+    /// <summary>
+    ///     True when <paramref name="lowered"/> holds <paramref name="marker"/>. A numeric status code counts only as a
+    ///     whole number, so <c>CS0429</c> names no <c>429</c>.
+    /// </summary>
+    /// <param name="lowered">The lowercased log tail.</param>
+    /// <param name="marker">The lowercase marker to find.</param>
+    /// <returns>True when the marker appears.</returns>
+    private static bool HoldsMarker(string lowered, string marker)
+    {
+        if (!char.IsAsciiDigit(marker[0]) && !char.IsAsciiDigit(marker[^1]))
+            return lowered.Contains(marker, StringComparison.Ordinal);
+        for (var index = lowered.IndexOf(marker, StringComparison.Ordinal); index >= 0; index = lowered.IndexOf(marker, index + marker.Length, StringComparison.Ordinal))
+        {
+            var startsToken = index == 0 || !char.IsAsciiLetterOrDigit(lowered[index - 1]);
+            var endsToken = index + marker.Length == lowered.Length || !char.IsAsciiLetterOrDigit(lowered[index + marker.Length]);
+            if (startsToken && endsToken)
+                return true;
+        }
+
+        return false;
+    }
 
     /// <summary>Reads the last <see cref="TailBytes"/> of a log, lowercased, or the empty string when it cannot be read.</summary>
     /// <param name="path">The log file path.</param>

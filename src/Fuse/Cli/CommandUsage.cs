@@ -34,8 +34,8 @@ internal static class CommandUsage
                                     managed worktree slot (with its brief), or tear its pool down
           fuse plan release <planId> <sliceId> [--reason <text>] [--json]
                                     release a claimed slice back to ready and release its slot overlay
-          fuse swarm verify <planId> [--wave <n>] [--no-tests] [--json]
-                                    judge all claimed slices in a wave in memory and mark them verified or rework
+          fuse swarm verify <planId> [--wave <n>] [--slice <id>...] [--no-tests] [--json]
+                                    judge claimed slices in memory and mark them verified or rework
           fuse swarm land <planId> [--apply] [--no-tests] [--json]
                                     preview or atomically land verified slices into the main working tree
           fuse swarm run <planId> --runner <spec> [--workers <n>] [--brief <file>] [--rework <n>] [--post-hook <cmd>] [--stall-seconds <n>] [--timeout-seconds <n>] [--land] [--apply] [--no-tests] [--json]
@@ -171,16 +171,19 @@ internal static class CommandUsage
         """;
 
     internal const string Swarm = """
-        fuse swarm verify <planId> [--wave <n>] [--no-tests] [--json]
+        fuse swarm verify <planId> [--wave <n>] [--slice <id>...] [--no-tests] [--json]
         fuse swarm land <planId> [--apply] [--no-tests] [--json]
         fuse swarm run <planId> --runner <spec> [--workers <n>] [--brief <file>] [--rework <n>] [--post-hook <cmd>] [--stall-seconds <n>] [--timeout-seconds <n>] [--land] [--apply] [--no-tests] [--json]
           verify, land, or continuously run multi-agent swarm slices from a compiled plan.
-          verify judges all claimed slices in the wave in memory against the integration worktree, marks clean
-          slices verified, and marks blamed slices for rework. land previews (default) or atomically writes
-          (--apply) a verified slice's merged diff into the main working tree, checking HEAD and clean-tree
-          preconditions. run claims every ready slice the plan allows, runs one worker per claim through a runner
-          preset, verifies each as it finishes, and optionally lands it at once with --land.
+          verify judges the claimed slices of the wave, or of the named --slice ids, in memory against the
+          integration worktree, marks clean slices verified, and marks blamed slices for rework. land previews
+          (default) or atomically writes (--apply) a verified slice's merged diff into the main working tree,
+          checking HEAD and clean-tree preconditions. run claims every ready slice the plan allows, runs one
+          worker per claim through a runner preset, verifies each as it finishes, and optionally lands it at
+          once with --land.
           --wave <n>               verify only: wave number (default: every wave)
+          --slice <id>             verify only: a slice id to verify on its own (repeatable; default: every
+                                   completed slice the wave names)
           --apply                  land only: write the landed files to the main working tree (preview by default).
                                    run only: write each landed slice to main, and needs --land
           --no-tests               verify with the compile and analyzer gates only, skipping the shadow tests

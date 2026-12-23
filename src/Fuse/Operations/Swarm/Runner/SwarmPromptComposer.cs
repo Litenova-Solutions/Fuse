@@ -50,7 +50,11 @@ internal static class SwarmPromptComposer
         }
 
         text.Append("## How to finish\n\n");
-        text.Append("Make the slice compile with no introduced error, keep the owned files' tests passing, and write nothing outside the owned files. Answer with a short summary of the change when you are done.\n");
+        text.Append("Make the slice compile with no introduced error and keep the owned files' tests passing.\n\n");
+        text.Append("Verify your edits inside the worktree before you answer: prefer `fuse check <changed-files> --brief`, which checks them through the shared Fuse engine. When Fuse cannot bind the project, fall back to `dotnet build <project> -m:1 --disable-build-servers`.\n\n");
+        text.Append("- Never run `git reset`, `git checkout -- .`, or discard completed work.\n");
+        text.Append("- Never modify files outside the slice's owned files and folders.\n");
+        text.Append("- Never write the runner's output or done file yourself; print your concise summary as your final assistant message.\n");
         if (attempt > 1)
         {
             text.Append($"\n## Rework Round {attempt}\n\n");

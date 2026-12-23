@@ -60,7 +60,7 @@ internal sealed class MemoryBudget
     /// <summary>
     ///     The default ceiling in bytes, resolved by <see cref="MachineMemoryBudget.ResolveEngineCeilingBytes"/> for
     ///     one engine: the explicitly configured GC heap hard limit when the process environment sets one, otherwise
-    ///     25 percent of physical RAM clamped between 768 MB and 16 GB, falling back to 1 GB when physical RAM
+    ///     25 percent of physical RAM clamped between 768 MB and 32 GB, falling back to 1 GB when physical RAM
     ///     cannot be read.
     /// </summary>
     /// <param name="getVariable">Reads an environment variable by name, or the process environment when null.</param>

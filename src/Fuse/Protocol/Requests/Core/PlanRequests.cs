@@ -51,7 +51,8 @@ internal abstract partial record EngineRequest
         string? SlotName = null,
         string? WorktreePath = null,
         int? Pid = null,
-        long? ProcessStartTicks = null) : EngineRequest
+        long? ProcessStartTicks = null,
+        bool SkipBrief = false) : EngineRequest
     {
         /// <summary>Plan identifier.</summary>
         public string PlanId { get; init; } = PlanId ?? "";

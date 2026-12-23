@@ -363,7 +363,7 @@ internal sealed class PlanRoute : IDisposable
             var resolvedWorktree = string.IsNullOrWhiteSpace(state.WorktreePath)
                 ? PoolWorktreePath(request.PlanId, state.SlotName ?? "")
                 : state.WorktreePath;
-            var brief = await BriefForAsync(slice, cancellationToken).ConfigureAwait(false);
+            var brief = request.SkipBrief ? null : await BriefForAsync(slice, cancellationToken).ConfigureAwait(false);
             var claim = new PlanReport.ClaimEntry(
                 slice.SliceId,
                 slice.Wave,

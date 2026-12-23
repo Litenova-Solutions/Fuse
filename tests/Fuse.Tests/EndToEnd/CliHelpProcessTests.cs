@@ -260,7 +260,9 @@ public class CliHelpProcessTests
             using var first = JsonDocument.Parse(lines[0]);
             Assert.True(first.RootElement.TryGetProperty("file", out _));
             Assert.True(first.RootElement.TryGetProperty("cause", out _));
-            Assert.Contains("error(s) introduced", lines[^1], StringComparison.Ordinal);
+            using var summary = JsonDocument.Parse(lines[^1]);
+            Assert.False(summary.RootElement.GetProperty("ok").GetBoolean());
+            Assert.Equal(2, summary.RootElement.GetProperty("errorCount").GetInt32());
         }
         finally
         {

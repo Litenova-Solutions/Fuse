@@ -347,7 +347,7 @@ internal static class EngineLauncher
 
     /// <summary>
     ///     Computes the engine heap hard limit in bytes through <see cref="MachineMemoryBudget.ResolveEngineCeilingBytes"/>:
-    ///     25 percent of physical RAM clamped between 768 MB and 16 GB, falling back to 1 GB when physical RAM cannot be read.
+    ///     25 percent of physical RAM clamped between 768 MB and 32 GB, falling back to 1 GB when physical RAM cannot be read.
     /// </summary>
     internal static long ComputeHeapHardLimitBytes(long totalPhysicalBytes) =>
         MachineMemoryBudget.ResolveEngineCeilingBytes(totalPhysicalBytes);

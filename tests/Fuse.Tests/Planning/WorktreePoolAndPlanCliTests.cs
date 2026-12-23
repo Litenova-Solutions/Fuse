@@ -591,8 +591,8 @@ public class WorktreePoolAndPlanCliTests
         Assert.Null(claim.Pid);
         Assert.Null(claim.ProcessStartTicks);
         var brief = Assert.IsType<EngineRequest.ContextBrief>(transport.Requests[2]);
-        Assert.Equal(slotPath, brief.WorktreeRoot);
-        Assert.Equal(Path.GetFullPath(Path.Combine(slotPath, "Lib", "A.cs")), brief.Spec.Paths[0]);
+        Assert.Null(brief.WorktreeRoot);
+        Assert.Equal(Path.GetFullPath(Path.Combine(Root.Path, "Lib", "A.cs")), brief.Spec.Paths[0]);
         Assert.True(runner.Called("git", "worktree", "add", "--detach", slotPath, Oid));
     }
 

@@ -108,8 +108,9 @@ internal static class SwarmRunOperation
         var projectsBySlice = ProjectsOf(status);
         var swarmDirectory = Path.Combine(root.StateDirectory, "swarm", args.PlanId);
         Directory.CreateDirectory(swarmDirectory);
-        var permits = new SemaphoreSlim(effectiveWorkers, effectiveWorkers);
-        var verifyGate = new SemaphoreSlim(1, 1);
+        using var permits = new SemaphoreSlim(effectiveWorkers, effectiveWorkers);
+        using var hookGate = new SemaphoreSlim(4, 4);
+        using var verifyGate = new SemaphoreSlim(1, 1);
         using var workers = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var active = new Dictionary<Task<SliceCompleted>, ActiveSlice>();
         var attempts = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -204,10 +205,21 @@ internal static class SwarmRunOperation
             var outcome = completed.Outcome;
             if (outcome.TimedOut || outcome.Stalled || outcome.ExitCode != 0)
                 return await RetryOrEscalateAsync(completed.Claim.SliceId, completed.Attempt, DescribeFailure(outcome), [], outcome.LogPath).ConfigureAwait(false);
-            if (args.PostHook is { } hookCommand
-                && await RunPostHookAsync(hookCommand, completed.Claim, projectsBySlice, args.StallSeconds, workers.Token).ConfigureAwait(false) is { } hookFailure)
+            if (args.PostHook is { } hookCommand)
             {
-                return await RetryOrEscalateAsync(completed.Claim.SliceId, completed.Attempt, hookFailure, [], outcome.LogPath).ConfigureAwait(false);
+                await hookGate.WaitAsync(workers.Token).ConfigureAwait(false);
+                string? hookFailure;
+                try
+                {
+                    hookFailure = await RunPostHookAsync(hookCommand, completed.Claim, projectsBySlice, args.StallSeconds, workers.Token).ConfigureAwait(false);
+                }
+                finally
+                {
+                    hookGate.Release();
+                }
+
+                if (hookFailure is not null)
+                    return await RetryOrEscalateAsync(completed.Claim.SliceId, completed.Attempt, hookFailure, [], outcome.LogPath).ConfigureAwait(false);
             }
 
             return await VerifySliceAsync(completed).ConfigureAwait(false);

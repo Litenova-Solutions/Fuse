@@ -1,4 +1,5 @@
 using Fuse.Protocol.Analysis;
+using Fuse.Protocol.Graph;
 using Fuse.Protocol.Navigation;
 using Fuse.Protocol.Refactor;
 using Fuse.Protocol.Swarm;
@@ -27,9 +28,9 @@ internal abstract partial record EngineRequest
 
     /// <summary>
     ///     Returns the projects, candidate files, and test projects affected by modifying <paramref name="Paths"/>
-    ///     (<c>fuse impact</c>), answered with <see cref="EngineResponse.ImpactAnswered"/>.
+    ///     or <paramref name="Symbol"/> (<c>fuse impact</c>), answered with <see cref="EngineResponse.ImpactAnswered"/>.
     /// </summary>
-    public sealed record Impact(string[] Paths) : EngineRequest
+    public sealed record Impact(string[] Paths, string? Symbol = null) : EngineRequest
     {
         /// <summary>Absolute or repository-relative paths to evaluate.</summary>
         public string[] Paths { get; init; } = Paths ?? [];
@@ -47,6 +48,12 @@ internal abstract partial record EngineRequest
     ///     <see cref="EngineResponse.FindAnswered"/>.
     /// </summary>
     public sealed record Find(FindRequest Spec) : EngineRequest;
+
+    /// <summary>
+    ///     Returns shortest cycle-free call and dependency paths between two symbols (<c>fuse path</c>), answered with
+    ///     <see cref="EngineResponse.SymbolPathAnswered"/>.
+    /// </summary>
+    public sealed record SymbolPath(SymbolPathRequest Spec) : EngineRequest;
 
     /// <summary>Plans and verifies a semantic C# refactoring in memory without writing disk (<c>fuse refactor</c>).</summary>
     public sealed record PlanRefactor(RefactorPlanRequest Spec) : EngineRequest;

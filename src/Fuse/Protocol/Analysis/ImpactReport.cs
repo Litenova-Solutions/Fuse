@@ -15,6 +15,9 @@ namespace Fuse.Protocol.Analysis;
 /// <param name="CrossStackEdges">Backend-to-frontend contract edges intersecting the impact, with provenance and confidence.</param>
 /// <param name="ContractsComplete">True when every contract source was indexed without truncation.</param>
 /// <param name="HasCommittedArtifact">True when at least one committed OpenAPI artifact exists.</param>
+/// <param name="Symbol">Queried symbol name when invoked with <c>--symbol</c>, or null for path impact.</param>
+/// <param name="AffectedSymbols">Transitively impacted symbol display names when invoked with <c>--symbol</c>, or null.</param>
+/// <param name="AssetReferences">Non-C# repository assets referencing modified C# types or SQL tables (labeled <c>text-ref</c>), or null.</param>
 internal sealed record ImpactReport(
     string[]? InputPaths = null,
     string[]? OwningProjects = null,
@@ -26,7 +29,10 @@ internal sealed record ImpactReport(
     string[]? FrontendRoots = null,
     ImpactReport.CrossStackEdgeEntry[]? CrossStackEdges = null,
     bool ContractsComplete = true,
-    bool HasCommittedArtifact = false)
+    bool HasCommittedArtifact = false,
+    string? Symbol = null,
+    string[]? AffectedSymbols = null,
+    ImpactReport.AssetReferenceEntry[]? AssetReferences = null)
 {
     /// <summary>Repository-relative paths that were queried.</summary>
     public string[] InputPaths { get; init; } = InputPaths ?? [];
@@ -87,4 +93,17 @@ internal sealed record ImpactReport(
         /// <summary>How the edge was established.</summary>
         public string Provenance { get; init; } = Provenance ?? "";
     }
+
+    /// <summary>One non-C# asset referencing a modified C# type, symbol, or SQL table.</summary>
+    /// <param name="Path">Repository-relative path of the referencing asset.</param>
+    /// <param name="Line">1-based line number of the first mention.</param>
+    /// <param name="AssetKind">Asset category (<c>ts/svelte</c>, <c>yaml</c>, <c>markdown</c>, <c>sql</c>).</param>
+    /// <param name="MatchedSymbol">Exact identifier or table name matched in the asset.</param>
+    /// <param name="ReferenceKind">Confidence label: <c>text-ref</c> (indexed text mention) or <c>semantic-ref</c>.</param>
+    public sealed record AssetReferenceEntry(
+        string Path,
+        int Line,
+        string AssetKind,
+        string MatchedSymbol,
+        string ReferenceKind);
 }

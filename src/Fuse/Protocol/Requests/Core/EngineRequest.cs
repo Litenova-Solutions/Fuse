@@ -39,6 +39,7 @@ namespace Fuse.Protocol.Requests;
 [JsonDerivedType(typeof(Outline), nameof(Outline))]
 [JsonDerivedType(typeof(SymbolRefs), nameof(SymbolRefs))]
 [JsonDerivedType(typeof(Find), nameof(Find))]
+[JsonDerivedType(typeof(SymbolPath), nameof(SymbolPath))]
 [JsonDerivedType(typeof(PlanRefactor), nameof(PlanRefactor))]
 [JsonDerivedType(typeof(RecordSessionEdits), nameof(RecordSessionEdits))]
 [JsonDerivedType(typeof(VerifyBuild), nameof(VerifyBuild))]

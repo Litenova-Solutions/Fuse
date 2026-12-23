@@ -97,7 +97,11 @@ internal static class RefsRenderer
         {
             text.Append($"\n  {project}:");
             foreach (var reference in groups[project])
-                text.Append($"\n    {reference.Path}({reference.Line},{reference.Column}): [{reference.Kind}] {reference.Snippet}");
+            {
+                var depthTag = reference.Depth is > 1 ? $" [depth {reference.Depth}]" : "";
+                var callerTag = string.IsNullOrWhiteSpace(reference.CallerSymbol) ? "" : $" ({reference.CallerSymbol})";
+                text.Append($"\n    {reference.Path}({reference.Line},{reference.Column}): [{reference.Kind}]{depthTag}{callerTag} {reference.Snippet}");
+            }
         }
     }
 }

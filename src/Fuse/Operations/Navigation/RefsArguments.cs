@@ -12,19 +12,24 @@ namespace Fuse.Operations.Navigation;
 /// <param name="Json">True for the <see cref="SymbolRefsReport"/> JSON object instead of text.</param>
 /// <param name="Callers">True to show only call references, with <c>--callers</c>.</param>
 /// <param name="Kind">The one reference kind to show, with <c>--kind</c>, or null for every kind.</param>
+/// <param name="Depth">Transitive caller depth when <c>--callers</c> is set (default 1, max 8).</param>
 internal sealed record RefsArguments(
     SymbolTargetSpec Target,
     bool IncludeImplementations,
     int MaxReferences,
     bool Json,
     bool Callers = false,
-    string? Kind = null)
+    string? Kind = null,
+    int Depth = 1)
 {
     /// <summary>The references shown when <c>--max</c> is not passed.</summary>
     internal const int DefaultMaxReferences = 100;
 
     /// <summary>The most references <c>--max</c> takes; past it the count is a typo.</summary>
     internal const int MaxReferencesLimit = 10000;
+
+    /// <summary>The largest <c>--depth</c> accepted for transitive <c>--callers</c> lookups.</summary>
+    internal const int MaxDepthLimit = 8;
 
     /// <summary>
     ///     Parses <paramref name="args"/>. Help tokens are dropped: the command prints help before parsing, so one here
@@ -41,6 +46,8 @@ internal sealed record RefsArguments(
         var json = false;
         var callers = false;
         string? kind = null;
+        var depth = 1;
+        var depthGiven = false;
         for (var i = 0; i < args.Length; i++)
         {
             var token = args[i];
@@ -61,6 +68,15 @@ internal sealed record RefsArguments(
             if (token == "--callers")
             {
                 callers = true;
+                continue;
+            }
+
+            if (token == "--depth" || token.StartsWith("--depth=", StringComparison.Ordinal))
+            {
+                var text = TakeValue(token, "--depth", args, ref i);
+                if (text is null || !int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out depth) || depth < 1 || depth > MaxDepthLimit)
+                    return Refused(text is null ? "fuse: --depth takes a count of 1 to 8" : $"fuse: --depth takes a count of 1 to 8, not '{text}'");
+                depthGiven = true;
                 continue;
             }
 
@@ -115,7 +131,9 @@ internal sealed record RefsArguments(
             return Refused("fuse: refs takes --at <path:line:col> or --symbol <qualified-name>; give one to name the symbol");
         if (callers && kind is not null)
             return Refused("fuse: refs takes --callers or --kind, not both; --callers already asks for the call kind");
-        return new ParseResult<RefsArguments>.Parsed(new RefsArguments(target, implementations, maxReferences, json, callers, kind));
+        if (depthGiven && !callers)
+            return Refused("fuse: --depth requires --callers; pass --callers --depth <n> for transitive callers");
+        return new ParseResult<RefsArguments>.Parsed(new RefsArguments(target, implementations, maxReferences, json, callers, kind, depth));
     }
 
     /// <summary>Whether <paramref name="token"/> asks for help, which the command answers before parsing.</summary>

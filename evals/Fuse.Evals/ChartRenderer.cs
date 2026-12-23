@@ -173,7 +173,7 @@ internal static partial class ChartRenderer
 
         var noteY = y + NoteOffset;
         body.Append(CultureInfo.InvariantCulture, $"""<text class="note" x="{PadX}" y="{noteY}">Bars are medians over the eval cases: each dotnet bar is 100 percent, each Fuse bar its share of it.</text>""").Append('\n');
-        body.Append(CultureInfo.InvariantCulture, $"""<text class="note" x="{PadX}" y="{noteY + 18}">Under them: fastest to slowest case, mean and P95. On GitHub Actions windows-latest runners.</text>""").Append('\n');
+        body.Append(CultureInfo.InvariantCulture, $"""<text class="note" x="{PadX}" y="{noteY + 18}">Under them: fastest to slowest case, mean and P95. Threadripper PRO 5955WX (16c/32t, 128 GB, Linux).</text>""").Append('\n');
         body.Append(CultureInfo.InvariantCulture, $"""<text class="note" x="{PadX}" y="{noteY + 36}">{Escape(Provenance(Path.Combine(fuseRoot, "evals", "results")))} Every number and how it was measured: fuse.codes/docs/benchmarks</text>""").Append('\n');
         noteY += 36;
         var height = noteY + BottomMargin;
@@ -196,7 +196,7 @@ internal static partial class ChartRenderer
     {
         svg.Append(CultureInfo.InvariantCulture, $"""<g transform="translate({PadX},26) scale(1.25)">{Logo}</g>""").Append('\n');
         svg.Append(CultureInfo.InvariantCulture, $"""<text class="brand" x="{PadX + 52}" y="48">Fuse</text>""").Append('\n');
-        svg.Append(CultureInfo.InvariantCulture, $"""<text class="tagline" x="{PadX + 52}" y="68">Faster full-stack build and test loop for AI coding agents</text>""").Append('\n');
+        svg.Append(CultureInfo.InvariantCulture, $"""<text class="tagline" x="{PadX + 52}" y="68">Warm workspace, verification and swarm engine for AI coding agents</text>""").Append('\n');
         svg.Append(CultureInfo.InvariantCulture, $"""<a href="https://fuse.codes"><text class="site" x="{Width - PadX}" y="46" text-anchor="end">fuse.codes</text></a>""").Append('\n');
         svg.Append(CultureInfo.InvariantCulture, $"""<a href="https://github.com/Litenova-Solutions/Fuse"><text class="repo-url" x="{Width - PadX}" y="66" text-anchor="end">github.com/Litenova-Solutions/Fuse</text></a>""").Append('\n');
         svg.Append(CultureInfo.InvariantCulture, $"""<line class="rule" x1="{PadX}" y1="{HeaderHeight}" x2="{Width - PadX}" y2="{HeaderHeight}"/>""").Append('\n');
@@ -324,7 +324,9 @@ internal static partial class ChartRenderer
         var latency = new List<(string Repo, string[] Cells, bool[] Good)>();
         var memory = new List<(string Repo, string[] Cells, bool[] Good)>();
         var accuracy = new List<(string Repo, string[] Cells, bool[] Good)>();
+        var navigation = new List<(string Repo, string[] Cells, bool[] Good)>();
         var swarm = new List<(string Repo, string[] Cells, bool[] Good)>();
+        var swarmWorktreeLabel = "4-wt";
         foreach (var repo in PinnedRepo.All)
         {
             var name = SplitLabel(repo.CheckLabel).Name;
@@ -359,6 +361,27 @@ internal static partial class ChartRenderer
                 ], [falseGreen == 0, falseRed == 0, missed == 0]));
             }
 
+            if (Latest(results, $"refactor-{repo.Name}-") is { } refactorFile
+                && refactorFile.TryGetProperty("outline", out var outlineProp)
+                && outlineProp.TryGetProperty("types", out var typesProp)
+                && typesProp.TryGetProperty("wallLatency", out var typesLat)
+                && typesProp.TryGetProperty("compressionRatio", out var typesRatio)
+                && refactorFile.TryGetProperty("refs", out var refsProp)
+                && refsProp.TryGetProperty("wallLatency", out var refsLat))
+            {
+                var findCell = refactorFile.TryGetProperty("find", out var findProp)
+                    && findProp.ValueKind == JsonValueKind.Object
+                    && findProp.TryGetProperty("cSharpWallLatency", out var findLat)
+                    ? Milliseconds(findLat.GetProperty("p50").GetDouble())
+                    : "n/a";
+                navigation.Add((name,
+                [
+                    findCell,
+                    $"{Milliseconds(typesLat.GetProperty("p50").GetDouble())} ({Times(typesRatio.GetDouble())})",
+                    Milliseconds(refsLat.GetProperty("p50").GetDouble()),
+                ], [false, false, false]));
+            }
+
             if (Latest(results, $"swarm-{repo.Name}-") is { } swarmFile
                 && swarmFile.TryGetProperty("worktrees", out var worktrees)
                 && swarmFile.TryGetProperty("checkBrief", out var checkBrief)
@@ -370,6 +393,8 @@ internal static partial class ChartRenderer
                 && batch.TryGetProperty("totalMs", out var batchMs)
                 && worktrees.TryGetProperty("multiWorktreeWorkingSetMb", out var multiMb))
             {
+                if (worktrees.TryGetProperty("secondaryWorktrees", out var secWt))
+                    swarmWorktreeLabel = $"{secWt.GetInt32() + 1}-wt";
                 swarm.Add((name,
                 [
                     Milliseconds(zeroRestoreP50.GetDouble()),
@@ -384,10 +409,12 @@ internal static partial class ChartRenderer
             tables.Add(new Table("Check on a warm engine", "fuse check, P50 / P95 over the edits of each kind", ["Body edit", "Signature edit", "Nothing changed, P50"], latency));
         if (accuracy.Count > 0)
             tables.Add(new Table("Accuracy against the real build and test run", "Counted against dotnet build and dotnet test on the same edits", ["Build failed, Fuse passed", "Error the build contradicts", "Failing test not run"], accuracy));
+        if (navigation.Count > 0)
+            tables.Add(new Table("Code intelligence and navigation", "Warm fuse find, fuse outline --types (with byte compression), and fuse refs", ["fuse find P50", "outline --types", "fuse refs P50"], navigation));
         if (memory.Count > 0)
             tables.Add(new Table("Engine memory", "Working set of the engine process", ["After the checks", "Peak", "Idle"], memory));
         if (swarm.Count > 0)
-            tables.Add(new Table("Swarm hypervisor and CLI", "Zero-restore worktree check, brief check, and 20-request batch / 4-worktree RAM", ["Zero-restore P50", "Brief check P50", "Batch / 4-wt RAM"], swarm));
+            tables.Add(new Table("Swarm hypervisor and CLI", $"Zero-restore worktree check, brief check, and 20-request batch / {swarmWorktreeLabel} RAM", ["Zero-restore P50", "Brief check P50", $"Batch / {swarmWorktreeLabel} RAM"], swarm));
         return tables;
     }
 

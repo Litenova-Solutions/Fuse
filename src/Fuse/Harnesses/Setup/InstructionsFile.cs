@@ -42,9 +42,10 @@ internal static class InstructionsFile
 
         Navigate and refactor
 
-        - `fuse find <query> [--types] [--derived <base>]` searches Fuse's syntax index for declarations without compiling. `fuse outline <paths...>` prints the declarations in files, directories or patterns; `--types` prints one line per type, and `--project <name>` outlines one project.
-        - `fuse refs --at <path:line:col>` (or `--symbol <name>`) prints where a symbol is defined, implemented and referenced. `--callers` keeps only call sites, and `--kind <kind>` one reference kind.
-        - `fuse graph` prints the project dependency graph, its coupling clusters and its test ownership. `fuse impact <paths...>` prints the projects, files and test projects the named paths reach.
+        - `fuse find <query> [--types] [--derived <base>]` searches Fuse's syntax index for declarations without compiling; add `--all` (or `--docs`, `--specs`, `--sql`, `--frontend`) to search TypeScript/Svelte, YAML specs, Markdown docs, and SQL migrations together. `fuse outline <paths...>` prints the declarations in files, directories or patterns; `--types` prints one line per type, and `--project <name>` outlines one project.
+        - `fuse refs --at <path:line:col>` (or `--symbol <name>`) prints where a symbol is defined, implemented and referenced. `--callers` keeps only call sites (add `--depth <n>` for transitive callers across interfaces), and `--kind <kind>` one reference kind.
+        - `fuse path <from-symbol> <to-symbol> [--max-depth <n>] [--max-paths <n>]` traces shortest multi-hop call and dependency paths across projects and interface boundaries.
+        - `fuse graph` prints the project dependency graph, its coupling clusters and its test ownership. `fuse impact <paths...>` (or `--symbol <name>`) prints affected projects, files, symbols, test projects, and cross-asset references.
         - Search with `fuse find` before you fall back to a raw text grep for a C# symbol: the index answers without a compile.
         - `fuse refactor` previews `rename`, `move`, `adjust-namespaces`, `fix-usings` and `batch` without editing anything. Add `--apply` to write the previewed changes.
         - `fuse fix [paths...]` previews deterministic auto-fixes for introduced compiler errors (missing or unused usings, interface stubs, unambiguous member typos, `async` signatures). Add `--apply` to write the verified fixes. `fuse gate --autofix` runs the same fixes for a session, then rechecks.

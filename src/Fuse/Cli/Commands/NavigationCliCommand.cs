@@ -1,5 +1,6 @@
 using Fuse.Operations;
 using Fuse.Operations.Navigation;
+using Fuse.Operations.Navigation.SymbolPaths;
 namespace Fuse.Cli;
 
 /// <summary>The navigation commands: a syntax-only outline of C# files, and the definitions and references of one symbol.</summary>
@@ -89,6 +90,37 @@ internal static class NavigationCliCommand
         if (root is null)
             return 2;
         var result = await FindOperation.RunAsync(root, arguments, cancellationToken).ConfigureAwait(false);
+        if (result.Outcome == Outcome.Unanswered)
+        {
+            Console.Error.WriteLine(result.Text);
+            return 2;
+        }
+
+        return CommandDispatcher.Print(result);
+    }
+
+    /// <summary>
+    ///     Runs <c>fuse path</c>: shortest directed call and dependency paths between two symbols across the
+    ///     incremental symbol edge index. A refusal prints to standard error and exits 2.
+    /// </summary>
+    /// <param name="args">The tokens after the command name.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>0 on success (even when no path exists), 2 on refusal or unanswered engine error.</returns>
+    internal static async Task<int> PathAsync(string[] args, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        var parsed = PathArguments.Parse(args);
+        if (parsed is ParseResult<PathArguments>.Refused refused)
+        {
+            Console.Error.WriteLine(refused.Message);
+            return 2;
+        }
+
+        var arguments = ((ParseResult<PathArguments>.Parsed)parsed).Value;
+        var root = CommandDispatcher.RequireRoot();
+        if (root is null)
+            return 2;
+        var result = await PathOperation.RunAsync(root, arguments, cancellationToken).ConfigureAwait(false);
         if (result.Outcome == Outcome.Unanswered)
         {
             Console.Error.WriteLine(result.Text);

@@ -23,6 +23,11 @@ using Fuse.Repo.Git;
 using Fuse.Repo.Tracking;
 using Fuse.Telemetry;
 using Fuse.Workspace.Generations;
+using Fuse.Workspace.Indexing;
+using Fuse.Workspace.Indexing.Assets;
+using Fuse.Workspace.Views;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace Fuse.Engine.Routing;
 
 /// <summary>
@@ -47,6 +52,8 @@ internal sealed class InspectionRoute : IDisposable
     private readonly SessionEdits? _sessions;
     private readonly SurfaceGuardStore? _guards;
     private readonly IFrontendBackend? _frontend;
+    private readonly SymbolEdgeIndex? _edgeIndex;
+    private readonly WorkspaceAssetIndex? _assetIndex;
 
     /// <summary>Builds contract indexes across requests, so its per-generation cache serves graph, impact, brief, and judge asks for one generation.</summary>
     private readonly ContractIndexBuilder _contractBuilder = new();
@@ -65,7 +72,7 @@ internal sealed class InspectionRoute : IDisposable
     private readonly HashSet<RepoPath> _touchedPaths = [];
     private int _touchedConfigurationGeneration;
 
-    internal InspectionRoute(RepoWorkspace workspace, Scheduler scheduler, RequestLog requestLog, EngineLog log, CandidateJudge judge, MemoryBudget budget, AnswerStore answers, Checker checker, BackgroundCheck background, Preloader preloader, BaselineWarmer warmer, SessionEdits? sessions = null, SurfaceGuardStore? guards = null, SpeculativeTestWarmer? speculativeWarmer = null, IFrontendBackend? frontend = null)
+    internal InspectionRoute(RepoWorkspace workspace, Scheduler scheduler, RequestLog requestLog, EngineLog log, CandidateJudge judge, MemoryBudget budget, AnswerStore answers, Checker checker, BackgroundCheck background, Preloader preloader, BaselineWarmer warmer, SessionEdits? sessions = null, SurfaceGuardStore? guards = null, SpeculativeTestWarmer? speculativeWarmer = null, IFrontendBackend? frontend = null, SymbolEdgeIndex? edgeIndex = null, WorkspaceAssetIndex? assetIndex = null)
     {
         _workspace = workspace;
         _scheduler = scheduler;
@@ -82,6 +89,8 @@ internal sealed class InspectionRoute : IDisposable
         _sessions = sessions;
         _guards = guards;
         _frontend = frontend;
+        _edgeIndex = edgeIndex;
+        _assetIndex = assetIndex;
     }
 
     /// <summary>
@@ -230,6 +239,9 @@ internal sealed class InspectionRoute : IDisposable
     /// </summary>
     internal async Task<EngineResponse> ImpactAsync(EngineRequest.Impact impact, PhaseTimes phases, CancellationToken cancellationToken)
     {
+        if (!string.IsNullOrWhiteSpace(impact.Symbol))
+            return await SymbolImpactAsync(impact.Symbol.Trim(), phases, cancellationToken).ConfigureAwait(false);
+
         foreach (var spec in impact.Paths)
         {
             if (string.IsNullOrWhiteSpace(spec))
@@ -250,8 +262,180 @@ internal sealed class InspectionRoute : IDisposable
         var selecting = phases.Start();
         (generation, var contracts) = await ContractsForAsync(generation, cancellationToken).ConfigureAwait(false);
         var report = await ChangeImpact.BuildAsync(_workspace, generation, impact.Paths, cancellationToken, contracts).ConfigureAwait(false);
+        var wire = FeatureReports.ToImpactReport(report, generation.Graph, contracts);
+        var assetRefs = await CollectCrossAssetReferencesForPathsAsync(generation, report.InputPaths, cancellationToken).ConfigureAwait(false);
+        if (assetRefs.Length > 0)
+            wire = wire with { AssetReferences = assetRefs };
         phases.Add(Phase.Selection, selecting);
-        return new EngineResponse.ImpactAnswered(FeatureReports.ToImpactReport(report, generation.Graph, contracts));
+        return new EngineResponse.ImpactAnswered(wire);
+    }
+
+    private async Task<EngineResponse> SymbolImpactAsync(string symbolName, PhaseTimes phases, CancellationToken cancellationToken)
+    {
+        if (_edgeIndex is null)
+            return new EngineResponse.Unanswered(ErrorCode.Internal, "fuse: symbol edge index is unavailable");
+
+        var syncing = phases.Start();
+        var generation = await _workspace.SyncAndPinAsync([], cancellationToken).ConfigureAwait(false);
+        phases.Add(Phase.Sync, syncing);
+
+        var selecting = phases.Start();
+        generation = await NavigationRoute.EnsureEdgeIndexReadyAsync(_workspace, _edgeIndex, generation, cancellationToken).ConfigureAwait(false);
+        var seedIds = _edgeIndex.FindNodeIds(symbolName);
+        if (seedIds.Count == 0)
+        {
+            var working = ViewSummaryApplicator.UnsummarizeForProjects(
+                generation.Current,
+                generation.SourceCurrent,
+                generation.SourceCurrent.Projects.Select(p => p.Id).ToHashSet());
+            var resolved = await SymbolLocator.ResolveAsync(working, _workspace.Root, generation.Graph, new Fuse.Navigation.Model.NavigationTarget.BySymbol(symbolName), cancellationToken).ConfigureAwait(false);
+            if (resolved is ResolvedSymbol.Found found)
+                seedIds = [SymbolEdgeIndex.CanonicalIdOf(found.Symbol)];
+        }
+
+        if (seedIds.Count == 0)
+            return new EngineResponse.Unanswered(ErrorCode.SymbolNotFound, $"fuse: no indexed symbol matches '{symbolName}'");
+
+        var radius = SymbolPathFinder.FindBlastRadius(_edgeIndex, seedIds);
+        var seedFiles = seedIds
+            .Select(_edgeIndex.GetNode)
+            .Where(n => n is { FilePath.Length: > 0 })
+            .Select(n => n!.FilePath)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(f => f, StringComparer.Ordinal)
+            .ToArray();
+
+        var graph = generation.Graph;
+        var owningProjects = seedFiles
+            .SelectMany(f => graph.OwnersOf(_workspace.Root.PathOf(f)))
+            .Select(p => p.Name)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(n => n, StringComparer.Ordinal)
+            .ToArray();
+        var affectedProjects = radius.Files
+            .SelectMany(f => graph.OwnersOf(_workspace.Root.PathOf(f)))
+            .Select(p => p.Name)
+            .Concat(owningProjects)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(n => n, StringComparer.Ordinal)
+            .ToArray();
+        var affectedTestProjects = radius.Files
+            .SelectMany(f => graph.OwnersOf(_workspace.Root.PathOf(f)))
+            .Where(p => p.IsTest)
+            .Select(p => p.Name)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(n => n, StringComparer.Ordinal)
+            .ToArray();
+
+        if (affectedTestProjects.Length == 0 && seedFiles.Length > 0)
+        {
+            var testNodes = seedFiles
+                .SelectMany(f => graph.OwnersOf(_workspace.Root.PathOf(f)))
+                .SelectMany(p => graph.DependentsOf(p))
+                .Where(p => p.IsTest)
+                .Select(p => p.Name)
+                .Distinct(StringComparer.Ordinal)
+                .OrderBy(n => n, StringComparer.Ordinal)
+                .ToArray();
+            affectedTestProjects = testNodes;
+        }
+
+        var symbolLabel = _edgeIndex.GetNode(seedIds[0])?.DisplayName ?? symbolName;
+        var affectedSymbols = radius.Symbols.Select(s => s.DisplayName).Distinct(StringComparer.Ordinal).OrderBy(s => s, StringComparer.Ordinal).ToArray();
+        (generation, var contracts) = await ContractsForAsync(generation, cancellationToken).ConfigureAwait(false);
+        var assessment = new ImpactAssessment(
+            InputPaths: seedFiles,
+            OwningProjects: owningProjects,
+            AffectedProjects: affectedProjects,
+            AffectedFiles: [.. radius.Files],
+            AffectedTestProjects: affectedTestProjects,
+            BroadReach: false,
+            Summary: $"{affectedSymbols.Length} affected symbol(s), {radius.Files.Count} file(s), {affectedProjects.Length} project(s), {affectedTestProjects.Length} test project(s)");
+        var report = FeatureReports.ToImpactReport(assessment, generation.Graph, contracts) with
+        {
+            Symbol = symbolLabel,
+            AffectedSymbols = affectedSymbols,
+        };
+        var symbolIdentifiers = new List<string> { symbolLabel };
+        var dot = symbolLabel.LastIndexOf('.');
+        if (dot > 0 && dot + 1 < symbolLabel.Length)
+            symbolIdentifiers.Add(symbolLabel[(dot + 1)..]);
+        var symbolAssetRefs = await CollectCrossAssetReferencesForIdentifiersAsync(generation, symbolIdentifiers, seedFiles, cancellationToken).ConfigureAwait(false);
+        if (symbolAssetRefs.Length > 0)
+            report = report with { AssetReferences = symbolAssetRefs };
+        phases.Add(Phase.Selection, selecting);
+        return new EngineResponse.ImpactAnswered(report);
+    }
+
+    private async Task<ImpactReport.AssetReferenceEntry[]> CollectCrossAssetReferencesForPathsAsync(
+        Generation generation,
+        string[] inputPaths,
+        CancellationToken cancellationToken)
+    {
+        if (_assetIndex is null || inputPaths.Length == 0)
+            return [];
+        var identifiers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var sqlScanner = new SqlAssetScanner();
+        foreach (var rel in inputPaths)
+        {
+            var abs = _workspace.Root.PathOf(rel).Absolute;
+            if (!File.Exists(abs))
+                continue;
+            string text;
+            try
+            {
+                text = await File.ReadAllTextAsync(abs, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+                continue;
+            }
+
+            if (rel.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+            {
+                var tree = CSharpSyntaxTree.ParseText(text, path: abs, cancellationToken: cancellationToken);
+                var root = await tree.GetRootAsync(cancellationToken).ConfigureAwait(false);
+                foreach (var typeDecl in root.DescendantNodes().OfType<BaseTypeDeclarationSyntax>())
+                {
+                    var name = typeDecl.Identifier.ValueText;
+                    if (name.Length >= 3)
+                        identifiers.Add(name);
+                }
+            }
+            else if (sqlScanner.CanScan(rel))
+            {
+                var scanned = sqlScanner.Scan(rel, text);
+                foreach (var entry in scanned.Entries)
+                {
+                    if (entry.Symbol.Length >= 3)
+                        identifiers.Add(entry.Symbol);
+                }
+            }
+        }
+
+        if (identifiers.Count == 0)
+            return [];
+        return await CollectCrossAssetReferencesForIdentifiersAsync(generation, identifiers, inputPaths, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<ImpactReport.AssetReferenceEntry[]> CollectCrossAssetReferencesForIdentifiersAsync(
+        Generation generation,
+        IEnumerable<string> identifiers,
+        string[] excludedPaths,
+        CancellationToken cancellationToken)
+    {
+        if (_assetIndex is null)
+            return [];
+        var cacheKey = generation.Head is { Length: >= 12 } head ? head[..12] : "workspace";
+        await _assetIndex.RefreshAsync(cacheKey, cancellationToken).ConfigureAwait(false);
+        var excluded = new HashSet<string>(excludedPaths, StringComparer.OrdinalIgnoreCase);
+        var refs = _assetIndex.FindReferencingAssets(identifiers, excluded);
+        return [.. refs.Select(r => new ImpactReport.AssetReferenceEntry(
+            r.Path,
+            r.Line,
+            WorkspaceAssetIndex.CategoryOf(r.AssetKind),
+            r.Target,
+            "text-ref"))];
     }
 
     /// <summary>Answers a slice context brief request from the warm solution without writing disk.</summary>
@@ -520,6 +704,8 @@ internal sealed class InspectionRoute : IDisposable
             _answers.Clear();
             _checker.ClearKeptAnswers();
             SyntaxOutliner.ClearCache();
+            _edgeIndex?.ReleaseIdle();
+            _assetIndex?.ReleaseIdle();
         }
 
         if (budget.Shed.Contains(MemoryBudget.ShedStep.SessionViews))
@@ -584,6 +770,8 @@ internal sealed class InspectionRoute : IDisposable
         foreach (var child in worktrees)
             await child.Inspection.YieldCachesAsync(child.WorktreeSnapshot(), cancellationToken).ConfigureAwait(false);
         SyntaxOutliner.ClearCache();
+        _edgeIndex?.ReleaseIdle();
+        _assetIndex?.ReleaseIdle();
         await _workspace.ClearSessionViewsAsync(cancellationToken).ConfigureAwait(false);
         await _workspace.ClearHeadCompilationsAsync(cancellationToken).ConfigureAwait(false);
         await _workspace.ClearIdleConeProjectsAsync(cancellationToken).ConfigureAwait(false);

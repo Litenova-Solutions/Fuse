@@ -38,12 +38,18 @@ public class McpInspectGraphImpactTests
     {
         var tool = Inspect();
 
-        Assert.Equal(["outline", "find", "refs", "graph", "impact", "brief", "partition"], Modes());
+        Assert.Equal(["outline", "find", "refs", "path", "graph", "impact", "brief", "partition"], Modes());
         var properties = tool.InputSchema.GetProperty("properties");
         Assert.Equal("boolean", properties.GetProperty("callers").GetProperty("type").GetString());
+        Assert.Equal("integer", properties.GetProperty("depth").GetProperty("type").GetString());
         Assert.Equal("string", properties.GetProperty("kind").GetProperty("type").GetString());
+        Assert.Equal("string", properties.GetProperty("from").GetProperty("type").GetString());
+        Assert.Equal("string", properties.GetProperty("to").GetProperty("type").GetString());
+        Assert.Equal("boolean", properties.GetProperty("all").GetProperty("type").GetString());
+        Assert.Equal("array", properties.GetProperty("assets").GetProperty("type").GetString());
         Assert.Contains("graph", tool.Description, StringComparison.Ordinal);
         Assert.Contains("impact", tool.Description, StringComparison.Ordinal);
+        Assert.Contains("path", tool.Description, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -79,6 +85,20 @@ public class McpInspectGraphImpactTests
     [InlineData("""{"mode":"refs","symbol":"Lib.Calc","callers":"yes"}""", "fuse: callers takes true or false")]
     [InlineData("""{"mode":"refs","symbol":"Lib.Calc","kind":5}""", "fuse: kind takes a reference kind such as call, read, write, type, base, attribute, using, or cref")]
     public async Task Refs_refuses_a_callers_or_kind_of_another_type(string arguments, string text)
+    {
+        using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string> { ["Lib/Lib.csproj"] = "<Project />" });
+
+        var result = await McpCommand.CallAsync(Request("fuse_inspect", arguments), repo.Path, TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsError);
+        Assert.Equal(text, TextOf(result));
+    }
+
+    [Theory]
+    [InlineData("""{"mode":"path"}""", "fuse: path takes <from-symbol> <to-symbol> [--max-depth <n>] [--max-paths <n>] [--kinds <list>] [--json]")]
+    [InlineData("""{"mode":"path","from":"A","to":"B","max_depth":20}""", "fuse: --max-depth takes a count of 1 to 16, not '20'")]
+    [InlineData("""{"mode":"find","query":"Foo","assets":["badkind"]}""", "fuse: --assets does not recognize 'badkind'; use ts, svelte, frontend, yaml, specs, markdown, docs, or sql\nusage: fuse find [<query>] [--types] [--derived <baseType>] [--project <name>] [--all | --assets <kind> | --docs | --specs | --sql | --frontend] [--max <n>] [--json]")]
+    public async Task Path_and_find_asset_options_are_forwarded_and_validated(string arguments, string text)
     {
         using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string> { ["Lib/Lib.csproj"] = "<Project />" });
 

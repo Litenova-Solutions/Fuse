@@ -113,6 +113,7 @@ internal static class SwarmSuite
             var judge = await MeasureJudgeAsync(repo, primaryTarget, secondaryTarget, originalTexts, originalBytes);
             var batch = await MeasureBatchAsync(repo);
             var graph = await MeasureGraphAsync(repo, primaryTarget);
+            var planBrief = await MeasurePlanAndBriefAsync(repo, primaryTarget);
             var shadow = await MeasureShadowAsync(repo, testTarget, originalTexts[testTarget], originalBytes[testTarget], taken);
 
             var marginalMb = MarginalPerWorktree(worktreeLevels, totals);
@@ -136,7 +137,8 @@ internal static class SwarmSuite
                 await repo.IsCleanAsync(),
                 cleanupFailures,
                 gateFailures.Count == 0,
-                gateFailures);
+                gateFailures,
+                planBrief);
 
             Console.WriteLine(
                 $"[swarm] worktrees RAM: single {singleWsMb:0} MB vs {totals[^1]} worktrees {worktrees.MultiWorktreeWorkingSetMb:0} MB ({worktrees.SharedEnginePidCount} PID), marginal {marginalMb?.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) ?? "n/a"} MB per added worktree; " +
@@ -673,5 +675,58 @@ internal static class SwarmSuite
         bool TreeCleanAfter,
         IReadOnlyList<string> CleanupFailures,
         bool GatePassed,
-        IReadOnlyList<string> GateFailures);
+        IReadOnlyList<string> GateFailures,
+        SwarmResult.PlanBriefMeasure? PlanBrief = null);
+
+    private static async Task<SwarmResult.PlanBriefMeasure?> MeasurePlanAndBriefAsync(EvalRepo repo, string primaryTarget)
+    {
+        var planId = $"eval-plan-{Guid.NewGuid():N}"[..20];
+        var compile = await repo.FuseTimedAsync("plan", "compile", planId, "--granularity", "project", "--json");
+        var slices = 0;
+        var waves = 0;
+        if (compile.ExitCode == 0)
+        {
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(compile.Output.Trim());
+                if (doc.RootElement.TryGetProperty("slices", out var s) && s.ValueKind == System.Text.Json.JsonValueKind.Array)
+                {
+                    slices = s.GetArrayLength();
+                    waves = s.EnumerateArray()
+                        .Select(e => e.TryGetProperty("wave", out var w) ? w.GetInt32() : 0)
+                        .DefaultIfEmpty(0)
+                        .Max() + 1;
+                }
+            }
+            catch (System.Text.Json.JsonException)
+            {
+            }
+
+            await repo.FuseTimedAsync("plan", "teardown", planId);
+        }
+
+        await repo.FuseTimedAsync("brief", primaryTarget, "--json");
+        var briefLatencies = new List<double>();
+        var briefBytes = 0;
+        for (var i = 0; i < 3; i++)
+        {
+            var run = await repo.FuseTimedAsync("brief", primaryTarget, "--json");
+            if (run.ExitCode == 0)
+            {
+                briefLatencies.Add(run.Milliseconds);
+                briefBytes = Encoding.UTF8.GetByteCount(run.Output);
+            }
+        }
+
+        var sourceBytes = File.Exists(primaryTarget) ? new FileInfo(primaryTarget).Length : 0;
+        if (briefLatencies.Count == 0)
+            return null;
+        return new SwarmResult.PlanBriefMeasure(
+            Math.Round(compile.Milliseconds, 1),
+            slices,
+            waves,
+            LatencyStats.Of(briefLatencies),
+            briefBytes,
+            sourceBytes);
+    }
 }

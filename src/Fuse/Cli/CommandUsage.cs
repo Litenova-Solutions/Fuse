@@ -43,14 +43,16 @@ internal static class CommandUsage
           fuse worktree list|prune [--plan <planId>] [--force] [--json]
                                     list managed worktree pool slots, or prune the slots a crash left behind
           fuse graph [--json]       print the project DAG, coupling clusters, and test ownership map
-          fuse impact <paths...> [--json]
-                                    print projects, files, and test projects affected by the named paths
+          fuse impact (<paths...> | --symbol <name>) [--json]
+                                    print projects, files, symbols, and test projects affected by the named paths or symbol
           fuse outline <paths...> [--project <name>] [--types] [--json]
                                     print compact C# symbol outlines with line numbers and XML doc summaries
-          fuse find [<query>] [--types] [--derived <baseType>] [--project <name>] [--max <n>] [--json]
-                                    search the syntax index for declarations without compiling
-          fuse refs (--at <path:line:col> | --symbol <name>) [--implementations] [--callers | --kind <kind>] [--max <n>] [--json]
+          fuse find [<query>] [--types] [--derived <baseType>] [--project <name>] [--all | --assets <kind> | --docs | --specs | --sql | --frontend] [--max <n>] [--json]
+                                    search the syntax and asset indexes for C# declarations and non-C# assets without compiling
+          fuse refs (--at <path:line:col> | --symbol <name>) [--implementations] [--callers [--depth <n>] | --kind <kind>] [--max <n>] [--json]
                                     find definitions, implementations, overrides, derived types, and references
+          fuse path <from-symbol> <to-symbol> [--max-depth <n>] [--max-paths <n>] [--kinds <list>] [--json]
+                                    find shortest multi-hop call and dependency paths between two symbols
           fuse refactor <rename|move|adjust-namespaces|fix-usings|batch> [options] [--diff] [--apply]
                                     plan compiler-verified C# refactorings (preview by default; --apply writes disk)
           fuse slim [--json]        ask the running engine to shed transient caches and compact memory
@@ -219,9 +221,10 @@ internal static class CommandUsage
         """;
 
     internal const string Impact = """
-        fuse impact <paths...> [--json]
-          query the engine for owning projects, transitive dependents, candidate files, and affected test projects.
-          --json  print the ImpactReport JSON object
+        fuse impact (<paths...> | --symbol <name>) [--json]
+          query the engine for owning projects, transitive dependents, candidate files, affected symbols, and affected test projects.
+          --symbol <name>  compute transitive blast radius for one C# symbol
+          --json           print the ImpactReport JSON object
         """;
 
     internal const string Outline = """
@@ -234,25 +237,41 @@ internal static class CommandUsage
         """;
 
     internal const string Find = """
-        fuse find [<query>] [--types] [--derived <baseType>] [--project <name>] [--max <n>] [--json]
+        fuse find [<query>] [--types] [--derived <baseType>] [--project <name>] [--all | --assets <kind> | --docs | --specs | --sql | --frontend] [--max <n>] [--json]
           search Fuse's syntax index for C# declarations whose name contains <query>, without compiling.
           --types               list only top-level types, one line each
           --derived <baseType>  list the types derived from <baseType>
           --project <name>      search only the named project
+          --all                 search C# and non-C# assets (ts/svelte, yaml, markdown, sql) grouped by kind
+          --assets <kind>       search specific non-C# asset kinds (ts, svelte, frontend, yaml, specs, markdown, docs, sql)
+          --docs                shorthand for --assets markdown
+          --specs               shorthand for --assets yaml
+          --sql                 shorthand for --assets sql
+          --frontend            shorthand for --assets frontend
           --max <n>             show at most n matches
           --json                print the matches as one JSON object
         """;
 
     internal const string Refs = """
-        fuse refs (--at <path:line:col> | --symbol <qualified-name>) [--implementations] [--callers | --kind <kind>] [--max <n>] [--json]
+        fuse refs (--at <path:line:col> | --symbol <qualified-name>) [--implementations] [--callers [--depth <n>] | --kind <kind>] [--max <n>] [--json]
           find semantic definitions, implementations, overrides, derived types, and references of one C# symbol.
           --at <path:line:col>       address a symbol by 1-based line and column
           --symbol <qualified-name>  address a symbol by qualified type or member name
           --implementations          expand all interface implementations, overrides, and derived classes
           --callers                  show only call references, one line each
+          --depth <n>                transitive caller depth with --callers (1 to 8; default 1)
           --kind <kind>              show one reference kind: call, read, write, type, base, attribute, using, or cref
           --max <n>                  show at most n references (1 to 10000; default 100)
           --json                     print the SymbolRefsReport JSON object
+        """;
+
+    internal const string Path = """
+        fuse path <from-symbol> <to-symbol> [--max-depth <n>] [--max-paths <n>] [--kinds <list>] [--json]
+          find shortest cycle-free call and dependency paths between two symbols across projects and interfaces.
+          --max-depth <n>  maximum edges per path (1 to 16; default 6)
+          --max-paths <n>  maximum paths to return (1 to 25; default 5)
+          --kinds <list>   comma-separated edge kinds: call, implementation, override, type, read, write, attribute
+          --json           print the SymbolPathReport JSON object
         """;
 
     internal const string Refactor = """

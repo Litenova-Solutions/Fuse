@@ -18,6 +18,8 @@ using Fuse.Telemetry;
 using Fuse.Testing.Planning;
 using Fuse.Workspace.Blueprints;
 using Fuse.Workspace.Generations;
+using Fuse.Workspace.Indexing;
+using Fuse.Workspace.Indexing.Assets;
 namespace Fuse.Engine.Routing;
 
 /// <summary>
@@ -47,6 +49,8 @@ internal sealed class RequestRouter : IDisposable
     private readonly SessionRoute _sessionRoute;
     private readonly InspectionRoute _inspectionRoute;
     private readonly NavigationRoute _navigationRoute;
+    private readonly SymbolEdgeIndex _edgeIndex;
+    private readonly WorkspaceAssetIndex _assetIndex;
     private readonly RefactorRoute _refactorRoute;
     private readonly PlanRoute _planRoute;
     private readonly VirtualBuildRunner _virtualBuild;
@@ -105,8 +109,10 @@ internal sealed class RequestRouter : IDisposable
         _sessionRoute = new SessionRoute(_sessions, guards, watchHub, root, log);
         _speculativeWarmer = new SpeculativeTestWarmer(_workspace, _planner, scheduler, budget, log.Write);
         _background = new BackgroundCheck(_checkRoute.LiveSessionFiles, _checkRoute.BackgroundKey, _answers, RunBackgroundCheckAsync, log.Write, warmer: _speculativeWarmer);
-        _inspectionRoute = new InspectionRoute(_workspace, scheduler, _requestLog, log, judge, budget, _answers, checker, _background, _preloader, _warmer, _sessions, guards, _speculativeWarmer, _frontend);
-        _navigationRoute = new NavigationRoute(_workspace, checker.TokenIndex, () => scheduler.InnerParallelism, _frontend);
+        _edgeIndex = new SymbolEdgeIndex(root, log.Write);
+        _assetIndex = new WorkspaceAssetIndex(root, log.Write);
+        _inspectionRoute = new InspectionRoute(_workspace, scheduler, _requestLog, log, judge, budget, _answers, checker, _background, _preloader, _warmer, _sessions, guards, _speculativeWarmer, _frontend, _edgeIndex, _assetIndex);
+        _navigationRoute = new NavigationRoute(_workspace, checker.TokenIndex, () => scheduler.InnerParallelism, _frontend, _edgeIndex, _assetIndex);
         _refactorRoute = new RefactorRoute(_workspace, root, _sessions, guards, checker.TokenIndex, checker.Introduced, () => scheduler.InnerParallelism, _frontend);
         _planRoute = new PlanRoute(_root, _workspace, _frontend, log.Write);
         _virtualBuild = new VirtualBuildRunner(_workspace, () => scheduler.InnerParallelism);
@@ -365,6 +371,8 @@ internal sealed class RequestRouter : IDisposable
                 return await _navigationRoute.SymbolRefsAsync(refs, phases, cancellationToken).ConfigureAwait(false);
             if (request is EngineRequest.Find find)
                 return await _navigationRoute.FindAsync(find, phases, cancellationToken).ConfigureAwait(false);
+            if (request is EngineRequest.SymbolPath symbolPath)
+                return await _navigationRoute.SymbolPathAsync(symbolPath, phases, cancellationToken).ConfigureAwait(false);
             if (request is EngineRequest.PlanRefactor plan)
                 return await _refactorRoute.PlanAsync(plan, phases, cancellationToken).ConfigureAwait(false);
             if (request is EngineRequest.PlanAutoFix autoFix)

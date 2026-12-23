@@ -36,20 +36,51 @@ internal static class FindRenderer
             .Append(" matches (")
             .Append(report.ElapsedMs.ToString(CultureInfo.InvariantCulture))
             .Append("ms)");
+        var hasCategories = report.Matches.Any(m => !string.IsNullOrWhiteSpace(m.Category));
+        if (!hasCategories)
+        {
+            foreach (var match in report.Matches)
+                AppendMatch(text, match, indent: "");
+            return text.ToString();
+        }
+
+        var order = new List<string>();
+        var groups = new Dictionary<string, List<FindReport.FindMatch>>(StringComparer.Ordinal);
         foreach (var match in report.Matches)
         {
-            text.Append('\n')
-                .Append(match.Path)
-                .Append(':')
-                .Append(match.Line.ToString(CultureInfo.InvariantCulture))
-                .Append(" [")
-                .Append(match.Kind)
-                .Append("] ")
-                .Append(match.Symbol);
-            if (match.BaseTypes.Length > 0)
-                text.Append(" (").Append(string.Join(", ", match.BaseTypes)).Append(')');
+            var category = string.IsNullOrWhiteSpace(match.Category) ? "csharp" : match.Category;
+            if (!groups.TryGetValue(category, out var list))
+            {
+                list = [];
+                groups[category] = list;
+                order.Add(category);
+            }
+
+            list.Add(match);
+        }
+
+        foreach (var category in order)
+        {
+            text.Append('\n').Append(category).Append(':');
+            foreach (var match in groups[category])
+                AppendMatch(text, match, indent: "  ");
         }
 
         return text.ToString();
+    }
+
+    private static void AppendMatch(StringBuilder text, FindReport.FindMatch match, string indent)
+    {
+        text.Append('\n')
+            .Append(indent)
+            .Append(match.Path)
+            .Append(':')
+            .Append(match.Line.ToString(CultureInfo.InvariantCulture))
+            .Append(" [")
+            .Append(match.Kind)
+            .Append("] ")
+            .Append(match.Symbol);
+        if (match.BaseTypes.Length > 0)
+            text.Append(" (").Append(string.Join(", ", match.BaseTypes)).Append(')');
     }
 }

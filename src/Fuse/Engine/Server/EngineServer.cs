@@ -16,6 +16,7 @@ using Fuse.Telemetry;
 using Fuse.Testing.Caching;
 using Fuse.Workspace.Generations;
 using Fuse.Workspace.Indexing;
+using Fuse.Workspace.Indexing.Assets;
 using Fuse.Workspace.Views;
 namespace Fuse.Engine.Server;
 
@@ -696,10 +697,12 @@ internal static class EngineServer
         try
         {
             var indexes = SyntaxTokenIndex.ReleaseIdleAll();
+            var edgeIndexes = SymbolEdgeIndex.ReleaseIdleAll();
+            var assetIndexes = WorkspaceAssetIndex.ReleaseIdleAll();
             var slices = SliceTestCache.ReleaseIdleAll();
             var maps = DynamicTestMap.ReleaseIdleAll();
             RepoWorkspace.ReleaseIdleAll();
-            log.Write($"idle release: dropped {indexes} token index entries, {slices} slice cache entries and {maps} dynamic map projects");
+            log.Write($"idle release: dropped {indexes} token index entries, {edgeIndexes} symbol edge entries, {assetIndexes} asset index entries, {slices} slice cache entries and {maps} dynamic map projects");
         }
         catch (Exception e)
         {

@@ -19,7 +19,7 @@ internal static class FindOperation
     /// <returns>The matches as text or JSON, or the engine's refusal when it cannot answer.</returns>
     public static async Task<OperationResult> RunAsync(RepoRoot root, FindArguments args, CancellationToken cancellationToken)
     {
-        var spec = new FindRequest(args.Query, args.Derived, args.Project, args.TypesOnly, args.Max);
+        var spec = new FindRequest(args.Query, args.Derived, args.Project, args.TypesOnly, args.Max, args.IncludeAll, args.AssetKinds);
         var response = await EngineClient.SendAsync(root, new EngineRequest.Find(spec), TimeSpan.FromMinutes(5), cancellationToken).ConfigureAwait(false);
         if (response is not EngineResponse.FindAnswered answered)
             return OperationResult.Unanswered(response, "find report");

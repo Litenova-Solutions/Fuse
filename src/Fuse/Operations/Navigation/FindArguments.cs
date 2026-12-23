@@ -11,10 +11,25 @@ namespace Fuse.Operations.Navigation;
 /// <param name="TypesOnly">True to return only declared types, with <c>--types</c>.</param>
 /// <param name="Max">How many matches to show, from 1 to <see cref="MaxLimit"/>.</param>
 /// <param name="Json">True for the <see cref="Fuse.Protocol.Navigation.FindReport"/> JSON object instead of text.</param>
-internal sealed record FindArguments(string? Query, string? Derived, string? Project, bool TypesOnly, int Max, bool Json)
+/// <param name="IncludeAll">True to search both C# and non-C# repository assets (<c>--all</c>).</param>
+/// <param name="AssetKinds">Optional non-C# asset filters (<c>--assets</c>, <c>--docs</c>, <c>--specs</c>, <c>--sql</c>, <c>--frontend</c>).</param>
+internal sealed record FindArguments(
+    string? Query,
+    string? Derived,
+    string? Project,
+    bool TypesOnly,
+    int Max,
+    bool Json,
+    bool IncludeAll = false,
+    string[]? AssetKinds = null)
 {
     /// <summary>The usage line printed when the arguments are refused.</summary>
-    internal const string Usage = "usage: fuse find [<query>] [--types] [--derived <baseType>] [--project <name>] [--max <n>] [--json]";
+    internal const string Usage = "usage: fuse find [<query>] [--types] [--derived <baseType>] [--project <name>] [--all | --assets <kind> | --docs | --specs | --sql | --frontend] [--max <n>] [--json]";
+
+    private static readonly HashSet<string> ValidAssetKinds = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "ts", "typescript", "svelte", "frontend", "yaml", "specs", "markdown", "docs", "sql",
+    };
 
     /// <summary>The matches shown when <c>--max</c> is not passed.</summary>
     internal const int DefaultMax = 50;
@@ -37,6 +52,8 @@ internal sealed record FindArguments(string? Query, string? Derived, string? Pro
         var typesOnly = false;
         var max = DefaultMax;
         var json = false;
+        var includeAll = false;
+        List<string>? assetKinds = null;
         var options = true;
         for (var i = 0; i < args.Length; i++)
         {
@@ -66,6 +83,52 @@ internal sealed record FindArguments(string? Query, string? Derived, string? Pro
             if (token == "--json")
             {
                 json = true;
+                continue;
+            }
+
+            if (token == "--all")
+            {
+                includeAll = true;
+                continue;
+            }
+
+            if (token == "--docs")
+            {
+                (assetKinds ??= []).Add("markdown");
+                continue;
+            }
+
+            if (token == "--specs")
+            {
+                (assetKinds ??= []).Add("yaml");
+                continue;
+            }
+
+            if (token == "--sql")
+            {
+                (assetKinds ??= []).Add("sql");
+                continue;
+            }
+
+            if (token == "--frontend")
+            {
+                (assetKinds ??= []).Add("frontend");
+                continue;
+            }
+
+            if (token == "--assets" || token.StartsWith("--assets=", StringComparison.Ordinal))
+            {
+                var value = TakeValue(token, "--assets", args, ref i);
+                if (string.IsNullOrWhiteSpace(value))
+                    return Refused($"fuse: --assets takes one or more of ts, svelte, frontend, yaml, specs, markdown, docs, or sql\n{Usage}");
+                assetKinds ??= [];
+                foreach (var part in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    if (!ValidAssetKinds.Contains(part))
+                        return Refused($"fuse: --assets does not recognize '{part}'; use ts, svelte, frontend, yaml, specs, markdown, docs, or sql\n{Usage}");
+                    assetKinds.Add(part.ToLowerInvariant());
+                }
+
                 continue;
             }
 
@@ -105,7 +168,8 @@ internal sealed record FindArguments(string? Query, string? Derived, string? Pro
         query = string.IsNullOrWhiteSpace(query) ? null : query.Trim();
         if (query is null && derived is null)
             return Refused(Usage);
-        return new ParseResult<FindArguments>.Parsed(new FindArguments(query, derived, project, typesOnly, max, json));
+        var kindArray = assetKinds is { Count: > 0 } ? assetKinds.Distinct(StringComparer.Ordinal).ToArray() : null;
+        return new ParseResult<FindArguments>.Parsed(new FindArguments(query, derived, project, typesOnly, max, json, includeAll, kindArray));
     }
 
     /// <summary>The value after <paramref name="option"/>, from its <c>=</c> form or the token after it, or null when it takes none.</summary>

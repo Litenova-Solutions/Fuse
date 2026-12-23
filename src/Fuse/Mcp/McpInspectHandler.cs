@@ -5,6 +5,7 @@ using Fuse.Client;
 using Fuse.Operations;
 using Fuse.Operations.Inspection;
 using Fuse.Operations.Navigation;
+using Fuse.Operations.Navigation.SymbolPaths;
 using Fuse.Paths;
 using Fuse.Protocol.Analysis;
 using Fuse.Protocol.Requests;
@@ -26,6 +27,9 @@ internal static class McpInspectHandler
 
     /// <summary>The <c>mode</c> that finds a symbol's definitions, implementations, and references.</summary>
     private const string RefsMode = "refs";
+
+    /// <summary>The <c>mode</c> that finds shortest multi-hop call and dependency paths between two symbols.</summary>
+    private const string PathMode = "path";
 
     /// <summary>The <c>mode</c> that reports the project graph, its coupling clusters, and test ownership.</summary>
     private const string GraphMode = "graph";
@@ -75,12 +79,13 @@ internal static class McpInspectHandler
             OutlineMode => await OutlineAsync(arguments, root, cancellationToken).ConfigureAwait(false),
             FindMode => await FindAsync(arguments, root, cancellationToken).ConfigureAwait(false),
             RefsMode => await RefsAsync(arguments, root, cancellationToken).ConfigureAwait(false),
+            PathMode => await PathAsync(arguments, root, cancellationToken).ConfigureAwait(false),
             GraphMode => await GraphOperation.RunGraphAsync(root, [], cancellationToken).ConfigureAwait(false),
             ImpactMode => await ImpactAsync(arguments, root, cancellationToken).ConfigureAwait(false),
             BriefMode => await BriefAsync(arguments, root, cancellationToken).ConfigureAwait(false),
             PartitionMode => await PartitionAsync(arguments, root, cancellationToken).ConfigureAwait(false),
-            null => Refused("fuse: mode takes \"outline\", \"find\", \"refs\", \"graph\", \"impact\", \"brief\" or \"partition\"; give one to choose what fuse_inspect reads"),
-            _ => Refused($"fuse: mode takes \"outline\", \"find\", \"refs\", \"graph\", \"impact\", \"brief\" or \"partition\", not \"{mode}\""),
+            null => Refused("fuse: mode takes \"outline\", \"find\", \"refs\", \"path\", \"graph\", \"impact\", \"brief\" or \"partition\"; give one to choose what fuse_inspect reads"),
+            _ => Refused($"fuse: mode takes \"outline\", \"find\", \"refs\", \"path\", \"graph\", \"impact\", \"brief\" or \"partition\", not \"{mode}\""),
         };
     }
 
@@ -125,6 +130,20 @@ internal static class McpInspectHandler
 
         if (IsTrue(arguments, "types_only"))
             tokens.Add("--types");
+        if (IsTrue(arguments, "all"))
+            tokens.Add("--all");
+        if (arguments.TryGetValue("assets", out var assets) && assets.ValueKind != JsonValueKind.Null)
+        {
+            if (assets.ValueKind != JsonValueKind.Array)
+                return Refused("fuse: assets takes an array of asset kinds such as ts, svelte, frontend, yaml, markdown, or sql");
+            var list = assets.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString() ?? "").Where(s => !string.IsNullOrWhiteSpace(s)).ToArray();
+            if (list.Length > 0)
+            {
+                tokens.Add("--assets");
+                tokens.Add(string.Join(",", list));
+            }
+        }
+
         if (arguments.TryGetValue("max_results", out var max) && max.ValueKind != JsonValueKind.Null)
         {
             tokens.Add("--max");
@@ -213,6 +232,12 @@ internal static class McpInspectHandler
             tokens.Add("--implementations");
         if (IsTrue(arguments, "callers"))
             tokens.Add("--callers");
+        if (arguments.TryGetValue("depth", out var depth) && depth.ValueKind != JsonValueKind.Null)
+        {
+            tokens.Add("--depth");
+            tokens.Add(RawText(depth));
+        }
+
         if (arguments.TryGetValue("kind", out var kind) && kind.ValueKind != JsonValueKind.Null)
         {
             if (kind.ValueKind != JsonValueKind.String)
@@ -235,6 +260,47 @@ internal static class McpInspectHandler
         };
     }
 
+    /// <summary>Maps a path call to <c>fuse path</c>: from/to symbols, max_depth, max_paths, and kinds.</summary>
+    private static async Task<OperationResult> PathAsync(
+        IReadOnlyDictionary<string, JsonElement> arguments,
+        RepoRoot root,
+        CancellationToken cancellationToken)
+    {
+        var tokens = new List<string>();
+        if (arguments.TryGetValue("from", out var from) && from.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(from.GetString()))
+            tokens.Add(from.GetString()!);
+        if (arguments.TryGetValue("to", out var to) && to.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(to.GetString()))
+            tokens.Add(to.GetString()!);
+        if (arguments.TryGetValue("max_depth", out var maxDepth) && maxDepth.ValueKind != JsonValueKind.Null)
+        {
+            tokens.Add("--max-depth");
+            tokens.Add(RawText(maxDepth));
+        }
+
+        if (arguments.TryGetValue("max_paths", out var maxPaths) && maxPaths.ValueKind != JsonValueKind.Null)
+        {
+            tokens.Add("--max-paths");
+            tokens.Add(RawText(maxPaths));
+        }
+
+        if (arguments.TryGetValue("kinds", out var kinds) && kinds.ValueKind == JsonValueKind.Array)
+        {
+            var list = kinds.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString() ?? "").Where(s => !string.IsNullOrWhiteSpace(s)).ToArray();
+            if (list.Length > 0)
+            {
+                tokens.Add("--kinds");
+                tokens.Add(string.Join(",", list));
+            }
+        }
+
+        return PathArguments.Parse([.. tokens]) switch
+        {
+            ParseResult<PathArguments>.Parsed path => await PathOperation.RunAsync(root, path.Value, cancellationToken).ConfigureAwait(false),
+            ParseResult<PathArguments>.Refused refused => Refused(refused.Message),
+            _ => throw new UnreachableException("a path parse result is parsed or refused"),
+        };
+    }
+
     /// <summary>
     ///     Maps an impact call to <c>fuse impact</c>: the paths become the command's arguments, and each path is read
     ///     from the repository root, as the outline tool reads a relative one.
@@ -248,6 +314,13 @@ internal static class McpInspectHandler
         RepoRoot root,
         CancellationToken cancellationToken)
     {
+        if (arguments.TryGetValue("symbol", out var symbol) && symbol.ValueKind != JsonValueKind.Null)
+        {
+            if (symbol.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(symbol.GetString()))
+                return Refused("fuse: symbol takes a qualified type or member name");
+            return await ImpactOperation.RunImpactAsync(root, ["--symbol", symbol.GetString()!], cancellationToken).ConfigureAwait(false);
+        }
+
         switch (PathsArgument(arguments, root, ImpactMode))
         {
             case ParseResult<List<string>>.Refused refused:

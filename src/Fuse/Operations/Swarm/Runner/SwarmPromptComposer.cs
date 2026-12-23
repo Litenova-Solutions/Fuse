@@ -50,7 +50,7 @@ internal static class SwarmPromptComposer
         }
 
         text.Append("## How to finish\n\n");
-        text.Append("Find symbols through Fuse's index before a text search: `fuse find <query>`, `fuse outline <paths>`, `fuse refs --symbol <name> --callers`, and `fuse impact <paths>` answer without a compile.\n\n");
+        text.Append("Find symbols through Fuse's index before a text search: `fuse find <query>` (add `--all` for non-C# specs, docs, SQL, and frontend), `fuse outline <paths>`, `fuse refs --symbol <name> --callers [--depth <n>]`, `fuse path <from> <to>`, and `fuse impact <paths>` answer without a compile.\n\n");
         text.Append("Make the slice compile with no introduced error and keep the owned files' tests passing.\n\n");
         text.Append("Verify your edits inside the worktree before you answer: prefer `fuse check <changed-files> --brief`, which checks them through the shared Fuse engine. When Fuse cannot bind the project, fall back to `dotnet build <project> -m:1 --disable-build-servers`.\n\n");
         text.Append("- Never run `git reset`, `git checkout -- .`, or discard completed work.\n");

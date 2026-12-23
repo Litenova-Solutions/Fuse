@@ -3,18 +3,31 @@ namespace Fuse.Protocol.Requests;
 internal abstract partial record EngineRequest
 {
     /// <summary>Compiles and persists a conflict-free multi-agent wave plan (<c>fuse plan compile</c>).</summary>
+    /// <param name="PlanId">The plan identifier, or null for the engine to derive one from the tree hash.</param>
+    /// <param name="Scopes">Optional path scopes to partition; empty partitions the whole repository.</param>
+    /// <param name="Workers">Maximum parallel slices per wave (1 to 256; default 4).</param>
+    /// <param name="AuthoredSpecHash">Optional hash of an authored specification the plan was compiled from.</param>
+    /// <param name="AuthoredSliceJson">Optional authored slice JSON specs when compiling from an authored specification.</param>
+    /// <param name="Granularity">How slices group files: <c>file</c> (default), <c>project</c>, or <c>folder</c>.</param>
+    /// <param name="IncludeGenerated">True to keep generated files in scope; false (default) filters them out.</param>
     public sealed record PlanCompile(
         string? PlanId = null,
         string[]? Scopes = null,
         int Workers = 4,
         string? AuthoredSpecHash = null,
-        string[]? AuthoredSliceJson = null) : EngineRequest
+        string[]? AuthoredSliceJson = null,
+        string Granularity = "file",
+        bool IncludeGenerated = false) : EngineRequest
     {
         /// <summary>Optional path scopes to partition; empty partitions the whole repository.</summary>
         public string[] Scopes { get; init; } = Scopes ?? [];
 
         /// <summary>Optional authored slice JSON specs when compiling from an authored specification.</summary>
         public string[] AuthoredSliceJson { get; init; } = AuthoredSliceJson ?? [];
+
+        /// <summary>How slices group files: <c>file</c>, <c>project</c>, or <c>folder</c>; blank reads as <c>file</c>.</summary>
+        public string Granularity { get; init; } =
+            string.IsNullOrWhiteSpace(Granularity) ? "file" : Granularity.Trim().ToLowerInvariant();
     }
 
     /// <summary>Validates a compiled plan or authored pattern sets for glob overlaps, DAG cycles, and staleness (<c>fuse plan validate</c>).</summary>

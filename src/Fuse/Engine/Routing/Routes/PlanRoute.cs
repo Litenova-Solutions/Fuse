@@ -54,9 +54,11 @@ internal sealed class PlanRoute : IDisposable
     internal PlanLedgerStore Store => _store;
 
     /// <summary>
-    ///     Compiles and persists a plan: syncs and pins the generation, reads the scoped tracked files, extracts
-    ///     C# (and frontend, when a backend serves frontend roots) file nodes in parallel, compiles or validates
-    ///     the authored slices, and writes the immutable plan through the store.
+    ///     Compiles and persists a plan: syncs and pins the generation, reads the scoped tracked files, filters
+    ///     generated files out of scope unless asked to keep them (keeping any an authored slice names), then
+    ///     compiles by granularity — file nodes through the graph partitioner for <c>file</c>, grouped slices
+    ///     straight from paths and project membership for <c>project</c> and <c>folder</c>, which never extract
+    ///     file nodes — and writes the immutable plan through the store.
     /// </summary>
     /// <param name="request">The compile request.</param>
     /// <param name="phases">The request phase times.</param>
@@ -75,6 +77,11 @@ internal sealed class PlanRoute : IDisposable
                 return Refused($"workers must be between 1 and {PlanLimits.MaxWorkers}, got {request.Workers}");
             if (!string.IsNullOrWhiteSpace(request.PlanId) && !PlanLedgerStore.IsValidPlanId(request.PlanId))
                 return Refused($"'{request.PlanId}' is not a valid plan id: use 1 to 64 lowercase letters, digits, and hyphens");
+            var granularity = string.IsNullOrWhiteSpace(request.Granularity)
+                ? "file"
+                : request.Granularity.Trim().ToLowerInvariant();
+            if (granularity is not ("file" or "project" or "folder"))
+                return Refused($"granularity must be 'file', 'project' or 'folder', got '{request.Granularity}'");
 
             var syncing = phases.Start();
             var generation = await _workspace.SyncAndPinAsync([], cancellationToken).ConfigureAwait(false);
@@ -86,24 +93,53 @@ internal sealed class PlanRoute : IDisposable
                 return Refused(scopeError);
 
             var caseSensitive = !_root.VolumeIsCaseInsensitive;
-            var nodes = await PlanNodesAsync(generation, scoped, cancellationToken).ConfigureAwait(false);
-            CompiledPlan plan;
+            var resolvedPlanId = string.IsNullOrWhiteSpace(request.PlanId) ? null : request.PlanId;
+            PlanCompiler.AuthoredSlice[]? authored = null;
             if (request.AuthoredSliceJson.Length > 0)
             {
-                var authored = ParseAuthored(request.AuthoredSliceJson, out var parseError);
+                authored = ParseAuthored(request.AuthoredSliceJson, out var parseError);
                 if (parseError is not null)
                     return Refused(parseError);
+            }
+
+            var authoredFiles = authored is null
+                ? new HashSet<string>(StringComparer.Ordinal)
+                : authored.SelectMany(slice => slice.OwnedFiles.Select(WavePartitioner.NormalizePath))
+                    .ToHashSet(StringComparer.Ordinal);
+            var effectiveScoped = request.IncludeGenerated
+                ? scoped
+                : scoped.Where(path => !GroupPlanCompiler.IsGeneratedPath(path) || authoredFiles.Contains(path)).ToArray();
+            CompiledPlan plan;
+            if (authored is not null)
+            {
+                var nodes = await PlanNodesAsync(generation, effectiveScoped, cancellationToken).ConfigureAwait(false);
                 plan = PlanCompiler.CompileAuthored(
-                    nodes, scoped, authored!, generation.Head ?? "", request.Workers,
-                    string.IsNullOrWhiteSpace(request.PlanId) ? null : request.PlanId,
-                    request.AuthoredSpecHash, caseSensitive);
+                    nodes, effectiveScoped, authored, generation.Head ?? "", request.Workers,
+                    resolvedPlanId, request.AuthoredSpecHash, caseSensitive);
+            }
+            else if (granularity is "project" or "folder")
+            {
+                var projects = generation.Graph.Projects
+                    .Select(project => new GroupPlanCompiler.ProjectInfo(
+                        project.Name,
+                        project.Directory.Relative,
+                        project.Path.Relative,
+                        [.. project.References.Select(reference => reference.Relative)]))
+                    .ToArray();
+                plan = granularity == "project"
+                    ? GroupPlanCompiler.CompileProject(
+                        effectiveScoped, projects, generation.Head ?? "", request.Workers,
+                        resolvedPlanId, request.AuthoredSpecHash, includeGenerated: true)
+                    : GroupPlanCompiler.CompileFolder(
+                        effectiveScoped, projects, generation.Head ?? "", request.Workers,
+                        resolvedPlanId, request.AuthoredSpecHash, includeGenerated: true);
             }
             else
             {
+                var nodes = await PlanNodesAsync(generation, effectiveScoped, cancellationToken).ConfigureAwait(false);
                 plan = PlanCompiler.Compile(
-                    nodes, scoped, generation.Head ?? "", request.Workers,
-                    string.IsNullOrWhiteSpace(request.PlanId) ? null : request.PlanId,
-                    request.AuthoredSpecHash);
+                    nodes, effectiveScoped, generation.Head ?? "", request.Workers,
+                    resolvedPlanId, request.AuthoredSpecHash);
             }
 
             phases.Add(Phase.Selection, selecting);

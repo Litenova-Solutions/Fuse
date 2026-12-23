@@ -4,6 +4,23 @@ This file lists the changes in each release. The release workflow publishes each
 
 The [changelog page](https://fuse.codes/docs/changelog) explains each release with its upgrade steps and says which versions are supported. Each release groups its changes as Added, Changed, Removed, Fixed, Security and Documentation, listing only the groups it has. Versions before 5.0.0 are deprecated.
 
+## 8.1.0
+
+Released 2026-12-23. Compared with 8.0.0, this release adds the continuous swarm runner and finer plan slicing, and makes a large-machine engine cheaper to keep warm. `fuse swarm run` claims every ready slice of a compiled plan and keeps workers busy through a DAG until nothing is left, verifying and optionally landing each slice as it finishes. `fuse plan compile --granularity` groups slices by project or folder instead of file, and generated files leave the default scope. On the engine side, one engine per repository is now guaranteed by a persistent file lock, `fuse check --json` ends in a JSON summary, solution edits reload the graph, and memory limits and idle exit scale with the machine and the workspace. No upgrade steps are required. Update with `dotnet tool update -g Fuse`; an 8.0.0 engine restarts as 8.1.0 on the next request.
+
+### Added
+
+- `fuse swarm run <planId> --runner <spec>` runs a continuous work-stealing DAG swarm: it claims every ready slice the plan allows, runs one worker per claim in the slice's worktree through a preset (`agentastic`, `muse`, `opencode`) or `cmd:<executable>` runner, falls back to the next runner on a quota or authentication failure, and verifies each slice as its worker exits. It retries a blamed slice with its diagnostics until `--rework` is spent, escalates it with its errors and worker log, runs an optional `--post-hook` in the worktree, and with `--land` and `--apply` lands each verified slice as soon as it passes. A stall watchdog (`--stall-seconds`) and hard timeout (`--timeout-seconds`) bound every attempt. See [Planning and landing swarms](https://fuse.codes/docs/planning).
+- `fuse plan compile --granularity file|project|folder` controls how slices group files, and `--include-generated` keeps generated files in scope, where the default now skips them.
+- `fuse swarm verify` and `fuse swarm land` accept `--no-tests` to verify with the compile and analyzer gates only, skipping the shadow tests.
+
+### Changed
+
+- One engine per repository: the engine and its launcher hold persistent lock files that no closing client unlinks, so concurrent clients cannot start duplicate engines.
+- `fuse check --json` ends in a JSON summary object with the error counts, files checked, load and bind times, unfinished analyzers and changed non-C# files, instead of a plain text line.
+- Editing a `.sln` or `.slnx` is a project change, so the graph re-evaluates after a solution edit.
+- Engine memory limits scale from physical RAM and workspace size, and the single-engine ceiling rises to 32 GB on large workstations. Background checks coalesce a sustained burst of edits into one run, and per-file analyzers skip generated sources while compiler errors there still report. See [Limits](https://fuse.codes/docs/limits).
+
 ## 8.0.0
 
 Released 2026-12-15. Compared with 7.3.0, this release checks TypeScript and Svelte code beside C#, links .NET backends to their frontend callers through cross-stack contracts, and runs multi-agent plans end to end inside Fuse: a compiled plan of conflict-free slices, a managed worktree pool, in-memory wave verification, and a preview-first landing gate. The MCP server grows from 5 tools to 12, split into read-only and mutating tools, and the scale limits rise to 256 workers and 512 live sessions from one shared definition. Required upgrade actions: update with `dotnet tool update -g Fuse` and run `fuse init` again in each repository, because the hook registrations now cover frontend files and the Muse and MCP setup changed; on a machine that checks frontend code, install Node.js 20 or later; and in MCP prompts and hosts, replace the removed `fuse_refactor` tool with `fuse_refactor_preview` and `fuse_refactor_apply`. A 7.3.0 engine restarts as 8.0.0 on the next request.

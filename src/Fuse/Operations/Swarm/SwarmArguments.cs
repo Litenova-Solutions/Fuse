@@ -7,7 +7,8 @@ namespace Fuse.Operations.Swarm;
 /// <param name="Wave">Wave filter for <c>verify</c> (slices in this wave only), or null for every wave. Always null for <c>land</c>.</param>
 /// <param name="Apply">True for <c>land --apply</c>: write the landed files to the main working tree under the apply lock.</param>
 /// <param name="Json">True for the JSON report instead of text.</param>
-internal sealed record SwarmArguments(SwarmArguments.OperationMode Mode, string PlanId, int? Wave, bool Apply, bool Json)
+/// <param name="NoTests">True for <c>--no-tests</c>: verify with the compile and analyzer gates only, skipping the shadow tests.</param>
+internal sealed record SwarmArguments(SwarmArguments.OperationMode Mode, string PlanId, int? Wave, bool Apply, bool Json, bool NoTests = false)
 {
     /// <summary>Which swarm operation the arguments name.</summary>
     internal enum OperationMode
@@ -20,13 +21,13 @@ internal sealed record SwarmArguments(SwarmArguments.OperationMode Mode, string 
     }
 
     /// <summary>The usage line printed when the arguments name neither mode.</summary>
-    internal const string Usage = "usage: fuse swarm (verify <planId> [--wave <n>] [--json] | land <planId> [--apply] [--json])";
+    internal const string Usage = "usage: fuse swarm (verify <planId> [--wave <n>] [--no-tests] [--json] | land <planId> [--apply] [--no-tests] [--json])";
 
     /// <summary>The usage line printed when <c>verify</c> arguments are refused.</summary>
-    internal const string VerifyUsage = "usage: fuse swarm verify <planId> [--wave <n>] [--json]";
+    internal const string VerifyUsage = "usage: fuse swarm verify <planId> [--wave <n>] [--no-tests] [--json]";
 
     /// <summary>The usage line printed when <c>land</c> arguments are refused.</summary>
-    internal const string LandUsage = "usage: fuse swarm land <planId> [--apply] [--json]";
+    internal const string LandUsage = "usage: fuse swarm land <planId> [--apply] [--no-tests] [--json]";
 
     /// <summary>The longest plan identifier a swarm command accepts.</summary>
     internal const int MaxPlanIdLength = 64;
@@ -50,6 +51,7 @@ internal sealed record SwarmArguments(SwarmArguments.OperationMode Mode, string 
         int? wave = null;
         var apply = false;
         var json = false;
+        var noTests = false;
         var options = true;
         for (var i = 1; i < args.Length; i++)
         {
@@ -73,6 +75,12 @@ internal sealed record SwarmArguments(SwarmArguments.OperationMode Mode, string 
             if (token == "--json")
             {
                 json = true;
+                continue;
+            }
+
+            if (token == "--no-tests")
+            {
+                noTests = true;
                 continue;
             }
 
@@ -106,7 +114,7 @@ internal sealed record SwarmArguments(SwarmArguments.OperationMode Mode, string 
             return Refused(usage);
         if (!IsValidPlanId(planId))
             return Refused($"fuse: '{planId}' is not a plan id; name the lowercase plan identifier from fuse plan compile\n{usage}");
-        return new ParseResult<SwarmArguments>.Parsed(new SwarmArguments(mode, planId, wave, apply, json));
+        return new ParseResult<SwarmArguments>.Parsed(new SwarmArguments(mode, planId, wave, apply, json, noTests));
     }
 
     /// <summary>True when <paramref name="planId"/> is a plan slug: lowercase letters, digits, and hyphens, starting with a letter or digit.</summary>

@@ -18,6 +18,8 @@ namespace Fuse.Operations.Plan;
 /// <param name="Scopes">The path scopes a compile partitions, or empty for the whole repository.</param>
 /// <param name="BudgetBytes">Maximum brief size in bytes a claim requests, from the brief limits.</param>
 /// <param name="Json">True for the JSON report instead of text.</param>
+/// <param name="Granularity">How a compile groups files into slices: <c>file</c> (default), <c>project</c>, or <c>folder</c>; compile only.</param>
+/// <param name="IncludeGenerated">True for a compile to keep generated files in scope; false (default) filters them out; compile only.</param>
 internal sealed record PlanArguments(
     string Command,
     string? PlanId,
@@ -27,13 +29,18 @@ internal sealed record PlanArguments(
     int Workers,
     IReadOnlyList<string> Scopes,
     int BudgetBytes,
-    bool Json)
+    bool Json,
+    string Granularity = "file",
+    bool IncludeGenerated = false)
 {
     /// <summary>The usage line printed when the arguments are refused.</summary>
     internal const string Usage = "usage: fuse plan compile|validate|status|next|release|teardown <planId> [--json]";
 
     /// <summary>The parallel worker slices per wave when <c>--workers</c> is not named.</summary>
     internal const int DefaultWorkers = 4;
+
+    /// <summary>How slices group files when <c>--granularity</c> is not named.</summary>
+    internal const string DefaultGranularity = "file";
 
     /// <summary>The least parallel worker slices per wave <c>--workers</c> takes.</summary>
     internal const int MinWorkers = 1;
@@ -46,7 +53,7 @@ internal sealed record PlanArguments(
     /// <returns>The usage line.</returns>
     internal static string UsageFor(string command) => command switch
     {
-        "compile" => "usage: fuse plan compile [<planId>] [scopes...] [--workers <n>] [--scope <path>] [--json]",
+        "compile" => "usage: fuse plan compile [<planId>] [scopes...] [--workers <n>] [--scope <path>] [--granularity file|project|folder] [--include-generated] [--json]",
         "validate" => "usage: fuse plan validate <planId> [--json]",
         "status" => "usage: fuse plan status <planId> [--rework <sliceId>] [--json]",
         "next" => "usage: fuse plan next <planId> [--budget <bytes>] [--json]",
@@ -74,6 +81,10 @@ internal sealed record PlanArguments(
         var workersNamed = false;
         var budget = BriefArguments.DefaultBudgetBytes;
         var budgetNamed = false;
+        var granularity = DefaultGranularity;
+        var granularityNamed = false;
+        var includeGenerated = false;
+        var includeGeneratedNamed = false;
         var scopes = new List<string>();
         var positionals = new List<string>();
         var json = false;
@@ -107,6 +118,24 @@ internal sealed record PlanArguments(
                 if (text is null || !int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out workers) || workers < MinWorkers || workers > MaxWorkers)
                     return Refused($"fuse: --workers takes a count of {MinWorkers} to {MaxWorkers}, not '{text ?? ""}'\n{UsageFor(command ?? "")}");
                 workersNamed = true;
+                continue;
+            }
+
+            if (token == "--granularity" || token.StartsWith("--granularity=", StringComparison.Ordinal))
+            {
+                var text = TakeValue(token, args, ref i, "--granularity");
+                var value = text?.Trim().ToLowerInvariant() ?? "";
+                if (value is not ("file" or "project" or "folder"))
+                    return Refused($"fuse: --granularity takes file, project or folder, not '{text ?? ""}'\n{UsageFor(command ?? "")}");
+                granularity = value;
+                granularityNamed = true;
+                continue;
+            }
+
+            if (token == "--include-generated")
+            {
+                includeGenerated = true;
+                includeGeneratedNamed = true;
                 continue;
             }
 
@@ -174,6 +203,10 @@ internal sealed record PlanArguments(
             return Refused($"fuse: fuse plan takes a subcommand; name compile, validate, status, next, release or teardown\n{Usage}");
         if (workersNamed && command != "compile")
             return Refused($"fuse: --workers is a fuse plan compile option\n{UsageFor(command)}");
+        if (granularityNamed && command != "compile")
+            return Refused($"fuse: --granularity is a fuse plan compile option\n{UsageFor(command)}");
+        if (includeGeneratedNamed && command != "compile")
+            return Refused($"fuse: --include-generated is a fuse plan compile option\n{UsageFor(command)}");
         if (scopes.Count > 0 && command != "compile")
             return Refused($"fuse: --scope is a fuse plan compile option\n{UsageFor(command)}");
         if (reworkSliceId is not null && command != "status")
@@ -228,7 +261,7 @@ internal sealed record PlanArguments(
         if (sliceId is not null && !IsValidSliceId(sliceId))
             return Refused($"fuse: slice id '{sliceId}' is not valid\n{UsageFor(command)}");
         return new ParseResult<PlanArguments>.Parsed(
-            new PlanArguments(command, planId, sliceId, reworkSliceId, reason, workers, scopes, budget, json));
+            new PlanArguments(command, planId, sliceId, reworkSliceId, reason, workers, scopes, budget, json, granularity, includeGenerated));
     }
 
     /// <summary>True when <paramref name="sliceId"/> can name a slice: not blank, at most 128 characters, no control characters and no whitespace.</summary>

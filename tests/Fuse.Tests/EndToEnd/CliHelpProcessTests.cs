@@ -29,6 +29,18 @@ public class CliHelpProcessTests
     }
 
     [Fact]
+    public async Task Swarm_run_help_prints_the_swarm_usage_and_runs_nothing()
+    {
+        using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string> { ["a.txt"] = "x" });
+
+        var result = await FuseProcess.RunAsync(repo.Path, null, "swarm", "run", "--help");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("fuse swarm run <planId> --runner <spec>", result.Stdout, StringComparison.Ordinal);
+        Assert.Equal("", result.Stderr);
+    }
+
+    [Fact]
     public async Task Short_help_and_help_after_a_file_print_help_too()
     {
         using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string> { ["a.txt"] = "x" });

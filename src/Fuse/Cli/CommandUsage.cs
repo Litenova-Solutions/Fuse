@@ -27,17 +27,19 @@ internal static class CommandUsage
                                     print a token-budgeted, compiler-distilled context pack for a worker slice
           fuse partition [paths...] [--workers <n>] [--emit-sessions <file>] [--emit-guards <file>] [--json]
                                     partition files into conflict-free parallel worker slices and topological waves
-          fuse plan compile [<planId>] [scopes...] [--workers <n>] [--scope <path>] [--json]
+          fuse plan compile [<planId>] [scopes...] [--workers <n>] [--scope <path>] [--granularity file|project|folder] [--include-generated] [--json]
                                     compile a multi-agent plan of conflict-free slices in dependency waves
           fuse plan validate|status|next|teardown <planId> [--json]
                                     validate a plan, report its slice states, claim the next ready slice into a
                                     managed worktree slot (with its brief), or tear its pool down
           fuse plan release <planId> <sliceId> [--reason <text>] [--json]
                                     release a claimed slice back to ready and release its slot overlay
-          fuse swarm verify <planId> [--wave <n>] [--test] [--bisect] [--json]
+          fuse swarm verify <planId> [--wave <n>] [--no-tests] [--json]
                                     judge all claimed slices in a wave in memory and mark them verified or rework
-          fuse swarm land <planId> [--wave <n>] [--apply] [--force] [--json]
-                                    preview or atomically land a verified wave into the main working tree
+          fuse swarm land <planId> [--apply] [--no-tests] [--json]
+                                    preview or atomically land verified slices into the main working tree
+          fuse swarm run <planId> --runner <spec> [--workers <n>] [--brief <file>] [--rework <n>] [--post-hook <cmd>] [--stall-seconds <n>] [--timeout-seconds <n>] [--land] [--apply] [--no-tests] [--json]
+                                    run the continuous work-stealing DAG swarm over the plan's ready slices
           fuse worktree list|prune [--plan <planId>] [--force] [--json]
                                     list managed worktree pool slots, or prune the slots a crash left behind
           fuse graph [--json]       print the project DAG, coupling clusters, and test ownership map
@@ -148,7 +150,7 @@ internal static class CommandUsage
         """;
 
     internal const string Plan = """
-        fuse plan compile [<planId>] [scopes...] [--workers <n>] [--scope <path>] [--json]
+        fuse plan compile [<planId>] [scopes...] [--workers <n>] [--scope <path>] [--granularity file|project|folder] [--include-generated] [--json]
         fuse plan validate <planId> [--json]
         fuse plan status <planId> [--rework <sliceId>] [--json]
         fuse plan next <planId> [--budget <bytes>] [--json]
@@ -158,27 +160,40 @@ internal static class CommandUsage
           the compiled plan, report each slice state, claim the next ready slice into a managed worktree slot, or
           release or tear it down. next prints the slice id, worktree path, session name, owned files and a brief
           derived from the slot overlay.
-          --workers <n>     maximum parallel worker slices per wave, compile only (1 to 256; default 4)
-          --scope <path>    a path scope to partition, compile only (repeatable; empty: the whole repository)
-          --rework <id>     status only: the slice whose rework errors and conflict partners to report
-          --budget <bytes>  next only: maximum brief size in bytes (2048 to 131072; default 16384)
-          --reason <text>   release and teardown only: recorded with the ledger event
-          --json            print the PlanReport JSON object (next: the claim object)
+          --workers <n>           maximum parallel worker slices per wave, compile only (1 to 256; default 4)
+          --scope <path>          a path scope to partition, compile only (repeatable; empty: the whole repository)
+          --granularity <grain>   how slices group files, compile only: file, project or folder (default: file)
+          --include-generated     keep generated files in scope, compile only (default: skip them)
+          --rework <id>           status only: the slice whose rework errors and conflict partners to report
+          --budget <bytes>        next only: maximum brief size in bytes (2048 to 131072; default 16384)
+          --reason <text>         release and teardown only: recorded with the ledger event
+          --json                  print the PlanReport JSON object (next: the claim object)
         """;
 
     internal const string Swarm = """
-        fuse swarm verify <planId> [--wave <n>] [--test] [--bisect] [--json]
-        fuse swarm land <planId> [--wave <n>] [--apply] [--force] [--json]
-          verify and land multi-agent swarm waves from a compiled plan.
-          verify judges all claimed slices in the wave in memory, marks clean slices verified, and marks
-          blamed slices for rework. land previews (default) or atomically writes (--apply) a verified wave's
-          merged diff into the main working tree, checking HEAD and clean-tree preconditions.
-          --wave <n>  wave number (default: lowest wave with claimed or verified slices)
-          --test      verify only: shadow-test the clean combined fork in memory
-          --bisect    verify only: isolate failing slices when combined verification fails
-          --apply     land only: write the verified wave to the main working tree (preview by default)
-          --force     land only: allow landing when unrelated uncommitted changes exist on main
-          --json      print the structured verification or landing JSON report
+        fuse swarm verify <planId> [--wave <n>] [--no-tests] [--json]
+        fuse swarm land <planId> [--apply] [--no-tests] [--json]
+        fuse swarm run <planId> --runner <spec> [--workers <n>] [--brief <file>] [--rework <n>] [--post-hook <cmd>] [--stall-seconds <n>] [--timeout-seconds <n>] [--land] [--apply] [--no-tests] [--json]
+          verify, land, or continuously run multi-agent swarm slices from a compiled plan.
+          verify judges all claimed slices in the wave in memory against the integration worktree, marks clean
+          slices verified, and marks blamed slices for rework. land previews (default) or atomically writes
+          (--apply) a verified slice's merged diff into the main working tree, checking HEAD and clean-tree
+          preconditions. run claims every ready slice the plan allows, runs one worker per claim through a runner
+          preset, verifies each as it finishes, and optionally lands it at once with --land.
+          --wave <n>               verify only: wave number (default: every wave)
+          --apply                  land only: write the landed files to the main working tree (preview by default).
+                                   run only: write each landed slice to main, and needs --land
+          --no-tests               verify with the compile and analyzer gates only, skipping the shadow tests
+          --runner <spec>          run only: workers tried in order, a preset (agentastic, muse, opencode) or
+                                   cmd:<executable>, comma-separated (repeatable)
+          --workers <n>            run only: maximum parallel workers (default: the plan's compiled worker count)
+          --brief <file>           run only: markdown brief prepended to every slice's prompt
+          --rework <n>             run only: automatic rework attempts per blamed slice (0 to 5; default 2)
+          --post-hook <cmd>        run only: command run in each slice worktree after the worker exits, before verify
+          --stall-seconds <n>      run only: inactivity timeout of one worker attempt (30 to 3600; default 300)
+          --timeout-seconds <n>    run only: hard timeout of one worker attempt (60 to 7200; default 1200)
+          --land                   run only: land each verified slice on the integration ref as soon as it passes
+          --json                   print the structured verification, landing or run JSON report
         """;
 
     internal const string Worktree = """

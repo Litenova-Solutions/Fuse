@@ -12,7 +12,7 @@ using Fuse.Protocol.Transport;
 namespace Fuse.Operations.Swarm;
 
 /// <summary>
-///     <c>fuse swarm verify &lt;planId&gt; [--wave &lt;n&gt;] [--json]</c>: loads each completed slice's diff from its
+///     <c>fuse swarm verify &lt;planId&gt; [--wave &lt;n&gt;] [--no-tests] [--json]</c>: loads each completed slice's diff from its
 ///     worktree slot on the client, fails no slice on disk, and asks the engine to judge the candidates in memory
 ///     against the integration worktree overlay (the AST and JavaScript three-way mergers stay in the engine; slice
 ///     writer maps join there for each error's <c>CausedBy</c>). The engine runs the chunked shadow tests and the
@@ -125,7 +125,7 @@ internal static class SwarmVerifyOperation
         if (loadRefusal is not null)
             return new OperationResult(Outcome.Unanswered, loadRefusal);
 
-        var (report, judgeRefusal) = await SendJudgeAsync(root, candidates!, bisect: true, runTests: true, Transport, cancellationToken).ConfigureAwait(false);
+        var (report, judgeRefusal) = await SendJudgeAsync(root, candidates!, bisect: true, runTests: !args.NoTests, Transport, cancellationToken).ConfigureAwait(false);
         if (judgeRefusal is not null)
             return judgeRefusal;
 

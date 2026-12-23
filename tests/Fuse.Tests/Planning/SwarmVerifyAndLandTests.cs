@@ -123,6 +123,23 @@ public class SwarmVerifyAndLandTests
     }
 
     [Fact]
+    public void Verify_and_land_arguments_parse_no_tests()
+    {
+        var verify = Assert.IsType<ParseResult<SwarmArguments>.Parsed>(
+            SwarmArguments.Parse(["verify", "plan-a", "--no-tests"])).Value;
+        Assert.True(verify.NoTests);
+
+        var land = Assert.IsType<ParseResult<SwarmArguments>.Parsed>(
+            SwarmArguments.Parse(["land", "plan-b", "--apply", "--no-tests"])).Value;
+        Assert.True(land.NoTests);
+        Assert.True(land.Apply);
+
+        var defaults = Assert.IsType<ParseResult<SwarmArguments>.Parsed>(
+            SwarmArguments.Parse(["verify", "plan-a"])).Value;
+        Assert.False(defaults.NoTests);
+    }
+
+    [Fact]
     public void Swarm_arguments_refuse_mode_misuse_and_bad_values()
     {
         string[][] refused =

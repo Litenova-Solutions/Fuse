@@ -26,7 +26,7 @@ namespace Fuse.Operations.Plan;
 internal static class PlanOperation
 {
     /// <summary>How long a plan request may take before the client stops waiting for its answer.</summary>
-    private static readonly TimeSpan Timeout = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan Timeout = TimeSpan.FromMinutes(10);
 
     /// <summary>Parses <paramref name="args"/> and runs the plan command they name.</summary>
     /// <param name="root">The repository whose engine answers.</param>
@@ -101,7 +101,8 @@ internal static class PlanOperation
         }
 
         var request = new EngineRequest.PlanCompile(
-            PlanId: args.PlanId, Scopes: [.. scopes], Workers: args.Workers, AuthoredSpecHash: null, AuthoredSliceJson: []);
+            PlanId: args.PlanId, Scopes: [.. scopes], Workers: args.Workers, AuthoredSpecHash: null, AuthoredSliceJson: [],
+            Granularity: args.Granularity, IncludeGenerated: args.IncludeGenerated);
         var (report, refusal) = await SendPlanAsync(root, transport, request, cancellationToken).ConfigureAwait(false);
         return refusal ?? PlanRenderer.Render(report!, args.Json);
     }

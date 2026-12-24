@@ -1,0 +1,189 @@
+{
+  "suite": "refactor",
+  "repo": "FluentValidation",
+  "commit": "fa3c160b17796ff67d6aa5ae6c4b05b471f1a791",
+  "fuseBuild": "8.1.0/8dc610725a5f4291ba96131a488b8b1e",
+  "dotnetSdk": "10.0.405",
+  "outline": {
+    "directory": "src/FluentValidation",
+    "fileCount": 141,
+    "rawSourceBytes": 661078,
+    "skeleton": {
+      "wallLatency": {
+        "p50": 54.3,
+        "p95": 61.2,
+        "max": 61.2,
+        "n": 5,
+        "p99": 61.2
+      },
+      "engineLatency": {
+        "p50": 2,
+        "p95": 3,
+        "max": 3,
+        "n": 5,
+        "p99": 3
+      },
+      "reportFileCount": 141,
+      "reportTypeCount": 200,
+      "outputBytes": 158463,
+      "compressionRatio": 4.17
+    },
+    "types": {
+      "wallLatency": {
+        "p50": 40.7,
+        "p95": 44.1,
+        "max": 44.1,
+        "n": 5,
+        "p99": 44.1
+      },
+      "engineLatency": {
+        "p50": 1,
+        "p95": 2,
+        "max": 2,
+        "n": 5,
+        "p99": 2
+      },
+      "reportFileCount": 141,
+      "reportTypeCount": 200,
+      "outputBytes": 26697,
+      "compressionRatio": 24.76
+    }
+  },
+  "refs": {
+    "symbol": "FluentValidation.IValidator",
+    "kind": "interface",
+    "declaringFile": "src/FluentValidation/IValidator.cs",
+    "wallLatency": {
+      "p50": 44.1,
+      "p95": 63.6,
+      "max": 63.6,
+      "n": 5,
+      "p99": 63.6
+    },
+    "engineLatency": {
+      "p50": 1013,
+      "p95": 1013,
+      "max": 1013,
+      "n": 5,
+      "p99": 1013
+    },
+    "definitions": 1,
+    "implementations": 66,
+    "references": 60,
+    "totalReferenceCount": 60
+  },
+  "rename": {
+    "symbol": "FluentValidation.IValidator",
+    "newName": "IValidatorEvalRenamed",
+    "preview": {
+      "previewLatency": {
+        "p50": 1224.1,
+        "p95": 1228.6,
+        "max": 1228.6,
+        "n": 3,
+        "p99": 1228.6
+      },
+      "previewEngineLatency": {
+        "p50": 1174,
+        "p95": 1181,
+        "max": 1181,
+        "n": 3,
+        "p99": 1181
+      },
+      "previewClean": true,
+      "previewEdits": 17,
+      "previewMoves": 1,
+      "previewDeletes": 0,
+      "introducedErrors": 0,
+      "otherFileMentions": 8,
+      "conflictKinds": []
+    },
+    "applyExitCode": 0,
+    "buildExitCode": 0,
+    "buildErrors": []
+  },
+  "move": {
+    "source": "src/FluentValidation/Validators/ComparableComparer.cs",
+    "destination": "src/FluentValidation/EvalMove/ComparableComparer.cs",
+    "preview": {
+      "previewLatency": {
+        "p50": 198.7,
+        "p95": 201.7,
+        "max": 201.7,
+        "n": 3,
+        "p99": 201.7
+      },
+      "previewEngineLatency": {
+        "p50": 140,
+        "p95": 158,
+        "max": 158,
+        "n": 3,
+        "p99": 158
+      },
+      "previewClean": true,
+      "previewEdits": 2,
+      "previewMoves": 1,
+      "previewDeletes": 0,
+      "introducedErrors": 0,
+      "otherFileMentions": 1,
+      "conflictKinds": []
+    },
+    "applyExitCode": 0,
+    "buildExitCode": 0,
+    "buildErrors": []
+  },
+  "treeCleanAfter": true,
+  "find": {
+    "query": "IValidator",
+    "cSharpWallLatency": {
+      "p50": 107.5,
+      "p95": 111.6,
+      "max": 111.6,
+      "n": 5,
+      "p99": 111.6
+    },
+    "cSharpEngineLatency": {
+      "p50": 65,
+      "p95": 70,
+      "max": 70,
+      "n": 5,
+      "p99": 70
+    },
+    "cSharpTotalCount": 5,
+    "allAssetsWallLatency": {
+      "p50": 115.5,
+      "p95": 121.6,
+      "max": 121.6,
+      "n": 5,
+      "p99": 121.6
+    },
+    "allAssetsEngineLatency": {
+      "p50": 79,
+      "p95": 82,
+      "max": 82,
+      "n": 5,
+      "p99": 82
+    },
+    "allAssetsTotalCount": 10
+  },
+  "path": {
+    "fromSymbol": "FluentValidation.AssemblyScanner.FindValidatorsInAssemblyContaining",
+    "toSymbol": "FluentValidation.AssemblyScanner.FindValidatorsInAssembly",
+    "wallLatency": {
+      "p50": 45.7,
+      "p95": 53.4,
+      "max": 53.4,
+      "n": 3,
+      "p99": 53.4
+    },
+    "engineLatency": {
+      "p50": 4,
+      "p95": 14,
+      "max": 14,
+      "n": 3,
+      "p99": 14
+    },
+    "pathCount": 1,
+    "shortestHops": 1
+  }
+}

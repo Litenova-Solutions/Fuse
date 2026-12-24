@@ -1,0 +1,45 @@
+{
+  "suite": "frontend",
+  "repo": "frontend-fixture",
+  "commit": "08032c61f3b3fea4c9b0066684844ad3348cabe5",
+  "fuseBuild": "8.1.0/8dc610725a5f4291ba96131a488b8b1e",
+  "nodeVersion": "v26.14.0",
+  "depsInstalled": true,
+  "cases": [
+    {
+      "name": "clean",
+      "verdict": "agree-clean",
+      "truthErrors": 0,
+      "fuseErrors": 0,
+      "fuseMilliseconds": 1746.4001,
+      "truthMilliseconds": 411.1652
+    },
+    {
+      "name": "body-edit",
+      "verdict": "agree-clean",
+      "truthErrors": 0,
+      "fuseErrors": 0,
+      "fuseMilliseconds": 90.7665,
+      "truthMilliseconds": 336.9117
+    },
+    {
+      "name": "signature-break",
+      "verdict": "agree",
+      "truthErrors": 1,
+      "fuseErrors": 1,
+      "fuseMilliseconds": 112.3094,
+      "truthMilliseconds": 358.5202
+    },
+    {
+      "name": "svelte-template-break",
+      "verdict": "agree",
+      "truthErrors": 1,
+      "fuseErrors": 1,
+      "fuseMilliseconds": 193.4169,
+      "truthMilliseconds": 205.9548
+    }
+  ],
+  "treeCleanAfter": true,
+  "gatePassed": true,
+  "gateFailures": []
+}

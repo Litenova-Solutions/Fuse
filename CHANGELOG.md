@@ -6,20 +6,39 @@ The [changelog page](https://fuse.codes/docs/changelog) explains each release wi
 
 ## 8.1.0
 
-Released 2026-12-23. Compared with 8.0.0, this release adds the continuous swarm runner and finer plan slicing, and makes a large-machine engine cheaper to keep warm. `fuse swarm run` claims every ready slice of a compiled plan and keeps workers busy through a DAG until nothing is left, verifying and optionally landing each slice as it finishes. `fuse plan compile --granularity` groups slices by project or folder instead of file, and generated files leave the default scope. On the engine side, one engine per repository is now guaranteed by a persistent file lock, `fuse check --json` ends in a JSON summary, solution edits reload the graph, and memory limits and idle exit scale with the machine and the workspace. No upgrade steps are required. Update with `dotnet tool update -g Fuse`; an 8.0.0 engine restarts as 8.1.0 on the next request.
+Released 2026-12-24. Compared with 8.0.0, this release turns Fuse into a full code-intelligence, verification and swarm-orchestration engine: it adds syntax-indexed symbol and non-C# asset search (`fuse find`), multi-hop semantic call and dependency paths (`fuse path`), transitive callers (`fuse refs --callers --depth`), symbol-level and cross-asset impact (`fuse impact --symbol`), a continuous DAG swarm runner (`fuse swarm run`), finer plan slicing (`--granularity`), and engine and worktree hardening for high-concurrency workstations. No upgrade steps are required. Update with `dotnet tool update -g Fuse`; an 8.0.0 engine restarts as 8.1.0 on the next request. Run `fuse init --instructions` again if you want the refreshed instructions block in `AGENTS.md`, `CLAUDE.md` or `GEMINI.md`.
 
 ### Added
 
-- `fuse swarm run <planId> --runner <spec>` runs a continuous work-stealing DAG swarm: it claims every ready slice the plan allows, runs one worker per claim in the slice's worktree through a preset (`agentastic`, `muse`, `opencode`) or `cmd:<executable>` runner, falls back to the next runner on a quota or authentication failure, and verifies each slice as its worker exits. It retries a blamed slice with its diagnostics until `--rework` is spent, escalates it with its errors and worker log, runs an optional `--post-hook` in the worktree, and with `--land` and `--apply` lands each verified slice as soon as it passes. A stall watchdog (`--stall-seconds`) and hard timeout (`--timeout-seconds`) bound every attempt. See [Planning and landing swarms](https://fuse.codes/docs/planning).
+- `fuse find [<query>] [--types] [--derived <baseType>] [--project <name>] [--all | --assets <kind> | --docs | --specs | --sql | --frontend] [--max <n>] [--json]` searches declared C# symbols from the syntax index without compiling, and with `--all` or asset filters searches OpenAPI/YAML specs, Markdown docs, SQL migrations, and TypeScript/Svelte exports from a lazy incremental `WorkspaceAssetIndex`. See [Code intelligence and refactoring](https://fuse.codes/docs/code-intelligence) and [Commands](https://fuse.codes/docs/commands#fuse-find).
+- `fuse path <from-symbol> <to-symbol> [--max-depth <n>] [--max-paths <n>] [--kinds <list>] [--json]` traces shortest multi-hop semantic call and dependency paths across project and interface boundaries (up to 16 hops and 25 paths), backed by a per-document-hash cached `SymbolEdgeIndex` with syntax-only fallback for unloaded projects. See [Code intelligence and refactoring](https://fuse.codes/docs/code-intelligence) and [Commands](https://fuse.codes/docs/commands#fuse-path).
+- `fuse refs` adds `--callers`, `--depth <n>` (1 to 8 hops for transitive callers across interfaces), and `--kind <kind>` filtering. `fuse impact` adds `--symbol <qualified-name>` for symbol-level reach and advisory `text-ref` mentions across indexed non-C# docs, specs, SQL and frontend files. See [Commands](https://fuse.codes/docs/commands#fuse-refs).
+- `fuse swarm run <planId> --runner <spec>` runs a continuous work-stealing DAG swarm: it claims every ready slice the plan allows, runs one worker per claim in the slice's worktree through a preset (`agentastic`, `muse`, `opencode`) or `cmd:<executable>` runner, falls back to the next runner on a quota or authentication failure, and verifies each slice as its worker exits. It retries a blamed slice with its diagnostics until `--rework` is spent, escalates it with its errors and worker log, runs an optional `--post-hook` with bounded concurrency in the worktree, and with `--land` and `--apply` lands each verified slice as soon as it passes. A stall watchdog (`--stall-seconds`) and hard timeout (`--timeout-seconds`) bound every attempt. See [Planning and landing swarms](https://fuse.codes/docs/planning#run).
 - `fuse plan compile --granularity file|project|folder` controls how slices group files, and `--include-generated` keeps generated files in scope, where the default now skips them.
 - `fuse swarm verify` and `fuse swarm land` accept `--no-tests` to verify with the compile and analyzer gates only, skipping the shadow tests.
+- MCP `fuse_inspect` adds `find`, `path`, `graph` and `impact` modes alongside `outline`, `refs` (with `callers` and `depth`), `brief` and `partition`. See [Commands](https://fuse.codes/docs/commands#fuse-mcp).
 
 ### Changed
 
 - One engine per repository: the engine and its launcher hold persistent lock files that no closing client unlinks, so concurrent clients cannot start duplicate engines.
 - `fuse check --json` ends in a JSON summary object with the error counts, files checked, load and bind times, unfinished analyzers and changed non-C# files, instead of a plain text line.
 - Editing a `.sln` or `.slnx` is a project change, so the graph re-evaluates after a solution edit.
-- Engine memory limits scale from physical RAM and workspace size, and the single-engine ceiling rises to 32 GB on large workstations. Background checks coalesce a sustained burst of edits into one run, and per-file analyzers skip generated sources while compiler errors there still report. See [Limits](https://fuse.codes/docs/limits).
+- Engine memory limits scale from physical RAM and workspace size, and the single-engine ceiling rises to 32 GB on large workstations (scaling down dynamically when multiple engines run concurrently). Background checks coalesce a sustained burst of edits into one run, and per-file analyzers skip generated sources while compiler errors there still report. See [Limits](https://fuse.codes/docs/limits).
+- Project- and folder-granularity `fuse plan compile` and `fuse plan next` claims no longer block on full Roslyn preload when computing optional briefs (`SkipBrief`), speeding up swarm slot provisioning.
+- `fuse init --instructions` and swarm worker prompts now name `fuse find` (with `--all` and asset filters), `fuse refs --callers --depth`, `fuse path`, `fuse graph` and `fuse impact --symbol`.
+
+### Fixed
+
+- Worktree slot provisioning now links gitignored local NuGet feeds and retries an unlocked restore when a lockfile drifts.
+- Draining active swarm workers on an early halt catches `OperationCanceledException` cleanly instead of aborting the swarm summary.
+- Single-targeted `netstandard2.0` projects now keep their target framework in the compilation blueprint and preserve already-loaded projects on MSBuild fallback, preventing coverage-recovery restart loops when an unrecoverable project is encountered.
+- Test selection now walks the containing type when an edited member overrides or implements a member declared outside the reached projects, ensuring polymorphic callers in upstream libraries select every affected test.
+- `fuse status` now reads directly from the newest pinned generation when the scheduler holds a writer gate instead of contending on the writer lock under high concurrency.
+
+### Documentation
+
+- [Code intelligence and refactoring](https://fuse.codes/docs/code-intelligence) is a new guide covering `fuse find`, `fuse outline`, `fuse refs`, `fuse path`, `fuse impact`, `fuse refactor` and `fuse fix`.
+- The landing page, [README](https://github.com/Litenova-Solutions/Fuse/blob/main/README.md), [Benchmarks](https://fuse.codes/docs/benchmarks) and `site/assets/benefits.svg` are refreshed for 8.1.0 with controlled workstation measurements across all 12 eval suites. [Architecture](https://fuse.codes/docs/architecture) adds Decisions D37 to D39.
 
 ## 8.0.0
 

@@ -20,12 +20,12 @@
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="The Fuse icon and name above the text: Faster full-stack build and test loop for AI coding agents. Checks .NET edits 2.9x to 25.6x faster than dotnet build, plus TypeScript, Svelte and API contracts. dotnet tool install -g Fuse.">
+<meta property="og:image:alt" content="The Fuse icon and name above the text: Warm workspace, verification and swarm engine for AI coding agents. Checks .NET edits 7.1x to 16.2x faster than dotnet build, plus TypeScript, Svelte, code intelligence and swarms. dotnet tool install -g Fuse.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Troubleshooting Fuse: Hooks, Slow Checks and Logs">
 <meta name="twitter:description" content="Fix a silent hook, a slow first answer, a timeout, a locked file or a build that waits: where Fuse keeps its logs, how to read them, and what to run.">
 <meta name="twitter:image" content="https://fuse.codes/assets/og.png">
-<meta name="twitter:image:alt" content="The Fuse icon and name above the text: Faster full-stack build and test loop for AI coding agents. Checks .NET edits 2.9x to 25.6x faster than dotnet build, plus TypeScript, Svelte and API contracts. dotnet tool install -g Fuse.">
+<meta name="twitter:image:alt" content="The Fuse icon and name above the text: Warm workspace, verification and swarm engine for AI coding agents. Checks .NET edits 7.1x to 16.2x faster than dotnet build, plus TypeScript, Svelte, code intelligence and swarms. dotnet tool install -g Fuse.">
 <link rel="icon" href="../assets/favicon.png" type="image/png" sizes="48x48">
 <link rel="icon" href="../assets/fuse-icon.svg" type="image/svg+xml" sizes="any">
 <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
@@ -45,7 +45,7 @@
       "url": "https://fuse.codes/docs/troubleshooting",
       "mainEntityOfPage": "https://fuse.codes/docs/troubleshooting",
       "inLanguage": "en",
-      "dateModified": "2026-12-15",
+      "dateModified": "2026-12-23",
       "image": "https://fuse.codes/assets/og.png",
       "isPartOf": {
         "@type": "WebSite",
@@ -291,7 +291,7 @@
       <li><strong>The engine line.</strong>
         <ul>
           <li><code>fuse: engine running for &lt;root&gt; (pid &lt;n&gt;), &lt;m&gt; MB of &lt;ceiling MB&gt; MB budget (GC load &lt;MB&gt; MB); idle exits after 30 min, or 5 min when another engine needs memory</code> names the running engine.</li>
-          <li><code>fuse: no engine runs for &lt;root&gt;; the next check starts one</code> means none runs, which is normal after 30 idle minutes. The budget in the running line is the scaled ceiling (one quarter of physical memory, 768 MB to 16 GB, or an explicit <code>DOTNET_GCHeapHardLimit</code>), not a fixed 2 GB.</li>
+          <li><code>fuse: no engine runs for &lt;root&gt;; the next check starts one</code> means none runs, which is normal after 30 idle minutes. The budget in the running line is the scaled ceiling (one quarter of physical memory, 768 MB to 32 GB, scaling down when multiple engines run concurrently, or an explicit <code>DOTNET_GCHeapHardLimit</code>), not a fixed 2 GB.</li>
           <li><code>fuse: engine for &lt;root&gt; did not answer in 2 s</code> means a pipe exists but no answer arrived in time, so the tree below was read from git instead. Run <code>fuse stop</code> and let the next command start a fresh engine.</li>
         </ul>
       </li>
@@ -428,6 +428,7 @@
         <li><a href="getting-started">Getting started</a></li>
         <li><a href="harnesses">Connect your agent</a></li>
         <li><a href="frontend">Frontend and contracts</a></li>
+        <li><a href="code-intelligence">Code intelligence and refactoring</a></li>
         <li><a href="parallel-agents">Subagents and parallel agents</a></li>
         <li><a href="planning">Planning and landing swarms</a></li>
         <li><a href="best-practices">Best practices</a></li>

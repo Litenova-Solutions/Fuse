@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Code Intelligence, Discovery and Verified Refactoring | Fuse</title>
+<meta name="description" content="Search C# and non-C# repository assets with fuse find, outline declarations with fuse outline, trace transitive callers and multi-hop call paths with fuse refs and fuse path, measure symbol blast radius with fuse impact, and preview compiler-verified refactorings and auto-fixes.">
+<link rel="canonical" href="https://fuse.codes/docs/code-intelligence">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+<meta name="author" content="Litenova Solutions">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#fcfcfb">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Fuse">
+<meta property="og:locale" content="en_US">
+<meta property="og:title" content="Code Intelligence, Discovery and Verified Refactoring">
+<meta property="og:description" content="Search C# and non-C# repository assets with fuse find, outline declarations with fuse outline, trace transitive callers and multi-hop call paths with fuse refs and fuse path, measure symbol blast radius with fuse impact, and preview compiler-verified refactorings and auto-fixes.">
+<meta property="og:url" content="https://fuse.codes/docs/code-intelligence">
+<meta property="og:image" content="https://fuse.codes/assets/og.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Fuse icon and name above the text: Warm workspace, verification and swarm engine for AI coding agents. Instant semantic navigation, noise-free checks across .NET, TypeScript and Svelte, and continuous swarms. dotnet tool install -g Fuse.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Code Intelligence, Discovery and Verified Refactoring">
+<meta name="twitter:description" content="Search C# and non-C# repository assets with fuse find, outline declarations with fuse outline, trace transitive callers and multi-hop call paths with fuse refs and fuse path, measure symbol blast radius with fuse impact, and preview compiler-verified refactorings and auto-fixes.">
+<meta name="twitter:image" content="https://fuse.codes/assets/og.png">
+<meta name="twitter:image:alt" content="The Fuse icon and name above the text: Warm workspace, verification and swarm engine for AI coding agents. Instant semantic navigation, noise-free checks across .NET, TypeScript and Svelte, and continuous swarms. dotnet tool install -g Fuse.">
+<link rel="icon" href="../assets/favicon.png" type="image/png" sizes="48x48">
+<link rel="icon" href="../assets/fuse-icon.svg" type="image/svg+xml" sizes="any">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="sitemap" type="application/xml" href="../sitemap.xml">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/docs.js" defer></script>
+<script src="../assets/highlight.js" defer></script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "TechArticle",
+      "@id": "https://fuse.codes/docs/code-intelligence#article",
+      "headline": "Code Intelligence, Discovery and Verified Refactoring",
+      "description": "Search C# and non-C# repository assets with fuse find, outline declarations with fuse outline, trace transitive callers and multi-hop call paths with fuse refs and fuse path, measure symbol blast radius with fuse impact, and preview compiler-verified refactorings and auto-fixes.",
+      "url": "https://fuse.codes/docs/code-intelligence",
+      "mainEntityOfPage": "https://fuse.codes/docs/code-intelligence",
+      "inLanguage": "en",
+      "dateModified": "2026-12-23",
+      "image": "https://fuse.codes/assets/og.png",
+      "isPartOf": {
+        "@type": "WebSite",
+        "name": "Fuse",
+        "url": "https://fuse.codes/"
+      },
+      "about": {
+        "@type": "SoftwareApplication",
+        "name": "Fuse",
+        "url": "https://fuse.codes/"
+      },
+      "author": {
+        "@type": "Organization",
+        "name": "Litenova Solutions",
+        "url": "https://github.com/Litenova-Solutions"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Litenova Solutions",
+        "url": "https://github.com/Litenova-Solutions"
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Fuse",
+          "item": "https://fuse.codes/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Documentation",
+          "item": "https://fuse.codes/docs/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Code intelligence and refactoring",
+          "item": "https://fuse.codes/docs/code-intelligence"
+        }
+      ]
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to main content</a>
+<div class="wrap wide">
+  <header class="site-header">
+    <a class="brand" href="../"><img src="../assets/fuse-icon.svg" alt="" width="26" height="26">Fuse</a>
+    <nav aria-label="Main">
+      <a href="./" aria-current="page">Docs</a>
+      <a href="benchmarks">Benchmarks</a>
+      <a class="gh" href="https://github.com/Litenova-Solutions/Fuse" aria-label="Fuse on GitHub"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true" fill="currentColor"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg></a>
+    </nav>
+  </header>
+
+  <div class="docs">
+    <main id="main" class="page" tabindex="-1">
+    <p class="crumbs"><a href="./">Docs</a> / Start here</p>
+    <h1>Code intelligence and refactoring</h1>
+    <p class="jump"><a href="#docs-nav">All documentation pages</a></p>
+    <p class="intro">Agents burn most of their context window reading full source files and grepping across repositories. Fuse keeps syntax, semantic edge, and non-C# asset indexes warm in the same background engine it uses for checks, so an agent can discover symbols, read compact outlines, trace multi-hop call paths across interfaces, measure blast radius, and apply compiler-verified refactorings in a few compact calls.</p>
+    <div class="audience">
+      <p><b>This page is for</b> you if you want an agent to navigate a multi-project repository without blind grep traversals, or to rename, move, and fix code only after the compiler confirms the result.</p>
+      <p><b>After reading it</b> you know when to reach for <code>fuse find</code>, <code>fuse outline</code>, <code>fuse refs</code>, <code>fuse path</code>, <code>fuse impact</code>, <code>fuse refactor</code>, and <code>fuse fix</code>, and how each works through the CLI and MCP.</p>
+    </div>
+
+    <nav class="toc" aria-label="On this page">
+      <p>On this page</p>
+      <ol>
+        <li><a href="#find">Find C# symbols and non-C# assets</a></li>
+        <li><a href="#outline">Read declarations without bodies</a></li>
+        <li><a href="#refs">Find definitions, implementations and transitive callers</a></li>
+        <li><a href="#path">Trace multi-hop call paths</a></li>
+        <li><a href="#impact">Measure path, symbol and cross-asset blast radius</a></li>
+        <li><a href="#refactor">Preview and apply verified refactorings</a></li>
+        <li><a href="#autofix">Deterministic auto-fixes</a></li>
+      </ol>
+    </nav>
+
+    <h2 id="find">Find C# symbols and non-C# assets <a class="anchor" href="#find" aria-label="Link to this section">#</a></h2>
+    <p><code>fuse find</code> searches Fuse's syntax and asset indexes without running a semantic compilation, so it answers in milliseconds even when the working tree has compile errors or projects are unloaded. By default it searches C# declared types, base-type lists, and member names:</p>
+    <pre data-label="Shell"><code>fuse find "*Repository" --types
+fuse find --derived IRepository --project Billing</code></pre>
+    <p>Add <code>--all</code> to search C# alongside TypeScript/Svelte exports and routes, YAML specification records, Markdown headings and links, and SQL tables, views, and indexes in one grouped response. Narrow to specific non-C# categories with <code>--assets &lt;kind&gt;</code> or the shorthand flags <code>--frontend</code>, <code>--specs</code>, <code>--docs</code>, and <code>--sql</code>:</p>
+    <pre data-label="Shell"><code>fuse find OrderLedger --all
+fuse find billing.order_ledger --sql
+fuse find UC-ORDER --specs</code></pre>
+    <p>The asset index updates incrementally on file changes, honors <code>.gitignore</code> and <code>.fuseignore</code>, skips <code>bin/</code>, <code>obj/</code>, <code>node_modules/</code>, and lockfiles, and drops its in-memory maps when idle via <code>fuse slim</code> or the engine's idle watch.</p>
+
+    <h2 id="outline">Read declarations without bodies <a class="anchor" href="#outline" aria-label="Link to this section">#</a></h2>
+    <p><code>fuse outline</code> prints namespaces, attributes, XML doc summaries, type and member signatures, and 1-based line numbers for C#, TypeScript, and Svelte files without method bodies. Pass <code>--types</code> for one line per declared type when scanning a large folder or project:</p>
+    <pre data-label="Shell"><code>fuse outline src/Billing --types
+fuse outline src/Billing/OrderService.cs</code></pre>
+    <p>Skeleton mode covers up to 200 files per call; <code>--types</code> covers up to 1,000 files and compresses raw source bytes by an order of magnitude (<a href="benchmarks#navigation-and-refactoring">Benchmarks</a>).</p>
+
+    <h2 id="refs">Find definitions, implementations and transitive callers <a class="anchor" href="#refs" aria-label="Link to this section">#</a></h2>
+    <p><code>fuse refs</code> resolves a symbol by qualified name (<code>--symbol</code>) or 1-based location (<code>--at path:line:col</code>) against the unsummarized source compilation so cross-project references are never hidden. Pass <code>--implementations</code> to list interface implementations, overrides, and derived types, <code>--kind &lt;kind&gt;</code> for one reference category, or <code>--callers</code> to keep only call sites:</p>
+    <pre data-label="Shell"><code>fuse refs --symbol Billing.IPaymentPort.Charge --implementations
+fuse refs --symbol Billing.LedgerWriter.Commit --callers --depth 4</code></pre>
+    <p>With <code>--callers --depth &lt;n&gt;</code> (1 to 8), Fuse walks the persistent symbol edge index backward across call, implementation, and override edges with cycle detection, surfacing transitive callers and their depth without forcing manual hop-by-hop lookups.</p>
+
+    <h2 id="path">Trace multi-hop call paths <a class="anchor" href="#path" aria-label="Link to this section">#</a></h2>
+    <p><code>fuse path &lt;from-symbol&gt; &lt;to-symbol&gt;</code> answers how one symbol reaches another across project and interface boundaries. It runs bounded, cycle-free breadth-first search over Fuse's incremental symbol edge index, bridging interface calls through concrete <code>implementation</code> and <code>override</code> edges in one graph:</p>
+    <pre data-label="Shell"><code>fuse path App.OrderController.Place Billing.LedgerWriter.Commit --max-depth 6 --max-paths 5</code></pre>
+    <p>Each step prints its edge kind (<code>call</code>, <code>implementation</code>, <code>override</code>, <code>type</code>, <code>read</code>, <code>write</code>, <code>attribute</code>), its confidence (<code>semantic</code> when verified by Roslyn, or <code>syntax</code> when a project has not compiled yet), and its file and line. Filter edge categories with <code>--kinds &lt;list&gt;</code> and request structured output with <code>--json</code>.</p>
+
+    <h2 id="impact">Measure path, symbol and cross-asset blast radius <a class="anchor" href="#impact" aria-label="Link to this section">#</a></h2>
+    <p><code>fuse impact</code> computes the blast radius before an agent edits code. Pass file paths for file- and project-level impact, or <code>--symbol &lt;name&gt;</code> for the transitive symbol blast radius (impacted symbols, files, projects, and test projects):</p>
+    <pre data-label="Shell"><code>fuse impact src/Billing/OrderLedger.cs
+fuse impact --symbol Billing.LedgerWriter.Commit</code></pre>
+    <p>When a C# type or SQL table is mentioned in YAML specs, Markdown ADRs, or frontend files, <code>fuse impact</code> appends those hits as <code>text-ref</code> entries alongside semantic cross-stack contract edges so agents know which non-C# artifacts need review too.</p>
+
+    <h2 id="refactor">Preview and apply verified refactorings <a class="anchor" href="#refactor" aria-label="Link to this section">#</a></h2>
+    <p><code>fuse refactor</code> plans <code>rename</code>, <code>move</code>, <code>adjust-namespaces</code>, <code>fix-usings</code>, and multi-step <code>batch</code> transactions in memory and verifies the transformed solution with Roslyn and analyzers before touching disk. Preview is the default; add <code>--diff</code> to inspect the unified diff, and pass <code>--apply</code> to write atomically from the client when the plan is clean:</p>
+    <pre data-label="Shell"><code>fuse refactor rename --symbol Billing.OrderService --to Billing.OrderCoordinator --diff
+fuse refactor rename --symbol Billing.OrderService --to Billing.OrderCoordinator --apply</code></pre>
+    <p>Plans that touch files owned by another live session or declarations under a frozen guard are refused with a conflict that <code>--allow-errors</code> never bypasses. Non-C# files that still mention an old name are listed as advisories and never edited automatically.</p>
+
+    <h2 id="autofix">Deterministic auto-fixes <a class="anchor" href="#autofix" aria-label="Link to this section">#</a></h2>
+    <p><code>fuse fix [paths...]</code> plans deterministic Roslyn and flat-config ESLint auto-fixes (missing or unused usings, interface stubs, unambiguous distance-1 member typos, and <code>async</code> signatures), verifies strict error reduction in memory, and writes only with <code>--apply</code>. Workers in a swarm can combine checking, auto-fixing, and affected tests in one call with <code>fuse gate --session &lt;name&gt; --autofix --test</code>.</p>
+    <p>Every read-only discovery command (<code>outline</code>, <code>find</code>, <code>refs</code>, <code>path</code>, <code>graph</code>, <code>impact</code>, <code>brief</code>, <code>partition</code>) is also exposed through the single read-only MCP tool <code>fuse_inspect</code>; see <a href="commands#fuse-mcp">Commands</a> for the full schema and flags.</p>
+
+    <nav class="pager" aria-label="Previous and next page">
+      <a href="frontend"><span>Previous</span>Frontend and contracts</a>
+      <a class="next-page" href="parallel-agents"><span>Next</span>Subagents and parallel agents</a>
+    </nav>
+    </main>
+
+    <nav class="sidebar" id="docs-nav" aria-label="Documentation">
+      <h2>Start here</h2>
+      <ul>
+        <li><a href="./">Overview</a></li>
+        <li><a href="getting-started">Getting started</a></li>
+        <li><a href="harnesses">Connect your agent</a></li>
+        <li><a href="frontend">Frontend and contracts</a></li>
+        <li><a href="code-intelligence" aria-current="page">Code intelligence and refactoring</a></li>
+        <li><a href="parallel-agents">Subagents and parallel agents</a></li>
+        <li><a href="planning">Planning and landing swarms</a></li>
+        <li><a href="best-practices">Best practices</a></li>
+      </ul>
+      <h2>Understand</h2>
+      <ul>
+        <li><a href="how-it-works">How it works</a></li>
+        <li><a href="limits">Limits</a></li>
+        <li><a href="benchmarks">Benchmarks</a></li>
+        <li><a href="faq">FAQ</a></li>
+      </ul>
+      <h2>Reference</h2>
+      <ul>
+        <li><a href="commands">Commands</a></li>
+        <li><a href="messages">Messages and fixes</a></li>
+        <li><a href="troubleshooting">Troubleshooting</a></li>
+        <li><a href="changelog">Changelog</a></li>
+      </ul>
+      <h2>Contribute</h2>
+      <ul>
+        <li><a class="ext" href="https://github.com/Litenova-Solutions/Fuse/blob/main/CONTRIBUTING.md">Contributing</a></li>
+        <li><a href="architecture">Architecture</a></li>
+        <li><a href="evals">Evals</a></li>
+        <li><a href="ai-policy">AI policy</a></li>
+        <li><a class="ext" href="https://github.com/Litenova-Solutions/Fuse/blob/main/SECURITY.md">Security</a></li>
+      </ul>
+    </nav>
+  </div>
+
+  <footer class="site-footer">
+    <a class="maker" href="https://www.litenova.solutions"><img src="../assets/litenova-mark.svg" alt="" width="20" height="20">Built by Litenova Solutions</a>
+    <nav aria-label="Footer"><a href="./">Docs</a><a href="changelog">Changelog</a><a href="https://www.nuget.org/packages/Fuse">NuGet</a><a href="https://github.com/Litenova-Solutions/Fuse">GitHub</a></nav>
+  </footer>
+</div>
+</body>
+</html>

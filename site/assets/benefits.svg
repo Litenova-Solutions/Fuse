@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 2090" width="800" height="2090" role="img" aria-labelledby="t d">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 2350" width="800" height="2350" role="img" aria-labelledby="t d">
 <title id="t">Fuse compared with dotnet build and dotnet test (fuse.codes)</title>
-<desc id="d">Fuse, a faster full-stack build and test loop for AI coding agents (fuse.codes, github.com/Litenova-Solutions/Fuse). Check an edit, fuse check against dotnet build. FluentValidation (4 projects): 0.20 seconds with Fuse, 2.13 seconds with dotnet, 10.7x faster at the median; Fuse 0.11 to 11.6 s, mean 0.69 s, P95 1.34 s; dotnet 1.52 to 9.61 s, mean 2.89 s, P95 8.17 s; NodaTime (15 projects): 1.02 seconds with Fuse, 2.95 seconds with dotnet, 2.9x faster at the median; Fuse 0.08 to 19.0 s, mean 2.03 s, P95 8.54 s; dotnet 1.72 to 10.7 s, mean 3.87 s, P95 7.56 s; Jellyfin (40 projects): 0.84 seconds with Fuse, 21.6 seconds with dotnet, 25.6x faster at the median; Fuse 0.17 to 60.6 s, mean 8.38 s, P95 59.9 s; dotnet 3.39 to 80.4 s, mean 25.8 s, P95 74.4 s; Polly (15 projects): 4.27 seconds with Fuse, 29.6 seconds with dotnet, 6.9x faster at the median; Fuse 1.60 to 38.2 s, mean 7.10 s, P95 22.4 s; dotnet 3.52 to 205.4 s, mean 44.1 s, P95 105.9 s. Run the affected tests, fuse test against dotnet test. FluentValidation (2,664 tests): 9.61 seconds with Fuse, 13.4 seconds with dotnet, 1.4x faster at the median; Fuse 7.71 to 44.9 s, mean 14.0 s, P95 44.9 s; dotnet 11.4 to 17.7 s, mean 14.0 s, P95 17.7 s; NodaTime (42,736 tests): 59.4 seconds with Fuse, 48.5 seconds with dotnet, 1.2x slower at the median; Fuse 0.14 to 106.7 s, mean 57.0 s, P95 106.7 s; dotnet 31.5 to 65.4 s, mean 48.3 s, P95 65.4 s; Jellyfin (2,535 tests): 107.3 seconds with Fuse, 160.4 seconds with dotnet, 1.5x faster at the median; Fuse 7.46 to 228.0 s, mean 114.4 s, P95 228.0 s; dotnet 139.9 to 182.8 s, mean 159.5 s, P95 182.8 s; Polly (12,329 tests): 46.1 seconds with Fuse, 109.1 seconds with dotnet, 2.4x faster at the median; Fuse 0.13 to 131.3 s, mean 43.9 s, P95 131.3 s; dotnet 92.8 to 123.8 s, mean 109.7 s, P95 123.8 s. Check on a warm engine, fuse check, P50 / P95 over the edits of each kind. FluentValidation: Body edit 239 / 312 ms, Signature edit 2,909 / 10,160 ms, Nothing changed, P50 31 ms; NodaTime: Body edit 820 / 1,044 ms, Signature edit 3,087 / 10,665 ms, Nothing changed, P50 45 ms; Jellyfin: Body edit 158 / 299 ms, Signature edit 138 / 51,290 ms, Nothing changed, P50 53 ms; Polly: Body edit 210 / 288 ms, Signature edit 819 / 43,835 ms, Nothing changed, P50 50 ms. Accuracy against the real build and test run, Counted against dotnet build and dotnet test on the same edits. FluentValidation: Build failed, Fuse passed 0 of 30 edits, Error the build contradicts 0 of 30 edits, Failing test not run 0 of 8 changes; NodaTime: Build failed, Fuse passed 0 of 30 edits, Error the build contradicts 0 of 30 edits, Failing test not run 0 of 7 changes; Jellyfin: Build failed, Fuse passed 0 of 30 edits, Error the build contradicts 0 of 30 edits, Failing test not run 0 of 2 changes; Polly: Build failed, Fuse passed 0 of 30 edits, Error the build contradicts 0 of 30 edits, Failing test not run 0 of 6 changes. Engine memory, Working set of the engine process. FluentValidation: After the checks 616 MB, Peak 624 MB, Idle 486 MB; NodaTime: After the checks 335 MB, Peak 601 MB, Idle 333 MB; Jellyfin: After the checks 494 MB, Peak 829 MB, Idle 493 MB; Polly: After the checks 688 MB, Peak 991 MB, Idle 613 MB. Swarm hypervisor and CLI, Zero-restore worktree check, brief check, and 20-request batch / 4-worktree RAM. FluentValidation: Zero-restore P50 3,149 ms, Brief check P50 424 ms, Batch / 4-wt RAM 84 ms / 364 MB; NodaTime: Zero-restore P50 4,816 ms, Brief check P50 201 ms, Batch / 4-wt RAM 369 ms / 649 MB; Jellyfin: Zero-restore P50 5,203 ms, Brief check P50 161 ms, Batch / 4-wt RAM 112 ms / 730 MB; Polly: Zero-restore P50 4,755 ms, Brief check P50 172 ms, Batch / 4-wt RAM 212 ms / 671 MB. Median times over the eval cases, each with the range from the fastest to the slowest case, the mean and P95, on GitHub Actions windows-latest runners.</desc>
+<desc id="d">Fuse, a warm workspace, verification and swarm engine for AI coding agents (fuse.codes, github.com/Litenova-Solutions/Fuse). Check an edit, fuse check against dotnet build. FluentValidation (4 projects): 0.30 seconds with Fuse, 3.74 seconds with dotnet, 12.4x faster at the median; Fuse 0.12 to 13.8 s, mean 1.30 s, P95 7.29 s; dotnet 2.22 to 13.0 s, mean 4.52 s, P95 11.5 s; NodaTime (15 projects): 0.33 seconds with Fuse, 5.36 seconds with dotnet, 16.2x faster at the median; Fuse 0.04 to 26.9 s, mean 1.58 s, P95 6.30 s; dotnet 1.80 to 13.1 s, mean 5.76 s, P95 12.8 s; Jellyfin (40 projects): 0.62 seconds with Fuse, 4.38 seconds with dotnet, 7.1x faster at the median; Fuse 0.10 to 28.4 s, mean 3.43 s, P95 27.8 s; dotnet 1.28 to 19.3 s, mean 6.37 s, P95 16.2 s; Polly (15 projects): 0.49 seconds with Fuse, 4.52 seconds with dotnet, 9.2x faster at the median; Fuse 0.07 to 17.8 s, mean 1.63 s, P95 7.00 s; dotnet 1.23 to 14.0 s, mean 6.24 s, P95 13.8 s. Run the affected tests, fuse test against dotnet test. FluentValidation (2,664 tests): 6.37 seconds with Fuse, 9.63 seconds with dotnet, 1.5x faster at the median; Fuse 0.03 to 9.28 s, mean 5.95 s, P95 9.28 s; dotnet 8.72 to 9.87 s, mean 9.59 s, P95 9.87 s; NodaTime (23,890 tests): 37.6 seconds with Fuse, 41.6 seconds with dotnet, 1.1x faster at the median; Fuse 0.03 to 58.5 s, mean 27.0 s, P95 58.5 s; dotnet 35.2 to 51.9 s, mean 42.8 s, P95 51.9 s; Jellyfin (2,535 tests): 5.32 seconds with Fuse, 93.4 seconds with dotnet, 17.5x faster at the median; Fuse 0.17 to 99.4 s, mean 38.2 s, P95 99.4 s; dotnet 92.1 to 99.4 s, mean 94.2 s, P95 99.4 s; Polly (9,246 tests): 6.81 seconds with Fuse, 33.6 seconds with dotnet, 4.9x faster at the median; Fuse 1.96 to 34.2 s, mean 10.9 s, P95 34.2 s; dotnet 33.1 to 40.4 s, mean 34.6 s, P95 40.4 s. Check on a warm engine, fuse check, P50 / P95 over the edits of each kind. FluentValidation: Body edit 252 / 301 ms, Signature edit 2,096 / 5,866 ms, Nothing changed, P50 24 ms; NodaTime: Body edit 677 / 869 ms, Signature edit 2,021 / 7,547 ms, Nothing changed, P50 23 ms; Jellyfin: Body edit 166 / 1,594 ms, Signature edit 76 / 46,457 ms, Nothing changed, P50 26 ms; Polly: Body edit 172 / 290 ms, Signature edit 541 / 4,723 ms, Nothing changed, P50 39 ms. Accuracy against the real build and test run, Counted against dotnet build and dotnet test on the same edits. FluentValidation: Build failed, Fuse passed 0 of 30 edits, Error the build contradicts 0 of 30 edits, Failing test not run 0 of 6 changes; NodaTime: Build failed, Fuse passed 0 of 30 edits, Error the build contradicts 0 of 30 edits, Failing test not run 0 of 6 changes; Jellyfin: Build failed, Fuse passed 0 of 30 edits, Error the build contradicts 0 of 30 edits, Failing test not run 0 of 0 changes; Polly: Build failed, Fuse passed 0 of 30 edits, Error the build contradicts 0 of 30 edits, Failing test not run 0 of 7 changes. Code intelligence and navigation, Warm fuse find, fuse outline --types (with byte compression), and fuse refs. FluentValidation: fuse find P50 108 ms, outline --types 41 ms (24.8x), fuse refs P50 44 ms; NodaTime: fuse find P50 113 ms, outline --types 29 ms (50.2x), fuse refs P50 24 ms; Jellyfin: fuse find P50 294 ms, outline --types 30 ms (54.0x), fuse refs P50 25 ms; Polly: fuse find P50 122 ms, outline --types 34 ms (17.1x), fuse refs P50 27 ms. Engine memory, Working set of the engine process. FluentValidation: After the checks 1,053 MB, Peak 1,053 MB, Idle 575 MB; NodaTime: After the checks 1,117 MB, Peak 1,171 MB, Idle 617 MB; Jellyfin: After the checks 857 MB, Peak 1,167 MB, Idle 837 MB; Polly: After the checks 1,219 MB, Peak 1,219 MB, Idle 874 MB. Swarm hypervisor and CLI, Zero-restore worktree check, brief check, and 20-request batch / 16-wt RAM. FluentValidation: Zero-restore P50 2,126 ms, Brief check P50 194 ms, Batch / 16-wt RAM 67 ms / 660 MB; NodaTime: Zero-restore P50 2,121 ms, Brief check P50 116 ms, Batch / 16-wt RAM 27 ms / 1,266 MB; Jellyfin: Zero-restore P50 2,368 ms, Brief check P50 175 ms, Batch / 16-wt RAM 40 ms / 1,984 MB; Polly: Zero-restore P50 66 ms, Brief check P50 126 ms, Batch / 16-wt RAM 78 ms / 1,624 MB. Median times over the eval cases, each with the range from the fastest to the slowest case, the mean and P95, on an AMD Ryzen Threadripper PRO 5955WX Linux workstation (125 GiB RAM).</desc>
 <style>
   .bg { fill: #fcfcfb; stroke: #e4e3de; }
   .brand { font-size: 24px; font-weight: 700; letter-spacing: -0.3px; }
@@ -48,10 +48,10 @@
     .fill-fuse { fill: #9b85ff; }
   }
 </style>
-<rect class="bg" x="0.5" y="0.5" width="799" height="2089" rx="12"/>
+<rect class="bg" x="0.5" y="0.5" width="799" height="2349" rx="12"/>
 <g transform="translate(36,26) scale(1.25)"><rect width="32" height="32" rx="5.87" fill="#0F1B33"/><g transform="translate(4 4) scale(0.1)"><path fill="#F6F7FA" fill-rule="evenodd" d="M0 0H240V240H0ZM20 20V220H220V20Z"/><path fill="#F6F7FA" d="M40 44H200V64H40ZM40 88H155.2V108H40ZM40 132H110.4V152H40Z"/><path fill="#EFA73A" d="M40 176H68.8V196H40Z"/></g></g>
 <text class="brand" x="88" y="48">Fuse</text>
-<text class="tagline" x="88" y="68">Faster full-stack build and test loop for AI coding agents</text>
+<text class="tagline" x="88" y="68">Warm workspace, verification and swarm engine for AI coding agents</text>
 <a href="https://fuse.codes"><text class="site" x="764" y="46" text-anchor="end">fuse.codes</text></a>
 <a href="https://github.com/Litenova-Solutions/Fuse"><text class="repo-url" x="764" y="66" text-anchor="end">github.com/Litenova-Solutions/Fuse</text></a>
 <line class="rule" x1="36" y1="92" x2="764" y2="92"/>
@@ -62,53 +62,53 @@
 <text class="meta" x="372" y="214" text-anchor="end">4 projects</text>
 <text class="cmd mono fuse-text" x="36" y="243.5">fuse check</text>
 <path class="track" d="M144,234h156a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-156z"/>
-<path class="fill-fuse" d="M144,234h10.93a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-10.93z"/>
-<text class="t fuse-text" x="372" y="243.5" text-anchor="end">0.20 s</text>
+<path class="fill-fuse" d="M144,234h8.9a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-8.9z"/>
+<text class="t fuse-text" x="372" y="243.5" text-anchor="end">0.30 s</text>
 <text class="cmd mono" x="36" y="265.5">dotnet build</text>
 <path class="fill-slow" d="M144,256h156a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-156z"/>
-<text class="t" x="372" y="265.5" text-anchor="end">2.13 s</text>
-<text class="speed" x="36" y="291"><tspan>10.7x</tspan> faster at the median</text>
-<text class="stats" x="36" y="311">Fuse: 0.11 to 11.6 s, mean 0.69 s, P95 1.34 s</text>
-<text class="stats" x="36" y="328">dotnet: 1.52 to 9.61 s, mean 2.89 s, P95 8.17 s</text>
+<text class="t" x="372" y="265.5" text-anchor="end">3.74 s</text>
+<text class="speed" x="36" y="291"><tspan>12.4x</tspan> faster at the median</text>
+<text class="stats" x="36" y="311">Fuse: 0.12 to 13.8 s, mean 1.30 s, P95 7.29 s</text>
+<text class="stats" x="36" y="328">dotnet: 2.22 to 13.0 s, mean 4.52 s, P95 11.5 s</text>
 <rect class="card" x="412" y="186" width="368" height="154" rx="10"/>
 <text class="repo" x="428" y="214">NodaTime</text>
 <text class="meta" x="764" y="214" text-anchor="end">15 projects</text>
 <text class="cmd mono fuse-text" x="428" y="243.5">fuse check</text>
 <path class="track" d="M536,234h156a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-156z"/>
-<path class="fill-fuse" d="M536,234h51.03a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-51.03z"/>
-<text class="t fuse-text" x="764" y="243.5" text-anchor="end">1.02 s</text>
+<path class="fill-fuse" d="M536,234h5.89a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-5.89z"/>
+<text class="t fuse-text" x="764" y="243.5" text-anchor="end">0.33 s</text>
 <text class="cmd mono" x="428" y="265.5">dotnet build</text>
 <path class="fill-slow" d="M536,256h156a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-156z"/>
-<text class="t" x="764" y="265.5" text-anchor="end">2.95 s</text>
-<text class="speed" x="428" y="291"><tspan>2.9x</tspan> faster at the median</text>
-<text class="stats" x="428" y="311">Fuse: 0.08 to 19.0 s, mean 2.03 s, P95 8.54 s</text>
-<text class="stats" x="428" y="328">dotnet: 1.72 to 10.7 s, mean 3.87 s, P95 7.56 s</text>
+<text class="t" x="764" y="265.5" text-anchor="end">5.36 s</text>
+<text class="speed" x="428" y="291"><tspan>16.2x</tspan> faster at the median</text>
+<text class="stats" x="428" y="311">Fuse: 0.04 to 26.9 s, mean 1.58 s, P95 6.30 s</text>
+<text class="stats" x="428" y="328">dotnet: 1.80 to 13.1 s, mean 5.76 s, P95 12.8 s</text>
 <rect class="card" x="20" y="352" width="368" height="154" rx="10"/>
 <text class="repo" x="36" y="380">Jellyfin</text>
 <text class="meta" x="372" y="380" text-anchor="end">40 projects</text>
 <text class="cmd mono fuse-text" x="36" y="409.5">fuse check</text>
 <path class="track" d="M144,400h156a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-156z"/>
-<path class="fill-fuse" d="M144,400h3.13a3.13,3.13 0 0 1 3.13,3.13v3.75a3.13,3.13 0 0 1 -3.13,3.13h-3.13z"/>
-<text class="t fuse-text" x="372" y="409.5" text-anchor="end">0.84 s</text>
+<path class="fill-fuse" d="M144,400h18.58a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-18.58z"/>
+<text class="t fuse-text" x="372" y="409.5" text-anchor="end">0.62 s</text>
 <text class="cmd mono" x="36" y="431.5">dotnet build</text>
 <path class="fill-slow" d="M144,422h156a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-156z"/>
-<text class="t" x="372" y="431.5" text-anchor="end">21.6 s</text>
-<text class="speed" x="36" y="457"><tspan>25.6x</tspan> faster at the median</text>
-<text class="stats" x="36" y="477">Fuse: 0.17 to 60.6 s, mean 8.38 s, P95 59.9 s</text>
-<text class="stats" x="36" y="494">dotnet: 3.39 to 80.4 s, mean 25.8 s, P95 74.4 s</text>
+<text class="t" x="372" y="431.5" text-anchor="end">4.38 s</text>
+<text class="speed" x="36" y="457"><tspan>7.1x</tspan> faster at the median</text>
+<text class="stats" x="36" y="477">Fuse: 0.10 to 28.4 s, mean 3.43 s, P95 27.8 s</text>
+<text class="stats" x="36" y="494">dotnet: 1.28 to 19.3 s, mean 6.37 s, P95 16.2 s</text>
 <rect class="card" x="412" y="352" width="368" height="154" rx="10"/>
 <text class="repo" x="428" y="380">Polly</text>
 <text class="meta" x="764" y="380" text-anchor="end">15 projects</text>
 <text class="cmd mono fuse-text" x="428" y="409.5">fuse check</text>
 <path class="track" d="M536,400h156a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-156z"/>
-<path class="fill-fuse" d="M536,400h19.1a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-19.1z"/>
-<text class="t fuse-text" x="764" y="409.5" text-anchor="end">4.27 s</text>
+<path class="fill-fuse" d="M536,400h13.47a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-13.47z"/>
+<text class="t fuse-text" x="764" y="409.5" text-anchor="end">0.49 s</text>
 <text class="cmd mono" x="428" y="431.5">dotnet build</text>
 <path class="fill-slow" d="M536,422h156a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-156z"/>
-<text class="t" x="764" y="431.5" text-anchor="end">29.6 s</text>
-<text class="speed" x="428" y="457"><tspan>6.9x</tspan> faster at the median</text>
-<text class="stats" x="428" y="477">Fuse: 1.60 to 38.2 s, mean 7.10 s, P95 22.4 s</text>
-<text class="stats" x="428" y="494">dotnet: 3.52 to 205.4 s, mean 44.1 s, P95 105.9 s</text>
+<text class="t" x="764" y="431.5" text-anchor="end">4.52 s</text>
+<text class="speed" x="428" y="457"><tspan>9.2x</tspan> faster at the median</text>
+<text class="stats" x="428" y="477">Fuse: 0.07 to 17.8 s, mean 1.63 s, P95 7.00 s</text>
+<text class="stats" x="428" y="494">dotnet: 1.23 to 14.0 s, mean 6.24 s, P95 13.8 s</text>
 <line class="rule" x1="36" y1="532" x2="764" y2="532"/>
 <text class="panel" x="36" y="580">Run the affected tests</text>
 <text class="sub" x="36" y="604"><tspan class="mono">fuse test</tspan> vs <tspan class="mono">dotnet test</tspan></text>
@@ -117,53 +117,53 @@
 <text class="meta" x="372" y="654" text-anchor="end">2,664 tests</text>
 <text class="cmd mono fuse-text" x="36" y="683.5">fuse test</text>
 <path class="track" d="M144,674h156a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-156z"/>
-<path class="fill-fuse" d="M144,674h110.52a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-110.52z"/>
-<text class="t fuse-text" x="372" y="683.5" text-anchor="end">9.61 s</text>
+<path class="fill-fuse" d="M144,674h101.75a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-101.75z"/>
+<text class="t fuse-text" x="372" y="683.5" text-anchor="end">6.37 s</text>
 <text class="cmd mono" x="36" y="705.5">dotnet test</text>
 <path class="fill-slow" d="M144,696h156a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-156z"/>
-<text class="t" x="372" y="705.5" text-anchor="end">13.4 s</text>
-<text class="speed" x="36" y="731"><tspan>1.4x</tspan> faster at the median</text>
-<text class="stats" x="36" y="751">Fuse: 7.71 to 44.9 s, mean 14.0 s, P95 44.9 s</text>
-<text class="stats" x="36" y="768">dotnet: 11.4 to 17.7 s, mean 14.0 s, P95 17.7 s</text>
+<text class="t" x="372" y="705.5" text-anchor="end">9.63 s</text>
+<text class="speed" x="36" y="731"><tspan>1.5x</tspan> faster at the median</text>
+<text class="stats" x="36" y="751">Fuse: 0.03 to 9.28 s, mean 5.95 s, P95 9.28 s</text>
+<text class="stats" x="36" y="768">dotnet: 8.72 to 9.87 s, mean 9.59 s, P95 9.87 s</text>
 <rect class="card" x="412" y="626" width="368" height="154" rx="10"/>
 <text class="repo" x="428" y="654">NodaTime</text>
-<text class="meta" x="764" y="654" text-anchor="end">42,736 tests</text>
+<text class="meta" x="764" y="654" text-anchor="end">23,890 tests</text>
 <text class="cmd mono fuse-text" x="428" y="683.5">fuse test</text>
 <path class="track" d="M536,674h156a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-156z"/>
-<path class="fill-fuse" d="M536,674h156a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-156z"/>
-<text class="t fuse-text" x="764" y="683.5" text-anchor="end">59.4 s</text>
+<path class="fill-fuse" d="M536,674h140.77a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-140.77z"/>
+<text class="t fuse-text" x="764" y="683.5" text-anchor="end">37.6 s</text>
 <text class="cmd mono" x="428" y="705.5">dotnet test</text>
 <path class="fill-slow" d="M536,696h156a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-156z"/>
-<text class="t" x="764" y="705.5" text-anchor="end">48.5 s</text>
-<text class="speed" x="428" y="731"><tspan>1.2x</tspan> slower at the median</text>
-<text class="stats" x="428" y="751">Fuse: 0.14 to 106.7 s, mean 57.0 s, P95 106.7 s</text>
-<text class="stats" x="428" y="768">dotnet: 31.5 to 65.4 s, mean 48.3 s, P95 65.4 s</text>
+<text class="t" x="764" y="705.5" text-anchor="end">41.6 s</text>
+<text class="speed" x="428" y="731"><tspan>1.1x</tspan> faster at the median</text>
+<text class="stats" x="428" y="751">Fuse: 0.03 to 58.5 s, mean 27.0 s, P95 58.5 s</text>
+<text class="stats" x="428" y="768">dotnet: 35.2 to 51.9 s, mean 42.8 s, P95 51.9 s</text>
 <rect class="card" x="20" y="792" width="368" height="154" rx="10"/>
 <text class="repo" x="36" y="820">Jellyfin</text>
 <text class="meta" x="372" y="820" text-anchor="end">2,535 tests</text>
 <text class="cmd mono fuse-text" x="36" y="849.5">fuse test</text>
 <path class="track" d="M144,840h156a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-156z"/>
-<path class="fill-fuse" d="M144,840h103.05a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-103.05z"/>
-<text class="t fuse-text" x="372" y="849.5" text-anchor="end">107.3 s</text>
+<path class="fill-fuse" d="M144,840h5.12a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-5.12z"/>
+<text class="t fuse-text" x="372" y="849.5" text-anchor="end">5.32 s</text>
 <text class="cmd mono" x="36" y="871.5">dotnet test</text>
 <path class="fill-slow" d="M144,862h156a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-156z"/>
-<text class="t" x="372" y="871.5" text-anchor="end">160.4 s</text>
-<text class="speed" x="36" y="897"><tspan>1.5x</tspan> faster at the median</text>
-<text class="stats" x="36" y="917">Fuse: 7.46 to 228.0 s, mean 114.4 s, P95 228.0 s</text>
-<text class="stats" x="36" y="934">dotnet: 139.9 to 182.8 s, mean 159.5 s, P95 182.8 s</text>
+<text class="t" x="372" y="871.5" text-anchor="end">93.4 s</text>
+<text class="speed" x="36" y="897"><tspan>17.5x</tspan> faster at the median</text>
+<text class="stats" x="36" y="917">Fuse: 0.17 to 99.4 s, mean 38.2 s, P95 99.4 s</text>
+<text class="stats" x="36" y="934">dotnet: 92.1 to 99.4 s, mean 94.2 s, P95 99.4 s</text>
 <rect class="card" x="412" y="792" width="368" height="154" rx="10"/>
 <text class="repo" x="428" y="820">Polly</text>
-<text class="meta" x="764" y="820" text-anchor="end">12,329 tests</text>
+<text class="meta" x="764" y="820" text-anchor="end">9,246 tests</text>
 <text class="cmd mono fuse-text" x="428" y="849.5">fuse test</text>
 <path class="track" d="M536,840h156a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-156z"/>
-<path class="fill-fuse" d="M536,840h63.55a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-63.55z"/>
-<text class="t fuse-text" x="764" y="849.5" text-anchor="end">46.1 s</text>
+<path class="fill-fuse" d="M536,840h28.44a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-28.44z"/>
+<text class="t fuse-text" x="764" y="849.5" text-anchor="end">6.81 s</text>
 <text class="cmd mono" x="428" y="871.5">dotnet test</text>
 <path class="fill-slow" d="M536,862h156a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-156z"/>
-<text class="t" x="764" y="871.5" text-anchor="end">109.1 s</text>
-<text class="speed" x="428" y="897"><tspan>2.4x</tspan> faster at the median</text>
-<text class="stats" x="428" y="917">Fuse: 0.13 to 131.3 s, mean 43.9 s, P95 131.3 s</text>
-<text class="stats" x="428" y="934">dotnet: 92.8 to 123.8 s, mean 109.7 s, P95 123.8 s</text>
+<text class="t" x="764" y="871.5" text-anchor="end">33.6 s</text>
+<text class="speed" x="428" y="897"><tspan>4.9x</tspan> faster at the median</text>
+<text class="stats" x="428" y="917">Fuse: 1.96 to 34.2 s, mean 10.9 s, P95 34.2 s</text>
+<text class="stats" x="428" y="934">dotnet: 33.1 to 40.4 s, mean 34.6 s, P95 40.4 s</text>
 <line class="rule" x1="36" y1="972" x2="764" y2="972"/>
 <text class="panel" x="36" y="1020">Check on a warm engine</text>
 <text class="sub" x="36" y="1044">fuse check, P50 / P95 over the edits of each kind</text>
@@ -173,24 +173,24 @@
 <text class="th" x="762" y="1080" text-anchor="end">Nothing changed, P50</text>
 <line class="row-rule" x1="36" y1="1089" x2="764" y2="1089"/>
 <text class="repo" x="36" y="1108">FluentValidation</text>
-<text class="td" x="378" y="1108" text-anchor="end">239 / 312 ms</text>
-<text class="td" x="570" y="1108" text-anchor="end">2,909 / 10,160 ms</text>
-<text class="td" x="762" y="1108" text-anchor="end">31 ms</text>
+<text class="td" x="378" y="1108" text-anchor="end">252 / 301 ms</text>
+<text class="td" x="570" y="1108" text-anchor="end">2,096 / 5,866 ms</text>
+<text class="td" x="762" y="1108" text-anchor="end">24 ms</text>
 <line class="row-rule" x1="36" y1="1117" x2="764" y2="1117"/>
 <text class="repo" x="36" y="1136">NodaTime</text>
-<text class="td" x="378" y="1136" text-anchor="end">820 / 1,044 ms</text>
-<text class="td" x="570" y="1136" text-anchor="end">3,087 / 10,665 ms</text>
-<text class="td" x="762" y="1136" text-anchor="end">45 ms</text>
+<text class="td" x="378" y="1136" text-anchor="end">677 / 869 ms</text>
+<text class="td" x="570" y="1136" text-anchor="end">2,021 / 7,547 ms</text>
+<text class="td" x="762" y="1136" text-anchor="end">23 ms</text>
 <line class="row-rule" x1="36" y1="1145" x2="764" y2="1145"/>
 <text class="repo" x="36" y="1164">Jellyfin</text>
-<text class="td" x="378" y="1164" text-anchor="end">158 / 299 ms</text>
-<text class="td" x="570" y="1164" text-anchor="end">138 / 51,290 ms</text>
-<text class="td" x="762" y="1164" text-anchor="end">53 ms</text>
+<text class="td" x="378" y="1164" text-anchor="end">166 / 1,594 ms</text>
+<text class="td" x="570" y="1164" text-anchor="end">76 / 46,457 ms</text>
+<text class="td" x="762" y="1164" text-anchor="end">26 ms</text>
 <line class="row-rule" x1="36" y1="1173" x2="764" y2="1173"/>
 <text class="repo" x="36" y="1192">Polly</text>
-<text class="td" x="378" y="1192" text-anchor="end">210 / 288 ms</text>
-<text class="td" x="570" y="1192" text-anchor="end">819 / 43,835 ms</text>
-<text class="td" x="762" y="1192" text-anchor="end">50 ms</text>
+<text class="td" x="378" y="1192" text-anchor="end">172 / 290 ms</text>
+<text class="td" x="570" y="1192" text-anchor="end">541 / 4,723 ms</text>
+<text class="td" x="762" y="1192" text-anchor="end">39 ms</text>
 <line class="rule" x1="36" y1="1232" x2="764" y2="1232"/>
 <text class="panel" x="36" y="1280">Accuracy against the real build and test run</text>
 <text class="sub" x="36" y="1304">Counted against dotnet build and dotnet test on the same edits</text>
@@ -202,77 +202,104 @@
 <text class="repo" x="36" y="1368">FluentValidation</text>
 <text class="td good" x="378" y="1368" text-anchor="end">0 of 30 edits</text>
 <text class="td good" x="570" y="1368" text-anchor="end">0 of 30 edits</text>
-<text class="td good" x="762" y="1368" text-anchor="end">0 of 8 changes</text>
+<text class="td good" x="762" y="1368" text-anchor="end">0 of 6 changes</text>
 <line class="row-rule" x1="36" y1="1377" x2="764" y2="1377"/>
 <text class="repo" x="36" y="1396">NodaTime</text>
 <text class="td good" x="378" y="1396" text-anchor="end">0 of 30 edits</text>
 <text class="td good" x="570" y="1396" text-anchor="end">0 of 30 edits</text>
-<text class="td good" x="762" y="1396" text-anchor="end">0 of 7 changes</text>
+<text class="td good" x="762" y="1396" text-anchor="end">0 of 6 changes</text>
 <line class="row-rule" x1="36" y1="1405" x2="764" y2="1405"/>
 <text class="repo" x="36" y="1424">Jellyfin</text>
 <text class="td good" x="378" y="1424" text-anchor="end">0 of 30 edits</text>
 <text class="td good" x="570" y="1424" text-anchor="end">0 of 30 edits</text>
-<text class="td good" x="762" y="1424" text-anchor="end">0 of 2 changes</text>
+<text class="td good" x="762" y="1424" text-anchor="end">0 of 0 changes</text>
 <line class="row-rule" x1="36" y1="1433" x2="764" y2="1433"/>
 <text class="repo" x="36" y="1452">Polly</text>
 <text class="td good" x="378" y="1452" text-anchor="end">0 of 30 edits</text>
 <text class="td good" x="570" y="1452" text-anchor="end">0 of 30 edits</text>
-<text class="td good" x="762" y="1452" text-anchor="end">0 of 6 changes</text>
+<text class="td good" x="762" y="1452" text-anchor="end">0 of 7 changes</text>
 <line class="rule" x1="36" y1="1492" x2="764" y2="1492"/>
-<text class="panel" x="36" y="1540">Engine memory</text>
-<text class="sub" x="36" y="1564">Working set of the engine process</text>
+<text class="panel" x="36" y="1540">Code intelligence and navigation</text>
+<text class="sub" x="36" y="1564">Warm fuse find, fuse outline --types (with byte compression), and fuse refs</text>
 <rect class="card" x="20" y="1578" width="760" height="148" rx="10"/>
-<text class="th" x="378" y="1600" text-anchor="end">After the checks</text>
-<text class="th" x="570" y="1600" text-anchor="end">Peak</text>
-<text class="th" x="762" y="1600" text-anchor="end">Idle</text>
+<text class="th" x="378" y="1600" text-anchor="end">fuse find P50</text>
+<text class="th" x="570" y="1600" text-anchor="end">outline --types</text>
+<text class="th" x="762" y="1600" text-anchor="end">fuse refs P50</text>
 <line class="row-rule" x1="36" y1="1609" x2="764" y2="1609"/>
 <text class="repo" x="36" y="1628">FluentValidation</text>
-<text class="td" x="378" y="1628" text-anchor="end">616 MB</text>
-<text class="td" x="570" y="1628" text-anchor="end">624 MB</text>
-<text class="td" x="762" y="1628" text-anchor="end">486 MB</text>
+<text class="td" x="378" y="1628" text-anchor="end">108 ms</text>
+<text class="td" x="570" y="1628" text-anchor="end">41 ms (24.8x)</text>
+<text class="td" x="762" y="1628" text-anchor="end">44 ms</text>
 <line class="row-rule" x1="36" y1="1637" x2="764" y2="1637"/>
 <text class="repo" x="36" y="1656">NodaTime</text>
-<text class="td" x="378" y="1656" text-anchor="end">335 MB</text>
-<text class="td" x="570" y="1656" text-anchor="end">601 MB</text>
-<text class="td" x="762" y="1656" text-anchor="end">333 MB</text>
+<text class="td" x="378" y="1656" text-anchor="end">113 ms</text>
+<text class="td" x="570" y="1656" text-anchor="end">29 ms (50.2x)</text>
+<text class="td" x="762" y="1656" text-anchor="end">24 ms</text>
 <line class="row-rule" x1="36" y1="1665" x2="764" y2="1665"/>
 <text class="repo" x="36" y="1684">Jellyfin</text>
-<text class="td" x="378" y="1684" text-anchor="end">494 MB</text>
-<text class="td" x="570" y="1684" text-anchor="end">829 MB</text>
-<text class="td" x="762" y="1684" text-anchor="end">493 MB</text>
+<text class="td" x="378" y="1684" text-anchor="end">294 ms</text>
+<text class="td" x="570" y="1684" text-anchor="end">30 ms (54.0x)</text>
+<text class="td" x="762" y="1684" text-anchor="end">25 ms</text>
 <line class="row-rule" x1="36" y1="1693" x2="764" y2="1693"/>
 <text class="repo" x="36" y="1712">Polly</text>
-<text class="td" x="378" y="1712" text-anchor="end">688 MB</text>
-<text class="td" x="570" y="1712" text-anchor="end">991 MB</text>
-<text class="td" x="762" y="1712" text-anchor="end">613 MB</text>
+<text class="td" x="378" y="1712" text-anchor="end">122 ms</text>
+<text class="td" x="570" y="1712" text-anchor="end">34 ms (17.1x)</text>
+<text class="td" x="762" y="1712" text-anchor="end">27 ms</text>
 <line class="rule" x1="36" y1="1752" x2="764" y2="1752"/>
-<text class="panel" x="36" y="1800">Swarm hypervisor and CLI</text>
-<text class="sub" x="36" y="1824">Zero-restore worktree check, brief check, and 20-request batch / 4-worktree RAM</text>
+<text class="panel" x="36" y="1800">Engine memory</text>
+<text class="sub" x="36" y="1824">Working set of the engine process</text>
 <rect class="card" x="20" y="1838" width="760" height="148" rx="10"/>
-<text class="th" x="378" y="1860" text-anchor="end">Zero-restore P50</text>
-<text class="th" x="570" y="1860" text-anchor="end">Brief check P50</text>
-<text class="th" x="762" y="1860" text-anchor="end">Batch / 4-wt RAM</text>
+<text class="th" x="378" y="1860" text-anchor="end">After the checks</text>
+<text class="th" x="570" y="1860" text-anchor="end">Peak</text>
+<text class="th" x="762" y="1860" text-anchor="end">Idle</text>
 <line class="row-rule" x1="36" y1="1869" x2="764" y2="1869"/>
 <text class="repo" x="36" y="1888">FluentValidation</text>
-<text class="td" x="378" y="1888" text-anchor="end">3,149 ms</text>
-<text class="td" x="570" y="1888" text-anchor="end">424 ms</text>
-<text class="td" x="762" y="1888" text-anchor="end">84 ms / 364 MB</text>
+<text class="td" x="378" y="1888" text-anchor="end">1,053 MB</text>
+<text class="td" x="570" y="1888" text-anchor="end">1,053 MB</text>
+<text class="td" x="762" y="1888" text-anchor="end">575 MB</text>
 <line class="row-rule" x1="36" y1="1897" x2="764" y2="1897"/>
 <text class="repo" x="36" y="1916">NodaTime</text>
-<text class="td" x="378" y="1916" text-anchor="end">4,816 ms</text>
-<text class="td" x="570" y="1916" text-anchor="end">201 ms</text>
-<text class="td" x="762" y="1916" text-anchor="end">369 ms / 649 MB</text>
+<text class="td" x="378" y="1916" text-anchor="end">1,117 MB</text>
+<text class="td" x="570" y="1916" text-anchor="end">1,171 MB</text>
+<text class="td" x="762" y="1916" text-anchor="end">617 MB</text>
 <line class="row-rule" x1="36" y1="1925" x2="764" y2="1925"/>
 <text class="repo" x="36" y="1944">Jellyfin</text>
-<text class="td" x="378" y="1944" text-anchor="end">5,203 ms</text>
-<text class="td" x="570" y="1944" text-anchor="end">161 ms</text>
-<text class="td" x="762" y="1944" text-anchor="end">112 ms / 730 MB</text>
+<text class="td" x="378" y="1944" text-anchor="end">857 MB</text>
+<text class="td" x="570" y="1944" text-anchor="end">1,167 MB</text>
+<text class="td" x="762" y="1944" text-anchor="end">837 MB</text>
 <line class="row-rule" x1="36" y1="1953" x2="764" y2="1953"/>
 <text class="repo" x="36" y="1972">Polly</text>
-<text class="td" x="378" y="1972" text-anchor="end">4,755 ms</text>
-<text class="td" x="570" y="1972" text-anchor="end">172 ms</text>
-<text class="td" x="762" y="1972" text-anchor="end">212 ms / 671 MB</text>
-<text class="note" x="36" y="2028">Bars are medians over the eval cases: each dotnet bar is 100 percent, each Fuse bar its share of it.</text>
-<text class="note" x="36" y="2046">Under them: fastest to slowest case, mean and P95. On GitHub Actions windows-latest runners.</text>
-<text class="note" x="36" y="2064">Fuse 7.1.0, measured 2026-11-28. Every number and how it was measured: fuse.codes/docs/benchmarks</text>
+<text class="td" x="378" y="1972" text-anchor="end">1,219 MB</text>
+<text class="td" x="570" y="1972" text-anchor="end">1,219 MB</text>
+<text class="td" x="762" y="1972" text-anchor="end">874 MB</text>
+<line class="rule" x1="36" y1="2012" x2="764" y2="2012"/>
+<text class="panel" x="36" y="2060">Swarm hypervisor and CLI</text>
+<text class="sub" x="36" y="2084">Zero-restore worktree check, brief check, and 20-request batch / 16-wt RAM</text>
+<rect class="card" x="20" y="2098" width="760" height="148" rx="10"/>
+<text class="th" x="378" y="2120" text-anchor="end">Zero-restore P50</text>
+<text class="th" x="570" y="2120" text-anchor="end">Brief check P50</text>
+<text class="th" x="762" y="2120" text-anchor="end">Batch / 16-wt RAM</text>
+<line class="row-rule" x1="36" y1="2129" x2="764" y2="2129"/>
+<text class="repo" x="36" y="2148">FluentValidation</text>
+<text class="td" x="378" y="2148" text-anchor="end">2,126 ms</text>
+<text class="td" x="570" y="2148" text-anchor="end">194 ms</text>
+<text class="td" x="762" y="2148" text-anchor="end">67 ms / 660 MB</text>
+<line class="row-rule" x1="36" y1="2157" x2="764" y2="2157"/>
+<text class="repo" x="36" y="2176">NodaTime</text>
+<text class="td" x="378" y="2176" text-anchor="end">2,121 ms</text>
+<text class="td" x="570" y="2176" text-anchor="end">116 ms</text>
+<text class="td" x="762" y="2176" text-anchor="end">27 ms / 1,266 MB</text>
+<line class="row-rule" x1="36" y1="2185" x2="764" y2="2185"/>
+<text class="repo" x="36" y="2204">Jellyfin</text>
+<text class="td" x="378" y="2204" text-anchor="end">2,368 ms</text>
+<text class="td" x="570" y="2204" text-anchor="end">175 ms</text>
+<text class="td" x="762" y="2204" text-anchor="end">40 ms / 1,984 MB</text>
+<line class="row-rule" x1="36" y1="2213" x2="764" y2="2213"/>
+<text class="repo" x="36" y="2232">Polly</text>
+<text class="td" x="378" y="2232" text-anchor="end">66 ms</text>
+<text class="td" x="570" y="2232" text-anchor="end">126 ms</text>
+<text class="td" x="762" y="2232" text-anchor="end">78 ms / 1,624 MB</text>
+<text class="note" x="36" y="2288">Bars are medians over the eval cases: each dotnet bar is 100 percent, each Fuse bar its share of it.</text>
+<text class="note" x="36" y="2306">Under them: fastest to slowest case, mean and P95. Threadripper PRO 5955WX (16c/32t, 128 GB, Linux).</text>
+<text class="note" x="36" y="2324">Fuse 8.1.0, measured 2026-12-24. Every number and how it was measured: fuse.codes/docs/benchmarks</text>
 </svg>

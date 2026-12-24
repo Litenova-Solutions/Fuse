@@ -1,0 +1,1718 @@
+{
+  "suite": "concurrency",
+  "repo": "FluentValidation",
+  "commit": "fa3c160b17796ff67d6aa5ae6c4b05b471f1a791",
+  "fuseBuild": "8.1.0/8dc610725a5f4291ba96131a488b8b1e",
+  "runner": "local",
+  "callerCounts": [
+    1,
+    10,
+    25,
+    50
+  ],
+  "coldStartMs": 917.0925,
+  "levels": [
+    {
+      "callers": 1,
+      "wallMs": 409.399,
+      "wall": {
+        "p50": 405.6,
+        "p95": 405.6,
+        "max": 405.6,
+        "n": 1,
+        "p99": 405.6
+      },
+      "queue": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 1,
+        "p99": 0
+      },
+      "engine": {
+        "p50": 332,
+        "p95": 332,
+        "max": 332,
+        "n": 1,
+        "p99": 332
+      },
+      "gateByHolder": {
+        "baseline_warm": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 1,
+          "p99": 0
+        }
+      },
+      "calls": [
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-1-1",
+          "file": "src/FluentValidation/AbstractValidator.cs",
+          "wallMs": 405.6119,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        }
+      ],
+      "errors": 0,
+      "timeouts": 0,
+      "busyAnswers": 0,
+      "unanswered": 0,
+      "stopTimeouts": 0,
+      "statusTimeouts": 0,
+      "byKind": {
+        "post-edit": {
+          "calls": 1,
+          "wall": {
+            "p50": 405.6,
+            "p95": 405.6,
+            "max": 405.6,
+            "n": 1,
+            "p99": 405.6
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 1,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 332,
+            "p95": 332,
+            "max": 332,
+            "n": 1,
+            "p99": 332
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "scoped": {
+          "calls": 0,
+          "wall": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "stop": {
+          "calls": 0,
+          "wall": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "test-plan": {
+          "calls": 0,
+          "wall": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        }
+      },
+      "status": {
+        "calls": 1,
+        "wall": {
+          "p50": 33.1,
+          "p95": 33.1,
+          "max": 33.1,
+          "n": 1,
+          "p99": 33.1
+        },
+        "queue": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 1,
+          "p99": 0
+        },
+        "engine": {
+          "p50": 7,
+          "p95": 7,
+          "max": 7,
+          "n": 1,
+          "p99": 7
+        },
+        "timeouts": 0,
+        "busyAnswers": 0,
+        "unanswered": 0
+      },
+      "enginePeakWorkingSetMb": 289.9
+    },
+    {
+      "callers": 10,
+      "wallMs": 13809.3665,
+      "wall": {
+        "p50": 1177.1,
+        "p95": 13808,
+        "max": 13808,
+        "n": 10,
+        "p99": 13808
+      },
+      "queue": {
+        "p50": 0,
+        "p95": 0.1,
+        "max": 0.1,
+        "n": 10,
+        "p99": 0.1
+      },
+      "engine": {
+        "p50": 724,
+        "p95": 8096,
+        "max": 8096,
+        "n": 10,
+        "p99": 8096
+      },
+      "gateByHolder": {
+        "CheckPaths": {
+          "p50": 0,
+          "p95": 0.1,
+          "max": 0.1,
+          "n": 8,
+          "p99": 0.1
+        }
+      },
+      "calls": [
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-10-1",
+          "file": "src/FluentValidation/AbstractValidator.cs",
+          "wallMs": 610.6369,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-10-2",
+          "file": "src/FluentValidation.DependencyInjectionExtensions/ServiceCollectionExtensions.cs",
+          "wallMs": 551.4103,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-10-3",
+          "file": "src/FluentValidation.Tests.Benchmarks/AccessorCacheBenchmark.cs",
+          "wallMs": 1200.2999,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-10-4",
+          "file": "src/FluentValidation/AssemblyScanner.cs",
+          "wallMs": 13331.5765,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-10-5",
+          "file": "src/FluentValidation.Tests.Benchmarks/EngineOnlyBenchmark.cs",
+          "wallMs": 754.2954,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-10-6",
+          "file": "src/FluentValidation/AsyncValidatorInvokedSynchronouslyException.cs",
+          "wallMs": 1177.1247,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-10-7",
+          "file": "src/FluentValidation.Tests.Benchmarks/InitializationBenchmark.cs",
+          "wallMs": 1192.3942,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-10-8",
+          "file": "src/FluentValidation/DefaultValidatorExtensions.cs",
+          "wallMs": 13808.0203,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-10-9",
+          "file": "src/FluentValidation.Tests.Benchmarks/ValidationBenchmark.cs",
+          "wallMs": 718.7404,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-10-10",
+          "file": "src/FluentValidation/DefaultValidatorExtensions_Validate.cs",
+          "wallMs": 1181.0991,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        }
+      ],
+      "errors": 0,
+      "timeouts": 0,
+      "busyAnswers": 0,
+      "unanswered": 0,
+      "stopTimeouts": 0,
+      "statusTimeouts": 0,
+      "byKind": {
+        "post-edit": {
+          "calls": 3,
+          "wall": {
+            "p50": 718.7,
+            "p95": 754.3,
+            "max": 754.3,
+            "n": 3,
+            "p99": 754.3
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 3,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 676,
+            "p95": 724,
+            "max": 724,
+            "n": 3,
+            "p99": 724
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "scoped": {
+          "calls": 3,
+          "wall": {
+            "p50": 1177.1,
+            "p95": 1181.1,
+            "max": 1181.1,
+            "n": 3,
+            "p99": 1181.1
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0.1,
+            "max": 0.1,
+            "n": 3,
+            "p99": 0.1
+          },
+          "engine": {
+            "p50": 1143,
+            "p95": 1149,
+            "max": 1149,
+            "n": 3,
+            "p99": 1149
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "stop": {
+          "calls": 2,
+          "wall": {
+            "p50": 1192.4,
+            "p95": 1200.3,
+            "max": 1200.3,
+            "n": 2,
+            "p99": 1200.3
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 2,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 1162,
+            "p95": 1171,
+            "max": 1171,
+            "n": 2,
+            "p99": 1171
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "test-plan": {
+          "calls": 2,
+          "wall": {
+            "p50": 13331.6,
+            "p95": 13808,
+            "max": 13808,
+            "n": 2,
+            "p99": 13808
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0.1,
+            "max": 0.1,
+            "n": 2,
+            "p99": 0.1
+          },
+          "engine": {
+            "p50": 296,
+            "p95": 8096,
+            "max": 8096,
+            "n": 2,
+            "p99": 8096
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        }
+      },
+      "status": {
+        "calls": 10,
+        "wall": {
+          "p50": 59.5,
+          "p95": 61.6,
+          "max": 61.6,
+          "n": 10,
+          "p99": 61.6
+        },
+        "queue": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 10,
+          "p99": 0
+        },
+        "engine": {
+          "p50": 30,
+          "p95": 33,
+          "max": 33,
+          "n": 10,
+          "p99": 33
+        },
+        "timeouts": 0,
+        "busyAnswers": 0,
+        "unanswered": 0
+      },
+      "enginePeakWorkingSetMb": 489
+    },
+    {
+      "callers": 25,
+      "wallMs": 17180.5803,
+      "wall": {
+        "p50": 2300.3,
+        "p95": 16872.4,
+        "max": 17176.7,
+        "n": 25,
+        "p99": 17176.7
+      },
+      "queue": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 25,
+        "p99": 0
+      },
+      "engine": {
+        "p50": 2089,
+        "p95": 3624,
+        "max": 5896,
+        "n": 25,
+        "p99": 5896
+      },
+      "gateByHolder": {
+        "CheckPaths": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 19,
+          "p99": 0
+        },
+        "speculative_test_warm": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 5,
+          "p99": 0
+        }
+      },
+      "calls": [
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-25-1",
+          "file": "src/FluentValidation/AbstractValidator.cs",
+          "wallMs": 769.7305,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-25-2",
+          "file": "src/FluentValidation.DependencyInjectionExtensions/ServiceCollectionExtensions.cs",
+          "wallMs": 587.5136,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-25-3",
+          "file": "src/FluentValidation.Tests.Benchmarks/AccessorCacheBenchmark.cs",
+          "wallMs": 2305.9534,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-25-4",
+          "file": "src/FluentValidation/AssemblyScanner.cs",
+          "wallMs": 16872.4167,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-25-5",
+          "file": "src/FluentValidation.Tests.Benchmarks/EngineOnlyBenchmark.cs",
+          "wallMs": 649.3825,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-25-6",
+          "file": "src/FluentValidation/AsyncValidatorInvokedSynchronouslyException.cs",
+          "wallMs": 2398.1339,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-25-7",
+          "file": "src/FluentValidation.Tests.Benchmarks/InitializationBenchmark.cs",
+          "wallMs": 2332.7644,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-25-8",
+          "file": "src/FluentValidation/DefaultValidatorExtensions.cs",
+          "wallMs": 10704.034,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-25-9",
+          "file": "src/FluentValidation.Tests.Benchmarks/ValidationBenchmark.cs",
+          "wallMs": 763.5861,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-25-10",
+          "file": "src/FluentValidation/DefaultValidatorExtensions_Validate.cs",
+          "wallMs": 2266.5178,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-25-11",
+          "file": "src/FluentValidation/DefaultValidatorOptions.cs",
+          "wallMs": 2300.2753,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-25-12",
+          "file": "src/FluentValidation/IValidationContext.cs",
+          "wallMs": 11193.0607,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-25-13",
+          "file": "src/FluentValidation/InlineValidator.cs",
+          "wallMs": 663.8931,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-25-14",
+          "file": "src/FluentValidation/Internal/AccessorCache.cs",
+          "wallMs": 2271.8259,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-25-15",
+          "file": "src/FluentValidation/Internal/CollectionPropertyRule.cs",
+          "wallMs": 2382.7419,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-25-16",
+          "file": "src/FluentValidation/Internal/CompositeValidatorSelector.cs",
+          "wallMs": 17176.6613,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-25-17",
+          "file": "src/FluentValidation/Internal/ConditionBuilder.cs",
+          "wallMs": 647.725,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-25-18",
+          "file": "src/FluentValidation/Internal/DefaultValidatorSelector.cs",
+          "wallMs": 2262.6651,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-25-19",
+          "file": "src/FluentValidation/Internal/Extensions.cs",
+          "wallMs": 2326.2685,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-25-20",
+          "file": "src/FluentValidation/Internal/ExtensionsInternal.cs",
+          "wallMs": 11747.8163,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-25-21",
+          "file": "src/FluentValidation/Internal/IncludeRule.cs",
+          "wallMs": 749.5164,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-25-22",
+          "file": "src/FluentValidation/Internal/MemberNameValidatorSelector.cs",
+          "wallMs": 2289.5802,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-25-23",
+          "file": "src/FluentValidation/Internal/MessageBuilderContext.cs",
+          "wallMs": 2381.4076,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-25-24",
+          "file": "src/FluentValidation/Internal/MessageFormatter.cs",
+          "wallMs": 12152.3403,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-25-25",
+          "file": "src/FluentValidation/Internal/PropertyChain.cs",
+          "wallMs": 745.9093,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        }
+      ],
+      "errors": 0,
+      "timeouts": 0,
+      "busyAnswers": 0,
+      "unanswered": 0,
+      "stopTimeouts": 0,
+      "statusTimeouts": 0,
+      "byKind": {
+        "post-edit": {
+          "calls": 7,
+          "wall": {
+            "p50": 745.9,
+            "p95": 769.7,
+            "max": 769.7,
+            "n": 7,
+            "p99": 769.7
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 7,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 587,
+            "p95": 620,
+            "max": 620,
+            "n": 7,
+            "p99": 620
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "scoped": {
+          "calls": 6,
+          "wall": {
+            "p50": 2266.5,
+            "p95": 2398.1,
+            "max": 2398.1,
+            "n": 6,
+            "p99": 2398.1
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 6,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 2118,
+            "p95": 2190,
+            "max": 2190,
+            "n": 6,
+            "p99": 2190
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "stop": {
+          "calls": 6,
+          "wall": {
+            "p50": 2326.3,
+            "p95": 2382.7,
+            "max": 2382.7,
+            "n": 6,
+            "p99": 2382.7
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 6,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 2156,
+            "p95": 2191,
+            "max": 2191,
+            "n": 6,
+            "p99": 2191
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "test-plan": {
+          "calls": 6,
+          "wall": {
+            "p50": 11747.8,
+            "p95": 17176.7,
+            "max": 17176.7,
+            "n": 6,
+            "p99": 17176.7
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 6,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 456,
+            "p95": 5896,
+            "max": 5896,
+            "n": 6,
+            "p99": 5896
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        }
+      },
+      "status": {
+        "calls": 25,
+        "wall": {
+          "p50": 210.1,
+          "p95": 237.2,
+          "max": 242.4,
+          "n": 25,
+          "p99": 242.4
+        },
+        "queue": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 25,
+          "p99": 0
+        },
+        "engine": {
+          "p50": 57,
+          "p95": 81,
+          "max": 82,
+          "n": 25,
+          "p99": 82
+        },
+        "timeouts": 0,
+        "busyAnswers": 0,
+        "unanswered": 0
+      },
+      "enginePeakWorkingSetMb": 627.6
+    },
+    {
+      "callers": 50,
+      "wallMs": 17126.793,
+      "wall": {
+        "p50": 2889.8,
+        "p95": 15389.3,
+        "max": 17124.9,
+        "n": 50,
+        "p99": 17124.9
+      },
+      "queue": {
+        "p50": 0,
+        "p95": 592,
+        "max": 625.7,
+        "n": 50,
+        "p99": 625.7
+      },
+      "engine": {
+        "p50": 931,
+        "p95": 2834,
+        "max": 5446,
+        "n": 50,
+        "p99": 5446
+      },
+      "gateByHolder": {
+        "speculative_test_warm": {
+          "p50": 0,
+          "p95": 592,
+          "max": 625.7,
+          "n": 50,
+          "p99": 625.7
+        }
+      },
+      "calls": [
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-1",
+          "file": "src/FluentValidation/AbstractValidator.cs",
+          "wallMs": 964.4546,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-2",
+          "file": "src/FluentValidation.DependencyInjectionExtensions/ServiceCollectionExtensions.cs",
+          "wallMs": 831.4748,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-3",
+          "file": "src/FluentValidation.Tests.Benchmarks/AccessorCacheBenchmark.cs",
+          "wallMs": 2881.6298,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-4",
+          "file": "src/FluentValidation/AssemblyScanner.cs",
+          "wallMs": 11106.5846,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-5",
+          "file": "src/FluentValidation.Tests.Benchmarks/EngineOnlyBenchmark.cs",
+          "wallMs": 1225.8648,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-6",
+          "file": "src/FluentValidation/AsyncValidatorInvokedSynchronouslyException.cs",
+          "wallMs": 2919.643,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-7",
+          "file": "src/FluentValidation.Tests.Benchmarks/InitializationBenchmark.cs",
+          "wallMs": 2918.6306,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-8",
+          "file": "src/FluentValidation/DefaultValidatorExtensions.cs",
+          "wallMs": 17124.8824,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-9",
+          "file": "src/FluentValidation.Tests.Benchmarks/ValidationBenchmark.cs",
+          "wallMs": 831.0553,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-10",
+          "file": "src/FluentValidation/DefaultValidatorExtensions_Validate.cs",
+          "wallMs": 2935.1367,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-11",
+          "file": "src/FluentValidation/DefaultValidatorOptions.cs",
+          "wallMs": 2936.317,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-12",
+          "file": "src/FluentValidation/IValidationContext.cs",
+          "wallMs": 14843.0402,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-13",
+          "file": "src/FluentValidation/InlineValidator.cs",
+          "wallMs": 713.5387,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-14",
+          "file": "src/FluentValidation/Internal/AccessorCache.cs",
+          "wallMs": 2767.0566,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-15",
+          "file": "src/FluentValidation/Internal/CollectionPropertyRule.cs",
+          "wallMs": 2931.9415,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-16",
+          "file": "src/FluentValidation/Internal/CompositeValidatorSelector.cs",
+          "wallMs": 14377.4008,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-17",
+          "file": "src/FluentValidation/Internal/ConditionBuilder.cs",
+          "wallMs": 760.797,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-18",
+          "file": "src/FluentValidation/Internal/DefaultValidatorSelector.cs",
+          "wallMs": 2931.1781,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-19",
+          "file": "src/FluentValidation/Internal/Extensions.cs",
+          "wallMs": 2798.342,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-20",
+          "file": "src/FluentValidation/Internal/ExtensionsInternal.cs",
+          "wallMs": 13902.9032,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-21",
+          "file": "src/FluentValidation/Internal/IncludeRule.cs",
+          "wallMs": 827.9075,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-22",
+          "file": "src/FluentValidation/Internal/MemberNameValidatorSelector.cs",
+          "wallMs": 2873.2068,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-23",
+          "file": "src/FluentValidation/Internal/MessageBuilderContext.cs",
+          "wallMs": 2933.0119,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-24",
+          "file": "src/FluentValidation/Internal/MessageFormatter.cs",
+          "wallMs": 16494.7806,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-25",
+          "file": "src/FluentValidation/Internal/PropertyChain.cs",
+          "wallMs": 890.8237,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-26",
+          "file": "src/FluentValidation/Internal/PropertyRule.cs",
+          "wallMs": 2806.3715,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-27",
+          "file": "src/FluentValidation/Internal/RuleBase.cs",
+          "wallMs": 2933.2473,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-28",
+          "file": "src/FluentValidation/Internal/RuleBuilder.cs",
+          "wallMs": 12161.0107,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-29",
+          "file": "src/FluentValidation/Internal/RuleComponent.cs",
+          "wallMs": 760.1598,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-30",
+          "file": "src/FluentValidation/Internal/RuleComponentForNullableStruct.cs",
+          "wallMs": 2871.7732,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-31",
+          "file": "src/FluentValidation/Internal/RulesetValidatorSelector.cs",
+          "wallMs": 2919.2263,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-32",
+          "file": "src/FluentValidation/Internal/TrackingCollection.cs",
+          "wallMs": 11657.799,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-33",
+          "file": "src/FluentValidation/Internal/ValidationStrategy.cs",
+          "wallMs": 820.4654,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-34",
+          "file": "src/FluentValidation/Resources/LanguageManager.cs",
+          "wallMs": 1012.4613,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-35",
+          "file": "src/FluentValidation/AbstractValidator.cs",
+          "wallMs": 2928.9147,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-36",
+          "file": "src/FluentValidation.DependencyInjectionExtensions/ServiceCollectionExtensions.cs",
+          "wallMs": 11066.6509,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-37",
+          "file": "src/FluentValidation.Tests.Benchmarks/AccessorCacheBenchmark.cs",
+          "wallMs": 950.4223,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-38",
+          "file": "src/FluentValidation/AssemblyScanner.cs",
+          "wallMs": 2869.7093,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-39",
+          "file": "src/FluentValidation.Tests.Benchmarks/EngineOnlyBenchmark.cs",
+          "wallMs": 2926.8613,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-40",
+          "file": "src/FluentValidation/AsyncValidatorInvokedSynchronouslyException.cs",
+          "wallMs": 12716.2769,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-41",
+          "file": "src/FluentValidation.Tests.Benchmarks/InitializationBenchmark.cs",
+          "wallMs": 886.5425,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-42",
+          "file": "src/FluentValidation/DefaultValidatorExtensions.cs",
+          "wallMs": 2885.9516,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-43",
+          "file": "src/FluentValidation.Tests.Benchmarks/ValidationBenchmark.cs",
+          "wallMs": 2929.8182,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-44",
+          "file": "src/FluentValidation/DefaultValidatorExtensions_Validate.cs",
+          "wallMs": 15389.3164,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-45",
+          "file": "src/FluentValidation/DefaultValidatorOptions.cs",
+          "wallMs": 1064.2924,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-46",
+          "file": "src/FluentValidation/IValidationContext.cs",
+          "wallMs": 2889.7736,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-47",
+          "file": "src/FluentValidation/InlineValidator.cs",
+          "wallMs": 2900.2046,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-48",
+          "file": "src/FluentValidation/Internal/AccessorCache.cs",
+          "wallMs": 13250.9935,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-49",
+          "file": "src/FluentValidation/Internal/CollectionPropertyRule.cs",
+          "wallMs": 946.4137,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-50",
+          "file": "src/FluentValidation/Internal/CompositeValidatorSelector.cs",
+          "wallMs": 2821.8838,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        }
+      ],
+      "errors": 0,
+      "timeouts": 0,
+      "busyAnswers": 0,
+      "unanswered": 0,
+      "stopTimeouts": 0,
+      "statusTimeouts": 0,
+      "byKind": {
+        "post-edit": {
+          "calls": 13,
+          "wall": {
+            "p50": 886.5,
+            "p95": 1225.9,
+            "max": 1225.9,
+            "n": 13,
+            "p99": 1225.9
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 581.5,
+            "max": 581.5,
+            "n": 13,
+            "p99": 581.5
+          },
+          "engine": {
+            "p50": 694,
+            "p95": 931,
+            "max": 931,
+            "n": 13,
+            "p99": 931
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "scoped": {
+          "calls": 13,
+          "wall": {
+            "p50": 2871.8,
+            "p95": 2935.1,
+            "max": 2935.1,
+            "n": 13,
+            "p99": 2935.1
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 592,
+            "max": 592,
+            "n": 13,
+            "p99": 592
+          },
+          "engine": {
+            "p50": 2708,
+            "p95": 2834,
+            "max": 2834,
+            "n": 13,
+            "p99": 2834
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "stop": {
+          "calls": 12,
+          "wall": {
+            "p50": 2926.9,
+            "p95": 2936.3,
+            "max": 2936.3,
+            "n": 12,
+            "p99": 2936.3
+          },
+          "queue": {
+            "p50": 497.8,
+            "p95": 625.7,
+            "max": 625.7,
+            "n": 12,
+            "p99": 625.7
+          },
+          "engine": {
+            "p50": 2164,
+            "p95": 2766,
+            "max": 2766,
+            "n": 12,
+            "p99": 2766
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "test-plan": {
+          "calls": 12,
+          "wall": {
+            "p50": 13251,
+            "p95": 17124.9,
+            "max": 17124.9,
+            "n": 12,
+            "p99": 17124.9
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 12,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 436,
+            "p95": 5446,
+            "max": 5446,
+            "n": 12,
+            "p99": 5446
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        }
+      },
+      "status": {
+        "calls": 50,
+        "wall": {
+          "p50": 293.7,
+          "p95": 372.7,
+          "max": 377.9,
+          "n": 50,
+          "p99": 377.9
+        },
+        "queue": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 50,
+          "p99": 0
+        },
+        "engine": {
+          "p50": 103,
+          "p95": 145,
+          "max": 163,
+          "n": 50,
+          "p99": 163
+        },
+        "timeouts": 0,
+        "busyAnswers": 0,
+        "unanswered": 0
+      },
+      "enginePeakWorkingSetMb": 786.6
+    }
+  ],
+  "throughputByCallers": {
+    "1": 2.44,
+    "10": 0.72,
+    "25": 1.46,
+    "50": 2.92
+  },
+  "signalMismatches": 0,
+  "enginePeakWorkingSetMb": 786.6,
+  "engineIdleWorkingSetMb": 447.4,
+  "idleWaitMs": 39859.6,
+  "treeCleanAfter": true,
+  "gatePassed": true,
+  "gateFailures": []
+}

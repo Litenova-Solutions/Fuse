@@ -6,19 +6,20 @@
 [![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)](https://dotnet.microsoft.com/download/dotnet/10.0)
 [![License](https://img.shields.io/github/license/Litenova-Solutions/Fuse)](https://github.com/Litenova-Solutions/Fuse/blob/main/LICENSE)
 
-Fuse gives AI coding agents a faster full-stack build, test and swarm loop across .NET, TypeScript and Svelte repositories.
+Fuse is a warm workspace, verification, code-intelligence and swarm engine for AI coding agents across .NET, TypeScript and Svelte repositories.
 
 AI agents verify their work by running full builds, type-checks, linters and test suites dozens of times in one task. Each run cold-starts from disk and floods context with pre-existing warnings and passing tests. When parallel subagents work at once, concurrent builds fight over locked files, exhaust host memory and drift across backend-to-frontend API contracts.
 
-Fuse keeps your .NET solution and frontend packages warm in one background engine per repository. After each edit, it tells the agent:
+Fuse keeps your .NET solution, frontend packages, symbol graph and workspace assets warm in one background engine per repository. After each edit, it tells the agent:
 
-- which errors the edit introduced since `HEAD` across C#, TypeScript, JavaScript, Svelte 5, SvelteKit and flat-config ESLint, 2.9x to 25.6x faster than `dotnet build` at the median on 4 open-source .NET repositories
+- which errors the edit introduced since `HEAD` across C#, TypeScript, JavaScript, Svelte 5, SvelteKit and flat-config ESLint, 7.1x to 16.2x faster than `dotnet build` at the median on 4 open-source .NET repositories
 - which cross-stack API contracts broke or went stale between ASP.NET Core endpoints, committed OpenAPI documents and generated TypeScript clients
-- which affected tests fail, running .NET shadow-copy tests without MSBuild when only `.cs` files changed (up to 2.4x faster than `dotnet test`) and rerunning affected frontend specs in warm Vitest
+- which affected tests fail, running .NET shadow-copy tests without MSBuild when only `.cs` files changed (1.1x to 17.5x faster than `dotnet test` across all 4 repositories) and rerunning affected frontend specs in warm Vitest
+- where symbols, OpenAPI specs, Markdown docs, SQL migrations and multi-hop call paths live without grepping or reading whole files
 
 Run `fuse init` once. After that, the harness your agent runs in (Claude Code, Cursor, Codex, Gemini CLI, GitHub Copilot CLI, OpenCode, Muse Code, or an MCP host) runs Fuse automatically.
 
-[Website](https://fuse.codes) | [Documentation](https://fuse.codes/docs/) | [Getting started](https://fuse.codes/docs/getting-started) | [Frontend and contracts](https://fuse.codes/docs/frontend) | [Plans and swarms](https://fuse.codes/docs/planning) | [Benchmarks](https://fuse.codes/docs/benchmarks) | [Changelog](https://github.com/Litenova-Solutions/Fuse/blob/main/CHANGELOG.md)
+[Website](https://fuse.codes) | [Documentation](https://fuse.codes/docs/) | [Getting started](https://fuse.codes/docs/getting-started) | [Code intelligence](https://fuse.codes/docs/code-intelligence) | [Frontend and contracts](https://fuse.codes/docs/frontend) | [Plans and swarms](https://fuse.codes/docs/planning) | [Benchmarks](https://fuse.codes/docs/benchmarks) | [Changelog](https://github.com/Litenova-Solutions/Fuse/blob/main/CHANGELOG.md)
 
 ![Fuse compared with dotnet build and dotnet test across 4 open-source .NET repositories](site/assets/benefits.svg)
 
@@ -31,21 +32,22 @@ Run `fuse init` once. After that, the harness your agent runs in (Claude Code, C
 - **Only affected tests.** Tests the changed code cannot reach do not run. Eligible `.cs`-only edits run shadow-copy tests without MSBuild, and frontend edits rerun affected specs in a warm Vitest worker.
 - **Compact output.** A check prints at most 20 errors and a test run prints at most 10 failures, plus one summary line. When an edit is clean, hooks print nothing at all.
 
-### Navigation and Verified Edits
+### Code Intelligence and Verified Edits
 
-- **Outlines and symbol references.** `fuse outline` reads C#, TypeScript and Svelte declarations without method bodies, and `fuse refs` finds definitions, implementations, overrides and callers across projects.
+- **Fast symbol and workspace asset search.** `fuse find` searches declared C# symbols from the syntax index without compiling, and `fuse find --all` (or `--assets`, `--docs`, `--specs`, `--sql`, `--frontend`) searches OpenAPI/YAML specs, Markdown headings, SQL migrations and TypeScript/Svelte exports together.
+- **Outlines, transitive callers and multi-hop paths.** `fuse outline` reads C#, TypeScript and Svelte declarations without method bodies (17.1x to 54.0x smaller with `--types`), `fuse refs --callers --depth` expands transitive callers, and `fuse path` traces shortest multi-hop dependency paths across projects and interfaces.
 - **Verified refactorings and auto-fixes.** `fuse refactor` and `fuse fix` preview renames, moves, namespace alignments, Roslyn fixes and ESLint fixes in memory, writing files only after verification succeeds and `--apply` is passed.
 
 ### Parallel Agents and Swarms
 
-- **One engine across sessions and worktrees.** Up to 256 workers and 512 live sessions across git worktrees share one engine under machine-wide memory and build admission control, with per-session error attribution (`causedBy`) and frozen contract guards (`fuse session guard`).
-- **End-to-end plans, verification and landing.** `fuse plan` compiles a task into conflict-free waves and claims managed worktree slots with token-budgeted briefs; `fuse swarm verify` 3-way merges C# and TypeScript slices and runs shadow tests in memory; `fuse swarm land` previews on an integration ref before `--apply` writes your working tree.
+- **One engine across sessions and worktrees.** Up to 256 workers and 512 live sessions across git worktrees share one engine under machine-wide memory and build admission control (up to a 32 GB ceiling on large workstations), with per-session error attribution (`causedBy`) and frozen contract guards (`fuse session guard`).
+- **End-to-end plans, DAG execution, verification and landing.** `fuse plan` compiles a task into conflict-free waves and claims managed worktree slots with token-budgeted briefs; `fuse swarm run` executes the compiled DAG across autonomous worker subprocesses with live RAM-gated dispatch and automatic rework loops; `fuse swarm verify` 3-way merges C# and TypeScript slices and runs shadow tests in memory; `fuse swarm land` previews on an integration ref before `--apply` writes your working tree.
 - **Safe and zero-configuration.** `fuse init` is the only setup. Internal hook failures stay silent so they never interrupt a session, everything runs locally with no telemetry, and Fuse never modifies your working tree except when you explicitly pass `--apply` or `--autofix`.
 
 ## What It Costs
 
-- **Memory.** The engine keeps loaded projects in memory until 30 idle minutes pass. In the .NET [benchmarks](https://fuse.codes/docs/benchmarks) on 16 GB runners, it held 333 MB to 613 MB once idle and peaked at 991 MB during checks and test rounds, scaling its ceiling with physical RAM. `fuse slim` sheds transient caches on demand.
-- **A slow first check across projects.** The first declaration change that reaches unloaded dependent projects pays to load them. On Jellyfin (40 projects), the slowest check took 60.6 s, while warm signature edits took 138 ms at the median.
+- **Memory.** The engine keeps loaded projects in memory until 30 idle minutes pass. In the 8.1.0 [benchmarks](https://fuse.codes/docs/benchmarks) on a 125 GiB Linux workstation, it held 575 MB to 874 MB once idle and peaked at 1,219 MB during checks and test rounds, scaling its ceiling with physical RAM (up to 32 GB, scaling down when multiple engines share a host). `fuse slim` sheds transient caches on demand.
+- **A slow first check across projects.** The first declaration change that reaches unloaded dependent projects pays to load them. On Jellyfin (40 projects), the slowest check took 28.4 s, while warm signature edits took 76 ms at the median.
 - **Node.js for frontend packages.** TypeScript, Svelte, ESLint and Vitest checks use your installed `node_modules` packages on Node.js 20 or later. A repository with no frontend package starts no Node.js process, and a frontend-only repository needs no `.csproj`.
 - **Not a full build.** Source and contract checks do not execute custom MSBuild targets, bundle assets or drive Playwright browsers, so release gates and browser suites still use `fuse build` or `fuse test --all`. [Limits](https://fuse.codes/docs/limits) lists every case.
 
@@ -92,7 +94,7 @@ fuse init
 ```text
 wrote .claude/settings.json
 wrote .gitignore
-fuse: hooks registered by Fuse 8.0.0; after each edit your agent gets the compiler errors the edit introduced, `dotnet test` runs the affected tests, and `dotnet build` prints only its errors
+fuse: hooks registered by Fuse 8.1.0; after each edit your agent gets the compiler errors the edit introduced, `dotnet test` runs the affected tests, and `dotnet build` prints only its errors
 ```
 
 In a frontend-only repository, `fuse init` registers the same hooks to route frontend edits and Vitest runs through `fuse check` and `fuse test`.
@@ -120,13 +122,15 @@ fuse: 2 error(s) introduced in 2 file(s) (App, Lib.Tests) in <seconds> s; Lib de
 | `fuse fix [paths...] [--diff] [--apply]` | Previews compiler- and ESLint-verified auto-fixes in memory; `--apply` writes verified edits |
 | `fuse gate [--session <name>] [--autofix] [--test]` | Checks a worker session's scope, optionally applies verified auto-fixes, and runs affected tests when clean |
 
-### Navigation, Graph and Refactoring
+### Code Intelligence, Graph and Refactoring
 
 | Command | Action |
 | --- | --- |
+| `fuse find <query> [--all \| --assets \| --docs \| --specs \| --sql \| --frontend]` | Searches C# symbol declarations from the syntax index and non-C# workspace assets without compiling |
 | `fuse outline <paths...> [--project <name>] [--types]` | Prints compact C#, TypeScript and Svelte declarations with line numbers and without method bodies |
-| `fuse refs (--at <path:line:col> \| --symbol <name>)` | Finds definitions, implementations, overrides and references across projects |
-| `fuse graph [--json]` / `fuse impact <paths...>` | Prints project and frontend dependency graphs, cross-stack contract links, test owners, and affected projects, files and test projects |
+| `fuse refs (--at <path:line:col> \| --symbol <name>) [--callers [--depth <N>]]` | Finds definitions, implementations, overrides, references and transitive callers across projects |
+| `fuse path <from> <to> [--max-depth <N>] [--max-paths <N>]` | Traces shortest multi-hop semantic call, inheritance and interface paths across projects |
+| `fuse graph [--json]` / `fuse impact (<paths...> \| --symbol <name>)` | Prints project and frontend dependency graphs, cross-stack contract links, test owners, and affected projects, files, non-C# text mentions and test projects |
 | `fuse refactor <rename\|move\|adjust-namespaces\|fix-usings\|batch> [--apply]` | Plans compiler-verified C# refactorings in memory; `--apply` writes atomically when clean |
 
 ### Plans, Swarms and Judging
@@ -134,6 +138,7 @@ fuse: 2 error(s) introduced in 2 file(s) (App, Lib.Tests) in <seconds> s; Lib de
 | Command | Action |
 | --- | --- |
 | `fuse plan compile\|validate\|status\|next\|release\|teardown` | Compiles conflict-free slices in dependency waves, tracks state in an append-only ledger, and claims managed worktree slots |
+| `fuse swarm run <planId> --worker-cmd <cmd> [--max-workers <N>]` | Drives a compiled DAG across managed worktree slots with live RAM-gated dispatch and automatic rework rounds |
 | `fuse swarm verify <planId> [--wave <n>] [--json]` | Three-way merges claimed C# and TypeScript slices in memory, runs affected shadow tests and contract checks, and marks rework causes |
 | `fuse swarm land <planId> [--apply] [--json]` | Previews verified waves on `refs/fuse-plans/<planId>`, writing your main working tree only with `--apply` |
 | `fuse worktree list\|prune [--plan <planId>]` | Lists managed worktree pool slots or prunes slots left behind by a crashed worker |
@@ -157,6 +162,7 @@ fuse: 2 error(s) introduced in 2 file(s) (App, Lib.Tests) in <seconds> s; Lib de
 - [Getting started](https://fuse.codes/docs/getting-started): set Fuse up in your repository and see what it reports.
 - [Connect your agent](https://fuse.codes/docs/harnesses): what `fuse init` configures for each harness and MCP host.
 - [Frontend and contracts](https://fuse.codes/docs/frontend): TypeScript, Svelte 5, SvelteKit, warm ESLint and Vitest, and cross-stack ASP.NET Core to TypeScript contracts.
+- [Code intelligence and refactoring](https://fuse.codes/docs/code-intelligence): `fuse find --all`, `fuse outline`, `fuse refs --callers`, `fuse path`, `fuse impact --symbol` and verified refactorings.
 - [Subagents and parallel agents](https://fuse.codes/docs/parallel-agents): session attribution, guards and gates across parallel agents.
 - [Planning and landing swarms](https://fuse.codes/docs/planning): compiled wave plans, managed worktree slots, in-memory verification and preview-first landing.
 - [Best practices](https://fuse.codes/docs/best-practices): commit hygiene, session scoping, shadow-safe tests and `.fuseignore`.

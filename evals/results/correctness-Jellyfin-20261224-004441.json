@@ -1,0 +1,1875 @@
+{
+  "suite": "correctness",
+  "repo": "Jellyfin",
+  "commit": "1d7c6af520da5c84ceac1c21a1d2da34837540ac",
+  "fuseBuild": "8.1.0/4936942777cd431584d9e8d3634ebe77",
+  "seed": 1,
+  "requested": 30,
+  "cases": 30,
+  "breaking": 30,
+  "neutral": 0,
+  "falseGreen": 0,
+  "falseRedCases": 0,
+  "falseRedErrors": 0,
+  "unverifiableErrors": 118,
+  "deferredByCompilerErrors": 60,
+  "messageMismatchErrors": 3,
+  "causeLines": 3,
+  "causeBytes": 214,
+  "outputBytes": 54434,
+  "filesChecked": 470,
+  "documentsBound": 53,
+  "filesWithReusedErrors": 0,
+  "keptAnswerHits": 0,
+  "partialMisses": 2,
+  "exactAgreement": 28,
+  "fileAgreement": 29,
+  "fuseUnanswered": 0,
+  "unmeasuredCases": 0,
+  "resultsIncompleteCases": 0,
+  "cappedCasesComplete": true,
+  "fuseMedianMs": 618.16725,
+  "buildMedianSeconds": 4.3794959,
+  "fuseStats": {
+    "n": 30,
+    "fastest": 0.0999661,
+    "median": 0.61816725,
+    "mean": 3.4306622966666667,
+    "standardDeviation": 7.105003810152319,
+    "p95": 27.7848079,
+    "slowest": 28.4232537,
+    "total": 102.9198689
+  },
+  "dotnetStats": {
+    "n": 30,
+    "fastest": 1.2828293,
+    "median": 4.3794959,
+    "mean": 6.365794036666667,
+    "standardDeviation": 5.275270582876228,
+    "p95": 16.2046019,
+    "slowest": 19.2776966,
+    "total": 190.9738211
+  },
+  "headBuildErrors": 0,
+  "truthKey": "truth-v2-correctness-Jellyfin-52973a6c32ba-s1-n30-sdk10.0.405-g671229f3d485",
+  "truthOrigins": [
+    "local"
+  ],
+  "treeCleanAfter": true,
+  "details": [
+    {
+      "index": 0,
+      "edits": [
+        {
+          "path": "src/Jellyfin.Database/Jellyfin.Database.Implementations/ModelConfiguration/DisplayPreferencesConfiguration.cs",
+          "kind": "remove-member",
+          "description": "removed DisplayPreferencesConfiguration.Configure",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/Jellyfin.Database/Jellyfin.Database.Implementations/ModelConfiguration/DisplayPreferencesConfiguration.cs(10,52): error CS0535: \u0027DisplayPreferencesConfiguration\u0027 does not implement interface member \u0027IEntityTypeConfiguration\u003CDisplayPreferences\u003E.Configure(EntityTypeBuilder\u003CDisplayPreferences\u003E)\u0027"
+      ],
+      "fuse": [
+        "src/Jellyfin.Database/Jellyfin.Database.Implementations/ModelConfiguration/DisplayPreferencesConfiguration.cs(10,52): error CS0535: \u0027DisplayPreferencesConfiguration\u0027 does not implement interface member \u0027IEntityTypeConfiguration\u003CDisplayPreferences\u003E.Configure(EntityTypeBuilder\u003CDisplayPreferences\u003E)\u0027"
+      ],
+      "fuseCount": 1,
+      "fuseExit": 1,
+      "fuseMilliseconds": 28423.2537,
+      "buildSeconds": 1.8844547,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 516,
+      "causeBytes": 0,
+      "filesChecked": 1,
+      "documentsBound": 2,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 1,
+      "totalErrors": 1,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 1,
+      "edits": [
+        {
+          "path": "Emby.Server.Implementations/Library/Resolvers/ExtraResolver.cs",
+          "kind": "change-return-type",
+          "description": "changed the return type of ExtraResolver.TryGetExtraTypeForOwner from bool to object",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "Emby.Server.Implementations/Library/LibraryManager.cs(2850,29): error CS0023: Operator \u0027!\u0027 cannot be applied to operand of type \u0027object\u0027",
+        "Emby.Server.Implementations/Library/LibraryManager.cs(2862,26): error CS0019: Operator \u0027\u0026\u0026\u0027 cannot be applied to operands of type \u0027bool\u0027 and \u0027object\u0027",
+        "Emby.Server.Implementations/Library/LibraryManager.cs(2855,52): error CS8629: Nullable value type may be null.",
+        "Emby.Server.Implementations/Library/LibraryManager.cs(2864,51): error CS8629: Nullable value type may be null.",
+        "Emby.Server.Implementations/Library/LibraryManager.cs(2864,51): error CS0165: Use of unassigned local variable \u0027extraType\u0027"
+      ],
+      "fuse": [
+        "Emby.Server.Implementations/Library/LibraryManager.cs(2850,29): error CS0023: Operator \u0027!\u0027 cannot be applied to operand of type \u0027object\u0027",
+        "Emby.Server.Implementations/Library/LibraryManager.cs(2855,52): error CS8629: Nullable value type may be null.",
+        "Emby.Server.Implementations/Library/LibraryManager.cs(2862,26): error CS0019: Operator \u0027\u0026\u0026\u0027 cannot be applied to operands of type \u0027bool\u0027 and \u0027object\u0027",
+        "Emby.Server.Implementations/Library/LibraryManager.cs(2864,51): error CS0165: Use of unassigned local variable \u0027extraType\u0027",
+        "Emby.Server.Implementations/Library/LibraryManager.cs(2864,51): error CS8629: Nullable value type may be null."
+      ],
+      "fuseCount": 5,
+      "fuseExit": 1,
+      "fuseMilliseconds": 5811.2532,
+      "buildSeconds": 6.0721595,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 1015,
+      "causeBytes": 0,
+      "filesChecked": 2,
+      "documentsBound": 1,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 5,
+      "totalErrors": 5,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 2,
+      "edits": [
+        {
+          "path": "Jellyfin.Server.Implementations/Item/MediaAttachmentRepository.cs",
+          "kind": "rename-member",
+          "description": "renamed MediaAttachmentRepository.GetMediaAttachments to GetMediaAttachmentsRenamed",
+          "newText": null
+        },
+        {
+          "path": "Jellyfin.Server/ServerSetupApp/SetupServer.cs",
+          "kind": "delete-file",
+          "description": "deleted the file",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "Jellyfin.Server.Implementations/Item/MediaAttachmentRepository.cs(18,91): error CS0535: \u0027MediaAttachmentRepository\u0027 does not implement interface member \u0027IMediaAttachmentRepository.GetMediaAttachments(MediaAttachmentQuery)\u0027"
+      ],
+      "fuse": [
+        "Jellyfin.Server.Implementations/Item/MediaAttachmentRepository.cs(18,91): error CS0535: \u0027MediaAttachmentRepository\u0027 does not implement interface member \u0027IMediaAttachmentRepository.GetMediaAttachments(MediaAttachmentQuery)\u0027",
+        "Jellyfin.Server.Implementations/Item/MediaAttachmentRepository.cs(42,9): error SA1648: inheritdoc should be used with inheriting class",
+        "Jellyfin.Server/Helpers/StartupHelpers.cs(262,43): error CS0246: The type or namespace name \u0027SetupServer\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Jellyfin.Server/Program.cs(57,24): error CS0246: The type or namespace name \u0027SetupServer\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Jellyfin.Server/Program.cs(103,32): error CS0246: The type or namespace name \u0027SetupServer\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Jellyfin.Server/Program.cs(104,19): error CS1929: \u0027SetupServer?\u0027 does not contain a definition for \u0027RunAsync\u0027 and the best extension method overload \u0027WebHostExtensions.RunAsync(IWebHost, CancellationToken)\u0027 requires a receiver of type \u0027Microsoft.AspNetCore.Hosting.IWebHost\u0027",
+        "Jellyfin.Server/Program.cs(149,40): error CS1501: No overload for method \u0027StopAsync\u0027 takes 0 arguments",
+        "Jellyfin.Server/Program.cs(150,27): error CS1929: \u0027SetupServer?\u0027 does not contain a definition for \u0027RunAsync\u0027 and the best extension method overload \u0027WebHostExtensions.RunAsync(IWebHost, CancellationToken)\u0027 requires a receiver of type \u0027Microsoft.AspNetCore.Hosting.IWebHost\u0027",
+        "Jellyfin.Server/Program.cs(154,26): error CS1061: \u0027SetupServer?\u0027 does not contain a definition for \u0027Dispose\u0027 and no accessible extension method \u0027Dispose\u0027 accepting a first argument of type \u0027SetupServer?\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "Jellyfin.Server/Program.cs(216,41): error CS1501: No overload for method \u0027StopAsync\u0027 takes 0 arguments",
+        "Jellyfin.Server/Program.cs(244,35): error CS1061: \u0027SetupServer?\u0027 does not contain a definition for \u0027IsAlive\u0027 and no accessible extension method \u0027IsAlive\u0027 accepting a first argument of type \u0027SetupServer?\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "Jellyfin.Server/Program.cs(246,35): error CS1061: \u0027SetupServer?\u0027 does not contain a definition for \u0027SoftStop\u0027 and no accessible extension method \u0027SoftStop\u0027 accepting a first argument of type \u0027SetupServer?\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "Jellyfin.Server/Program.cs(248,41): error CS1501: No overload for method \u0027StopAsync\u0027 takes 0 arguments",
+        "Jellyfin.Server/ServerSetupApp/StartupLogger.cs(76,13): error CS0103: The name \u0027SetupServer\u0027 does not exist in the current context",
+        "Jellyfin.Server/ServerSetupApp/StartupLogger.cs(117,13): error CS0103: The name \u0027SetupServer\u0027 does not exist in the current context",
+        "Jellyfin.Server/ServerSetupApp/StartupLoggerOfCategory.cs(42,13): error CS0103: The name \u0027SetupServer\u0027 does not exist in the current context"
+      ],
+      "fuseCount": 16,
+      "fuseExit": 1,
+      "fuseMilliseconds": 27784.8079,
+      "buildSeconds": 2.4424273,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [
+        "Jellyfin.Server/Helpers/StartupHelpers.cs(262,43): error CS0246: The type or namespace name \u0027SetupServer\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Jellyfin.Server/Program.cs(57,24): error CS0246: The type or namespace name \u0027SetupServer\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Jellyfin.Server/Program.cs(103,32): error CS0246: The type or namespace name \u0027SetupServer\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Jellyfin.Server/Program.cs(104,19): error CS1929: \u0027SetupServer?\u0027 does not contain a definition for \u0027RunAsync\u0027 and the best extension method overload \u0027WebHostExtensions.RunAsync(IWebHost, CancellationToken)\u0027 requires a receiver of type \u0027Microsoft.AspNetCore.Hosting.IWebHost\u0027",
+        "Jellyfin.Server/Program.cs(149,40): error CS1501: No overload for method \u0027StopAsync\u0027 takes 0 arguments",
+        "Jellyfin.Server/Program.cs(150,27): error CS1929: \u0027SetupServer?\u0027 does not contain a definition for \u0027RunAsync\u0027 and the best extension method overload \u0027WebHostExtensions.RunAsync(IWebHost, CancellationToken)\u0027 requires a receiver of type \u0027Microsoft.AspNetCore.Hosting.IWebHost\u0027",
+        "Jellyfin.Server/Program.cs(154,26): error CS1061: \u0027SetupServer?\u0027 does not contain a definition for \u0027Dispose\u0027 and no accessible extension method \u0027Dispose\u0027 accepting a first argument of type \u0027SetupServer?\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "Jellyfin.Server/Program.cs(216,41): error CS1501: No overload for method \u0027StopAsync\u0027 takes 0 arguments",
+        "Jellyfin.Server/Program.cs(244,35): error CS1061: \u0027SetupServer?\u0027 does not contain a definition for \u0027IsAlive\u0027 and no accessible extension method \u0027IsAlive\u0027 accepting a first argument of type \u0027SetupServer?\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "Jellyfin.Server/Program.cs(246,35): error CS1061: \u0027SetupServer?\u0027 does not contain a definition for \u0027SoftStop\u0027 and no accessible extension method \u0027SoftStop\u0027 accepting a first argument of type \u0027SetupServer?\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "Jellyfin.Server/Program.cs(248,41): error CS1501: No overload for method \u0027StopAsync\u0027 takes 0 arguments",
+        "Jellyfin.Server/ServerSetupApp/StartupLogger.cs(76,13): error CS0103: The name \u0027SetupServer\u0027 does not exist in the current context",
+        "Jellyfin.Server/ServerSetupApp/StartupLogger.cs(117,13): error CS0103: The name \u0027SetupServer\u0027 does not exist in the current context",
+        "Jellyfin.Server/ServerSetupApp/StartupLoggerOfCategory.cs(42,13): error CS0103: The name \u0027SetupServer\u0027 does not exist in the current context"
+      ],
+      "deferredByCompiler": [
+        "Jellyfin.Server.Implementations/Item/MediaAttachmentRepository.cs(42,9): error SA1648: inheritdoc should be used with inheriting class"
+      ],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 3365,
+      "causeBytes": 0,
+      "filesChecked": 86,
+      "documentsBound": 2,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 16,
+      "totalErrors": 16,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 3,
+      "edits": [
+        {
+          "path": "src/Jellyfin.Drawing.Skia/SkiaHelper.cs",
+          "kind": "change-return-type",
+          "description": "changed the return type of SkiaHelper.GetNextValidImage from SKBitmap? to object",
+          "newText": null
+        },
+        {
+          "path": "src/Jellyfin.Database/Jellyfin.Database.Implementations/ModelConfiguration/PreferenceConfiguration.cs",
+          "kind": "remove-member",
+          "description": "removed PreferenceConfiguration.Configure",
+          "newText": null
+        },
+        {
+          "path": "MediaBrowser.Providers/Plugins/MusicBrainz/MusicBrainzRecordingId.cs",
+          "kind": "change-return-type",
+          "description": "changed the return type of MusicBrainzRecordingId.Supports from bool to object",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/Jellyfin.Database/Jellyfin.Database.Implementations/ModelConfiguration/PreferenceConfiguration.cs(10,44): error CS0535: \u0027PreferenceConfiguration\u0027 does not implement interface member \u0027IEntityTypeConfiguration\u003CPreference\u003E.Configure(EntityTypeBuilder\u003CPreference\u003E)\u0027"
+      ],
+      "fuse": [
+        "MediaBrowser.Providers/Plugins/MusicBrainz/MusicBrainzRecordingId.cs(11,39): error CS0738: \u0027MusicBrainzRecordingId\u0027 does not implement interface member \u0027IExternalId.Supports(IHasProviderIds)\u0027. \u0027MusicBrainzRecordingId.Supports(IHasProviderIds)\u0027 cannot implement \u0027IExternalId.Supports(IHasProviderIds)\u0027 because it does not have the matching return type of \u0027bool\u0027.",
+        "MediaBrowser.Providers/Plugins/MusicBrainz/MusicBrainzRecordingId.cs(22,9): error SA1648: inheritdoc should be used with inheriting class",
+        "src/Jellyfin.Database/Jellyfin.Database.Implementations/ModelConfiguration/PreferenceConfiguration.cs(10,44): error CS0535: \u0027PreferenceConfiguration\u0027 does not implement interface member \u0027IEntityTypeConfiguration\u003CPreference\u003E.Configure(EntityTypeBuilder\u003CPreference\u003E)\u0027",
+        "src/Jellyfin.Drawing.Skia/SkiaHelper.cs(45,24): error IDISP005: Return type should indicate that the value should be disposed",
+        "src/Jellyfin.Drawing.Skia/SkiaHelper.cs(50,16): error CS8603: Possible null reference return.",
+        "src/Jellyfin.Drawing.Skia/SplashscreenBuilder.cs(86,44): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027SkiaSharp.SKBitmap\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/Jellyfin.Drawing.Skia/SplashscreenBuilder.cs(90,44): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027SkiaSharp.SKBitmap\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/Jellyfin.Drawing.Skia/StripCollageBuilder.cs(104,9): error CS1674: \u0027object\u0027: type used in a using statement must implement \u0027System.IDisposable\u0027.",
+        "src/Jellyfin.Drawing.Skia/StripCollageBuilder.cs(111,56): error CS1061: \u0027object\u0027 does not contain a definition for \u0027Height\u0027 and no accessible extension method \u0027Height\u0027 accepting a first argument of type \u0027object\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/Jellyfin.Drawing.Skia/StripCollageBuilder.cs(111,74): error CS1061: \u0027object\u0027 does not contain a definition for \u0027Width\u0027 and no accessible extension method \u0027Width\u0027 accepting a first argument of type \u0027object\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/Jellyfin.Drawing.Skia/StripCollageBuilder.cs(112,119): error CS1061: \u0027object\u0027 does not contain a definition for \u0027ColorType\u0027 and no accessible extension method \u0027ColorType\u0027 accepting a first argument of type \u0027object\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/Jellyfin.Drawing.Skia/StripCollageBuilder.cs(112,139): error CS1061: \u0027object\u0027 does not contain a definition for \u0027AlphaType\u0027 and no accessible extension method \u0027AlphaType\u0027 accepting a first argument of type \u0027object\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/Jellyfin.Drawing.Skia/StripCollageBuilder.cs(112,159): error CS1061: \u0027object\u0027 does not contain a definition for \u0027ColorSpace\u0027 and no accessible extension method \u0027ColorSpace\u0027 accepting a first argument of type \u0027object\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/Jellyfin.Drawing.Skia/StripCollageBuilder.cs(179,17): error CS1674: \u0027object\u0027: type used in a using statement must implement \u0027System.IDisposable\u0027.",
+        "src/Jellyfin.Drawing.Skia/StripCollageBuilder.cs(188,86): error CS1061: \u0027object\u0027 does not contain a definition for \u0027ColorType\u0027 and no accessible extension method \u0027ColorType\u0027 accepting a first argument of type \u0027object\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/Jellyfin.Drawing.Skia/StripCollageBuilder.cs(188,111): error CS1061: \u0027object\u0027 does not contain a definition for \u0027AlphaType\u0027 and no accessible extension method \u0027AlphaType\u0027 accepting a first argument of type \u0027object\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/Jellyfin.Drawing.Skia/StripCollageBuilder.cs(188,136): error CS1061: \u0027object\u0027 does not contain a definition for \u0027ColorSpace\u0027 and no accessible extension method \u0027ColorSpace\u0027 accepting a first argument of type \u0027object\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/Jellyfin.Drawing.Skia/StripCollageBuilder.cs(189,65): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027SkiaSharp.SKBitmap\u0027"
+      ],
+      "fuseCount": 18,
+      "fuseExit": 1,
+      "fuseMilliseconds": 915.9662,
+      "buildSeconds": 1.6750321,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [
+        "MediaBrowser.Providers/Plugins/MusicBrainz/MusicBrainzRecordingId.cs(11,39): error CS0738: \u0027MusicBrainzRecordingId\u0027 does not implement interface member \u0027IExternalId.Supports(IHasProviderIds)\u0027. \u0027MusicBrainzRecordingId.Supports(IHasProviderIds)\u0027 cannot implement \u0027IExternalId.Supports(IHasProviderIds)\u0027 because it does not have the matching return type of \u0027bool\u0027.",
+        "MediaBrowser.Providers/Plugins/MusicBrainz/MusicBrainzRecordingId.cs(22,9): error SA1648: inheritdoc should be used with inheriting class",
+        "src/Jellyfin.Drawing.Skia/SkiaHelper.cs(45,24): error IDISP005: Return type should indicate that the value should be disposed",
+        "src/Jellyfin.Drawing.Skia/SkiaHelper.cs(50,16): error CS8603: Possible null reference return.",
+        "src/Jellyfin.Drawing.Skia/SplashscreenBuilder.cs(86,44): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027SkiaSharp.SKBitmap\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/Jellyfin.Drawing.Skia/SplashscreenBuilder.cs(90,44): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027SkiaSharp.SKBitmap\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/Jellyfin.Drawing.Skia/StripCollageBuilder.cs(104,9): error CS1674: \u0027object\u0027: type used in a using statement must implement \u0027System.IDisposable\u0027.",
+        "src/Jellyfin.Drawing.Skia/StripCollageBuilder.cs(111,56): error CS1061: \u0027object\u0027 does not contain a definition for \u0027Height\u0027 and no accessible extension method \u0027Height\u0027 accepting a first argument of type \u0027object\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/Jellyfin.Drawing.Skia/StripCollageBuilder.cs(111,74): error CS1061: \u0027object\u0027 does not contain a definition for \u0027Width\u0027 and no accessible extension method \u0027Width\u0027 accepting a first argument of type \u0027object\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/Jellyfin.Drawing.Skia/StripCollageBuilder.cs(112,119): error CS1061: \u0027object\u0027 does not contain a definition for \u0027ColorType\u0027 and no accessible extension method \u0027ColorType\u0027 accepting a first argument of type \u0027object\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/Jellyfin.Drawing.Skia/StripCollageBuilder.cs(112,139): error CS1061: \u0027object\u0027 does not contain a definition for \u0027AlphaType\u0027 and no accessible extension method \u0027AlphaType\u0027 accepting a first argument of type \u0027object\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/Jellyfin.Drawing.Skia/StripCollageBuilder.cs(112,159): error CS1061: \u0027object\u0027 does not contain a definition for \u0027ColorSpace\u0027 and no accessible extension method \u0027ColorSpace\u0027 accepting a first argument of type \u0027object\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/Jellyfin.Drawing.Skia/StripCollageBuilder.cs(179,17): error CS1674: \u0027object\u0027: type used in a using statement must implement \u0027System.IDisposable\u0027.",
+        "src/Jellyfin.Drawing.Skia/StripCollageBuilder.cs(188,86): error CS1061: \u0027object\u0027 does not contain a definition for \u0027ColorType\u0027 and no accessible extension method \u0027ColorType\u0027 accepting a first argument of type \u0027object\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/Jellyfin.Drawing.Skia/StripCollageBuilder.cs(188,111): error CS1061: \u0027object\u0027 does not contain a definition for \u0027AlphaType\u0027 and no accessible extension method \u0027AlphaType\u0027 accepting a first argument of type \u0027object\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/Jellyfin.Drawing.Skia/StripCollageBuilder.cs(188,136): error CS1061: \u0027object\u0027 does not contain a definition for \u0027ColorSpace\u0027 and no accessible extension method \u0027ColorSpace\u0027 accepting a first argument of type \u0027object\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/Jellyfin.Drawing.Skia/StripCollageBuilder.cs(189,65): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027SkiaSharp.SKBitmap\u0027"
+      ],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 4625,
+      "causeBytes": 0,
+      "filesChecked": 6,
+      "documentsBound": 6,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 18,
+      "totalErrors": 18,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 4,
+      "edits": [
+        {
+          "path": "MediaBrowser.Model/Drawing/ImageFormatExtensions.cs",
+          "kind": "delete-file",
+          "description": "deleted the file",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "tests/Jellyfin.Model.Tests/Drawing/ImageFormatExtensionsTests.cs(24,54): error CS1061: \u0027ImageFormat\u0027 does not contain a definition for \u0027GetMimeType\u0027 and no accessible extension method \u0027GetMimeType\u0027 accepting a first argument of type \u0027ImageFormat\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Model.Tests/Drawing/ImageFormatExtensionsTests.cs(32,69): error CS1061: \u0027ImageFormat\u0027 does not contain a definition for \u0027GetMimeType\u0027 and no accessible extension method \u0027GetMimeType\u0027 accepting a first argument of type \u0027ImageFormat\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Model.Tests/Drawing/ImageFormatExtensionsTests.cs(37,54): error CS1061: \u0027ImageFormat\u0027 does not contain a definition for \u0027GetExtension\u0027 and no accessible extension method \u0027GetExtension\u0027 accepting a first argument of type \u0027ImageFormat\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Model.Tests/Drawing/ImageFormatExtensionsTests.cs(45,69): error CS1061: \u0027ImageFormat\u0027 does not contain a definition for \u0027GetExtension\u0027 and no accessible extension method \u0027GetExtension\u0027 accepting a first argument of type \u0027ImageFormat\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Controller/Drawing/ImageProcessingOptions.cs(123,95): error CS1061: \u0027ImageFormat\u0027 does not contain a definition for \u0027GetExtension\u0027 and no accessible extension method \u0027GetExtension\u0027 accepting a first argument of type \u0027ImageFormat\u0027 could be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "fuse": [
+        "Jellyfin.Api/Controllers/ImageController.cs(1977,48): error CS1061: \u0027ImageFormat\u0027 does not contain a definition for \u0027GetMimeType\u0027 and no accessible extension method \u0027GetMimeType\u0027 accepting a first argument of type \u0027ImageFormat\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Controller/Drawing/ImageProcessingOptions.cs(123,95): error CS1061: \u0027ImageFormat\u0027 does not contain a definition for \u0027GetExtension\u0027 and no accessible extension method \u0027GetExtension\u0027 accepting a first argument of type \u0027ImageFormat\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.MediaEncoding/Encoder/MediaEncoder.cs(686,48): error CS1061: \u0027ImageFormat\u0027 does not contain a definition for \u0027GetExtension\u0027 and no accessible extension method \u0027GetExtension\u0027 accepting a first argument of type \u0027ImageFormat\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Providers/Manager/ItemImageProvider.cs(219,64): error CS1061: \u0027ImageFormat\u0027 does not contain a definition for \u0027GetMimeType\u0027 and no accessible extension method \u0027GetMimeType\u0027 accepting a first argument of type \u0027ImageFormat\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/Jellyfin.Drawing/ImageProcessor.cs(214,49): error CS1061: \u0027ImageFormat\u0027 does not contain a definition for \u0027GetMimeType\u0027 and no accessible extension method \u0027GetMimeType\u0027 accepting a first argument of type \u0027ImageFormat\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/Jellyfin.Drawing/ImageProcessor.cs(353,80): error CS1061: \u0027ImageFormat\u0027 does not contain a definition for \u0027GetExtension\u0027 and no accessible extension method \u0027GetExtension\u0027 accepting a first argument of type \u0027ImageFormat\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Model.Tests/Drawing/ImageFormatExtensionsTests.cs(24,54): error CS1061: \u0027ImageFormat\u0027 does not contain a definition for \u0027GetMimeType\u0027 and no accessible extension method \u0027GetMimeType\u0027 accepting a first argument of type \u0027ImageFormat\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Model.Tests/Drawing/ImageFormatExtensionsTests.cs(32,69): error CS1061: \u0027ImageFormat\u0027 does not contain a definition for \u0027GetMimeType\u0027 and no accessible extension method \u0027GetMimeType\u0027 accepting a first argument of type \u0027ImageFormat\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Model.Tests/Drawing/ImageFormatExtensionsTests.cs(37,54): error CS1061: \u0027ImageFormat\u0027 does not contain a definition for \u0027GetExtension\u0027 and no accessible extension method \u0027GetExtension\u0027 accepting a first argument of type \u0027ImageFormat\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Model.Tests/Drawing/ImageFormatExtensionsTests.cs(45,69): error CS1061: \u0027ImageFormat\u0027 does not contain a definition for \u0027GetExtension\u0027 and no accessible extension method \u0027GetExtension\u0027 accepting a first argument of type \u0027ImageFormat\u0027 could be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "fuseCount": 10,
+      "fuseExit": 1,
+      "fuseMilliseconds": 734.3065,
+      "buildSeconds": 6.1536942,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [
+        "Jellyfin.Api/Controllers/ImageController.cs(1977,48): error CS1061: \u0027ImageFormat\u0027 does not contain a definition for \u0027GetMimeType\u0027 and no accessible extension method \u0027GetMimeType\u0027 accepting a first argument of type \u0027ImageFormat\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.MediaEncoding/Encoder/MediaEncoder.cs(686,48): error CS1061: \u0027ImageFormat\u0027 does not contain a definition for \u0027GetExtension\u0027 and no accessible extension method \u0027GetExtension\u0027 accepting a first argument of type \u0027ImageFormat\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Providers/Manager/ItemImageProvider.cs(219,64): error CS1061: \u0027ImageFormat\u0027 does not contain a definition for \u0027GetMimeType\u0027 and no accessible extension method \u0027GetMimeType\u0027 accepting a first argument of type \u0027ImageFormat\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/Jellyfin.Drawing/ImageProcessor.cs(214,49): error CS1061: \u0027ImageFormat\u0027 does not contain a definition for \u0027GetMimeType\u0027 and no accessible extension method \u0027GetMimeType\u0027 accepting a first argument of type \u0027ImageFormat\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/Jellyfin.Drawing/ImageProcessor.cs(353,80): error CS1061: \u0027ImageFormat\u0027 does not contain a definition for \u0027GetExtension\u0027 and no accessible extension method \u0027GetExtension\u0027 accepting a first argument of type \u0027ImageFormat\u0027 could be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 3610,
+      "causeBytes": 0,
+      "filesChecked": 7,
+      "documentsBound": 0,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 10,
+      "totalErrors": 10,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 5,
+      "edits": [
+        {
+          "path": "src/Jellyfin.Database/Jellyfin.Database.Implementations/ModelConfiguration/BaseItemConfiguration.cs",
+          "kind": "make-private",
+          "description": "made BaseItemConfiguration.Configure private",
+          "newText": null
+        },
+        {
+          "path": "MediaBrowser.Providers/Manager/MetadataService.cs",
+          "kind": "change-parameters",
+          "description": "added an int parameter to MetadataService.CanRefresh",
+          "newText": null
+        },
+        {
+          "path": "Emby.Server.Implementations/Library/Validators/MusicGenresPostScanTask.cs",
+          "kind": "remove-using",
+          "description": "removed using Microsoft.Extensions.Logging",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/Jellyfin.Database/Jellyfin.Database.Implementations/ModelConfiguration/BaseItemConfiguration.cs(11,38): error CS0737: \u0027BaseItemConfiguration\u0027 does not implement interface member \u0027IEntityTypeConfiguration\u003CBaseItemEntity\u003E.Configure(EntityTypeBuilder\u003CBaseItemEntity\u003E)\u0027. \u0027BaseItemConfiguration.Configure(EntityTypeBuilder\u003CBaseItemEntity\u003E)\u0027 cannot implement an interface member because it is not public."
+      ],
+      "fuse": [
+        "Emby.Server.Implementations/Library/Validators/MusicGenresPostScanTask.cs(18,22): error CS0246: The type or namespace name \u0027ILogger\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Library/Validators/MusicGenresPostScanTask.cs(29,9): error CS0246: The type or namespace name \u0027ILogger\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Providers/Manager/MetadataService.cs(27,65): error CS0535: \u0027MetadataService\u003CTItemType, TIdType\u003E\u0027 does not implement interface member \u0027IMetadataService.CanRefresh(BaseItem)\u0027",
+        "src/Jellyfin.Database/Jellyfin.Database.Implementations/ModelConfiguration/BaseItemConfiguration.cs(11,38): error CS0737: \u0027BaseItemConfiguration\u0027 does not implement interface member \u0027IEntityTypeConfiguration\u003CBaseItemEntity\u003E.Configure(EntityTypeBuilder\u003CBaseItemEntity\u003E)\u0027. \u0027BaseItemConfiguration.Configure(EntityTypeBuilder\u003CBaseItemEntity\u003E)\u0027 cannot implement an interface member because it is not public.",
+        "src/Jellyfin.Database/Jellyfin.Database.Implementations/ModelConfiguration/BaseItemConfiguration.cs(13,9): error SA1648: inheritdoc should be used with inheriting class"
+      ],
+      "fuseCount": 5,
+      "fuseExit": 1,
+      "fuseMilliseconds": 2013.557,
+      "buildSeconds": 1.9942611,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [
+        "Emby.Server.Implementations/Library/Validators/MusicGenresPostScanTask.cs(18,22): error CS0246: The type or namespace name \u0027ILogger\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Library/Validators/MusicGenresPostScanTask.cs(29,9): error CS0246: The type or namespace name \u0027ILogger\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Providers/Manager/MetadataService.cs(27,65): error CS0535: \u0027MetadataService\u003CTItemType, TIdType\u003E\u0027 does not implement interface member \u0027IMetadataService.CanRefresh(BaseItem)\u0027"
+      ],
+      "deferredByCompiler": [
+        "src/Jellyfin.Database/Jellyfin.Database.Implementations/ModelConfiguration/BaseItemConfiguration.cs(13,9): error SA1648: inheritdoc should be used with inheriting class"
+      ],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 1512,
+      "causeBytes": 0,
+      "filesChecked": 32,
+      "documentsBound": 5,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 5,
+      "totalErrors": 5,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 6,
+      "edits": [
+        {
+          "path": "Jellyfin.Server/Migrations/Routines/UpdateDefaultPluginRepository.cs",
+          "kind": "delete-file",
+          "description": "deleted the file",
+          "newText": null
+        },
+        {
+          "path": "MediaBrowser.Controller/Entities/Audio/MusicGenre.cs",
+          "kind": "remove-using",
+          "description": "removed using System.Text.Json.Serialization",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "MediaBrowser.Controller/Entities/Audio/MusicGenre.cs(19,10): error CS0246: The type or namespace name \u0027JsonIgnoreAttribute\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Controller/Entities/Audio/MusicGenre.cs(19,10): error CS0246: The type or namespace name \u0027JsonIgnore\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Controller/Entities/Audio/MusicGenre.cs(22,10): error CS0246: The type or namespace name \u0027JsonIgnoreAttribute\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Controller/Entities/Audio/MusicGenre.cs(22,10): error CS0246: The type or namespace name \u0027JsonIgnore\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Controller/Entities/Audio/MusicGenre.cs(25,10): error CS0246: The type or namespace name \u0027JsonIgnoreAttribute\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Controller/Entities/Audio/MusicGenre.cs(25,10): error CS0246: The type or namespace name \u0027JsonIgnore\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Controller/Entities/Audio/MusicGenre.cs(33,10): error CS0246: The type or namespace name \u0027JsonIgnoreAttribute\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Controller/Entities/Audio/MusicGenre.cs(33,10): error CS0246: The type or namespace name \u0027JsonIgnore\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Controller/Entities/Audio/MusicGenre.cs(36,10): error CS0246: The type or namespace name \u0027JsonIgnoreAttribute\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Controller/Entities/Audio/MusicGenre.cs(36,10): error CS0246: The type or namespace name \u0027JsonIgnore\u0027 could not be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "fuse": [
+        "MediaBrowser.Controller/Entities/Audio/MusicGenre.cs(19,10): error CS0246: The type or namespace name \u0027JsonIgnore\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Controller/Entities/Audio/MusicGenre.cs(19,10): error CS0246: The type or namespace name \u0027JsonIgnoreAttribute\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Controller/Entities/Audio/MusicGenre.cs(22,10): error CS0246: The type or namespace name \u0027JsonIgnore\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Controller/Entities/Audio/MusicGenre.cs(22,10): error CS0246: The type or namespace name \u0027JsonIgnoreAttribute\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Controller/Entities/Audio/MusicGenre.cs(25,10): error CS0246: The type or namespace name \u0027JsonIgnore\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Controller/Entities/Audio/MusicGenre.cs(25,10): error CS0246: The type or namespace name \u0027JsonIgnoreAttribute\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Controller/Entities/Audio/MusicGenre.cs(33,10): error CS0246: The type or namespace name \u0027JsonIgnore\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Controller/Entities/Audio/MusicGenre.cs(33,10): error CS0246: The type or namespace name \u0027JsonIgnoreAttribute\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Controller/Entities/Audio/MusicGenre.cs(36,10): error CS0246: The type or namespace name \u0027JsonIgnore\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Controller/Entities/Audio/MusicGenre.cs(36,10): error CS0246: The type or namespace name \u0027JsonIgnoreAttribute\u0027 could not be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "fuseCount": 10,
+      "fuseExit": 1,
+      "fuseMilliseconds": 9609.1381,
+      "buildSeconds": 6.3298982,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 2220,
+      "causeBytes": 0,
+      "filesChecked": 36,
+      "documentsBound": 2,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 10,
+      "totalErrors": 10,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 7,
+      "edits": [
+        {
+          "path": "MediaBrowser.Controller/Entities/Year.cs",
+          "kind": "rename-member",
+          "description": "renamed Year.GetPath to GetPathRenamed",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "MediaBrowser.Controller/Entities/Year.cs(83,20): error CS1501: No overload for method \u0027GetPath\u0027 takes 2 arguments",
+        "MediaBrowser.Controller/Entities/Year.cs(98,20): error CS1501: No overload for method \u0027GetPath\u0027 takes 2 arguments"
+      ],
+      "fuse": [
+        "MediaBrowser.Controller/Entities/Year.cs(83,20): error CS1501: No overload for method \u0027GetPath\u0027 takes 2 arguments",
+        "MediaBrowser.Controller/Entities/Year.cs(98,20): error CS1501: No overload for method \u0027GetPath\u0027 takes 2 arguments"
+      ],
+      "fuseCount": 2,
+      "fuseExit": 1,
+      "fuseMilliseconds": 148.9606,
+      "buildSeconds": 3.2183163,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 425,
+      "causeBytes": 0,
+      "filesChecked": 1,
+      "documentsBound": 2,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 2,
+      "totalErrors": 2,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 8,
+      "edits": [
+        {
+          "path": "src/Jellyfin.LiveTv/LiveTvDtoService.cs",
+          "kind": "change-return-type",
+          "description": "changed the return type of LiveTvDtoService.GetInternalProgramId from Guid to object",
+          "newText": null
+        },
+        {
+          "path": "MediaBrowser.LocalMetadata/Savers/PlaylistXmlSaver.cs",
+          "kind": "change-return-type",
+          "description": "changed the return type of PlaylistXmlSaver.GetSavePath from string to object",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "MediaBrowser.LocalMetadata/Savers/PlaylistXmlSaver.cs(63,20): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027string\u0027. An explicit conversion exists (are you missing a cast?)",
+        "MediaBrowser.LocalMetadata/Providers/PlaylistXmlProvider.cs(44,45): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027string\u0027",
+        "src/Jellyfin.LiveTv/LiveTvManager.cs(109,33): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027System.Guid?\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/Jellyfin.LiveTv/LiveTvDtoService.cs(81,70): error CS1501: No overload for method \u0027ToString\u0027 takes 2 arguments",
+        "src/Jellyfin.LiveTv/LiveTvDtoService.cs(151,70): error CS1501: No overload for method \u0027ToString\u0027 takes 2 arguments",
+        "src/Jellyfin.LiveTv/DefaultLiveTvService.cs(608,28): error CS0029: Cannot implicitly convert type \u0027object\u0027 to \u0027System.Guid\u0027",
+        "src/Jellyfin.LiveTv/Guide/GuideManager.cs(483,46): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027System.Guid\u0027",
+        "src/Jellyfin.LiveTv/Guide/GuideManager.cs(489,22): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027System.Guid\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/Jellyfin.LiveTv/LiveTvManager.cs(794,49): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027System.Guid\u0027",
+        "src/Jellyfin.LiveTv/LiveTvManager.cs(1135,37): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027System.Guid?\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/Jellyfin.LiveTv/LiveTvManager.cs(1164,33): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027System.Guid?\u0027. An explicit conversion exists (are you missing a cast?)"
+      ],
+      "fuse": [
+        "MediaBrowser.LocalMetadata/Providers/PlaylistXmlProvider.cs(44,45): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027string\u0027",
+        "MediaBrowser.LocalMetadata/Savers/PlaylistXmlSaver.cs(63,20): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027string\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/Jellyfin.LiveTv/DefaultLiveTvService.cs(608,28): error CS0029: Cannot implicitly convert type \u0027object\u0027 to \u0027System.Guid\u0027",
+        "src/Jellyfin.LiveTv/Guide/GuideManager.cs(483,46): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027System.Guid\u0027",
+        "src/Jellyfin.LiveTv/Guide/GuideManager.cs(489,22): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027System.Guid\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/Jellyfin.LiveTv/LiveTvDtoService.cs(81,70): error CS1501: No overload for method \u0027ToString\u0027 takes 2 arguments",
+        "src/Jellyfin.LiveTv/LiveTvDtoService.cs(151,70): error CS1501: No overload for method \u0027ToString\u0027 takes 2 arguments",
+        "src/Jellyfin.LiveTv/LiveTvManager.cs(109,33): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027System.Guid?\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/Jellyfin.LiveTv/LiveTvManager.cs(794,49): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027System.Guid\u0027",
+        "src/Jellyfin.LiveTv/LiveTvManager.cs(1135,37): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027System.Guid?\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/Jellyfin.LiveTv/LiveTvManager.cs(1164,33): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027System.Guid?\u0027. An explicit conversion exists (are you missing a cast?)"
+      ],
+      "fuseCount": 11,
+      "fuseExit": 1,
+      "fuseMilliseconds": 485.808,
+      "buildSeconds": 14.411865,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 1,
+      "outputBytes": 1994,
+      "causeBytes": 60,
+      "filesChecked": 6,
+      "documentsBound": 2,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 11,
+      "totalErrors": 11,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 9,
+      "edits": [
+        {
+          "path": "src/Jellyfin.Networking/Manager/NetworkManager.cs",
+          "kind": "delete-file",
+          "description": "deleted the file",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "tests/Jellyfin.Networking.Tests/NetworkManagerTests.cs(2,27): error CS0234: The type or namespace name \u0027Manager\u0027 does not exist in the namespace \u0027Jellyfin.Networking\u0027 (are you missing an assembly reference?)",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(5,27): error CS0234: The type or namespace name \u0027Manager\u0027 does not exist in the namespace \u0027Jellyfin.Networking\u0027 (are you missing an assembly reference?)",
+        "Emby.Server.Implementations/ApplicationHost.cs(41,27): error CS0234: The type or namespace name \u0027Manager\u0027 does not exist in the namespace \u0027Jellyfin.Networking\u0027 (are you missing an assembly reference?)"
+      ],
+      "fuse": [
+        "Emby.Server.Implementations/ApplicationHost.cs(41,27): error CS0234: The type or namespace name \u0027Manager\u0027 does not exist in the namespace \u0027Jellyfin.Networking\u0027 (are you missing an assembly reference?)",
+        "Emby.Server.Implementations/ApplicationHost.cs(438,30): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/ApplicationHost.cs(438,110): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/ApplicationHost.cs(857,33): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Jellyfin.Server/ServerSetupApp/SetupServer.cs(12,27): error CS0234: The type or namespace name \u0027Manager\u0027 does not exist in the namespace \u0027Jellyfin.Networking\u0027 (are you missing an assembly reference?)",
+        "Jellyfin.Server/ServerSetupApp/SetupServer.cs(163,63): error CS0103: The name \u0027NetworkManager\u0027 does not exist in the current context",
+        "Jellyfin.Server/ServerSetupApp/SetupServer.cs(164,59): error CS0103: The name \u0027NetworkManager\u0027 does not exist in the current context",
+        "Jellyfin.Server/ServerSetupApp/SetupServer.cs(165,58): error CS0103: The name \u0027NetworkManager\u0027 does not exist in the current context",
+        "tests/Jellyfin.Networking.Tests/NetworkManagerTests.cs(2,27): error CS0234: The type or namespace name \u0027Manager\u0027 does not exist in the namespace \u0027Jellyfin.Networking\u0027 (are you missing an assembly reference?)",
+        "tests/Jellyfin.Networking.Tests/NetworkManagerTests.cs(34,44): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Networking.Tests/NetworkManagerTests.cs(34,133): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Networking.Tests/NetworkManagerTests.cs(63,44): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Networking.Tests/NetworkManagerTests.cs(63,133): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(5,27): error CS0234: The type or namespace name \u0027Manager\u0027 does not exist in the namespace \u0027Jellyfin.Networking\u0027 (are you missing an assembly reference?)",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(57,13): error CS0103: The name \u0027NetworkManager\u0027 does not exist in the current context",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(59,32): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(59,121): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(60,13): error CS0103: The name \u0027NetworkManager\u0027 does not exist in the current context",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(202,13): error CS0103: The name \u0027NetworkManager\u0027 does not exist in the current context",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(204,32): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(204,121): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(205,13): error CS0103: The name \u0027NetworkManager\u0027 does not exist in the current context",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(267,13): error CS0103: The name \u0027NetworkManager\u0027 does not exist in the current context",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(269,32): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(269,121): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(270,13): error CS0103: The name \u0027NetworkManager\u0027 does not exist in the current context",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(275,26): error CS8602: Dereference of a possibly null reference.",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(300,32): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(300,121): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(323,32): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(323,121): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(345,32): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(345,121): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(364,13): error CS0103: The name \u0027NetworkManager\u0027 does not exist in the current context",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(366,32): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(366,121): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(389,13): error CS0103: The name \u0027NetworkManager\u0027 does not exist in the current context",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(391,32): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(391,121): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Server.Tests/ParseNetworkTests.cs(4,27): error CS0234: The type or namespace name \u0027Manager\u0027 does not exist in the namespace \u0027Jellyfin.Networking\u0027 (are you missing an assembly reference?)",
+        "tests/Jellyfin.Server.Tests/ParseNetworkTests.cs(116,24): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Server.Tests/ParseNetworkTests.cs(124,24): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Server.Tests/ParseNetworkTests.cs(124,95): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "fuseCount": 43,
+      "fuseExit": 1,
+      "fuseMilliseconds": 3812.6146,
+      "buildSeconds": 11.2995409,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [
+        "Jellyfin.Server/ServerSetupApp/SetupServer.cs(12,27): error CS0234: The type or namespace name \u0027Manager\u0027 does not exist in the namespace \u0027Jellyfin.Networking\u0027 (are you missing an assembly reference?)",
+        "Jellyfin.Server/ServerSetupApp/SetupServer.cs(163,63): error CS0103: The name \u0027NetworkManager\u0027 does not exist in the current context",
+        "Jellyfin.Server/ServerSetupApp/SetupServer.cs(164,59): error CS0103: The name \u0027NetworkManager\u0027 does not exist in the current context",
+        "Jellyfin.Server/ServerSetupApp/SetupServer.cs(165,58): error CS0103: The name \u0027NetworkManager\u0027 does not exist in the current context",
+        "tests/Jellyfin.Server.Tests/ParseNetworkTests.cs(4,27): error CS0234: The type or namespace name \u0027Manager\u0027 does not exist in the namespace \u0027Jellyfin.Networking\u0027 (are you missing an assembly reference?)",
+        "tests/Jellyfin.Server.Tests/ParseNetworkTests.cs(116,24): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Server.Tests/ParseNetworkTests.cs(124,24): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Server.Tests/ParseNetworkTests.cs(124,95): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "deferredByCompiler": [
+        "Emby.Server.Implementations/ApplicationHost.cs(438,30): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/ApplicationHost.cs(438,110): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/ApplicationHost.cs(857,33): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Networking.Tests/NetworkManagerTests.cs(34,44): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Networking.Tests/NetworkManagerTests.cs(34,133): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Networking.Tests/NetworkManagerTests.cs(63,44): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Networking.Tests/NetworkManagerTests.cs(63,133): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(57,13): error CS0103: The name \u0027NetworkManager\u0027 does not exist in the current context",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(59,32): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(59,121): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(60,13): error CS0103: The name \u0027NetworkManager\u0027 does not exist in the current context",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(202,13): error CS0103: The name \u0027NetworkManager\u0027 does not exist in the current context",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(204,32): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(204,121): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(205,13): error CS0103: The name \u0027NetworkManager\u0027 does not exist in the current context",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(267,13): error CS0103: The name \u0027NetworkManager\u0027 does not exist in the current context",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(269,32): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(269,121): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(270,13): error CS0103: The name \u0027NetworkManager\u0027 does not exist in the current context",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(275,26): error CS8602: Dereference of a possibly null reference.",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(300,32): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(300,121): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(323,32): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(323,121): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(345,32): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(345,121): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(364,13): error CS0103: The name \u0027NetworkManager\u0027 does not exist in the current context",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(366,32): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(366,121): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(389,13): error CS0103: The name \u0027NetworkManager\u0027 does not exist in the current context",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(391,32): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Networking.Tests/NetworkParseTests.cs(391,121): error CS0246: The type or namespace name \u0027NetworkManager\u0027 could not be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 859,
+      "causeBytes": 0,
+      "filesChecked": 90,
+      "documentsBound": 0,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 2,
+      "totalErrors": 43,
+      "resultsFileErrors": 43
+    },
+    {
+      "index": 10,
+      "edits": [
+        {
+          "path": "src/Jellyfin.MediaEncoding.Keyframes/FfProbe/FfProbeKeyframeExtractor.cs",
+          "kind": "change-return-type",
+          "description": "changed the return type of FfProbeKeyframeExtractor.ParseStream from KeyframeData to object",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/Jellyfin.MediaEncoding.Keyframes/FfProbe/FfProbeKeyframeExtractor.cs(55,20): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027Jellyfin.MediaEncoding.Keyframes.KeyframeData\u0027. An explicit conversion exists (are you missing a cast?)"
+      ],
+      "fuse": [
+        "src/Jellyfin.MediaEncoding.Keyframes/FfProbe/FfProbeKeyframeExtractor.cs(55,20): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027Jellyfin.MediaEncoding.Keyframes.KeyframeData\u0027. An explicit conversion exists (are you missing a cast?)",
+        "tests/Jellyfin.MediaEncoding.Keyframes.Tests/FfProbe/FfProbeKeyframeExtractorTests.cs(24,63): error CS1061: \u0027object\u0027 does not contain a definition for \u0027TotalDuration\u0027 and no accessible extension method \u0027TotalDuration\u0027 accepting a first argument of type \u0027object\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.MediaEncoding.Keyframes.Tests/FfProbe/FfProbeKeyframeExtractorTests.cs(25,63): error CS1061: \u0027object\u0027 does not contain a definition for \u0027KeyframeTicks\u0027 and no accessible extension method \u0027KeyframeTicks\u0027 accepting a first argument of type \u0027object\u0027 could be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "fuseCount": 3,
+      "fuseExit": 1,
+      "fuseMilliseconds": 1825.4341,
+      "buildSeconds": 1.5180125,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [
+        "tests/Jellyfin.MediaEncoding.Keyframes.Tests/FfProbe/FfProbeKeyframeExtractorTests.cs(24,63): error CS1061: \u0027object\u0027 does not contain a definition for \u0027TotalDuration\u0027 and no accessible extension method \u0027TotalDuration\u0027 accepting a first argument of type \u0027object\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.MediaEncoding.Keyframes.Tests/FfProbe/FfProbeKeyframeExtractorTests.cs(25,63): error CS1061: \u0027object\u0027 does not contain a definition for \u0027KeyframeTicks\u0027 and no accessible extension method \u0027KeyframeTicks\u0027 accepting a first argument of type \u0027object\u0027 could be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 1254,
+      "causeBytes": 0,
+      "filesChecked": 2,
+      "documentsBound": 1,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 3,
+      "totalErrors": 3,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 11,
+      "edits": [
+        {
+          "path": "Emby.Naming/Video/VideoResolver.cs",
+          "kind": "rename-member",
+          "description": "renamed VideoResolver.ResolveDirectory to ResolveDirectoryRenamed",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "tests/Jellyfin.Naming.Tests/Video/VideoResolverTests.cs(182,62): error CS0117: \u0027VideoResolver\u0027 does not contain a definition for \u0027ResolveDirectory\u0027",
+        "Emby.Server.Implementations/Library/Resolvers/BaseVideoResolver.cs(103,47): error CS0117: \u0027VideoResolver\u0027 does not contain a definition for \u0027ResolveDirectory\u0027"
+      ],
+      "fuse": [
+        "Emby.Server.Implementations/Library/Resolvers/BaseVideoResolver.cs(103,47): error CS0117: \u0027VideoResolver\u0027 does not contain a definition for \u0027ResolveDirectory\u0027",
+        "tests/Jellyfin.Naming.Tests/Video/VideoResolverTests.cs(182,62): error CS0117: \u0027VideoResolver\u0027 does not contain a definition for \u0027ResolveDirectory\u0027"
+      ],
+      "fuseCount": 2,
+      "fuseExit": 1,
+      "fuseMilliseconds": 715.5472,
+      "buildSeconds": 19.2776966,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 679,
+      "causeBytes": 0,
+      "filesChecked": 3,
+      "documentsBound": 1,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 2,
+      "totalErrors": 2,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 12,
+      "edits": [
+        {
+          "path": "Emby.Server.Implementations/Library/Validators/ArtistsPostScanTask.cs",
+          "kind": "duplicate-signature",
+          "description": "duplicated the signature of ArtistsPostScanTask.Run",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "Emby.Server.Implementations/Library/Validators/ArtistsPostScanTask.cs(49,13): error CS0111: Type \u0027ArtistsPostScanTask\u0027 already defines a member called \u0027Run\u0027 with the same parameter types"
+      ],
+      "fuse": [
+        "Emby.Server.Implementations/Library/Validators/ArtistsPostScanTask.cs(49,1): error SA1137: Elements should have the same indentation",
+        "Emby.Server.Implementations/Library/Validators/ArtistsPostScanTask.cs(49,13): error CS1591: Missing XML comment for publicly visible type or member \u0027ArtistsPostScanTask.Run(IProgress\u003Cdouble\u003E, CancellationToken)\u0027",
+        "Emby.Server.Implementations/Library/Validators/ArtistsPostScanTask.cs(49,13): error CS0111: Type \u0027ArtistsPostScanTask\u0027 already defines a member called \u0027Run\u0027 with the same parameter types"
+      ],
+      "fuseCount": 3,
+      "fuseExit": 1,
+      "fuseMilliseconds": 604.6252,
+      "buildSeconds": 16.2046019,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [
+        "Emby.Server.Implementations/Library/Validators/ArtistsPostScanTask.cs(49,1): error SA1137: Elements should have the same indentation"
+      ],
+      "messageMismatch": [
+        "Emby.Server.Implementations/Library/Validators/ArtistsPostScanTask.cs(49,13): error CS1591: Missing XML comment for publicly visible type or member \u0027ArtistsPostScanTask.Run(IProgress\u003Cdouble\u003E, CancellationToken)\u0027"
+      ],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 736,
+      "causeBytes": 0,
+      "filesChecked": 2,
+      "documentsBound": 2,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 3,
+      "totalErrors": 3,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 13,
+      "edits": [
+        {
+          "path": "Jellyfin.Api/Controllers/ScheduledTasksController.cs",
+          "kind": "change-parameters",
+          "description": "added an int parameter to ScheduledTasksController.GetTask",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "Jellyfin.Api/Controllers/ScheduledTasksController.cs(75,83): error CS1573: Parameter \u0027fuseExtra\u0027 has no matching param tag in the XML comment for \u0027ScheduledTasksController.GetTask(string, int)\u0027 (but other parameters do)",
+        "Jellyfin.Api/Controllers/ScheduledTasksController.cs(75,78): error SA1001: Commas should be followed by whitespace (https://github.com/DotNetAnalyzers/StyleCopAnalyzers/blob/master/documentation/SA1001.md)",
+        "Jellyfin.Api/Controllers/ScheduledTasksController.cs(75,83): error SA1611: The documentation for parameter \u0027fuseExtra\u0027 is missing (https://github.com/DotNetAnalyzers/StyleCopAnalyzers/blob/master/documentation/SA1611.md)"
+      ],
+      "fuse": [
+        "Jellyfin.Api/Controllers/ScheduledTasksController.cs(75,83): error SA1611: The documentation for parameter \u0027fuseExtra\u0027 is missing",
+        "Jellyfin.Api/Controllers/ScheduledTasksController.cs(75,83): error CS1573: Parameter \u0027fuseExtra\u0027 has no matching param tag in the XML comment for \u0027ScheduledTasksController.GetTask(string, int)\u0027 (but other parameters do)"
+      ],
+      "fuseCount": 2,
+      "fuseExit": 1,
+      "fuseMilliseconds": 116.9385,
+      "buildSeconds": 8.1157869,
+      "verdict": "partial",
+      "falseRed": [],
+      "missed": [
+        "Jellyfin.Api/Controllers/ScheduledTasksController.cs(75,78): error SA1001: Commas should be followed by whitespace (https://github.com/DotNetAnalyzers/StyleCopAnalyzers/blob/master/documentation/SA1001.md)"
+      ],
+      "unverifiable": [],
+      "deferredByCompiler": [],
+      "messageMismatch": [
+        "Jellyfin.Api/Controllers/ScheduledTasksController.cs(75,83): error SA1611: The documentation for parameter \u0027fuseExtra\u0027 is missing"
+      ],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 524,
+      "causeBytes": 0,
+      "filesChecked": 1,
+      "documentsBound": 1,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 2,
+      "totalErrors": 2,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 14,
+      "edits": [
+        {
+          "path": "MediaBrowser.Controller/Entities/Book.cs",
+          "kind": "delete-file",
+          "description": "deleted the file",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "tests/Jellyfin.Controller.Tests/BaseItemManagerTests.cs(15,28): error CS0246: The type or namespace name \u0027Book\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Controller.Tests/BaseItemManagerTests.cs(16,28): error CS0246: The type or namespace name \u0027Book\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Controller.Tests/BaseItemManagerTests.cs(48,28): error CS0246: The type or namespace name \u0027Book\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Controller.Tests/BaseItemManagerTests.cs(49,28): error CS0246: The type or namespace name \u0027Book\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Providers/Manager/ProviderManager.cs(36,47): error CS0234: The type or namespace name \u0027Book\u0027 does not exist in the namespace \u0027MediaBrowser.Controller.Entities\u0027 (are you missing an assembly reference?)",
+        "MediaBrowser.Providers/Books/BookMetadataService.cs(17,52): error CS0246: The type or namespace name \u0027Book\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Providers/Books/BookMetadataService.cs(42,54): error CS0246: The type or namespace name \u0027Book\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Providers/Books/BookMetadataService.cs(42,83): error CS0246: The type or namespace name \u0027Book\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Jellyfin.Api/Controllers/ItemLookupController.cs(227,69): error CS0246: The type or namespace name \u0027Book\u0027 could not be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "fuse": [
+        "Emby.Server.Implementations/Data/ItemTypeLookup.cs(34,37): error CS0246: The type or namespace name \u0027Book\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Dto/DtoService.cs(28,47): error CS0234: The type or namespace name \u0027Book\u0027 does not exist in the namespace \u0027MediaBrowser.Controller.Entities\u0027 (are you missing an assembly reference?)",
+        "Emby.Server.Implementations/Library/Resolvers/Books/BookResolver.cs(17,46): error CS0246: The type or namespace name \u0027Book\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Library/Resolvers/Books/BookResolver.cs(21,28): error CS0246: The type or namespace name \u0027Book\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Library/Resolvers/Books/BookResolver.cs(45,24): error CS0246: The type or namespace name \u0027Book\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Library/Resolvers/Books/BookResolver.cs(56,17): error CS0246: The type or namespace name \u0027Book\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Library/Resolvers/Books/BookResolver.cs(76,24): error CS0246: The type or namespace name \u0027Book\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Library/UserDataManager.cs(19,47): error CS0234: The type or namespace name \u0027Book\u0027 does not exist in the namespace \u0027MediaBrowser.Controller.Entities\u0027 (are you missing an assembly reference?)",
+        "Jellyfin.Api/Controllers/ItemLookupController.cs(227,69): error CS0246: The type or namespace name \u0027Book\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Providers/Books/BookMetadataService.cs(17,52): error CS0246: The type or namespace name \u0027Book\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Providers/Books/BookMetadataService.cs(42,54): error CS0246: The type or namespace name \u0027Book\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Providers/Books/BookMetadataService.cs(42,83): error CS0246: The type or namespace name \u0027Book\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Providers/Manager/ProviderManager.cs(36,47): error CS0234: The type or namespace name \u0027Book\u0027 does not exist in the namespace \u0027MediaBrowser.Controller.Entities\u0027 (are you missing an assembly reference?)",
+        "tests/Jellyfin.Controller.Tests/BaseItemManagerTests.cs(15,28): error CS0246: The type or namespace name \u0027Book\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Controller.Tests/BaseItemManagerTests.cs(16,28): error CS0246: The type or namespace name \u0027Book\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Controller.Tests/BaseItemManagerTests.cs(23,57): error CS0246: The type or namespace name \u0027Book\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Controller.Tests/BaseItemManagerTests.cs(48,28): error CS0246: The type or namespace name \u0027Book\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Controller.Tests/BaseItemManagerTests.cs(49,28): error CS0246: The type or namespace name \u0027Book\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Controller.Tests/BaseItemManagerTests.cs(56,57): error CS0246: The type or namespace name \u0027Book\u0027 could not be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "fuseCount": 19,
+      "fuseExit": 1,
+      "fuseMilliseconds": 3724.7666,
+      "buildSeconds": 12.9893934,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [
+        "Emby.Server.Implementations/Data/ItemTypeLookup.cs(34,37): error CS0246: The type or namespace name \u0027Book\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Dto/DtoService.cs(28,47): error CS0234: The type or namespace name \u0027Book\u0027 does not exist in the namespace \u0027MediaBrowser.Controller.Entities\u0027 (are you missing an assembly reference?)",
+        "Emby.Server.Implementations/Library/Resolvers/Books/BookResolver.cs(17,46): error CS0246: The type or namespace name \u0027Book\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Library/Resolvers/Books/BookResolver.cs(21,28): error CS0246: The type or namespace name \u0027Book\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Library/Resolvers/Books/BookResolver.cs(45,24): error CS0246: The type or namespace name \u0027Book\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Library/Resolvers/Books/BookResolver.cs(56,17): error CS0246: The type or namespace name \u0027Book\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Library/Resolvers/Books/BookResolver.cs(76,24): error CS0246: The type or namespace name \u0027Book\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Library/UserDataManager.cs(19,47): error CS0234: The type or namespace name \u0027Book\u0027 does not exist in the namespace \u0027MediaBrowser.Controller.Entities\u0027 (are you missing an assembly reference?)"
+      ],
+      "deferredByCompiler": [
+        "tests/Jellyfin.Controller.Tests/BaseItemManagerTests.cs(23,57): error CS0246: The type or namespace name \u0027Book\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "tests/Jellyfin.Controller.Tests/BaseItemManagerTests.cs(56,57): error CS0246: The type or namespace name \u0027Book\u0027 could not be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 4198,
+      "causeBytes": 0,
+      "filesChecked": 59,
+      "documentsBound": 0,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 19,
+      "totalErrors": 19,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 15,
+      "edits": [
+        {
+          "path": "Jellyfin.Api/Controllers/VideosController.cs",
+          "kind": "change-parameters",
+          "description": "added an int parameter to VideosController.GetVideoStreamByContainer",
+          "newText": null
+        },
+        {
+          "path": "src/Jellyfin.LiveTv/Recordings/RecordingNotifier.cs",
+          "kind": "make-private",
+          "description": "made RecordingNotifier.StartAsync private",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/Jellyfin.LiveTv/Recordings/RecordingNotifier.cs(20,45): error CS0737: \u0027RecordingNotifier\u0027 does not implement interface member \u0027IHostedService.StartAsync(CancellationToken)\u0027. \u0027RecordingNotifier.StartAsync(CancellationToken)\u0027 cannot implement an interface member because it is not public.",
+        "Jellyfin.Api/Controllers/VideosController.cs(603,69): error CS1737: Optional parameters must appear after all required parameters"
+      ],
+      "fuse": [
+        "Jellyfin.Api/Controllers/VideosController.cs(603,56): error SA1117: The parameters should all be placed on the same line or each parameter should be placed on its own line",
+        "Jellyfin.Api/Controllers/VideosController.cs(603,60): error SA1611: The documentation for parameter \u0027fuseExtra\u0027 is missing",
+        "Jellyfin.Api/Controllers/VideosController.cs(603,60): error CS1573: Parameter \u0027fuseExtra\u0027 has no matching param tag in the XML comment for \u0027VideosController.GetVideoStreamByContainer(Guid, string, bool?, string?, string?, string?, string?, string?, int?, int?, string?, string?, string?, bool?, bool?, bool?, int?, int?, int?, int?, int?, string?, string?, float?, float?, bool?, long?, int?, int?, int?, int?, int?, int?, SubtitleDeliveryMethod?, int?, int?, bool?, bool?, bool?, int?, int?, string?, bool?, string?, string?, string?, int?, int?, EncodingContext?, Dictionary\u003Cstring, string\u003E, bool, int)\u0027 (but other parameters do)",
+        "Jellyfin.Api/Controllers/VideosController.cs(603,69): error CS1737: Optional parameters must appear after all required parameters",
+        "src/Jellyfin.LiveTv/Recordings/RecordingNotifier.cs(20,45): error CS0737: \u0027RecordingNotifier\u0027 does not implement interface member \u0027IHostedService.StartAsync(CancellationToken)\u0027. \u0027RecordingNotifier.StartAsync(CancellationToken)\u0027 cannot implement an interface member because it is not public.",
+        "src/Jellyfin.LiveTv/Recordings/RecordingNotifier.cs(46,13): error SA1648: inheritdoc should be used with inheriting class"
+      ],
+      "fuseCount": 6,
+      "fuseExit": 1,
+      "fuseMilliseconds": 213.7972,
+      "buildSeconds": 9.857554,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [
+        "Jellyfin.Api/Controllers/VideosController.cs(603,56): error SA1117: The parameters should all be placed on the same line or each parameter should be placed on its own line",
+        "Jellyfin.Api/Controllers/VideosController.cs(603,60): error SA1611: The documentation for parameter \u0027fuseExtra\u0027 is missing",
+        "Jellyfin.Api/Controllers/VideosController.cs(603,60): error CS1573: Parameter \u0027fuseExtra\u0027 has no matching param tag in the XML comment for \u0027VideosController.GetVideoStreamByContainer(Guid, string, bool?, string?, string?, string?, string?, string?, int?, int?, string?, string?, string?, bool?, bool?, bool?, int?, int?, int?, int?, int?, string?, string?, float?, float?, bool?, long?, int?, int?, int?, int?, int?, int?, SubtitleDeliveryMethod?, int?, int?, bool?, bool?, bool?, int?, int?, string?, bool?, string?, string?, string?, int?, int?, EncodingContext?, Dictionary\u003Cstring, string\u003E, bool, int)\u0027 (but other parameters do)",
+        "src/Jellyfin.LiveTv/Recordings/RecordingNotifier.cs(46,13): error SA1648: inheritdoc should be used with inheriting class"
+      ],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 1678,
+      "causeBytes": 0,
+      "filesChecked": 2,
+      "documentsBound": 2,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 6,
+      "totalErrors": 6,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 16,
+      "edits": [
+        {
+          "path": "Jellyfin.Server.Implementations/Item/OrderMapper.cs",
+          "kind": "duplicate-signature",
+          "description": "duplicated the signature of OrderMapper.MapOrderByField",
+          "newText": null
+        },
+        {
+          "path": "Jellyfin.Api/Results/OkResultOfT.cs",
+          "kind": "delete-file",
+          "description": "deleted the file",
+          "newText": null
+        },
+        {
+          "path": "src/Jellyfin.LiveTv/Timers/TimerManager.cs",
+          "kind": "change-parameters",
+          "description": "added an int parameter to TimerManager.GetTimerByProgramId",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "Jellyfin.Server.Implementations/Item/OrderMapper.cs(72,57): error CS0111: Type \u0027OrderMapper\u0027 already defines a member called \u0027MapOrderByField\u0027 with the same parameter types",
+        "Jellyfin.Api/BaseJellyfinApiController.cs(3,20): error CS0234: The type or namespace name \u0027Results\u0027 does not exist in the namespace \u0027Jellyfin.Api\u0027 (are you missing an assembly reference?)",
+        "src/Jellyfin.LiveTv/DefaultLiveTvService.cs(219,31): error CS7036: There is no argument given that corresponds to the required parameter \u0027fuseExtra\u0027 of \u0027TimerManager.GetTimerByProgramId(string, int)\u0027",
+        "src/Jellyfin.LiveTv/DefaultLiveTvService.cs(719,41): error CS7036: There is no argument given that corresponds to the required parameter \u0027fuseExtra\u0027 of \u0027TimerManager.GetTimerByProgramId(string, int)\u0027",
+        "src/Jellyfin.LiveTv/Timers/TimerManager.cs(169,63): error SA1001: Commas should be followed by whitespace (https://github.com/DotNetAnalyzers/StyleCopAnalyzers/blob/master/documentation/SA1001.md)"
+      ],
+      "fuse": [
+        "Jellyfin.Api/BaseJellyfinApiController.cs(3,20): error CS0234: The type or namespace name \u0027Results\u0027 does not exist in the namespace \u0027Jellyfin.Api\u0027 (are you missing an assembly reference?)",
+        "Jellyfin.Api/BaseJellyfinApiController.cs(21,33): error CS1574: XML comment has cref attribute \u0027OkResult{T}\u0027 that could not be resolved",
+        "Jellyfin.Api/BaseJellyfinApiController.cs(27,16): error CS0308: The non-generic type \u0027OkResult\u0027 cannot be used with type arguments",
+        "Jellyfin.Api/BaseJellyfinApiController.cs(30,33): error CS1574: XML comment has cref attribute \u0027OkResult{T}\u0027 that could not be resolved",
+        "Jellyfin.Api/BaseJellyfinApiController.cs(36,16): error CS0308: The non-generic type \u0027OkResult\u0027 cannot be used with type arguments",
+        "Jellyfin.Server.Implementations/Item/BaseItemRepository.cs(1612,42): error CS0121: The call is ambiguous between the following methods or properties: \u0027Jellyfin.Server.Implementations.Item.OrderMapper.MapOrderByField(Jellyfin.Data.Enums.ItemSortBy, MediaBrowser.Controller.Entities.InternalItemsQuery, Jellyfin.Database.Implementations.JellyfinDbContext) [/home/arian/.local/share/fuse/evals/repos/Jellyfin/Jellyfin.Server.Implementations/Item/OrderMapper.cs(26)]\u0027 and \u0027Jellyfin.Server.Implementations.Item.OrderMapper.MapOrderByField(Jellyfin.Data.Enums.ItemSortBy, MediaBrowser.Controller.Entities.InternalItemsQuery, Jellyfin.Database.Implementations.JellyfinDbContext) [/home/arian/.local/share/fuse/evals/repos/Jellyfin/Jellyfin.Server.Implementations/Item/OrderMapper.cs(72)]\u0027",
+        "Jellyfin.Server.Implementations/Item/BaseItemRepository.cs(1637,42): error CS0121: The call is ambiguous between the following methods or properties: \u0027Jellyfin.Server.Implementations.Item.OrderMapper.MapOrderByField(Jellyfin.Data.Enums.ItemSortBy, MediaBrowser.Controller.Entities.InternalItemsQuery, Jellyfin.Database.Implementations.JellyfinDbContext) [/home/arian/.local/share/fuse/evals/repos/Jellyfin/Jellyfin.Server.Implementations/Item/OrderMapper.cs(26)]\u0027 and \u0027Jellyfin.Server.Implementations.Item.OrderMapper.MapOrderByField(Jellyfin.Data.Enums.ItemSortBy, MediaBrowser.Controller.Entities.InternalItemsQuery, Jellyfin.Database.Implementations.JellyfinDbContext) [/home/arian/.local/share/fuse/evals/repos/Jellyfin/Jellyfin.Server.Implementations/Item/OrderMapper.cs(72)]\u0027",
+        "Jellyfin.Server.Implementations/Item/OrderMapper.cs(72,1): error SA1137: Elements should have the same indentation",
+        "Jellyfin.Server.Implementations/Item/OrderMapper.cs(72,57): error CS1591: Missing XML comment for publicly visible type or member \u0027OrderMapper.MapOrderByField(ItemSortBy, InternalItemsQuery, JellyfinDbContext)\u0027",
+        "Jellyfin.Server.Implementations/Item/OrderMapper.cs(72,57): error CS0111: Type \u0027OrderMapper\u0027 already defines a member called \u0027MapOrderByField\u0027 with the same parameter types",
+        "src/Jellyfin.LiveTv/DefaultLiveTvService.cs(219,31): error CS7036: There is no argument given that corresponds to the required parameter \u0027fuseExtra\u0027 of \u0027TimerManager.GetTimerByProgramId(string, int)\u0027",
+        "src/Jellyfin.LiveTv/DefaultLiveTvService.cs(719,41): error CS7036: There is no argument given that corresponds to the required parameter \u0027fuseExtra\u0027 of \u0027TimerManager.GetTimerByProgramId(string, int)\u0027",
+        "tests/Jellyfin.Server.Implementations.Tests/Item/OrderMapperTests.cs(15,37): error CS0121: The call is ambiguous between the following methods or properties: \u0027Jellyfin.Server.Implementations.Item.OrderMapper.MapOrderByField(Jellyfin.Data.Enums.ItemSortBy, MediaBrowser.Controller.Entities.InternalItemsQuery, Jellyfin.Database.Implementations.JellyfinDbContext) [/home/arian/.local/share/fuse/evals/repos/Jellyfin/Jellyfin.Server.Implementations/Item/OrderMapper.cs(26)]\u0027 and \u0027Jellyfin.Server.Implementations.Item.OrderMapper.MapOrderByField(Jellyfin.Data.Enums.ItemSortBy, MediaBrowser.Controller.Entities.InternalItemsQuery, Jellyfin.Database.Implementations.JellyfinDbContext) [/home/arian/.local/share/fuse/evals/repos/Jellyfin/Jellyfin.Server.Implementations/Item/OrderMapper.cs(72)]\u0027"
+      ],
+      "fuseCount": 13,
+      "fuseExit": 1,
+      "fuseMilliseconds": 3611.3402,
+      "buildSeconds": 3.0340065,
+      "verdict": "partial",
+      "falseRed": [],
+      "missed": [
+        "src/Jellyfin.LiveTv/Timers/TimerManager.cs(169,63): error SA1001: Commas should be followed by whitespace (https://github.com/DotNetAnalyzers/StyleCopAnalyzers/blob/master/documentation/SA1001.md)"
+      ],
+      "unverifiable": [
+        "tests/Jellyfin.Server.Implementations.Tests/Item/OrderMapperTests.cs(15,37): error CS0121: The call is ambiguous between the following methods or properties: \u0027Jellyfin.Server.Implementations.Item.OrderMapper.MapOrderByField(Jellyfin.Data.Enums.ItemSortBy, MediaBrowser.Controller.Entities.InternalItemsQuery, Jellyfin.Database.Implementations.JellyfinDbContext) [/home/arian/.local/share/fuse/evals/repos/Jellyfin/Jellyfin.Server.Implementations/Item/OrderMapper.cs(26)]\u0027 and \u0027Jellyfin.Server.Implementations.Item.OrderMapper.MapOrderByField(Jellyfin.Data.Enums.ItemSortBy, MediaBrowser.Controller.Entities.InternalItemsQuery, Jellyfin.Database.Implementations.JellyfinDbContext) [/home/arian/.local/share/fuse/evals/repos/Jellyfin/Jellyfin.Server.Implementations/Item/OrderMapper.cs(72)]\u0027"
+      ],
+      "deferredByCompiler": [
+        "Jellyfin.Api/BaseJellyfinApiController.cs(21,33): error CS1574: XML comment has cref attribute \u0027OkResult{T}\u0027 that could not be resolved",
+        "Jellyfin.Api/BaseJellyfinApiController.cs(27,16): error CS0308: The non-generic type \u0027OkResult\u0027 cannot be used with type arguments",
+        "Jellyfin.Api/BaseJellyfinApiController.cs(30,33): error CS1574: XML comment has cref attribute \u0027OkResult{T}\u0027 that could not be resolved",
+        "Jellyfin.Api/BaseJellyfinApiController.cs(36,16): error CS0308: The non-generic type \u0027OkResult\u0027 cannot be used with type arguments",
+        "Jellyfin.Server.Implementations/Item/BaseItemRepository.cs(1612,42): error CS0121: The call is ambiguous between the following methods or properties: \u0027Jellyfin.Server.Implementations.Item.OrderMapper.MapOrderByField(Jellyfin.Data.Enums.ItemSortBy, MediaBrowser.Controller.Entities.InternalItemsQuery, Jellyfin.Database.Implementations.JellyfinDbContext) [/home/arian/.local/share/fuse/evals/repos/Jellyfin/Jellyfin.Server.Implementations/Item/OrderMapper.cs(26)]\u0027 and \u0027Jellyfin.Server.Implementations.Item.OrderMapper.MapOrderByField(Jellyfin.Data.Enums.ItemSortBy, MediaBrowser.Controller.Entities.InternalItemsQuery, Jellyfin.Database.Implementations.JellyfinDbContext) [/home/arian/.local/share/fuse/evals/repos/Jellyfin/Jellyfin.Server.Implementations/Item/OrderMapper.cs(72)]\u0027",
+        "Jellyfin.Server.Implementations/Item/BaseItemRepository.cs(1637,42): error CS0121: The call is ambiguous between the following methods or properties: \u0027Jellyfin.Server.Implementations.Item.OrderMapper.MapOrderByField(Jellyfin.Data.Enums.ItemSortBy, MediaBrowser.Controller.Entities.InternalItemsQuery, Jellyfin.Database.Implementations.JellyfinDbContext) [/home/arian/.local/share/fuse/evals/repos/Jellyfin/Jellyfin.Server.Implementations/Item/OrderMapper.cs(26)]\u0027 and \u0027Jellyfin.Server.Implementations.Item.OrderMapper.MapOrderByField(Jellyfin.Data.Enums.ItemSortBy, MediaBrowser.Controller.Entities.InternalItemsQuery, Jellyfin.Database.Implementations.JellyfinDbContext) [/home/arian/.local/share/fuse/evals/repos/Jellyfin/Jellyfin.Server.Implementations/Item/OrderMapper.cs(72)]\u0027",
+        "Jellyfin.Server.Implementations/Item/OrderMapper.cs(72,1): error SA1137: Elements should have the same indentation"
+      ],
+      "messageMismatch": [
+        "Jellyfin.Server.Implementations/Item/OrderMapper.cs(72,57): error CS1591: Missing XML comment for publicly visible type or member \u0027OrderMapper.MapOrderByField(ItemSortBy, InternalItemsQuery, JellyfinDbContext)\u0027"
+      ],
+      "fileAgreement": false,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 4607,
+      "causeBytes": 0,
+      "filesChecked": 31,
+      "documentsBound": 3,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 13,
+      "totalErrors": 13,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 17,
+      "edits": [
+        {
+          "path": "MediaBrowser.XbmcMetadata/Savers/BaseNfoSaver.cs",
+          "kind": "change-parameters",
+          "description": "added an int parameter to BaseNfoSaver.IsEnabledFor",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "MediaBrowser.XbmcMetadata/Savers/SeasonNfoSaver.cs(48,30): error CS0115: \u0027SeasonNfoSaver.IsEnabledFor(BaseItem, ItemUpdateType)\u0027: no suitable method found to override",
+        "MediaBrowser.XbmcMetadata/Savers/SeasonNfoSaver.cs(17,18): error CS0534: \u0027SeasonNfoSaver\u0027 does not implement inherited abstract member \u0027BaseNfoSaver.IsEnabledFor(BaseItem, ItemUpdateType, int)\u0027",
+        "MediaBrowser.XbmcMetadata/Savers/AlbumNfoSaver.cs(51,30): error CS0115: \u0027AlbumNfoSaver.IsEnabledFor(BaseItem, ItemUpdateType)\u0027: no suitable method found to override",
+        "MediaBrowser.XbmcMetadata/Savers/AlbumNfoSaver.cs(20,18): error CS0534: \u0027AlbumNfoSaver\u0027 does not implement inherited abstract member \u0027BaseNfoSaver.IsEnabledFor(BaseItem, ItemUpdateType, int)\u0027",
+        "MediaBrowser.XbmcMetadata/Savers/SeriesNfoSaver.cs(49,30): error CS0115: \u0027SeriesNfoSaver.IsEnabledFor(BaseItem, ItemUpdateType)\u0027: no suitable method found to override",
+        "MediaBrowser.XbmcMetadata/Savers/SeriesNfoSaver.cs(18,18): error CS0534: \u0027SeriesNfoSaver\u0027 does not implement inherited abstract member \u0027BaseNfoSaver.IsEnabledFor(BaseItem, ItemUpdateType, int)\u0027",
+        "MediaBrowser.XbmcMetadata/Savers/MovieNfoSaver.cs(76,30): error CS0115: \u0027MovieNfoSaver.IsEnabledFor(BaseItem, ItemUpdateType)\u0027: no suitable method found to override",
+        "MediaBrowser.XbmcMetadata/Savers/MovieNfoSaver.cs(21,18): error CS0534: \u0027MovieNfoSaver\u0027 does not implement inherited abstract member \u0027BaseNfoSaver.IsEnabledFor(BaseItem, ItemUpdateType, int)\u0027",
+        "MediaBrowser.XbmcMetadata/Savers/EpisodeNfoSaver.cs(49,30): error CS0115: \u0027EpisodeNfoSaver.IsEnabledFor(BaseItem, ItemUpdateType)\u0027: no suitable method found to override",
+        "MediaBrowser.XbmcMetadata/Savers/EpisodeNfoSaver.cs(18,18): error CS0534: \u0027EpisodeNfoSaver\u0027 does not implement inherited abstract member \u0027BaseNfoSaver.IsEnabledFor(BaseItem, ItemUpdateType, int)\u0027",
+        "MediaBrowser.XbmcMetadata/Savers/BaseNfoSaver.cs(30,50): error CS0535: \u0027BaseNfoSaver\u0027 does not implement interface member \u0027IMetadataSaver.IsEnabledFor(BaseItem, ItemUpdateType)\u0027",
+        "MediaBrowser.XbmcMetadata/Savers/ArtistNfoSaver.cs(50,30): error CS0115: \u0027ArtistNfoSaver.IsEnabledFor(BaseItem, ItemUpdateType)\u0027: no suitable method found to override",
+        "MediaBrowser.XbmcMetadata/Savers/ArtistNfoSaver.cs(19,18): error CS0534: \u0027ArtistNfoSaver\u0027 does not implement inherited abstract member \u0027BaseNfoSaver.IsEnabledFor(BaseItem, ItemUpdateType, int)\u0027"
+      ],
+      "fuse": [
+        "MediaBrowser.XbmcMetadata/Savers/AlbumNfoSaver.cs(20,18): error CS0534: \u0027AlbumNfoSaver\u0027 does not implement inherited abstract member \u0027BaseNfoSaver.IsEnabledFor(BaseItem, ItemUpdateType, int)\u0027",
+        "MediaBrowser.XbmcMetadata/Savers/AlbumNfoSaver.cs(51,30): error CS0115: \u0027AlbumNfoSaver.IsEnabledFor(BaseItem, ItemUpdateType)\u0027: no suitable method found to override",
+        "MediaBrowser.XbmcMetadata/Savers/ArtistNfoSaver.cs(19,18): error CS0534: \u0027ArtistNfoSaver\u0027 does not implement inherited abstract member \u0027BaseNfoSaver.IsEnabledFor(BaseItem, ItemUpdateType, int)\u0027",
+        "MediaBrowser.XbmcMetadata/Savers/ArtistNfoSaver.cs(50,30): error CS0115: \u0027ArtistNfoSaver.IsEnabledFor(BaseItem, ItemUpdateType)\u0027: no suitable method found to override",
+        "MediaBrowser.XbmcMetadata/Savers/BaseNfoSaver.cs(30,50): error CS0535: \u0027BaseNfoSaver\u0027 does not implement interface member \u0027IMetadataSaver.IsEnabledFor(BaseItem, ItemUpdateType)\u0027",
+        "MediaBrowser.XbmcMetadata/Savers/BaseNfoSaver.cs(172,13): error SA1648: inheritdoc should be used with inheriting class",
+        "MediaBrowser.XbmcMetadata/Savers/EpisodeNfoSaver.cs(18,18): error CS0534: \u0027EpisodeNfoSaver\u0027 does not implement inherited abstract member \u0027BaseNfoSaver.IsEnabledFor(BaseItem, ItemUpdateType, int)\u0027",
+        "MediaBrowser.XbmcMetadata/Savers/EpisodeNfoSaver.cs(49,30): error CS0115: \u0027EpisodeNfoSaver.IsEnabledFor(BaseItem, ItemUpdateType)\u0027: no suitable method found to override",
+        "MediaBrowser.XbmcMetadata/Savers/MovieNfoSaver.cs(21,18): error CS0534: \u0027MovieNfoSaver\u0027 does not implement inherited abstract member \u0027BaseNfoSaver.IsEnabledFor(BaseItem, ItemUpdateType, int)\u0027",
+        "MediaBrowser.XbmcMetadata/Savers/MovieNfoSaver.cs(76,30): error CS0115: \u0027MovieNfoSaver.IsEnabledFor(BaseItem, ItemUpdateType)\u0027: no suitable method found to override",
+        "MediaBrowser.XbmcMetadata/Savers/SeasonNfoSaver.cs(17,18): error CS0534: \u0027SeasonNfoSaver\u0027 does not implement inherited abstract member \u0027BaseNfoSaver.IsEnabledFor(BaseItem, ItemUpdateType, int)\u0027",
+        "MediaBrowser.XbmcMetadata/Savers/SeasonNfoSaver.cs(48,30): error CS0115: \u0027SeasonNfoSaver.IsEnabledFor(BaseItem, ItemUpdateType)\u0027: no suitable method found to override",
+        "MediaBrowser.XbmcMetadata/Savers/SeriesNfoSaver.cs(18,18): error CS0534: \u0027SeriesNfoSaver\u0027 does not implement inherited abstract member \u0027BaseNfoSaver.IsEnabledFor(BaseItem, ItemUpdateType, int)\u0027",
+        "MediaBrowser.XbmcMetadata/Savers/SeriesNfoSaver.cs(49,30): error CS0115: \u0027SeriesNfoSaver.IsEnabledFor(BaseItem, ItemUpdateType)\u0027: no suitable method found to override"
+      ],
+      "fuseCount": 14,
+      "fuseExit": 1,
+      "fuseMilliseconds": 266.57,
+      "buildSeconds": 10.8968117,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [
+        "MediaBrowser.XbmcMetadata/Savers/BaseNfoSaver.cs(172,13): error SA1648: inheritdoc should be used with inheriting class"
+      ],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 2760,
+      "causeBytes": 0,
+      "filesChecked": 7,
+      "documentsBound": 1,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 14,
+      "totalErrors": 14,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 18,
+      "edits": [
+        {
+          "path": "Jellyfin.Server.Implementations/Events/Consumers/Updates/PluginInstalledLogger.cs",
+          "kind": "change-parameters",
+          "description": "added an int parameter to PluginInstalledLogger.OnEvent",
+          "newText": null
+        },
+        {
+          "path": "src/Jellyfin.Database/Jellyfin.Database.Implementations/ModelConfiguration/PermissionConfiguration.cs",
+          "kind": "make-private",
+          "description": "made PermissionConfiguration.Configure private",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/Jellyfin.Database/Jellyfin.Database.Implementations/ModelConfiguration/PermissionConfiguration.cs(10,44): error CS0737: \u0027PermissionConfiguration\u0027 does not implement interface member \u0027IEntityTypeConfiguration\u003CPermission\u003E.Configure(EntityTypeBuilder\u003CPermission\u003E)\u0027. \u0027PermissionConfiguration.Configure(EntityTypeBuilder\u003CPermission\u003E)\u0027 cannot implement an interface member because it is not public."
+      ],
+      "fuse": [
+        "Jellyfin.Server.Implementations/Events/Consumers/Updates/PluginInstalledLogger.cs(16,42): error CS0535: \u0027PluginInstalledLogger\u0027 does not implement interface member \u0027IEventConsumer\u003CPluginInstalledEventArgs\u003E.OnEvent(PluginInstalledEventArgs)\u0027",
+        "Jellyfin.Server.Implementations/Events/Consumers/Updates/PluginInstalledLogger.cs(32,13): error SA1648: inheritdoc should be used with inheriting class",
+        "src/Jellyfin.Database/Jellyfin.Database.Implementations/ModelConfiguration/PermissionConfiguration.cs(10,44): error CS0737: \u0027PermissionConfiguration\u0027 does not implement interface member \u0027IEntityTypeConfiguration\u003CPermission\u003E.Configure(EntityTypeBuilder\u003CPermission\u003E)\u0027. \u0027PermissionConfiguration.Configure(EntityTypeBuilder\u003CPermission\u003E)\u0027 cannot implement an interface member because it is not public.",
+        "src/Jellyfin.Database/Jellyfin.Database.Implementations/ModelConfiguration/PermissionConfiguration.cs(12,13): error SA1648: inheritdoc should be used with inheriting class"
+      ],
+      "fuseCount": 4,
+      "fuseExit": 1,
+      "fuseMilliseconds": 525.8674,
+      "buildSeconds": 1.6349935,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [
+        "Jellyfin.Server.Implementations/Events/Consumers/Updates/PluginInstalledLogger.cs(16,42): error CS0535: \u0027PluginInstalledLogger\u0027 does not implement interface member \u0027IEventConsumer\u003CPluginInstalledEventArgs\u003E.OnEvent(PluginInstalledEventArgs)\u0027",
+        "Jellyfin.Server.Implementations/Events/Consumers/Updates/PluginInstalledLogger.cs(32,13): error SA1648: inheritdoc should be used with inheriting class"
+      ],
+      "deferredByCompiler": [
+        "src/Jellyfin.Database/Jellyfin.Database.Implementations/ModelConfiguration/PermissionConfiguration.cs(12,13): error SA1648: inheritdoc should be used with inheriting class"
+      ],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 1245,
+      "causeBytes": 0,
+      "filesChecked": 3,
+      "documentsBound": 3,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 4,
+      "totalErrors": 4,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 19,
+      "edits": [
+        {
+          "path": "MediaBrowser.Model/Dto/BaseItemDto.cs",
+          "kind": "remove-using",
+          "description": "removed using System.Collections.Generic",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "MediaBrowser.Model/Dto/BaseItemDto.cs(248,16): error CS0246: The type or namespace name \u0027IReadOnlyCollection\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Model/Dto/BaseItemDto.cs(254,16): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Model/Dto/BaseItemDto.cs(400,16): error CS0246: The type or namespace name \u0027IReadOnlyList\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Model/Dto/BaseItemDto.cs(486,16): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Model/Dto/BaseItemDto.cs(529,16): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Model/Dto/BaseItemDto.cs(529,38): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Model/Dto/BaseItemDto.cs(565,16): error CS0246: The type or namespace name \u0027List\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Model/Dto/BaseItemDto.cs(571,16): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Model/Dto/BaseItemDto.cs(571,35): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Model/Dto/BaseItemDto.cs(20,32): error CS0738: \u0027BaseItemDto\u0027 does not implement interface member \u0027IHasProviderIds.ProviderIds\u0027. \u0027BaseItemDto.ProviderIds\u0027 cannot implement \u0027IHasProviderIds.ProviderIds\u0027 because it does not have the matching return type of \u0027Dictionary\u003Cstring, string\u003E\u0027."
+      ],
+      "fuse": [
+        "Emby.Server.Implementations/Dto/DtoService.cs(681,29): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Dto/DtoService.cs(685,39): error CS8130: Cannot infer the type of implicitly-typed deconstruction variable \u0027imageType\u0027.",
+        "Emby.Server.Implementations/Dto/DtoService.cs(685,50): error CS8130: Cannot infer the type of implicitly-typed deconstruction variable \u0027blurHash\u0027.",
+        "Emby.Server.Implementations/Dto/DtoService.cs(685,67): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Dto/DtoService.cs(690,47): error CS8130: Cannot infer the type of implicitly-typed deconstruction variable \u0027imageId\u0027.",
+        "Emby.Server.Implementations/Dto/DtoService.cs(690,56): error CS8130: Cannot infer the type of implicitly-typed deconstruction variable \u0027blurHashValue\u0027.",
+        "Emby.Server.Implementations/Dto/DtoService.cs(768,21): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Dto/DtoService.cs(770,26): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Dto/DtoService.cs(773,25): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Dto/DtoService.cs(803,21): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Dto/DtoService.cs(805,21): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Dto/DtoService.cs(850,17): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Dto/DtoService.cs(866,21): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Dto/DtoService.cs(878,33): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Dto/DtoService.cs(926,21): error CS0246: The type or namespace name \u0027IReadOnlyCollection\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Dto/DtoService.cs(964,21): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Dto/DtoService.cs(1032,21): error CS0246: The type or namespace name \u0027IReadOnlyList\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Dto/DtoService.cs(1143,25): error CS0246: The type or namespace name \u0027List\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Dto/DtoService.cs(1149,25): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Dto/DtoService.cs(1236,33): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Dto/DtoService.cs(1236,59): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Dto/DtoService.cs(1288,33): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Dto/DtoService.cs(1288,59): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Dto/DtoService.cs(1402,33): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Jellyfin.Api/Controllers/ItemUpdateController.cs(405,38): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Jellyfin.Api/Controllers/ItemUpdateController.cs(409,25): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Jellyfin.Api/Controllers/ItemUpdateController.cs(413,36): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Model/Dto/BaseItemDto.cs(20,32): error CS0738: \u0027BaseItemDto\u0027 does not implement interface member \u0027IHasProviderIds.ProviderIds\u0027. \u0027BaseItemDto.ProviderIds\u0027 cannot implement \u0027IHasProviderIds.ProviderIds\u0027 because it does not have the matching return type of \u0027Dictionary\u003Cstring, string\u003E\u0027.",
+        "MediaBrowser.Model/Dto/BaseItemDto.cs(248,16): error CS0246: The type or namespace name \u0027IReadOnlyCollection\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Model/Dto/BaseItemDto.cs(254,16): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Model/Dto/BaseItemDto.cs(400,16): error CS0246: The type or namespace name \u0027IReadOnlyList\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Model/Dto/BaseItemDto.cs(486,16): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Model/Dto/BaseItemDto.cs(529,16): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Model/Dto/BaseItemDto.cs(529,38): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Model/Dto/BaseItemDto.cs(565,16): error CS0246: The type or namespace name \u0027List\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Model/Dto/BaseItemDto.cs(571,16): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Model/Dto/BaseItemDto.cs(571,35): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "fuseCount": 37,
+      "fuseExit": 1,
+      "fuseMilliseconds": 7561.7179,
+      "buildSeconds": 1.8623834,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [
+        "Emby.Server.Implementations/Dto/DtoService.cs(681,29): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Dto/DtoService.cs(685,39): error CS8130: Cannot infer the type of implicitly-typed deconstruction variable \u0027imageType\u0027.",
+        "Emby.Server.Implementations/Dto/DtoService.cs(685,50): error CS8130: Cannot infer the type of implicitly-typed deconstruction variable \u0027blurHash\u0027.",
+        "Emby.Server.Implementations/Dto/DtoService.cs(685,67): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Dto/DtoService.cs(690,47): error CS8130: Cannot infer the type of implicitly-typed deconstruction variable \u0027imageId\u0027.",
+        "Emby.Server.Implementations/Dto/DtoService.cs(690,56): error CS8130: Cannot infer the type of implicitly-typed deconstruction variable \u0027blurHashValue\u0027.",
+        "Emby.Server.Implementations/Dto/DtoService.cs(768,21): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Dto/DtoService.cs(770,26): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Dto/DtoService.cs(773,25): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Dto/DtoService.cs(803,21): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Dto/DtoService.cs(805,21): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Dto/DtoService.cs(850,17): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Dto/DtoService.cs(866,21): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Dto/DtoService.cs(878,33): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Dto/DtoService.cs(926,21): error CS0246: The type or namespace name \u0027IReadOnlyCollection\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Dto/DtoService.cs(964,21): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Dto/DtoService.cs(1032,21): error CS0246: The type or namespace name \u0027IReadOnlyList\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Dto/DtoService.cs(1143,25): error CS0246: The type or namespace name \u0027List\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Dto/DtoService.cs(1149,25): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Dto/DtoService.cs(1236,33): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Dto/DtoService.cs(1236,59): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Dto/DtoService.cs(1288,33): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Dto/DtoService.cs(1288,59): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Dto/DtoService.cs(1402,33): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Jellyfin.Api/Controllers/ItemUpdateController.cs(405,38): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Jellyfin.Api/Controllers/ItemUpdateController.cs(409,25): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Jellyfin.Api/Controllers/ItemUpdateController.cs(413,36): error CS0246: The type or namespace name \u0027Dictionary\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 2712,
+      "causeBytes": 0,
+      "filesChecked": 52,
+      "documentsBound": 1,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 12,
+      "totalErrors": 37,
+      "resultsFileErrors": 37
+    },
+    {
+      "index": 20,
+      "edits": [
+        {
+          "path": "MediaBrowser.Model/Configuration/MetadataPluginSummary.cs",
+          "kind": "delete-file",
+          "description": "deleted the file",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "MediaBrowser.Controller/Providers/IProviderManager.cs(158,9): error CS0246: The type or namespace name \u0027MetadataPluginSummary\u0027 could not be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "fuse": [
+        "Jellyfin.Api/Controllers/LibraryController.cs(838,23): error CS0246: The type or namespace name \u0027MetadataPluginSummary\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Jellyfin.Api/Controllers/LibraryController.cs(843,33): error CS0246: The type or namespace name \u0027MetadataPluginSummary\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Jellyfin.Api/Controllers/LibraryController.cs(844,14): error CS0411: The type arguments for method \u0027Enumerable.SelectMany\u003CTSource, TResult\u003E(IEnumerable\u003CTSource\u003E, Func\u003CTSource, IEnumerable\u003CTResult\u003E\u003E)\u0027 cannot be inferred from the usage. Try specifying the type arguments explicitly.",
+        "Jellyfin.Api/Controllers/LibraryController.cs(853,34): error CS0246: The type or namespace name \u0027MetadataPluginSummary\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Jellyfin.Api/Controllers/LibraryController.cs(854,14): error CS0411: The type arguments for method \u0027Enumerable.SelectMany\u003CTSource, TResult\u003E(IEnumerable\u003CTSource\u003E, Func\u003CTSource, IEnumerable\u003CTResult\u003E\u003E)\u0027 cannot be inferred from the usage. Try specifying the type arguments explicitly.",
+        "Jellyfin.Api/Controllers/LibraryController.cs(863,35): error CS0246: The type or namespace name \u0027MetadataPluginSummary\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Jellyfin.Api/Controllers/LibraryController.cs(864,14): error CS0411: The type arguments for method \u0027Enumerable.SelectMany\u003CTSource, TResult\u003E(IEnumerable\u003CTSource\u003E, Func\u003CTSource, IEnumerable\u003CTResult\u003E\u003E)\u0027 cannot be inferred from the usage. Try specifying the type arguments explicitly.",
+        "Jellyfin.Api/Controllers/LibraryController.cs(873,32): error CS0246: The type or namespace name \u0027MetadataPluginSummary\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Jellyfin.Api/Controllers/LibraryController.cs(874,14): error CS0411: The type arguments for method \u0027Enumerable.SelectMany\u003CTSource, TResult\u003E(IEnumerable\u003CTSource\u003E, Func\u003CTSource, IEnumerable\u003CTResult\u003E\u003E)\u0027 cannot be inferred from the usage. Try specifying the type arguments explicitly.",
+        "Jellyfin.Api/Controllers/LibraryController.cs(883,40): error CS0246: The type or namespace name \u0027MetadataPluginSummary\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Jellyfin.Api/Controllers/LibraryController.cs(884,14): error CS0411: The type arguments for method \u0027Enumerable.SelectMany\u003CTSource, TResult\u003E(IEnumerable\u003CTSource\u003E, Func\u003CTSource, IEnumerable\u003CTResult\u003E\u003E)\u0027 cannot be inferred from the usage. Try specifying the type arguments explicitly.",
+        "Jellyfin.Api/Controllers/LibraryController.cs(903,36): error CS0246: The type or namespace name \u0027MetadataPluginSummary\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Jellyfin.Api/Controllers/LibraryController.cs(914,33): error CS0246: The type or namespace name \u0027MetadataPluginSummary\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Jellyfin.Api/Controllers/LibraryController.cs(925,39): error CS0246: The type or namespace name \u0027MetadataPluginSummary\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Controller/Providers/IProviderManager.cs(158,9): error CS0246: The type or namespace name \u0027MetadataPluginSummary\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Providers/Manager/ProviderManager.cs(48,36): error CS0738: \u0027ProviderManager\u0027 does not implement interface member \u0027IProviderManager.GetAllMetadataPlugins()\u0027. \u0027ProviderManager.GetAllMetadataPlugins()\u0027 cannot implement \u0027IProviderManager.GetAllMetadataPlugins()\u0027 because it does not have the matching return type of \u0027MetadataPluginSummary[]\u0027.",
+        "MediaBrowser.Providers/Manager/ProviderManager.cs(517,13): error SA1648: inheritdoc should be used with inheriting class",
+        "MediaBrowser.Providers/Manager/ProviderManager.cs(518,16): error CS0246: The type or namespace name \u0027MetadataPluginSummary\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Providers/Manager/ProviderManager.cs(538,17): error CS0246: The type or namespace name \u0027MetadataPluginSummary\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Providers/Manager/ProviderManager.cs(550,31): error CS0246: The type or namespace name \u0027MetadataPluginSummary\u0027 could not be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "fuseCount": 20,
+      "fuseExit": 1,
+      "fuseMilliseconds": 465.2795,
+      "buildSeconds": 3.2881405,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [
+        "Jellyfin.Api/Controllers/LibraryController.cs(838,23): error CS0246: The type or namespace name \u0027MetadataPluginSummary\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Jellyfin.Api/Controllers/LibraryController.cs(843,33): error CS0246: The type or namespace name \u0027MetadataPluginSummary\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Jellyfin.Api/Controllers/LibraryController.cs(844,14): error CS0411: The type arguments for method \u0027Enumerable.SelectMany\u003CTSource, TResult\u003E(IEnumerable\u003CTSource\u003E, Func\u003CTSource, IEnumerable\u003CTResult\u003E\u003E)\u0027 cannot be inferred from the usage. Try specifying the type arguments explicitly.",
+        "Jellyfin.Api/Controllers/LibraryController.cs(853,34): error CS0246: The type or namespace name \u0027MetadataPluginSummary\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Jellyfin.Api/Controllers/LibraryController.cs(854,14): error CS0411: The type arguments for method \u0027Enumerable.SelectMany\u003CTSource, TResult\u003E(IEnumerable\u003CTSource\u003E, Func\u003CTSource, IEnumerable\u003CTResult\u003E\u003E)\u0027 cannot be inferred from the usage. Try specifying the type arguments explicitly.",
+        "Jellyfin.Api/Controllers/LibraryController.cs(863,35): error CS0246: The type or namespace name \u0027MetadataPluginSummary\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Jellyfin.Api/Controllers/LibraryController.cs(864,14): error CS0411: The type arguments for method \u0027Enumerable.SelectMany\u003CTSource, TResult\u003E(IEnumerable\u003CTSource\u003E, Func\u003CTSource, IEnumerable\u003CTResult\u003E\u003E)\u0027 cannot be inferred from the usage. Try specifying the type arguments explicitly.",
+        "Jellyfin.Api/Controllers/LibraryController.cs(873,32): error CS0246: The type or namespace name \u0027MetadataPluginSummary\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Jellyfin.Api/Controllers/LibraryController.cs(874,14): error CS0411: The type arguments for method \u0027Enumerable.SelectMany\u003CTSource, TResult\u003E(IEnumerable\u003CTSource\u003E, Func\u003CTSource, IEnumerable\u003CTResult\u003E\u003E)\u0027 cannot be inferred from the usage. Try specifying the type arguments explicitly.",
+        "Jellyfin.Api/Controllers/LibraryController.cs(883,40): error CS0246: The type or namespace name \u0027MetadataPluginSummary\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Jellyfin.Api/Controllers/LibraryController.cs(884,14): error CS0411: The type arguments for method \u0027Enumerable.SelectMany\u003CTSource, TResult\u003E(IEnumerable\u003CTSource\u003E, Func\u003CTSource, IEnumerable\u003CTResult\u003E\u003E)\u0027 cannot be inferred from the usage. Try specifying the type arguments explicitly.",
+        "Jellyfin.Api/Controllers/LibraryController.cs(903,36): error CS0246: The type or namespace name \u0027MetadataPluginSummary\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Jellyfin.Api/Controllers/LibraryController.cs(914,33): error CS0246: The type or namespace name \u0027MetadataPluginSummary\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Jellyfin.Api/Controllers/LibraryController.cs(925,39): error CS0246: The type or namespace name \u0027MetadataPluginSummary\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Providers/Manager/ProviderManager.cs(48,36): error CS0738: \u0027ProviderManager\u0027 does not implement interface member \u0027IProviderManager.GetAllMetadataPlugins()\u0027. \u0027ProviderManager.GetAllMetadataPlugins()\u0027 cannot implement \u0027IProviderManager.GetAllMetadataPlugins()\u0027 because it does not have the matching return type of \u0027MetadataPluginSummary[]\u0027.",
+        "MediaBrowser.Providers/Manager/ProviderManager.cs(517,13): error SA1648: inheritdoc should be used with inheriting class",
+        "MediaBrowser.Providers/Manager/ProviderManager.cs(518,16): error CS0246: The type or namespace name \u0027MetadataPluginSummary\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Providers/Manager/ProviderManager.cs(538,17): error CS0246: The type or namespace name \u0027MetadataPluginSummary\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Providers/Manager/ProviderManager.cs(550,31): error CS0246: The type or namespace name \u0027MetadataPluginSummary\u0027 could not be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 4844,
+      "causeBytes": 0,
+      "filesChecked": 4,
+      "documentsBound": 0,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 20,
+      "totalErrors": 20,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 21,
+      "edits": [
+        {
+          "path": "MediaBrowser.XbmcMetadata/Providers/BaseVideoNfoProvider.cs",
+          "kind": "remove-using",
+          "description": "removed using MediaBrowser.Model.IO",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "MediaBrowser.XbmcMetadata/Providers/BaseVideoNfoProvider.cs(59,28): error CS0246: The type or namespace name \u0027FileSystemMetadata\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.XbmcMetadata/Providers/BaseVideoNfoProvider.cs(27,13): error CS0246: The type or namespace name \u0027IFileSystem\u0027 could not be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "fuse": [
+        "MediaBrowser.XbmcMetadata/Providers/BaseVideoNfoProvider.cs(27,13): error CS0246: The type or namespace name \u0027IFileSystem\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.XbmcMetadata/Providers/BaseVideoNfoProvider.cs(59,28): error CS0246: The type or namespace name \u0027FileSystemMetadata\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.XbmcMetadata/Providers/MovieNfoProvider.cs(33,28): error CS1503: Argument 2: cannot convert from \u0027MediaBrowser.Model.IO.IFileSystem\u0027 to \u0027IFileSystem\u0027",
+        "MediaBrowser.XbmcMetadata/Providers/MusicVideoNfoProvider.cs(33,28): error CS1503: Argument 2: cannot convert from \u0027MediaBrowser.Model.IO.IFileSystem\u0027 to \u0027IFileSystem\u0027",
+        "MediaBrowser.XbmcMetadata/Providers/VideoNfoProvider.cs(33,28): error CS1503: Argument 2: cannot convert from \u0027MediaBrowser.Model.IO.IFileSystem\u0027 to \u0027IFileSystem\u0027"
+      ],
+      "fuseCount": 5,
+      "fuseExit": 1,
+      "fuseMilliseconds": 146.6353,
+      "buildSeconds": 13.7841165,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [
+        "MediaBrowser.XbmcMetadata/Providers/MovieNfoProvider.cs(33,28): error CS1503: Argument 2: cannot convert from \u0027MediaBrowser.Model.IO.IFileSystem\u0027 to \u0027IFileSystem\u0027",
+        "MediaBrowser.XbmcMetadata/Providers/MusicVideoNfoProvider.cs(33,28): error CS1503: Argument 2: cannot convert from \u0027MediaBrowser.Model.IO.IFileSystem\u0027 to \u0027IFileSystem\u0027",
+        "MediaBrowser.XbmcMetadata/Providers/VideoNfoProvider.cs(33,28): error CS1503: Argument 2: cannot convert from \u0027MediaBrowser.Model.IO.IFileSystem\u0027 to \u0027IFileSystem\u0027"
+      ],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 1160,
+      "causeBytes": 0,
+      "filesChecked": 4,
+      "documentsBound": 1,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 5,
+      "totalErrors": 5,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 22,
+      "edits": [
+        {
+          "path": "MediaBrowser.Model/Dto/TrickplayInfoDto.cs",
+          "kind": "delete-file",
+          "description": "deleted the file",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "MediaBrowser.Model/Dto/BaseItemDto.cs(572,51): error CS0246: The type or namespace name \u0027TrickplayInfoDto\u0027 could not be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "fuse": [
+        "Emby.Server.Implementations/Dto/DtoService.cs(1149,25): error CS0246: The type or namespace name \u0027TrickplayInfoDto\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Dto/DtoService.cs(1153,42): error CS0246: The type or namespace name \u0027TrickplayInfoDto\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Model/Dto/BaseItemDto.cs(572,51): error CS0246: The type or namespace name \u0027TrickplayInfoDto\u0027 could not be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "fuseCount": 3,
+      "fuseExit": 1,
+      "fuseMilliseconds": 631.7093,
+      "buildSeconds": 1.6158699,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [
+        "Emby.Server.Implementations/Dto/DtoService.cs(1149,25): error CS0246: The type or namespace name \u0027TrickplayInfoDto\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "Emby.Server.Implementations/Dto/DtoService.cs(1153,42): error CS0246: The type or namespace name \u0027TrickplayInfoDto\u0027 could not be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 851,
+      "causeBytes": 0,
+      "filesChecked": 3,
+      "documentsBound": 0,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 3,
+      "totalErrors": 3,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 23,
+      "edits": [
+        {
+          "path": "MediaBrowser.Model/Dlna/ConditionProcessor.cs",
+          "kind": "remove-member",
+          "description": "removed ConditionProcessor.IsAudioConditionSatisfied",
+          "newText": null
+        },
+        {
+          "path": "Jellyfin.Server.Implementations/Events/Consumers/Updates/PluginInstallationFailedNotifier.cs",
+          "kind": "change-parameters",
+          "description": "added an int parameter to PluginInstallationFailedNotifier.OnEvent",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "MediaBrowser.Model/Dlna/StreamBuilder.cs(1683,86): error CS0117: \u0027ConditionProcessor\u0027 does not contain a definition for \u0027IsAudioConditionSatisfied\u0027",
+        "MediaBrowser.Model/Dlna/StreamBuilder.cs(1691,70): error CS0117: \u0027ConditionProcessor\u0027 does not contain a definition for \u0027IsAudioConditionSatisfied\u0027"
+      ],
+      "fuse": [
+        "Jellyfin.Server.Implementations/Events/Consumers/Updates/PluginInstallationFailedNotifier.cs(13,53): error CS0535: \u0027PluginInstallationFailedNotifier\u0027 does not implement interface member \u0027IEventConsumer\u003CInstallationFailedEventArgs\u003E.OnEvent(InstallationFailedEventArgs)\u0027",
+        "Jellyfin.Server.Implementations/Events/Consumers/Updates/PluginInstallationFailedNotifier.cs(26,13): error SA1648: inheritdoc should be used with inheriting class",
+        "MediaBrowser.Model/Dlna/StreamBuilder.cs(1683,86): error CS0117: \u0027ConditionProcessor\u0027 does not contain a definition for \u0027IsAudioConditionSatisfied\u0027",
+        "MediaBrowser.Model/Dlna/StreamBuilder.cs(1691,70): error CS0117: \u0027ConditionProcessor\u0027 does not contain a definition for \u0027IsAudioConditionSatisfied\u0027"
+      ],
+      "fuseCount": 4,
+      "fuseExit": 1,
+      "fuseMilliseconds": 459.0032,
+      "buildSeconds": 1.985256,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [
+        "Jellyfin.Server.Implementations/Events/Consumers/Updates/PluginInstallationFailedNotifier.cs(13,53): error CS0535: \u0027PluginInstallationFailedNotifier\u0027 does not implement interface member \u0027IEventConsumer\u003CInstallationFailedEventArgs\u003E.OnEvent(InstallationFailedEventArgs)\u0027",
+        "Jellyfin.Server.Implementations/Events/Consumers/Updates/PluginInstallationFailedNotifier.cs(26,13): error SA1648: inheritdoc should be used with inheriting class"
+      ],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 1157,
+      "causeBytes": 0,
+      "filesChecked": 4,
+      "documentsBound": 3,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 4,
+      "totalErrors": 4,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 24,
+      "edits": [
+        {
+          "path": "Jellyfin.Server/Migrations/JellyfinMigrationService.cs",
+          "kind": "make-private",
+          "description": "made JellyfinMigrationService.CleanupSystemAfterMigration private",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "Jellyfin.Server/Program.cs(212,48): error CS0122: \u0027JellyfinMigrationService.CleanupSystemAfterMigration(ILogger)\u0027 is inaccessible due to its protection level"
+      ],
+      "fuse": [
+        "Jellyfin.Server/Program.cs(212,48): error CS0122: \u0027JellyfinMigrationService.CleanupSystemAfterMigration(ILogger)\u0027 is inaccessible due to its protection level"
+      ],
+      "fuseCount": 1,
+      "fuseExit": 1,
+      "fuseMilliseconds": 463.267,
+      "buildSeconds": 5.4708513,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 1,
+      "outputBytes": 412,
+      "causeBytes": 73,
+      "filesChecked": 2,
+      "documentsBound": 1,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 1,
+      "totalErrors": 1,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 25,
+      "edits": [
+        {
+          "path": "Emby.Server.Implementations/Sorting/DatePlayedComparer.cs",
+          "kind": "change-parameters",
+          "description": "added an int parameter to DatePlayedComparer.Compare",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "Emby.Server.Implementations/Sorting/DatePlayedComparer.cs(16,39): error CS0535: \u0027DatePlayedComparer\u0027 does not implement interface member \u0027IComparer\u003CBaseItem?\u003E.Compare(BaseItem?, BaseItem?)\u0027"
+      ],
+      "fuse": [
+        "Emby.Server.Implementations/Sorting/DatePlayedComparer.cs(16,39): error CS0535: \u0027DatePlayedComparer\u0027 does not implement interface member \u0027IComparer\u003CBaseItem?\u003E.Compare(BaseItem?, BaseItem?)\u0027",
+        "Emby.Server.Implementations/Sorting/DatePlayedComparer.cs(48,55): error SA1611: The documentation for parameter \u0027fuseExtra\u0027 is missing",
+        "Emby.Server.Implementations/Sorting/DatePlayedComparer.cs(48,55): error CS1573: Parameter \u0027fuseExtra\u0027 has no matching param tag in the XML comment for \u0027DatePlayedComparer.Compare(BaseItem, BaseItem, int)\u0027 (but other parameters do)"
+      ],
+      "fuseCount": 3,
+      "fuseExit": 1,
+      "fuseMilliseconds": 309.9557,
+      "buildSeconds": 1.4155097,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [
+        "Emby.Server.Implementations/Sorting/DatePlayedComparer.cs(48,55): error SA1611: The documentation for parameter \u0027fuseExtra\u0027 is missing",
+        "Emby.Server.Implementations/Sorting/DatePlayedComparer.cs(48,55): error CS1573: Parameter \u0027fuseExtra\u0027 has no matching param tag in the XML comment for \u0027DatePlayedComparer.Compare(BaseItem, BaseItem, int)\u0027 (but other parameters do)"
+      ],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 760,
+      "causeBytes": 0,
+      "filesChecked": 5,
+      "documentsBound": 2,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 3,
+      "totalErrors": 3,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 26,
+      "edits": [
+        {
+          "path": "MediaBrowser.Controller/MediaEncoding/TranscodingJob.cs",
+          "kind": "remove-member",
+          "description": "removed TranscodingJob.StopKillTimer",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "MediaBrowser.MediaEncoding/Transcoding/TranscodeManager.cs(149,17): error CS1061: \u0027TranscodingJob\u0027 does not contain a definition for \u0027StopKillTimer\u0027 and no accessible extension method \u0027StopKillTimer\u0027 accepting a first argument of type \u0027TranscodingJob\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.MediaEncoding/Transcoding/TranscodeManager.cs(702,21): error CS1061: \u0027TranscodingJob\u0027 does not contain a definition for \u0027StopKillTimer\u0027 and no accessible extension method \u0027StopKillTimer\u0027 accepting a first argument of type \u0027TranscodingJob\u0027 could be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "fuse": [
+        "MediaBrowser.MediaEncoding/Transcoding/TranscodeManager.cs(149,17): error CS1061: \u0027TranscodingJob\u0027 does not contain a definition for \u0027StopKillTimer\u0027 and no accessible extension method \u0027StopKillTimer\u0027 accepting a first argument of type \u0027TranscodingJob\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.MediaEncoding/Transcoding/TranscodeManager.cs(702,21): error CS1061: \u0027TranscodingJob\u0027 does not contain a definition for \u0027StopKillTimer\u0027 and no accessible extension method \u0027StopKillTimer\u0027 accepting a first argument of type \u0027TranscodingJob\u0027 could be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "fuseCount": 2,
+      "fuseExit": 1,
+      "fuseMilliseconds": 238.7986,
+      "buildSeconds": 6.332676,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 908,
+      "causeBytes": 0,
+      "filesChecked": 2,
+      "documentsBound": 1,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 2,
+      "totalErrors": 2,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 27,
+      "edits": [
+        {
+          "path": "MediaBrowser.Providers/Plugins/MusicBrainz/MusicBrainzReleaseGroupExternalId.cs",
+          "kind": "make-private",
+          "description": "made MusicBrainzReleaseGroupExternalId.Supports private",
+          "newText": null
+        },
+        {
+          "path": "MediaBrowser.Controller/Channels/IChannelManager.cs",
+          "kind": "remove-using",
+          "description": "removed using System",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "MediaBrowser.Controller/Channels/IChannelManager.cs(18,44): error CS0246: The type or namespace name \u0027Guid\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Controller/Channels/IChannelManager.cs(84,87): error CS0246: The type or namespace name \u0027IProgress\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "fuse": [
+        "Jellyfin.Api/Controllers/ChannelsController.cs(98,16): error CS0246: The type or namespace name \u0027Guid\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Controller/Channels/IChannelManager.cs(11,22): error CS1591: Missing XML comment for publicly visible type or member \u0027IChannelManager\u0027",
+        "MediaBrowser.Controller/Channels/IChannelManager.cs(18,44): error CS0246: The type or namespace name \u0027Guid\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Controller/Channels/IChannelManager.cs(26,14): error CS1591: Missing XML comment for publicly visible type or member \u0027IChannelManager.EnableMediaSourceDisplay(BaseItem)\u0027",
+        "MediaBrowser.Controller/Channels/IChannelManager.cs(28,14): error CS1591: Missing XML comment for publicly visible type or member \u0027IChannelManager.CanDelete(BaseItem)\u0027",
+        "MediaBrowser.Controller/Channels/IChannelManager.cs(30,14): error CS1591: Missing XML comment for publicly visible type or member \u0027IChannelManager.DeleteItem(BaseItem)\u0027",
+        "MediaBrowser.Controller/Channels/IChannelManager.cs(84,87): error CS0246: The type or namespace name \u0027IProgress\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Providers/Plugins/MusicBrainz/MusicBrainzReleaseGroupExternalId.cs(11,50): error CS0737: \u0027MusicBrainzReleaseGroupExternalId\u0027 does not implement interface member \u0027IExternalId.Supports(IHasProviderIds)\u0027. \u0027MusicBrainzReleaseGroupExternalId.Supports(IHasProviderIds)\u0027 cannot implement an interface member because it is not public.",
+        "MediaBrowser.Providers/Plugins/MusicBrainz/MusicBrainzReleaseGroupExternalId.cs(22,9): error SA1648: inheritdoc should be used with inheriting class",
+        "src/Jellyfin.LiveTv/Channels/ChannelManager.cs(43,35): error CS0535: \u0027ChannelManager\u0027 does not implement interface member \u0027IChannelManager.GetChannelItemsInternal(InternalItemsQuery, IProgress\u003Cdouble\u003E, CancellationToken)\u0027",
+        "src/Jellyfin.LiveTv/Channels/ChannelManager.cs(43,35): error CS0535: \u0027ChannelManager\u0027 does not implement interface member \u0027IChannelManager.GetChannelFeatures(Guid?)\u0027",
+        "src/Jellyfin.LiveTv/Channels/ChannelManager.cs(541,13): error SA1648: inheritdoc should be used with inheriting class",
+        "src/Jellyfin.LiveTv/Channels/ChannelManager.cs(687,13): error SA1648: inheritdoc should be used with inheriting class"
+      ],
+      "fuseCount": 13,
+      "fuseExit": 1,
+      "fuseMilliseconds": 889.7005,
+      "buildSeconds": 1.2828293,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [
+        "Jellyfin.Api/Controllers/ChannelsController.cs(98,16): error CS0246: The type or namespace name \u0027Guid\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "MediaBrowser.Providers/Plugins/MusicBrainz/MusicBrainzReleaseGroupExternalId.cs(11,50): error CS0737: \u0027MusicBrainzReleaseGroupExternalId\u0027 does not implement interface member \u0027IExternalId.Supports(IHasProviderIds)\u0027. \u0027MusicBrainzReleaseGroupExternalId.Supports(IHasProviderIds)\u0027 cannot implement an interface member because it is not public.",
+        "MediaBrowser.Providers/Plugins/MusicBrainz/MusicBrainzReleaseGroupExternalId.cs(22,9): error SA1648: inheritdoc should be used with inheriting class",
+        "src/Jellyfin.LiveTv/Channels/ChannelManager.cs(43,35): error CS0535: \u0027ChannelManager\u0027 does not implement interface member \u0027IChannelManager.GetChannelItemsInternal(InternalItemsQuery, IProgress\u003Cdouble\u003E, CancellationToken)\u0027",
+        "src/Jellyfin.LiveTv/Channels/ChannelManager.cs(43,35): error CS0535: \u0027ChannelManager\u0027 does not implement interface member \u0027IChannelManager.GetChannelFeatures(Guid?)\u0027",
+        "src/Jellyfin.LiveTv/Channels/ChannelManager.cs(541,13): error SA1648: inheritdoc should be used with inheriting class",
+        "src/Jellyfin.LiveTv/Channels/ChannelManager.cs(687,13): error SA1648: inheritdoc should be used with inheriting class"
+      ],
+      "deferredByCompiler": [
+        "MediaBrowser.Controller/Channels/IChannelManager.cs(11,22): error CS1591: Missing XML comment for publicly visible type or member \u0027IChannelManager\u0027",
+        "MediaBrowser.Controller/Channels/IChannelManager.cs(26,14): error CS1591: Missing XML comment for publicly visible type or member \u0027IChannelManager.EnableMediaSourceDisplay(BaseItem)\u0027",
+        "MediaBrowser.Controller/Channels/IChannelManager.cs(28,14): error CS1591: Missing XML comment for publicly visible type or member \u0027IChannelManager.CanDelete(BaseItem)\u0027",
+        "MediaBrowser.Controller/Channels/IChannelManager.cs(30,14): error CS1591: Missing XML comment for publicly visible type or member \u0027IChannelManager.DeleteItem(BaseItem)\u0027"
+      ],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 2663,
+      "causeBytes": 0,
+      "filesChecked": 14,
+      "documentsBound": 4,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 13,
+      "totalErrors": 13,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 28,
+      "edits": [
+        {
+          "path": "MediaBrowser.Controller/Channels/Channel.cs",
+          "kind": "remove-member",
+          "description": "removed Channel.GetInternalMetadataPath",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "MediaBrowser.Controller/Channels/Channel.cs(67,20): error CS1501: No overload for method \u0027GetInternalMetadataPath\u0027 takes 2 arguments"
+      ],
+      "fuse": [
+        "MediaBrowser.Controller/Channels/Channel.cs(67,20): error CS1501: No overload for method \u0027GetInternalMetadataPath\u0027 takes 2 arguments",
+        "src/Jellyfin.LiveTv/Channels/ChannelManager.cs(436,32): error CS1501: No overload for method \u0027GetInternalMetadataPath\u0027 takes 2 arguments"
+      ],
+      "fuseCount": 2,
+      "fuseExit": 1,
+      "fuseMilliseconds": 309.2836,
+      "buildSeconds": 2.409511,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [
+        "src/Jellyfin.LiveTv/Channels/ChannelManager.cs(436,32): error CS1501: No overload for method \u0027GetInternalMetadataPath\u0027 takes 2 arguments"
+      ],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 1,
+      "outputBytes": 566,
+      "causeBytes": 81,
+      "filesChecked": 2,
+      "documentsBound": 2,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 2,
+      "totalErrors": 2,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 29,
+      "edits": [
+        {
+          "path": "MediaBrowser.Providers/Channels/ChannelMetadataService.cs",
+          "kind": "remove-using",
+          "description": "removed using MediaBrowser.Controller.Configuration",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "MediaBrowser.Providers/Channels/ChannelMetadataService.cs(28,9): error CS0246: The type or namespace name \u0027IServerConfigurationManager\u0027 could not be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "fuse": [
+        "MediaBrowser.Providers/Channels/ChannelMetadataService.cs(20,77): error CS1574: XML comment has cref attribute \u0027IServerConfigurationManager\u0027 that could not be resolved",
+        "MediaBrowser.Providers/Channels/ChannelMetadataService.cs(28,9): error CS0246: The type or namespace name \u0027IServerConfigurationManager\u0027 could not be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "fuseCount": 2,
+      "fuseExit": 1,
+      "fuseMilliseconds": 99.9661,
+      "buildSeconds": 12.5161712,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [
+        "MediaBrowser.Providers/Channels/ChannelMetadataService.cs(20,77): error CS1574: XML comment has cref attribute \u0027IServerConfigurationManager\u0027 that could not be resolved"
+      ],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 579,
+      "causeBytes": 0,
+      "filesChecked": 1,
+      "documentsBound": 2,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 2,
+      "totalErrors": 2,
+      "resultsFileErrors": null
+    }
+  ]
+}

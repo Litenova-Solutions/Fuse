@@ -1,0 +1,696 @@
+{
+  "suite": "latency",
+  "repo": "NodaTime",
+  "commit": "fcd80e11216ba403ccce0abbcedc41ba37bb352e",
+  "fuseBuild": "8.1.0/4936942777cd431584d9e8d3634ebe77",
+  "target": "src/NodaTime/Text/Patterns/SteppedPatternBuilder.cs",
+  "method": "Format",
+  "referencingFilesInOtherProjects": 46,
+  "coldCleanMs": 1299.2351,
+  "coldBodyEditMs": 5658.5448,
+  "bodyEdit": {
+    "p50": 677.3,
+    "p95": 869.2,
+    "max": 869.2,
+    "n": 15,
+    "p99": 869.2
+  },
+  "signatureEdit": {
+    "p50": 2021.3,
+    "p95": 7546.7,
+    "max": 7546.7,
+    "n": 10,
+    "p99": 7546.7
+  },
+  "signatureEditSample": "fuse: 1 error(s) introduced in 1 file(s) (NodaTime) in 7.5 s; NodaTime declarations changed, 11 dependent project(s) checked; tree 2b6e4f222d41 over 1 changed file(s)",
+  "warmUnchanged": {
+    "p50": 22.8,
+    "p95": 24.3,
+    "max": 24.3,
+    "n": 10,
+    "p99": 24.3
+  },
+  "part": "all",
+  "testRound": {
+    "p50": 39716.2,
+    "p95": 40511.1,
+    "max": 40511.1,
+    "n": 5,
+    "p99": 40511.1
+  },
+  "bodyEditPhases": {
+    "phases": {
+      "bindAnalyzers": {
+        "p50": 332,
+        "p95": 424,
+        "max": 424,
+        "n": 15,
+        "p99": 424
+      },
+      "bindCompiler": {
+        "p50": 285,
+        "p95": 356,
+        "max": 356,
+        "n": 15,
+        "p99": 356
+      },
+      "bindFrameworks": {
+        "p50": 2,
+        "p95": 2,
+        "max": 2,
+        "n": 15,
+        "p99": 2
+      },
+      "bindTargets": {
+        "p50": 627.5,
+        "p95": 802.3,
+        "max": 802.3,
+        "n": 15,
+        "p99": 802.3
+      },
+      "bindUpdate": {
+        "p50": 16,
+        "p95": 129,
+        "max": 129,
+        "n": 15,
+        "p99": 129
+      },
+      "gate": {
+        "p50": 0,
+        "p95": 0.1,
+        "max": 0.1,
+        "n": 15,
+        "p99": 0.1
+      },
+      "load": {
+        "p50": 0.1,
+        "p95": 0.2,
+        "max": 0.2,
+        "n": 15,
+        "p99": 0.2
+      },
+      "surfaceDiff": {
+        "p50": 8.5,
+        "p95": 19.3,
+        "max": 19.3,
+        "n": 15,
+        "p99": 19.3
+      },
+      "sync": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 15,
+        "p99": 0
+      },
+      "total": {
+        "p50": 642,
+        "p95": 832,
+        "max": 832,
+        "n": 15,
+        "p99": 832
+      }
+    },
+    "outsideEngine": {
+      "p50": 35.3,
+      "p95": 40,
+      "max": 40,
+      "n": 15,
+      "p99": 40
+    },
+    "n": 15
+  },
+  "signatureEditPhases": {
+    "phases": {
+      "bindAnalyzers": {
+        "p50": 90,
+        "p95": 272,
+        "max": 272,
+        "n": 10,
+        "p99": 272
+      },
+      "bindCandidates": {
+        "p50": 1786.6,
+        "p95": 3808.3,
+        "max": 3808.3,
+        "n": 10,
+        "p99": 3808.3
+      },
+      "bindCompiler": {
+        "p50": 66,
+        "p95": 181,
+        "max": 181,
+        "n": 10,
+        "p99": 181
+      },
+      "bindFrameworks": {
+        "p50": 2,
+        "p95": 4,
+        "max": 4,
+        "n": 10,
+        "p99": 4
+      },
+      "bindTargets": {
+        "p50": 176.6,
+        "p95": 481.6,
+        "max": 481.6,
+        "n": 10,
+        "p99": 481.6
+      },
+      "bindUpdate": {
+        "p50": 6,
+        "p95": 30,
+        "max": 30,
+        "n": 10,
+        "p99": 30
+      },
+      "gate": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 10,
+        "p99": 0
+      },
+      "load": {
+        "p50": 0.1,
+        "p95": 1,
+        "max": 1,
+        "n": 10,
+        "p99": 1
+      },
+      "loadDependents": {
+        "p50": 0.1,
+        "p95": 0.1,
+        "max": 0.1,
+        "n": 10,
+        "p99": 0.1
+      },
+      "referenceSearch": {
+        "p50": 17.8,
+        "p95": 3185.3,
+        "max": 3185.3,
+        "n": 10,
+        "p99": 3185.3
+      },
+      "surfaceDiff": {
+        "p50": 3.5,
+        "p95": 7,
+        "max": 7,
+        "n": 10,
+        "p99": 7
+      },
+      "sync": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 10,
+        "p99": 0
+      },
+      "total": {
+        "p50": 1993,
+        "p95": 7506,
+        "max": 7506,
+        "n": 10,
+        "p99": 7506
+      }
+    },
+    "outsideEngine": {
+      "p50": 28.3,
+      "p95": 43.7,
+      "max": 43.7,
+      "n": 10,
+      "p99": 43.7
+    },
+    "n": 10
+  },
+  "warmUnchangedPhases": {
+    "phases": {
+      "gate": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 10,
+        "p99": 0
+      },
+      "total": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 10,
+        "p99": 0
+      }
+    },
+    "outsideEngine": {
+      "p50": 22.8,
+      "p95": 24.3,
+      "max": 24.3,
+      "n": 10,
+      "p99": 24.3
+    },
+    "n": 10
+  },
+  "testRoundPhases": {
+    "phases": {
+      "emit": {
+        "p50": 458.1,
+        "p95": 1515.3,
+        "max": 1515.3,
+        "n": 5,
+        "p99": 1515.3
+      },
+      "gate": {
+        "p50": 0,
+        "p95": 0.1,
+        "max": 0.1,
+        "n": 5,
+        "p99": 0.1
+      },
+      "mirror": {
+        "p50": 129.2,
+        "p95": 294.3,
+        "max": 294.3,
+        "n": 5,
+        "p99": 294.3
+      },
+      "selection": {
+        "p50": 87.1,
+        "p95": 161.7,
+        "max": 161.7,
+        "n": 5,
+        "p99": 161.7
+      },
+      "sync": {
+        "p50": 11.7,
+        "p95": 22.2,
+        "max": 22.2,
+        "n": 5,
+        "p99": 22.2
+      },
+      "total": {
+        "p50": 692,
+        "p95": 1997,
+        "max": 1997,
+        "n": 5,
+        "p99": 1997
+      }
+    },
+    "outsideEngine": {
+      "p50": 38514.1,
+      "p95": 39106.2,
+      "max": 39106.2,
+      "n": 5,
+      "p99": 39106.2
+    },
+    "n": 5
+  },
+  "noCodeChange": {
+    "edits": [
+      {
+        "kind": "comment",
+        "checkMs": 348.8577,
+        "filesChecked": 1,
+        "checkErrors": 0,
+        "testMs": 397.4758,
+        "testsSelected": 0,
+        "testsRun": 0,
+        "noCodeChange": true,
+        "note": null
+      },
+      {
+        "kind": "local-rename",
+        "checkMs": 365.3088,
+        "filesChecked": 1,
+        "checkErrors": 0,
+        "testMs": 302.6287,
+        "testsSelected": 0,
+        "testsRun": 0,
+        "noCodeChange": true,
+        "note": null
+      },
+      {
+        "kind": "reformat",
+        "checkMs": 359.7935,
+        "filesChecked": 1,
+        "checkErrors": 0,
+        "testMs": 56.1518,
+        "testsSelected": 0,
+        "testsRun": 0,
+        "noCodeChange": true,
+        "note": null
+      },
+      {
+        "kind": "using-sort",
+        "checkMs": 322.6991,
+        "filesChecked": 1,
+        "checkErrors": 0,
+        "testMs": 53.8695,
+        "testsSelected": 0,
+        "testsRun": 0,
+        "noCodeChange": true,
+        "note": null
+      },
+      {
+        "kind": "whitespace",
+        "checkMs": 310.2209,
+        "filesChecked": 1,
+        "checkErrors": 0,
+        "testMs": 62.8872,
+        "testsSelected": 0,
+        "testsRun": 0,
+        "noCodeChange": true,
+        "note": null
+      }
+    ],
+    "check": {
+      "p50": 348.9,
+      "p95": 365.3,
+      "max": 365.3,
+      "n": 5,
+      "p99": 365.3
+    },
+    "testRound": {
+      "p50": 62.9,
+      "p95": 397.5,
+      "max": 397.5,
+      "n": 5,
+      "p99": 397.5
+    },
+    "checkPhases": {
+      "phases": {
+        "bindAnalyzers": {
+          "p50": 161,
+          "p95": 181,
+          "max": 181,
+          "n": 5,
+          "p99": 181
+        },
+        "bindCompiler": {
+          "p50": 121,
+          "p95": 126,
+          "max": 126,
+          "n": 5,
+          "p99": 126
+        },
+        "bindFrameworks": {
+          "p50": 2,
+          "p95": 2,
+          "max": 2,
+          "n": 5,
+          "p99": 2
+        },
+        "bindTargets": {
+          "p50": 297.6,
+          "p95": 309.4,
+          "max": 309.4,
+          "n": 5,
+          "p99": 309.4
+        },
+        "bindUpdate": {
+          "p50": 8,
+          "p95": 12,
+          "max": 12,
+          "n": 5,
+          "p99": 12
+        },
+        "gate": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 5,
+          "p99": 0
+        },
+        "load": {
+          "p50": 0.1,
+          "p95": 0.2,
+          "max": 0.2,
+          "n": 5,
+          "p99": 0.2
+        },
+        "surfaceDiff": {
+          "p50": 6.1,
+          "p95": 6.6,
+          "max": 6.6,
+          "n": 5,
+          "p99": 6.6
+        },
+        "sync": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 5,
+          "p99": 0
+        },
+        "total": {
+          "p50": 312,
+          "p95": 322,
+          "max": 322,
+          "n": 5,
+          "p99": 322
+        }
+      },
+      "outsideEngine": {
+        "p50": 39.8,
+        "p95": 44.2,
+        "max": 44.2,
+        "n": 5,
+        "p99": 44.2
+      },
+      "n": 5
+    },
+    "testRoundPhases": {
+      "phases": {
+        "gate": {
+          "p50": 0,
+          "p95": 0.1,
+          "max": 0.1,
+          "n": 5,
+          "p99": 0.1
+        },
+        "selection": {
+          "p50": 11.3,
+          "p95": 253.1,
+          "max": 253.1,
+          "n": 5,
+          "p99": 253.1
+        },
+        "sync": {
+          "p50": 12.6,
+          "p95": 19.9,
+          "max": 19.9,
+          "n": 5,
+          "p99": 19.9
+        },
+        "total": {
+          "p50": 28,
+          "p95": 360,
+          "max": 360,
+          "n": 5,
+          "p99": 360
+        }
+      },
+      "outsideEngine": {
+        "p50": 34.2,
+        "p95": 37.5,
+        "max": 37.5,
+        "n": 5,
+        "p99": 37.5
+      },
+      "n": 5
+    }
+  },
+  "multiAgent": {
+    "writers": {
+      "clients": 4,
+      "editsPerClient": 10,
+      "wallMs": 79907.0328,
+      "checks": 40,
+      "unanswered": 0,
+      "notRun": 0,
+      "gate": {
+        "p50": 0,
+        "p95": 0.1,
+        "max": 19.5,
+        "n": 40,
+        "p99": 19.5
+      },
+      "gateByHolder": {
+        "CheckFiles": {
+          "p50": 0,
+          "p95": 0.1,
+          "max": 19.5,
+          "n": 28,
+          "p99": 19.5
+        },
+        "PlanAffectedTests": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 7,
+          "p99": 0
+        }
+      },
+      "engineTotal": {
+        "p50": 65,
+        "p95": 170,
+        "max": 1003,
+        "n": 40,
+        "p99": 1003
+      },
+      "singleClientTotalP50": 642
+    },
+    "builds": {
+      "clients": 3,
+      "rounds": 5,
+      "wallMs": 2548.995,
+      "each": {
+        "p50": 275.5,
+        "p95": 685.3,
+        "max": 685.3,
+        "n": 15,
+        "p99": 685.3
+      },
+      "collisions": 0,
+      "collisionSamples": []
+    },
+    "rounds": [
+      {
+        "index": 1,
+        "project": "NodaTime.csproj",
+        "edit": "src/NodaTime/AnnualDate.cs",
+        "ms": 34850.888,
+        "testProjects": [
+          "NodaTime.Demo",
+          "NodaTime.Test",
+          "NodaTime.TzdbCompiler.Test"
+        ],
+        "failingTests": 0
+      },
+      {
+        "index": 2,
+        "project": "NodaTime.Testing.csproj",
+        "edit": "src/NodaTime.Testing/FakeClock.cs",
+        "ms": 30640.5862,
+        "testProjects": [
+          "NodaTime.Demo",
+          "NodaTime.Test",
+          "NodaTime.TzdbCompiler.Test"
+        ],
+        "failingTests": 0
+      },
+      {
+        "index": 3,
+        "project": "NodaTime.Testing.csproj",
+        "edit": "src/NodaTime.Testing/FakeClock.cs",
+        "ms": 30160.8499,
+        "testProjects": [
+          "NodaTime.Demo",
+          "NodaTime.Test",
+          "NodaTime.TzdbCompiler.Test"
+        ],
+        "failingTests": 0
+      }
+    ],
+    "attribution": {
+      "renamedIn": "src/NodaTime/CalendarSystem.cs",
+      "method": "GetHebrewCalendar",
+      "brokenIn": "src/NodaTime.Benchmarks/NodaTimeTests/Calendars/HebrewCalendarBenchmarks.cs",
+      "ownWithoutSessions": 12,
+      "otherWithoutSessions": 3,
+      "ownWithSessions": 12,
+      "otherWithSessions": 0,
+      "leftToOtherSessions": 3,
+      "msWithoutSessions": 112.5398,
+      "msWithSessions": 240.2056
+    },
+    "stops": {
+      "changedFiles": 11,
+      "firstMs": 1051.8082,
+      "repeat": {
+        "p50": 138.8,
+        "p95": 211.3,
+        "max": 211.3,
+        "n": 5,
+        "p99": 211.3
+      },
+      "mostReused": 14
+    },
+    "tests": {
+      "edit": "src/NodaTime/AnnualDate.cs",
+      "aloneMs": 38614.1714,
+      "pairWallMs": 81408.4556,
+      "pairEach": {
+        "p50": 39283.3,
+        "p95": 81407.8,
+        "max": 81407.8,
+        "n": 2,
+        "p99": 81407.8
+      },
+      "notPassed": 0
+    },
+    "stopsUnchangedRepeat": [
+      {
+        "ms": 27.6382,
+        "documentsBound": 0
+      },
+      {
+        "ms": 24.2164,
+        "documentsBound": 0
+      },
+      {
+        "ms": 23.729,
+        "documentsBound": 0
+      }
+    ],
+    "scopeOnly": [
+      {
+        "form": "directory",
+        "arg": "src/NodaTime.Demo",
+        "projectsPlanned": 3,
+        "testsSelected": 145,
+        "mode": "shadow",
+        "ms": 533.3519
+      },
+      {
+        "form": "project",
+        "arg": "src/NodaTime.Demo/NodaTime.Demo.csproj",
+        "projectsPlanned": 3,
+        "testsSelected": 145,
+        "mode": "shadow",
+        "ms": 152.8238
+      },
+      {
+        "form": "build-only",
+        "arg": "--no-build",
+        "projectsPlanned": 3,
+        "testsSelected": 1883,
+        "mode": "msbuild",
+        "ms": 28698.9543
+      }
+    ],
+    "plainRun": {
+      "form": "plain",
+      "arg": "",
+      "projectsPlanned": 3,
+      "testsSelected": 1883,
+      "mode": "msbuild",
+      "ms": 30858.349
+    },
+    "wholeRun": {
+      "form": "all",
+      "arg": "--all",
+      "projectsPlanned": 3,
+      "testsSelected": 23890,
+      "mode": "msbuild",
+      "ms": 35653.0214
+    },
+    "scopeRefusal": {
+      "arg": "src/NodaTime",
+      "refused": true,
+      "exitCode": 2
+    }
+  },
+  "engineWorkingSetMb": 1116.9,
+  "enginePeakWorkingSetMb": 1170.9,
+  "engineIdleWorkingSetMb": 617.2,
+  "treeCleanAfter": true
+}

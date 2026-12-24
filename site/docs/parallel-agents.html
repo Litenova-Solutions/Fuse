@@ -20,12 +20,12 @@
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="The Fuse icon and name above the text: Faster full-stack build and test loop for AI coding agents. Checks .NET edits 2.9x to 25.6x faster than dotnet build, plus TypeScript, Svelte and API contracts. dotnet tool install -g Fuse.">
+<meta property="og:image:alt" content="The Fuse icon and name above the text: Warm workspace, verification and swarm engine for AI coding agents. Checks .NET edits 7.1x to 16.2x faster than dotnet build, plus TypeScript, Svelte, code intelligence and swarms. dotnet tool install -g Fuse.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Subagents and Parallel AI Agents in One .NET Repo">
 <meta name="twitter:description" content="Run subagents and parallel AI agents in one .NET repository: partition the work and brief each worker, they share one Fuse engine with memory-bounded builds and tests, and each is told only its own errors.">
 <meta name="twitter:image" content="https://fuse.codes/assets/og.png">
-<meta name="twitter:image:alt" content="The Fuse icon and name above the text: Faster full-stack build and test loop for AI coding agents. Checks .NET edits 2.9x to 25.6x faster than dotnet build, plus TypeScript, Svelte and API contracts. dotnet tool install -g Fuse.">
+<meta name="twitter:image:alt" content="The Fuse icon and name above the text: Warm workspace, verification and swarm engine for AI coding agents. Checks .NET edits 7.1x to 16.2x faster than dotnet build, plus TypeScript, Svelte, code intelligence and swarms. dotnet tool install -g Fuse.">
 <link rel="icon" href="../assets/favicon.png" type="image/png" sizes="48x48">
 <link rel="icon" href="../assets/fuse-icon.svg" type="image/svg+xml" sizes="any">
 <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
@@ -45,7 +45,7 @@
       "url": "https://fuse.codes/docs/parallel-agents",
       "mainEntityOfPage": "https://fuse.codes/docs/parallel-agents",
       "inLanguage": "en",
-      "dateModified": "2026-12-15",
+      "dateModified": "2026-12-23",
       "image": "https://fuse.codes/assets/og.png",
       "isPartOf": {
         "@type": "WebSite",
@@ -184,7 +184,7 @@
 
     <h2 id="planning-and-landing">Planning a wave and landing it <a class="anchor" href="#planning-and-landing" aria-label="Link to this section">#</a></h2>
     <p>When the work splits into named scopes with dependencies between them, compile it into a plan instead of handing out folders by hand. <code>fuse plan compile</code> with the scopes and a worker count writes the plan ledger, and each worker then claims its slice with <code>fuse plan next</code>, which prepares a managed worktree slot for it and prints the slice id, the worktree path, the session name, the owned files and a brief. The worker edits inside that slot like any other working tree, and its hooks, check, gate and test commands answer for that tree. <code>fuse plan release</code> gives a claimed slice back when a worker stops.</p>
-    <p>Once the wave's workers finish, one command verifies the wave: <code>fuse swarm verify</code> judges the claimed slices together in memory, marks clean slices verified and sends blamed slices back for rework with their errors. <code>fuse swarm land</code> previews the verified wave's merged diff, and only <code>--apply</code> writes it into the main working tree, after the same checks that refuse an unverified slice, an omitted or unprepared test project, or a stale contract change. A criterion that fails lands nothing. <code>fuse plan teardown</code> ends the plan and removes its pool worktrees when the wave is done. <a href="planning">Planning and landing swarms</a> lists every form and refusal.</p>
+    <p>Once the wave's workers finish, one command verifies the wave: <code>fuse swarm verify</code> judges the claimed slices together in memory, marks clean slices verified and sends blamed slices back for rework with their errors. <code>fuse swarm land</code> previews the verified wave's merged diff, and only <code>--apply</code> writes it into the main working tree, after the same checks that refuse an unverified slice, an omitted or unprepared test project, or a stale contract change. A criterion that fails lands nothing. You can also let <code>fuse swarm run</code> drive the claim, worker execution, verification, rework and landing loop across waves with a preset worker runner (such as Claude Code, Codex, Gemini CLI, OpenCode or Muse Code). <code>fuse plan teardown</code> ends the plan and removes its pool worktrees when the wave is done. <a href="planning">Planning and landing swarms</a> lists every form and refusal.</p>
 
     <h2 id="judges-and-workers">Judges and workers <a class="anchor" href="#judges-and-workers" aria-label="Link to this section">#</a></h2>
     <p>A judge is the agent or launcher that starts workers, gives each worker its own paths, and settles their work at the end. A worker that edits through a harness is already a session, so the judge's stop leaves that worker's errors to it. A worker that writes from outside any harness, such as a program, a code generator, or a tool without hooks, is credited to no session. Its half-written errors would then block the judge. Before you start such a worker, register it as a session:</p>
@@ -276,11 +276,16 @@ Day to day
 
 Navigate and refactor
 
-- `fuse outline &lt;paths...&gt;` prints the declarations in files, directories or patterns. `--types` prints one line per type, `--project &lt;name&gt;` outlines one project.
-- `fuse refs --at &lt;path:line:col&gt;` (or `--symbol &lt;name&gt;`) prints where a symbol is defined, implemented and referenced.
+- `fuse find &lt;query&gt; [--types] [--derived &lt;base&gt;]` searches Fuse's syntax index for declarations without compiling; add `--all` (or `--docs`, `--specs`, `--sql`, `--frontend`) to search TypeScript/Svelte, YAML specs, Markdown docs, and SQL migrations together. `fuse outline &lt;paths...&gt;` prints the declarations in files, directories or patterns; `--types` prints one line per type, and `--project &lt;name&gt;` outlines one project.
+- `fuse refs --at &lt;path:line:col&gt;` (or `--symbol &lt;name&gt;`) prints where a symbol is defined, implemented and referenced. `--callers` keeps only call sites (add `--depth &lt;n&gt;` for transitive callers across interfaces), and `--kind &lt;kind&gt;` one reference kind.
+- `fuse path &lt;from-symbol&gt; &lt;to-symbol&gt; [--max-depth &lt;n&gt;] [--max-paths &lt;n&gt;]` traces shortest multi-hop call and dependency paths across projects and interface boundaries.
+- `fuse graph` prints the project dependency graph, its coupling clusters and its test ownership. `fuse impact &lt;paths...&gt;` (or `--symbol &lt;name&gt;`) prints affected projects, files, symbols, test projects, and cross-asset references.
+- Search with `fuse find` before you fall back to a raw text grep for a C# symbol: the index answers without a compile.
 - `fuse refactor` previews `rename`, `move`, `adjust-namespaces`, `fix-usings` and `batch` without editing anything. Add `--apply` to write the previewed changes.
-- `fuse fix` previews deterministic auto-fixes (missing or unused usings, interface stubs, one-edit member names, async signatures) and applies only verified ones with `--apply`. `fuse gate --autofix` applies them between the check and the tests.
-- `fuse brief &lt;paths...&gt;` builds a budgeted context pack for a slice. `fuse partition` splits paths into disjoint worker slices in dependency waves and can emit the sessions and guards files.
+- `fuse fix [paths...]` previews deterministic auto-fixes for introduced compiler errors (missing or unused usings, interface stubs, unambiguous member typos, `async` signatures). Add `--apply` to write the verified fixes. `fuse gate --autofix` runs the same fixes for a session, then rechecks.
+- `fuse brief &lt;paths...&gt;` prints a byte-budgeted context pack for a worker slice: owned files and projects, referenced type outlines, test fixtures, and active frozen guards.
+- `fuse partition [paths...]` splits files into conflict-free parallel worker slices and execution waves, and can emit session and guard files.
+- `fuse judge --combine &lt;patch-or-worktree...&gt;` evaluates candidates together in memory. Add `--bisect` to isolate the clean subset when the combination has errors, and `--test` to run affected tests on a clean combination before writing anything.
 
 Several agents
 
@@ -305,7 +310,7 @@ Keeping it fast
     <p><code>fuse stop</code> asks the repository's engine to stop, and kills the engine's process when it has not exited within 10 seconds. In a secondary worktree it releases only that worktree instead while the engine keeps serving, so run it before <code>git worktree remove</code>. <code>fuse stop --all</code> does the same for the engine of every repository Fuse keeps state for. The next command or hook starts a new engine. Stop the engine when you change an analyzer the repository builds itself, when you are done with a worktree and want its memory back, or when the engine stops answering (<a href="commands#fuse-stop">fuse stop</a>).</p>
 
     <nav class="pager" aria-label="Previous and next page">
-      <a href="frontend"><span>Previous</span>Frontend and contracts</a>
+      <a href="code-intelligence"><span>Previous</span>Code intelligence and refactoring</a>
       <a class="next-page" href="planning"><span>Next</span>Planning and landing swarms</a>
     </nav>
     </main>

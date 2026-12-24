@@ -437,6 +437,89 @@ public class TestSelectionTests
         Assert.Equal("no test is affected by the changes (out of 4); fuse test --all runs everything", plan.Summary);
     }
 
+    [Fact]
+    public async Task Selects_tests_reaching_an_override_of_an_upstream_project_member_through_polymorphic_dispatch()
+    {
+        using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string>
+        {
+            [".gitignore"] = "bin/\nobj/\n",
+            ["Core/Core.csproj"] = """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net10.0</TargetFramework>
+                  </PropertyGroup>
+                </Project>
+                """,
+            ["Core/Strategy.cs"] = """
+                namespace Core;
+                public abstract class Strategy
+                {
+                    public int Execute(int x) => ExecuteCore(x);
+                    protected abstract int ExecuteCore(int x);
+                }
+                """,
+            ["TestUtils/TestUtils.csproj"] = """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net10.0</TargetFramework>
+                  </PropertyGroup>
+                  <ItemGroup>
+                    <ProjectReference Include="..\Core\Core.csproj" />
+                  </ItemGroup>
+                </Project>
+                """,
+            ["TestUtils/FakeStrategy.cs"] = """
+                using Core;
+                namespace TestUtils;
+                public sealed class FakeStrategy : Strategy
+                {
+                    protected override int ExecuteCore(int x) => x + 1;
+                }
+                """,
+            ["Core.Tests/Core.Tests.csproj"] = """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net10.0</TargetFramework>
+                    <IsTestProject>true</IsTestProject>
+                  </PropertyGroup>
+                  <ItemGroup>
+                    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.13.0" />
+                    <PackageReference Include="xunit" Version="2.9.3" />
+                    <PackageReference Include="xunit.runner.visualstudio" Version="3.0.2" />
+                    <ProjectReference Include="..\Core\Core.csproj" />
+                    <ProjectReference Include="..\TestUtils\TestUtils.csproj" />
+                  </ItemGroup>
+                </Project>
+                """,
+            ["Core.Tests/StrategyTests.cs"] = """
+                using TestUtils;
+                using Xunit;
+                namespace Core.Tests;
+                public class StrategyTests
+                {
+                    [Fact]
+                    public void Runs_fake_strategy() => Assert.Equal(2, new FakeStrategy().Execute(1));
+
+                    [Fact]
+                    public void Unrelated_test() => Assert.True(true);
+                }
+                """,
+        });
+        FixtureRepo.Run(repo.Path, "dotnet", "restore", "Core.Tests/Core.Tests.csproj", "-nologo", "-v:q", "-m:1", "-nr:false");
+        await using var engine = await InProcessEngine.StartAsync(repo);
+
+        // Edit only the overridden method in TestUtils; Core is upstream (not in reached projects),
+        // and the test invokes Strategy.Execute (in Core) on a FakeStrategy instance.
+        repo.Replace("TestUtils/FakeStrategy.cs", "=> x + 1;", "=> x + 2;");
+        await engine.SyncAsync("TestUtils/FakeStrategy.cs");
+        var plan = await engine.Planner.PlanAsync(new TestScope.Affected(), PhaseTimes.None, TestContext.Current.CancellationToken);
+
+        var run = Assert.Single(plan.Runs);
+        Assert.NotNull(run.Filter);
+        Assert.Contains("Runs_fake_strategy", run.Filter, StringComparison.Ordinal);
+        Assert.DoesNotContain("Unrelated_test", run.Filter, StringComparison.Ordinal);
+    }
+
     /// <summary>Builds one project of the fixture with MSBuild, as an agent or a person would, without restoring.</summary>
     private static void Build(FixtureRepo repo, string project) =>
         FixtureRepo.Run(repo.Root.Path, "dotnet", "build", project, "--no-restore", "-nologo", "-v:q");

@@ -220,17 +220,9 @@ internal static class Program
     /// </summary>
     private static async Task<int> RepoLessSuiteAsync(string suite, string[] rest, string fuseRoot)
     {
-        string? named = null;
-        var optionTokens = new List<string>();
-        foreach (var token in rest)
-        {
-            if (named is null && !token.StartsWith('-'))
-                named = token;
-            else
-                optionTokens.Add(token);
-        }
-
-        var options = Options([.. optionTokens]);
+        var repoNamed = rest.Length >= 1 && !rest[0].StartsWith('-');
+        var named = repoNamed ? rest[0] : null;
+        var options = Options((repoNamed ? rest.Skip(1) : rest).ToArray());
         var fuse = options.GetValueOrDefault("fuse") ?? DefaultFuse(fuseRoot);
         if (!File.Exists(fuse))
         {

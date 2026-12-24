@@ -203,8 +203,11 @@ internal sealed class MemberWalk
             var project = _solution.GetProject(symbol.ContainingAssembly is null ? null : FindProjectId(symbol));
             var node = project is null ? null : NodeOf(project);
             var referenced = false;
+            var overridesUnreachedBase = false;
             foreach (var related in Related(symbol))
             {
+                if (!SymbolEqualityComparer.Default.Equals(related, symbol) && IsDeclaredOutsideReached(related))
+                    overridesUnreachedBase = true;
                 var references = await SymbolFinder.FindReferencesAsync(related, _solution, CandidateDocuments(related), cancellationToken).ConfigureAwait(false);
                 foreach (var location in references.SelectMany(r => r.Locations))
                 {
@@ -213,6 +216,14 @@ internal sealed class MemberWalk
                     referenced = true;
                     await VisitReferenceAsync(location, cancellationToken).ConfigureAwait(false);
                 }
+            }
+
+            if (overridesUnreachedBase && symbol.ContainingType is { } ownerType)
+            {
+                // An override or interface implementation of a member declared outside the reached projects
+                // (in an upstream library or external framework) can be dispatched polymorphically by upstream
+                // code that CandidateDocuments does not search; tests reach it through its containing type.
+                Enqueue(ownerType);
             }
 
             if (referenced)
@@ -291,6 +302,9 @@ internal sealed class MemberWalk
 
     private ProjectId? FindProjectId(ISymbol symbol) =>
         symbol.ContainingAssembly is { } assembly ? _byAssembly.GetValueOrDefault(assembly.Name) : null;
+
+    private bool IsDeclaredOutsideReached(ISymbol symbol) =>
+        symbol.ContainingAssembly is null || !_byAssembly.ContainsKey(symbol.ContainingAssembly.Name);
 
     /// <summary>
     ///     The reached documents a reference to <paramref name="symbol"/> can sit in, narrowed through the syntax token

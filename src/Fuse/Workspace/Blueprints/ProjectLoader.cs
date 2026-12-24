@@ -475,8 +475,23 @@ internal sealed class ProjectLoader : IDisposable
     [MethodImpl(MethodImplOptions.NoInlining)]
     private async Task OpenWithFallbackMsBuildCoreAsync(IReadOnlyList<ProjectNode> missing, CancellationToken cancellationToken)
     {
+        var isNewFallback = _msbuildFallback is null;
         var loader = _msbuildFallback ??= CreateFallbackLoader();
-        foreach (var project in missing)
+        var toOpen = new List<ProjectNode>(missing);
+        if (isNewFallback && !_loaded.IsEmpty)
+        {
+            // Projects already opened in _blueprintWorkspace are not present in a fresh MSBuildWorkspace;
+            // carry them over so Solution never drops previously loaded projects after switching to fallback.
+            var priorPaths = _loaded.Keys.ToList();
+            _loaded.Clear();
+            foreach (var priorPath in priorPaths)
+            {
+                if (Graph.Find(priorPath) is { } priorNode && !toOpen.Any(p => p.Path == priorNode.Path))
+                    toOpen.Add(priorNode);
+            }
+        }
+
+        foreach (var project in toOpen)
         {
             if (_loaded.ContainsKey(project.Path))
                 continue;
@@ -493,7 +508,7 @@ internal sealed class ProjectLoader : IDisposable
             PublishLoadedProjects(loader.CurrentSolution, project, started);
         }
 
-        ThrowOnRecordedFailures(missing);
+        ThrowOnRecordedFailures(toOpen);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

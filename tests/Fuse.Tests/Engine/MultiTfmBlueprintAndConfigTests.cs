@@ -243,6 +243,62 @@ public class MultiTfmBlueprintAndConfigTests
                 null),
             new ProjectReferences([]));
 
+    [Fact]
+    public async Task Single_targeted_netstandard_dependent_captures_target_framework_variant_in_blueprint()
+    {
+        using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string>
+        {
+            [".gitignore"] = "bin/\nobj/\n",
+            ["Core/Core.csproj"] = """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFrameworks>netstandard2.0;net10.0</TargetFrameworks>
+                  </PropertyGroup>
+                </Project>
+                """,
+            ["Core/Clock.cs"] = "namespace Core;\npublic class Clock { public int Now() => 1; }\n",
+            ["Compat/Compat.csproj"] = """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>netstandard2.0</TargetFramework>
+                  </PropertyGroup>
+                  <ItemGroup>
+                    <ProjectReference Include="..\Core\Core.csproj" />
+                  </ItemGroup>
+                </Project>
+                """,
+            ["Compat/Reader.cs"] = "using Core;\nnamespace Compat;\npublic class Reader { public int Read(Clock c) => c.Now(); }\n",
+            ["App/App.csproj"] = """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net10.0</TargetFramework>
+                  </PropertyGroup>
+                  <ItemGroup>
+                    <ProjectReference Include="..\Core\Core.csproj" />
+                  </ItemGroup>
+                </Project>
+                """,
+            ["App/Runner.cs"] = "using Core;\nnamespace App;\npublic class Runner { public int Run(Clock c) => c.Now(); }\n",
+        });
+        FixtureRepo.Run(repo.Path, "dotnet", "restore", "Compat/Compat.csproj", "-nologo", "-v:q", "-m:1", "-nr:false");
+        FixtureRepo.Run(repo.Path, "dotnet", "restore", "App/App.csproj", "-nologo", "-v:q", "-m:1", "-nr:false");
+
+        await using var engine = await InProcessEngine.StartAsync(repo);
+        // Load App first so Core and App are loaded before Compat is reached as a dependent.
+        Assert.Empty((await engine.CheckAsync("App/Runner.cs")).Errors);
+
+        // Break Core.Clock.Now() so both Compat (single-targeted netstandard2.0) and App are reached.
+        repo.Replace("Core/Clock.cs", "public int Now() => 1;", "public int Today() => 1;");
+        var result = await engine.CheckAsync("Core/Clock.cs");
+
+        Assert.Contains(result.Errors, e => e.Error.Id == "CS1061" && e.Error.Path.EndsWith("Reader.cs", StringComparison.Ordinal));
+        Assert.Contains(result.Errors, e => e.Error.Id == "CS1061" && e.Error.Path.EndsWith("Runner.cs", StringComparison.Ordinal));
+        var blueprint = engine.Workspace.PrimaryOverlay.Projects.ActiveBlueprint;
+        Assert.NotNull(blueprint);
+        var compatEntry = blueprint!.Projects.Single(p => p.Identity.ProjectPath == "Compat/Compat.csproj");
+        Assert.Equal("netstandard2.0", compatEntry.Identity.TargetFramework);
+    }
+
     /// <summary>The text of the Lib project's custom analyzer config document in the pinned generation's chosen view.</summary>
     private static async Task<string> AnalyzerConfigTextOfAsync(InProcessEngine engine, bool baseline)
     {

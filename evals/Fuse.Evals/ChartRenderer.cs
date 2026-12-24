@@ -516,8 +516,8 @@ internal static partial class ChartRenderer
             sentences.Add($"{table.Title}, {table.Subtitle}. {string.Join("; ", cells)}.");
         }
 
-        sentences.Insert(0, "Fuse, a faster full-stack build and test loop for AI coding agents (fuse.codes, github.com/Litenova-Solutions/Fuse).");
-        sentences.Add("Median times over the eval cases, each with the range from the fastest to the slowest case, the mean and P95, on GitHub Actions windows-latest runners.");
+        sentences.Insert(0, "Fuse, a warm workspace, verification and swarm engine for AI coding agents (fuse.codes, github.com/Litenova-Solutions/Fuse).");
+        sentences.Add("Median times over the eval cases, each with the range from the fastest to the slowest case, the mean and P95, on an AMD Ryzen Threadripper PRO 5955WX Linux workstation (125 GiB RAM).");
         return string.Join(' ', sentences);
     }
 

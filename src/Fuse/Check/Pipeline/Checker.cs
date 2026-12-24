@@ -893,14 +893,15 @@ internal sealed class Checker
         var newer = await _workspace.EnsureLoadedAndPinAsync(uncovered, cancellationToken).ConfigureAwait(false);
         if (newer.Number == generation.Number)
             newer = await _workspace.RebuildAndPinAsync(cancellationToken).ConfigureAwait(false);
-        if (newer.Number != generation.Number)
-            throw new CoverageRestartException();
         var still = Uncovered(reached, newer.Current, newer.Baseline);
         if (still.Count > 0)
         {
             _workspace.Log($"check coverage: {held}");
             throw CoverageFailed(still[0]);
         }
+
+        if (newer.Number != generation.Number)
+            throw new CoverageRestartException();
 
         ThrowOnLoadFailure(reached);
         return held;

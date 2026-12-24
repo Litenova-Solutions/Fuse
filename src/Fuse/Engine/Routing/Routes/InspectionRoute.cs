@@ -157,6 +157,9 @@ internal sealed class InspectionRoute : IDisposable
         var started = Environment.TickCount64;
         try
         {
+            if (gateHolder is not null)
+                return new EngineResponse.StatusAnswered(CaptureStatus(reloadMs: null) with { GateHolder = gateHolder });
+
             var syncing = phases.Start();
             // Status answers without waiting on the writer: it tries the writer for 100 ms and, when held, answers
             // from the current generation within 150 ms, naming syncing (or the scheduler's holder) as the holder.

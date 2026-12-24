@@ -606,6 +606,8 @@ internal static class BlueprintEvaluator
             tfm = buildTfm;
         else
             tfm = InferTargetFrameworkFromName(project.Name);
+        if (string.IsNullOrWhiteSpace(tfm) && node?.TargetFrameworks is [var singleTfm])
+            tfm = singleTfm;
 
         string? cryptoPublicKey = null;
         if (csharpOptions is not null && !csharpOptions.CryptoPublicKey.IsDefault)

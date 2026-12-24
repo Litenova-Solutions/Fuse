@@ -1,0 +1,79 @@
+{
+  "suite": "attribution",
+  "repo": "Polly",
+  "commit": "31d7ac300743b10163d00ef72fccea88f3acabad",
+  "fuseBuild": "8.1.0/4936942777cd431584d9e8d3634ebe77",
+  "pairs": [
+    {
+      "renamedIn": "src/Polly.Core/CircuitBreaker/CircuitBreakerManualControl.cs",
+      "method": "IsolateAsync",
+      "brokenIn": "bench/Polly.Core.Benchmarks/Utils/Helper.CircuitBreaker.cs",
+      "ownWithoutSessions": 11,
+      "otherWithoutSessions": 2,
+      "ownWithSessions": 11,
+      "otherWithSessions": 0,
+      "leftToOtherSessions": 2,
+      "msWithoutSessions": 107.0179,
+      "msWithSessions": 70.62979999999999
+    },
+    {
+      "renamedIn": "src/Polly.Core/CircuitBreaker/CircuitBreakerManualControl.cs",
+      "method": "IsolateAsync",
+      "brokenIn": "src/Snippets/Docs/CircuitBreaker.cs",
+      "ownWithoutSessions": 11,
+      "otherWithoutSessions": 2,
+      "ownWithSessions": 11,
+      "otherWithSessions": 0,
+      "leftToOtherSessions": 2,
+      "msWithoutSessions": 131.6069,
+      "msWithSessions": 324.29319999999996
+    },
+    {
+      "renamedIn": "src/Polly.Core/CircuitBreaker/CircuitBreakerManualControl.cs",
+      "method": "IsolateAsync",
+      "brokenIn": "src/Snippets/Docs/Migration.CircuitBreaker.cs",
+      "ownWithoutSessions": 11,
+      "otherWithoutSessions": 2,
+      "ownWithSessions": 11,
+      "otherWithSessions": 0,
+      "leftToOtherSessions": 2,
+      "msWithoutSessions": 134.4838,
+      "msWithSessions": 379.2386
+    }
+  ],
+  "external": [
+    {
+      "renamedIn": "src/Polly.Core/CircuitBreaker/CircuitBreakerManualControl.cs",
+      "method": "IsolateAsync",
+      "brokenIn": "bench/Polly.Core.Benchmarks/Utils/Helper.CircuitBreaker.cs",
+      "otherWithRegistration": 0,
+      "blockedWhileRegistered": true,
+      "blockedAfterEnd": true,
+      "expiredShielding": null,
+      "msWithRegistration": 168.2282,
+      "msAfterEnd": 61.1904,
+      "note": null
+    }
+  ],
+  "externalSkipped": null,
+  "ownWithoutSessions": 33,
+  "otherWithoutSessions": 6,
+  "ownWithSessions": 33,
+  "otherWithSessions": 0,
+  "leftToOtherSessions": 6,
+  "msWithoutSessions": {
+    "p50": 131.6,
+    "p95": 134.5,
+    "max": 134.5,
+    "n": 3,
+    "p99": 134.5
+  },
+  "msWithSessions": {
+    "p50": 324.3,
+    "p95": 379.2,
+    "max": 379.2,
+    "n": 3,
+    "p99": 379.2
+  },
+  "treeCleanAfter": true
+}

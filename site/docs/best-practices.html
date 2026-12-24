@@ -20,12 +20,12 @@
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="The Fuse icon and name above the text: Faster full-stack build and test loop for AI coding agents. Checks .NET edits 2.9x to 25.6x faster than dotnet build, plus TypeScript, Svelte and API contracts. dotnet tool install -g Fuse.">
+<meta property="og:image:alt" content="The Fuse icon and name above the text: Warm workspace, verification and swarm engine for AI coding agents. Checks .NET edits 7.1x to 16.2x faster than dotnet build, plus TypeScript, Svelte, code intelligence and swarms. dotnet tool install -g Fuse.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Best Practices for Fast and Exact Agent Checks">
 <meta name="twitter:description" content="Keep Fuse checks fast and answers exact when agents share a repository: commit finished work, partition and brief each worker, isolate each worker, verify with fuse gate and fuse build under admission slots, write shadow-safe tests, exclude template trees, keep analyzers fast and files small, restore after package changes, and read each fuse note.">
 <meta name="twitter:image" content="https://fuse.codes/assets/og.png">
-<meta name="twitter:image:alt" content="The Fuse icon and name above the text: Faster full-stack build and test loop for AI coding agents. Checks .NET edits 2.9x to 25.6x faster than dotnet build, plus TypeScript, Svelte and API contracts. dotnet tool install -g Fuse.">
+<meta name="twitter:image:alt" content="The Fuse icon and name above the text: Warm workspace, verification and swarm engine for AI coding agents. Checks .NET edits 7.1x to 16.2x faster than dotnet build, plus TypeScript, Svelte, code intelligence and swarms. dotnet tool install -g Fuse.">
 <link rel="icon" href="../assets/favicon.png" type="image/png" sizes="48x48">
 <link rel="icon" href="../assets/fuse-icon.svg" type="image/svg+xml" sizes="any">
 <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
@@ -45,7 +45,7 @@
       "url": "https://fuse.codes/docs/best-practices",
       "mainEntityOfPage": "https://fuse.codes/docs/best-practices",
       "inLanguage": "en",
-      "dateModified": "2026-12-15",
+      "dateModified": "2026-12-23",
       "image": "https://fuse.codes/assets/og.png",
       "isPartOf": {
         "@type": "WebSite",
@@ -153,7 +153,7 @@ FUSE_SESSION=worker-3 fuse check</code></pre>
     <p>A worker that runs Fuse itself sets <code>FUSE_SESSION</code> to its name instead of registering. An orchestrator sets <code>FUSE_SESSION=judge</code> for its own integration checks after the workers finish, so the stop hook and the attribution never credit a worker's errors to the judge. Commit between waves so each wave starts from a small tree (<a href="#keep-the-working-tree-small">Keep the working tree small</a>).</p>
 
     <h2 id="compile-a-plan-and-land-each-wave">Compile a plan and land each wave <a class="anchor" href="#compile-a-plan-and-land-each-wave" aria-label="Link to this section">#</a></h2>
-    <p>For work that splits into named scopes with dependencies between them, compile a plan instead of handing out folders by hand: <code>fuse plan compile</code> with the scopes and a worker count, then one <code>fuse plan next</code> claim per worker. Each claim prepares its own worktree slot and prints the brief, so two workers never edit the same slice. When the wave finishes, verify once with <code>fuse swarm verify</code>, read the <code>fuse swarm land</code> preview, and land with <code>--apply</code> only when the preview matches the wave you meant. Land while the wave is small: a refused or conflicting wave costs a re-verify, not a merge.</p>
+    <p>For work that splits into named scopes with dependencies between them, compile a plan instead of handing out folders by hand: <code>fuse plan compile</code> with the scopes and a worker count (use <code>--granularity project</code> for one slice per project, or <code>--include-generated</code> when a wave intentionally owns generated sources), then either let workers claim slices with <code>fuse plan next</code> or run the wave end to end with <code>fuse swarm run</code>. Each claim prepares its own worktree slot and prints the brief, so two workers never edit the same slice. When the wave finishes, verify once with <code>fuse swarm verify</code>, read the <code>fuse swarm land</code> preview, and land with <code>--apply</code> only when the preview matches the wave you meant. Land while the wave is small: a refused or conflicting wave costs a re-verify, not a merge.</p>
     <p>Keep a contract change in one slice from end to end. When a data-transfer type changes, update its committed OpenAPI artifact and its generated TypeScript client in the same slice, so the slice verifies clean and lands as one change. A slice that lands a data-transfer change without them is refused at land time, which is later and slower than catching it at verify time. <a href="planning">Planning and landing swarms</a> gives the full flow; <code>fuse plan teardown</code> ends a plan and clears its pool when the last wave lands.</p>
 
     <h2 id="verify-with-fuse-commands">Verify with fuse gate, fuse fix and fuse build <a class="anchor" href="#verify-with-fuse-commands" aria-label="Link to this section">#</a></h2>
@@ -183,15 +183,16 @@ FUSE_SESSION=worker-3 fuse check</code></pre>
     <p>After <code>dotnet restore</code>, or a build that restores, updates a project's <code>obj/project.assets.json</code>, the next check reloads that project. When a project file declares a package its assets file lacks, the check reports that a restore is needed instead of checking against stale inputs. Fuse never restores on its own: run <code>dotnet restore</code> and check again. <a href="how-it-works#projects-and-compilations">How it works</a> explains how projects load, and <a href="messages#restoreneeded">Messages and fixes</a> shows the restore report.</p>
     <p>A change to <code>Directory.Packages.props</code>, a project file's package or project references or build properties, or <code>Directory.Build.props</code>, <code>Directory.Build.targets</code> or <code>global.json</code> selects the dependent test projects. Comment-only edits select nothing. <a href="how-it-works#test-selection">How it works</a> explains the selection.</p>
 
-    <h2 id="read-with-outline-and-refs">Read with outline and refs <a class="anchor" href="#read-with-outline-and-refs" aria-label="Link to this section">#</a></h2>
-    <p>Before you read files in bulk, run <code>fuse outline</code> on the folder or project. It prints every type and member with its line number, attributes, base list and accessor shapes, with bodies stripped, so you can open only the lines you need:</p>
-    <pre data-label="Shell"><code>fuse outline src/Lib --types
+    <h2 id="read-with-outline-and-refs">Read with find, outline, refs and path <a class="anchor" href="#read-with-outline-and-refs" aria-label="Link to this section">#</a></h2>
+    <p>Before you grep or read files in bulk, query Fuse's warm indexes. <code>fuse find</code> searches declared C# symbols without compiling, and with <code>--all</code> (or <code>--docs</code>, <code>--specs</code>, <code>--sql</code>, <code>--frontend</code>) searches TypeScript, Svelte, OpenAPI/YAML specs, Markdown documentation and SQL migrations in the same call. <code>fuse outline</code> prints every type and member with its line number, attributes, base list and accessor shapes, with bodies stripped, so you can open only the lines you need:</p>
+    <pre data-label="Shell"><code>fuse find OrderService --all
+fuse outline src/Lib --types
 fuse outline src/Lib --project Lib</code></pre>
-    <p><code>--types</code> prints one line per type for whole-module orientation, and <code>--project</code> outlines one project. Outlining is syntax only: it reads parsed trees and never compiles, so it answers in milliseconds even before the engine has loaded the project. One call outlines at most 200 files, or 1,000 with <code>--types</code>.</p>
-    <p>When you need a binding rather than a text match, use <code>fuse refs</code> instead of <code>rg</code>. It prints the definition, implementations, overrides, derived types and every semantic reference, grouped by project, with each reference's kind (call, read, write, type, base, attribute, using or cref). <code>rg</code> still fits a literal string, a comment, or a file Fuse cannot load.</p>
-    <pre data-label="Shell"><code>fuse refs --at src/Lib/Calc.cs:42:18
-fuse refs --symbol Lib.Calc.Add --implementations</code></pre>
-    <p>Both commands are read-only and change nothing, so run them freely in any session (<a href="commands#fuse-outline">Commands</a>). To brief a worker on a whole slice, use <code>fuse brief</code> instead: it packs the slice's project, dependencies, referenced signatures and test helpers into one budgeted pack (<a href="#partition-and-brief-each-worker">Partition and brief each worker</a>).</p>
+    <p><code>--types</code> prints one line per type for whole-module orientation, and <code>--project</code> outlines one project. Outlining and <code>fuse find</code> read parsed syntax and asset indexes without compiling, so they answer in milliseconds even before the engine has loaded a project. One outline call covers at most 200 files, or 1,000 with <code>--types</code>.</p>
+    <p>When you need a binding, a transitive caller chain or a multi-hop route between two symbols rather than a text match, use <code>fuse refs</code> and <code>fuse path</code> instead of <code>rg</code>. <code>fuse refs</code> prints the definition, implementations, overrides, derived types and every semantic reference grouped by project (add <code>--callers --depth &lt;n&gt;</code> for transitive callers across interface boundaries). <code>fuse path</code> returns the shortest multi-hop dependency paths between two symbols, and <code>fuse impact --symbol</code> shows downstream C# callers plus non-C# <code>text-ref</code> mentions across docs, specs, SQL and frontend files. <code>rg</code> still fits an arbitrary literal string or a file Fuse cannot load.</p>
+    <pre data-label="Shell"><code>fuse refs --at src/Lib/Calc.cs:42:18 --callers --depth 3
+fuse path Api.OrderController.Create Domain.Order.Submit --max-depth 6</code></pre>
+    <p>These commands are read-only and change nothing, so run them freely in any session (<a href="code-intelligence">Code intelligence and refactoring</a>, <a href="commands#fuse-find">Commands</a>). To brief a worker on a whole slice, use <code>fuse brief</code> instead: it packs the slice's project, dependencies, referenced signatures and test helpers into one budgeted pack (<a href="#partition-and-brief-each-worker">Partition and brief each worker</a>).</p>
 
     <h2 id="refactor-once-before-a-wave">Refactor once before a wave <a class="anchor" href="#refactor-once-before-a-wave" aria-label="Link to this section">#</a></h2>
     <p>A mechanical change that touches many files, such as a rename, a namespace move or using hygiene, is cheaper once than in every worker. Preview it with <code>fuse refactor</code>, read the plan's conflicts and introduced errors, then apply it:</p>

@@ -12,6 +12,8 @@ public class FuseIgnoreTrackingTests
         using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string> { [".fuseignore"] = "samples/**\n" });
 
         Assert.True(PathRules.IsProjectFile(repo.Root.PathOf(repo.Full(".fuseignore")).Absolute));
+        Assert.True(PathRules.IsProjectFile(repo.Root.PathOf(repo.Full("App.sln")).Absolute));
+        Assert.True(PathRules.IsProjectFile(repo.Root.PathOf(repo.Full("App.slnx")).Absolute));
         Assert.True(FuseIgnore.IsFile(repo.Root.PathOf(repo.Full(".fuseignore"))));
         Assert.False(FuseIgnore.IsFile(repo.Root.PathOf(repo.Full("samples/.fuseignore"))));
     }

@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using Fuse.Failures;
 using Fuse.Protocol.Check;
+using Fuse.Protocol.Graph;
 using Fuse.Protocol.Navigation;
 using Fuse.Protocol.Refactor;
 using Fuse.Protocol.Requests;
@@ -33,6 +34,8 @@ namespace Fuse.Protocol.Analysis;
 [JsonDerivedType(typeof(WatchEventPushed), nameof(WatchEventPushed))]
 [JsonDerivedType(typeof(OutlineAnswered), nameof(OutlineAnswered))]
 [JsonDerivedType(typeof(SymbolRefsAnswered), nameof(SymbolRefsAnswered))]
+[JsonDerivedType(typeof(FindAnswered), nameof(FindAnswered))]
+[JsonDerivedType(typeof(SymbolPathAnswered), nameof(SymbolPathAnswered))]
 [JsonDerivedType(typeof(RefactorPlanned), nameof(RefactorPlanned))]
 [JsonDerivedType(typeof(BuildVerified), nameof(BuildVerified))]
 [JsonDerivedType(typeof(BriefAnswered), nameof(BriefAnswered))]
@@ -105,6 +108,12 @@ internal abstract record EngineResponse
 
     /// <summary>The answer to <see cref="EngineRequest.SymbolRefs"/>: definitions, implementations, and references.</summary>
     public sealed record SymbolRefsAnswered(SymbolRefsReport Report) : EngineResponse;
+
+    /// <summary>The answer to <see cref="EngineRequest.Find"/>: ranked syntax-only symbol matches.</summary>
+    public sealed record FindAnswered(FindReport Report) : EngineResponse;
+
+    /// <summary>The answer to <see cref="EngineRequest.SymbolPath"/>: shortest directed call and dependency paths.</summary>
+    public sealed record SymbolPathAnswered(SymbolPathReport Report) : EngineResponse;
 
     /// <summary>The answer to <see cref="EngineRequest.PlanRefactor"/> and <see cref="EngineRequest.PlanAutoFix"/>: verified refactoring or auto-fix plan.</summary>
     public sealed record RefactorPlanned(RefactorPlanReport Plan) : EngineResponse;

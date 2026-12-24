@@ -20,12 +20,12 @@
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="The Fuse icon and name above the text: Faster full-stack build and test loop for AI coding agents. Checks .NET edits 2.9x to 25.6x faster than dotnet build, plus TypeScript, Svelte and API contracts. dotnet tool install -g Fuse.">
+<meta property="og:image:alt" content="The Fuse icon and name above the text: Warm workspace, verification and swarm engine for AI coding agents. Checks .NET edits 7.1x to 16.2x faster than dotnet build, plus TypeScript, Svelte, code intelligence and swarms. dotnet tool install -g Fuse.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Fuse Messages and Fixes: What Each One Means">
 <meta name="twitter:description" content="Every message Fuse prints when it cannot answer, such as a missing restore or a project that failed to load, what each one means and the command that fixes it.">
 <meta name="twitter:image" content="https://fuse.codes/assets/og.png">
-<meta name="twitter:image:alt" content="The Fuse icon and name above the text: Faster full-stack build and test loop for AI coding agents. Checks .NET edits 2.9x to 25.6x faster than dotnet build, plus TypeScript, Svelte and API contracts. dotnet tool install -g Fuse.">
+<meta name="twitter:image:alt" content="The Fuse icon and name above the text: Warm workspace, verification and swarm engine for AI coding agents. Checks .NET edits 7.1x to 16.2x faster than dotnet build, plus TypeScript, Svelte, code intelligence and swarms. dotnet tool install -g Fuse.">
 <link rel="icon" href="../assets/favicon.png" type="image/png" sizes="48x48">
 <link rel="icon" href="../assets/fuse-icon.svg" type="image/svg+xml" sizes="any">
 <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
@@ -45,7 +45,7 @@
       "url": "https://fuse.codes/docs/messages",
       "mainEntityOfPage": "https://fuse.codes/docs/messages",
       "inLanguage": "en",
-      "dateModified": "2026-12-15",
+      "dateModified": "2026-12-23",
       "image": "https://fuse.codes/assets/og.png",
       "isPartOf": {
         "@type": "WebSite",
@@ -245,7 +245,7 @@ fuse: the Fuse engine sent no test plan (&lt;response&gt;); run the command agai
     <h2 id="busy">Busy <a class="anchor" href="#busy" aria-label="Link to this section">#</a></h2>
     <pre class="out" data-label="Message"><code>fuse: the engine is busy: &lt;N&gt; request(s) ahead, about &lt;S&gt; s; try again
 fuse: the engine is busy: &lt;N&gt; request(s) ahead; try again</code></pre>
-    <p><strong>Cause.</strong> The engine's scheduler can tell that a request will not start before its wait ends: its queue position times its lane's recent median is longer than the wait. It answers Busy at once with the position and the estimated wait in seconds, rounded up, instead of waiting silently. The second line, with no estimate, is the form with no estimate to give. The same answer comes from the per-engine memory budget past its ceiling: the engine answers Busy instead of growing, and never answers a narrower check instead. That ceiling scales with physical memory (one quarter of it, between 768 MB and 16 GB, or an explicit <code>DOTNET_GCHeapHardLimit</code>), and past it the engine first sheds its caches and runs one bounded compacting collection before refusing, so Busy means the load stayed past the ceiling after shedding.</p>
+    <p><strong>Cause.</strong> The engine's scheduler can tell that a request will not start before its wait ends: its queue position times its lane's recent median is longer than the wait. It answers Busy at once with the position and the estimated wait in seconds, rounded up, instead of waiting silently. The second line, with no estimate, is the form with no estimate to give. The same answer comes from the per-engine memory budget past its ceiling: the engine answers Busy instead of growing, and never answers a narrower check instead. That ceiling scales with physical memory (one quarter of it, between 768 MB and 32 GB, scaling down when multiple engines run concurrently, or an explicit <code>DOTNET_GCHeapHardLimit</code>), and past it the engine first sheds its caches and runs one bounded compacting collection before refusing, so Busy means the load stayed past the ceiling after shedding.</p>
     <p>The command line waits the estimate, bounded, and sends the request again while its own wait remains. Past the wait it prints this line and exits with 2. A hook stays silent on Busy, as it does on every answer but an introduced error and a missing restore. An MCP call with a progress token sends the position and estimate as a progress notification before the final error. <code>engine.log</code> logs every Busy answer with its request kind, its code and its session.</p>
     <p><strong>Fix.</strong> Run the command again. If it repeats, let fewer workers run at once, or stop an engine you no longer need with <code>fuse stop</code> so its memory goes back. <code>fuse status --json</code> reports the engine's memory and budget.</p>
 
@@ -259,16 +259,22 @@ fuse: the outline names 240 paths, more than the 200 a call covers; name a narro
     <p><strong>Cause.</strong> <code>fuse outline</code> and the <code>fuse_inspect</code> tool in <code>outline</code> mode read the files the call names. The first line means neither paths nor <code>--project</code> was given, so the command printed its usage instead of outlining the whole repository. The next lines mean the project flag named nothing, an unknown option was passed, a path was empty, or a path was not a path. The last line means the call named more paths than one outline covers: 200 files, or 1000 with <code>--types</code>. A pattern that matches no C# file refuses the call with the unmatched pattern named, and explicitly naming only a non-C# file refuses it too.</p>
     <p><strong>Fix.</strong> Name a file, directory or glob, or a project with <code>--project</code>. For a wide tree, name a narrower path or pass <code>--types</code>.</p>
 
-    <h2 id="refs-refusals">Refs refusals <a class="anchor" href="#refs-refusals" aria-label="Link to this section">#</a></h2>
+    <h2 id="refs-refusals">Refs, find and path refusals <a class="anchor" href="#refs-refusals" aria-label="Link to this section">#</a></h2>
     <pre class="out" data-label="Message"><code>fuse: refs takes --at &lt;path:line:col&gt; or --symbol &lt;qualified-name&gt;; give one to name the symbol
 fuse: refs takes one target; give --at or --symbol, not both
 fuse: --at takes &lt;path:line:col&gt; with a 1-based line and column, not '...'
 fuse: --symbol takes a qualified type or member name
 fuse: --max takes a count of 1 to 10000, not '...'
-fuse: refs takes (--at &lt;path:line:col&gt; | --symbol &lt;qualified-name&gt;) [--implementations] [--max &lt;n&gt;] [--json]; '...' is not one
-fuse: refs takes no paths; '...' is not one</code></pre>
-    <p><strong>Cause.</strong> <code>fuse refs</code> and the <code>fuse_inspect</code> tool in <code>refs</code> mode inspect one symbol. The first two lines mean the call named no target or two targets. The next three mean the location, the qualified name or the count did not parse: the line and column are 1-based, and the count runs from 1 to 10000. The last two mean a stray token was passed: refs takes no paths, only its target and its flags. A symbol that resolves to several unrelated declarations is ambiguous: the refusal lists every candidate with its <code>path:line:col</code> and signature, so the caller can pick one with <code>--at</code>. A symbol nothing declares is reported as not found.</p>
-    <p><strong>Fix.</strong> Give one target with <code>--at</code> or <code>--symbol</code>. For an ambiguous symbol, pick one candidate and pass it with <code>--at</code>.</p>
+fuse: --depth takes a count of 1 to 8, not '...'
+fuse: refs takes (--at &lt;path:line:col&gt; | --symbol &lt;qualified-name&gt;) [--implementations] [--callers] [--depth &lt;n&gt;] [--kind &lt;kind&gt;] [--max &lt;n&gt;] [--json]; '...' is not one
+fuse: refs takes no paths; '...' is not one
+fuse: --assets does not recognize '&lt;kind&gt;'; use ts, svelte, frontend, yaml, specs, markdown, docs, or sql
+fuse: path takes &lt;from-symbol&gt; &lt;to-symbol&gt; [--max-depth &lt;n&gt;] [--max-paths &lt;n&gt;] [--kinds &lt;list&gt;] [--json]
+fuse: --max-depth takes a count of 1 to 16, not '...'
+fuse: --max-paths takes a count of 1 to 25, not '...'
+fuse: --kinds does not recognize '&lt;kind&gt;'; use call, implementation, override, type, read, write, or attribute</code></pre>
+    <p><strong>Cause.</strong> <code>fuse refs</code>, <code>fuse find</code>, <code>fuse path</code> and the corresponding <code>fuse_inspect</code> modes validate their targets and bounds before querying the engine. For <code>fuse refs</code>, give one target (<code>--at</code> or <code>--symbol</code>); <code>--max</code> runs from 1 to 10000 and <code>--depth</code> runs from 1 to 8. For <code>fuse find</code>, pass a query or <code>--derived</code>, with <code>--max</code> from 1 to 500 and recognized asset kinds for <code>--assets</code>. For <code>fuse path</code>, pass both source and destination symbols, with <code>--max-depth</code> from 1 to 16 and <code>--max-paths</code> from 1 to 25. A symbol that resolves to several unrelated declarations is ambiguous: the refusal lists every candidate with its <code>path:line:col</code> and signature, so the caller can pick one with <code>--at</code> or a more specific qualified name. A symbol nothing declares is reported as not found.</p>
+    <p><strong>Fix.</strong> Pass one valid target and stay within the option bounds shown in the refusal. For an ambiguous symbol, pick one candidate and pass it with <code>--at</code> or its full name.</p>
 
     <h2 id="refactor-conflicts">Refactor plans and conflicts <a class="anchor" href="#refactor-conflicts" aria-label="Link to this section">#</a></h2>
     <pre class="out" data-label="Message"><code>fuse refactor rename (--at &lt;path:line:col&gt; | --symbol &lt;name&gt; | --file &lt;path&gt;) --to &lt;new-name&gt; [--keep-file-name] [--overloads] [--in-comments] [--diff] [--apply] [--allow-errors] [--json]
@@ -380,6 +386,7 @@ fuse: running without the per-repository build lock: &lt;reason&gt;</code></pre>
         <li><a href="getting-started">Getting started</a></li>
         <li><a href="harnesses">Connect your agent</a></li>
         <li><a href="frontend">Frontend and contracts</a></li>
+        <li><a href="code-intelligence">Code intelligence and refactoring</a></li>
         <li><a href="parallel-agents">Subagents and parallel agents</a></li>
         <li><a href="planning">Planning and landing swarms</a></li>
         <li><a href="best-practices">Best practices</a></li>

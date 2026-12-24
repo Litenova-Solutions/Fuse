@@ -224,6 +224,7 @@ internal sealed class EngineClient : IEngineTransport
             EngineResponse.WatchEventPushed { Event: var pushed } => pushed is not null,
             EngineResponse.OutlineAnswered { Report: var outline } => outline is { Files: not null },
             EngineResponse.SymbolRefsAnswered { Report: var refs } => refs is { Definitions: not null, Implementations: not null, References: not null },
+            EngineResponse.SymbolPathAnswered { Report: var pathReport } => pathReport is { Paths: not null },
             EngineResponse.RefactorPlanned { Plan: var refactor } => refactor is { Moves: not null, Edits: not null, Deletes: not null, Conflicts: not null },
             EngineResponse.BuildVerified { Report: var build } => build is not null,
             EngineResponse.BriefAnswered { Report: var brief } => brief is not null,

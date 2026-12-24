@@ -88,4 +88,13 @@ internal sealed record SwarmResult(
         int ShadowRuns,
         int MsbuildRuns,
         PhaseStats Phases);
+
+    /// <summary><c>fuse plan compile --granularity project</c> and <c>fuse brief</c> latency and size.</summary>
+    internal sealed record PlanBriefMeasure(
+        double PlanCompileMs,
+        int PlanSlices,
+        int PlanWaves,
+        LatencyStats BriefLatency,
+        int BriefBytes,
+        long TargetSourceBytes);
 }

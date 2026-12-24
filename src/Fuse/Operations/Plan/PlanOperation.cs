@@ -26,7 +26,7 @@ namespace Fuse.Operations.Plan;
 internal static class PlanOperation
 {
     /// <summary>How long a plan request may take before the client stops waiting for its answer.</summary>
-    private static readonly TimeSpan Timeout = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan Timeout = TimeSpan.FromMinutes(10);
 
     /// <summary>Parses <paramref name="args"/> and runs the plan command they name.</summary>
     /// <param name="root">The repository whose engine answers.</param>
@@ -101,7 +101,8 @@ internal static class PlanOperation
         }
 
         var request = new EngineRequest.PlanCompile(
-            PlanId: args.PlanId, Scopes: [.. scopes], Workers: args.Workers, AuthoredSpecHash: null, AuthoredSliceJson: []);
+            PlanId: args.PlanId, Scopes: [.. scopes], Workers: args.Workers, AuthoredSpecHash: null, AuthoredSliceJson: [],
+            Granularity: args.Granularity, IncludeGenerated: args.IncludeGenerated);
         var (report, refusal) = await SendPlanAsync(root, transport, request, cancellationToken).ConfigureAwait(false);
         return refusal ?? PlanRenderer.Render(report!, args.Json);
     }
@@ -221,7 +222,7 @@ internal static class PlanOperation
         // One-shot CLI `fuse plan next` exits as soon as it prints the claim for the caller/agent, so it must not
         // bind the lease to its own transient process id (which would reap the slice on the very next command).
         var claimRequest = new EngineRequest.PlanClaim(
-            planId, Guid.NewGuid().ToString("N"), freeSlot, slotPath, Pid: null, ProcessStartTicks: null);
+            planId, Guid.NewGuid().ToString("N"), freeSlot, slotPath, Pid: null, ProcessStartTicks: null, SkipBrief: args.SkipBrief);
         var (claimReport, claimRefusal) = await SendPlanAsync(root, transport, claimRequest, cancellationToken).ConfigureAwait(false);
         if (claimRefusal is not null)
             return claimRefusal;
@@ -235,7 +236,9 @@ internal static class PlanOperation
         }
 
         var baseOid = claim.ClaimBaseOid.Length > 0 ? claim.ClaimBaseOid : claimReport.IntegrationOid;
-        var provision = await pool.EnsureSlotAsync(planId, claim.SlotName, baseOid, cancellationToken).ConfigureAwait(false);
+        var skipFrontend = claim.OwnedFiles.Length > 0 && !claim.OwnedFiles.Any(IsFrontendPath);
+        var provision = await pool.EnsureSlotAsync(
+            planId, claim.SlotName, baseOid, cancellationToken, skipFrontend, claim.OwnedFiles).ConfigureAwait(false);
         if (provision.Error is not null)
         {
             var releaseNote = await CompensatingReleaseAsync(root, args, transport, claim, cancellationToken).ConfigureAwait(false);
@@ -244,7 +247,40 @@ internal static class PlanOperation
                 $"fuse: claimed slice {claim.SliceId} in {claim.SlotName}, but its worktree slot could not be prepared: {provision.Error}\n{releaseNote}");
         }
 
-        return await BriefForClaimAsync(root, args, transport, claim, cancellationToken).ConfigureAwait(false);
+        if (args.SkipBrief)
+            return PlanRenderer.RenderClaim(claim, null, args.Json);
+
+        return await BriefForClaimAsync(root, args, transport, claim, claimReport.BaseHeadOid, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>True when a repo-relative path belongs to frontend code or package manifests.</summary>
+    /// <param name="relativePath">The path to classify.</param>
+    /// <returns>True when the slice touches frontend assets and needs a frontend package install.</returns>
+    private static bool IsFrontendPath(string relativePath)
+    {
+        var extension = Path.GetExtension(relativePath);
+        if (extension.Equals(".ts", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".tsx", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".js", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".jsx", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".mjs", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".cjs", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".svelte", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".vue", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".css", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".scss", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".html", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var name = Path.GetFileName(relativePath);
+        return name.Equals("package.json", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("pnpm-lock.yaml", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("pnpm-workspace.yaml", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("package-lock.json", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("yarn.lock", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("tsconfig.json", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Releases a claim whose slot provisioning failed, and words what the caller should do next.</summary>
@@ -265,33 +301,40 @@ internal static class PlanOperation
     }
 
     /// <summary>
-    ///     Derives the claimed slice's brief from its slot overlay: the owned files are named under the slot and the
-    ///     request carries the slot as its worktree root, so the shared engine answers for that overlay. Returns the
-    ///     finished claim result, or, when the brief could not be answered, the refusal carrying the claim details.
+    ///     Derives the claimed slice's brief. When the slot sits at the plan's base HEAD commit (identical to the
+    ///     already-warm main workspace), the brief is answered from the main generation without loading a per-slot
+    ///     MSBuild overlay; once integration advances past base HEAD, the request targets the slot's own overlay.
     /// </summary>
     /// <param name="root">The repository whose engine answers.</param>
     /// <param name="args">The parsed arguments.</param>
     /// <param name="transport">The transport engine requests travel through.</param>
     /// <param name="claim">The claimed slice lease.</param>
+    /// <param name="baseHeadOid">The plan's base HEAD commit OID.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The claim result, or the brief refusal with the claim details.</returns>
     private static async Task<OperationResult> BriefForClaimAsync(
-        RepoRoot root, PlanArguments args, IEngineTransport transport, PlanReport.ClaimEntry claim, CancellationToken cancellationToken)
+        RepoRoot root, PlanArguments args, IEngineTransport transport, PlanReport.ClaimEntry claim, string baseHeadOid, CancellationToken cancellationToken)
     {
+        var useWarmMain = baseHeadOid.Length > 0
+            && string.Equals(claim.ClaimBaseOid, baseHeadOid, StringComparison.Ordinal);
+        var baseDir = useWarmMain ? root.Path : claim.WorktreePath;
         var owned = new List<string>(claim.OwnedFiles.Length);
         foreach (var file in claim.OwnedFiles)
         {
             try
             {
-                owned.Add(Path.IsPathRooted(file) ? Path.GetFullPath(file) : Path.GetFullPath(Path.Combine(claim.WorktreePath, file)));
+                owned.Add(Path.IsPathRooted(file) ? Path.GetFullPath(file) : Path.GetFullPath(Path.Combine(baseDir, file)));
             }
             catch (Exception e) when (e is ArgumentException or PathTooLongException or NotSupportedException)
             {
-                return ClaimWithBriefFailure(claim, args.PlanId!, $"fuse: owned file \"{file}\" of slice {claim.SliceId} is not a valid path under {claim.WorktreePath}");
+                return ClaimWithBriefFailure(claim, args.PlanId!, $"fuse: owned file \"{file}\" of slice {claim.SliceId} is not a valid path under {baseDir}");
             }
         }
 
-        var request = new EngineRequest.ContextBrief(new BriefRequest([.. owned], args.BudgetBytes)) { WorktreeRoot = claim.WorktreePath };
+        var request = new EngineRequest.ContextBrief(new BriefRequest([.. owned], args.BudgetBytes))
+        {
+            WorktreeRoot = useWarmMain ? null : claim.WorktreePath,
+        };
         var response = await transport.SendAsync(root, request, Timeout, null, cancellationToken).ConfigureAwait(false);
         if (response is EngineResponse.BriefAnswered answered)
             return PlanRenderer.RenderClaim(claim, answered.Report, args.Json);

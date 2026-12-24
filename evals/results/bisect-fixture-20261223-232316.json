@@ -1,0 +1,71 @@
+{
+  "suite": "bisect",
+  "repo": "fixture",
+  "commit": "e33db80d2a7d35ab330436df81eb49444ec78ee8",
+  "fuseBuild": "8.1.0/8dc610725a5f4291ba96131a488b8b1e",
+  "candidates": 8,
+  "badIndex": 5,
+  "wall": {
+    "p50": 387.5,
+    "p95": 466.8,
+    "max": 466.8,
+    "n": 3,
+    "p99": 466.8
+  },
+  "rounds": [
+    {
+      "wallMs": 466.7629,
+      "correct": true,
+      "evaluations": 8,
+      "failing": [
+        5
+      ],
+      "greenSubset": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        6,
+        7
+      ]
+    },
+    {
+      "wallMs": 387.5038,
+      "correct": true,
+      "evaluations": 8,
+      "failing": [
+        5
+      ],
+      "greenSubset": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        6,
+        7
+      ]
+    },
+    {
+      "wallMs": 351.8015,
+      "correct": true,
+      "evaluations": 8,
+      "failing": [
+        5
+      ],
+      "greenSubset": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        6,
+        7
+      ]
+    }
+  ],
+  "treeCleanAfter": true,
+  "gatePassed": true,
+  "gateFailures": []
+}

@@ -1,0 +1,729 @@
+{
+  "suite": "latency",
+  "repo": "Jellyfin",
+  "commit": "1d7c6af520da5c84ceac1c21a1d2da34837540ac",
+  "fuseBuild": "8.1.0/4936942777cd431584d9e8d3634ebe77",
+  "target": "MediaBrowser.Controller/Entities/LinkedChildComparer.cs",
+  "method": "Equals",
+  "referencingFilesInOtherProjects": 210,
+  "coldCleanMs": 949.3915,
+  "coldBodyEditMs": 5867.6421,
+  "bodyEdit": {
+    "p50": 166,
+    "p95": 1593.5,
+    "max": 1593.5,
+    "n": 15,
+    "p99": 1593.5
+  },
+  "signatureEdit": {
+    "p50": 76.2,
+    "p95": 46456.6,
+    "max": 46456.6,
+    "n": 10,
+    "p99": 46456.6
+  },
+  "signatureEditSample": "fuse: 1 error(s) introduced in 1 file(s) (MediaBrowser.Controller) in 46.4 s; MediaBrowser.Controller declarations changed, 27 dependent project(s) checked; tree f50f8b531caa over 1 changed file(s)",
+  "warmUnchanged": {
+    "p50": 25.5,
+    "p95": 26.9,
+    "max": 26.9,
+    "n": 10,
+    "p99": 26.9
+  },
+  "part": "all",
+  "testRound": {
+    "p50": 93777,
+    "p95": 94933.4,
+    "max": 94933.4,
+    "n": 5,
+    "p99": 94933.4
+  },
+  "bodyEditPhases": {
+    "phases": {
+      "bindAnalyzers": {
+        "p50": 86,
+        "p95": 134,
+        "max": 134,
+        "n": 15,
+        "p99": 134
+      },
+      "bindCompiler": {
+        "p50": 12,
+        "p95": 72,
+        "max": 72,
+        "n": 15,
+        "p99": 72
+      },
+      "bindFrameworks": {
+        "p50": 1,
+        "p95": 1,
+        "max": 1,
+        "n": 15,
+        "p99": 1
+      },
+      "bindTargets": {
+        "p50": 127.3,
+        "p95": 382.5,
+        "max": 382.5,
+        "n": 15,
+        "p99": 382.5
+      },
+      "bindUpdate": {
+        "p50": 19,
+        "p95": 173,
+        "max": 173,
+        "n": 15,
+        "p99": 173
+      },
+      "gate": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 15,
+        "p99": 0
+      },
+      "load": {
+        "p50": 0.1,
+        "p95": 0.2,
+        "max": 0.2,
+        "n": 15,
+        "p99": 0.2
+      },
+      "surfaceDiff": {
+        "p50": 0.4,
+        "p95": 0.9,
+        "max": 0.9,
+        "n": 15,
+        "p99": 0.9
+      },
+      "sync": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 15,
+        "p99": 0
+      },
+      "total": {
+        "p50": 134,
+        "p95": 1555,
+        "max": 1555,
+        "n": 15,
+        "p99": 1555
+      }
+    },
+    "outsideEngine": {
+      "p50": 26.9,
+      "p95": 38.5,
+      "max": 38.5,
+      "n": 15,
+      "p99": 38.5
+    },
+    "n": 15
+  },
+  "signatureEditPhases": {
+    "phases": {
+      "bindAnalyzers": {
+        "p50": 17,
+        "p95": 68,
+        "max": 68,
+        "n": 10,
+        "p99": 68
+      },
+      "bindCandidates": {
+        "p50": 0,
+        "p95": 3.2,
+        "max": 3.2,
+        "n": 10,
+        "p99": 3.2
+      },
+      "bindCompiler": {
+        "p50": 4,
+        "p95": 17,
+        "max": 17,
+        "n": 10,
+        "p99": 17
+      },
+      "bindFrameworks": {
+        "p50": 1,
+        "p95": 1,
+        "max": 1,
+        "n": 10,
+        "p99": 1
+      },
+      "bindTargets": {
+        "p50": 33.5,
+        "p95": 100.6,
+        "max": 100.6,
+        "n": 10,
+        "p99": 100.6
+      },
+      "bindUpdate": {
+        "p50": 8,
+        "p95": 14,
+        "max": 14,
+        "n": 10,
+        "p99": 14
+      },
+      "gate": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 10,
+        "p99": 0
+      },
+      "load": {
+        "p50": 0.1,
+        "p95": 0.1,
+        "max": 0.1,
+        "n": 10,
+        "p99": 0.1
+      },
+      "loadDependents": {
+        "p50": 0.1,
+        "p95": 0.2,
+        "max": 0.2,
+        "n": 10,
+        "p99": 0.2
+      },
+      "referenceSearch": {
+        "p50": 10.2,
+        "p95": 46313.7,
+        "max": 46313.7,
+        "n": 10,
+        "p99": 46313.7
+      },
+      "surfaceDiff": {
+        "p50": 0.3,
+        "p95": 1.4,
+        "max": 1.4,
+        "n": 10,
+        "p99": 1.4
+      },
+      "sync": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 10,
+        "p99": 0
+      },
+      "total": {
+        "p50": 50,
+        "p95": 46429,
+        "max": 46429,
+        "n": 10,
+        "p99": 46429
+      }
+    },
+    "outsideEngine": {
+      "p50": 26.3,
+      "p95": 27.6,
+      "max": 27.6,
+      "n": 10,
+      "p99": 27.6
+    },
+    "n": 10
+  },
+  "warmUnchangedPhases": {
+    "phases": {
+      "gate": {
+        "p50": 0,
+        "p95": 0.4,
+        "max": 0.4,
+        "n": 10,
+        "p99": 0.4
+      },
+      "total": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 10,
+        "p99": 0
+      }
+    },
+    "outsideEngine": {
+      "p50": 25.5,
+      "p95": 26.9,
+      "max": 26.9,
+      "n": 10,
+      "p99": 26.9
+    },
+    "n": 10
+  },
+  "testRoundPhases": {
+    "phases": {
+      "emit": {
+        "p50": 924.2,
+        "p95": 8681.5,
+        "max": 8681.5,
+        "n": 5,
+        "p99": 8681.5
+      },
+      "gate": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 5,
+        "p99": 0
+      },
+      "mirror": {
+        "p50": 1894.7,
+        "p95": 2219.3,
+        "max": 2219.3,
+        "n": 5,
+        "p99": 2219.3
+      },
+      "selection": {
+        "p50": 6080.9,
+        "p95": 6599.2,
+        "max": 6599.2,
+        "n": 5,
+        "p99": 6599.2
+      },
+      "sync": {
+        "p50": 15.1,
+        "p95": 15.7,
+        "max": 15.7,
+        "n": 5,
+        "p99": 15.7
+      },
+      "total": {
+        "p50": 9210,
+        "p95": 17325,
+        "max": 17325,
+        "n": 5,
+        "p99": 17325
+      }
+    },
+    "outsideEngine": {
+      "p50": 80194.5,
+      "p95": 85518,
+      "max": 85518,
+      "n": 5,
+      "p99": 85518
+    },
+    "n": 5
+  },
+  "noCodeChange": {
+    "edits": [
+      {
+        "kind": "comment",
+        "checkMs": 102.4219,
+        "filesChecked": 1,
+        "checkErrors": 0,
+        "testMs": 306.3218,
+        "testsSelected": 0,
+        "testsRun": 0,
+        "noCodeChange": true,
+        "note": null
+      },
+      {
+        "kind": "local-rename",
+        "checkMs": null,
+        "filesChecked": null,
+        "checkErrors": null,
+        "testMs": null,
+        "testsSelected": null,
+        "testsRun": null,
+        "noCodeChange": null,
+        "note": "no method in the target file declares a local variable"
+      },
+      {
+        "kind": "reformat",
+        "checkMs": 131.0941,
+        "filesChecked": 1,
+        "checkErrors": 1,
+        "testMs": 52.758,
+        "testsSelected": 0,
+        "testsRun": 0,
+        "noCodeChange": true,
+        "note": null
+      },
+      {
+        "kind": "using-sort",
+        "checkMs": 147.9666,
+        "filesChecked": 1,
+        "checkErrors": 1,
+        "testMs": 40.2595,
+        "testsSelected": 0,
+        "testsRun": 0,
+        "noCodeChange": true,
+        "note": null
+      },
+      {
+        "kind": "whitespace",
+        "checkMs": 117.3937,
+        "filesChecked": 1,
+        "checkErrors": 0,
+        "testMs": 41.0264,
+        "testsSelected": 0,
+        "testsRun": 0,
+        "noCodeChange": true,
+        "note": null
+      }
+    ],
+    "check": {
+      "p50": 117.4,
+      "p95": 148,
+      "max": 148,
+      "n": 4,
+      "p99": 148
+    },
+    "testRound": {
+      "p50": 41,
+      "p95": 306.3,
+      "max": 306.3,
+      "n": 4,
+      "p99": 306.3
+    },
+    "checkPhases": {
+      "phases": {
+        "bindAnalyzers": {
+          "p50": 53,
+          "p95": 86,
+          "max": 86,
+          "n": 4,
+          "p99": 86
+        },
+        "bindCompiler": {
+          "p50": 11,
+          "p95": 12,
+          "max": 12,
+          "n": 4,
+          "p99": 12
+        },
+        "bindFrameworks": {
+          "p50": 1,
+          "p95": 1,
+          "max": 1,
+          "n": 4,
+          "p99": 1
+        },
+        "bindTargets": {
+          "p50": 83.2,
+          "p95": 114.6,
+          "max": 114.6,
+          "n": 4,
+          "p99": 114.6
+        },
+        "bindUpdate": {
+          "p50": 14,
+          "p95": 16,
+          "max": 16,
+          "n": 4,
+          "p99": 16
+        },
+        "gate": {
+          "p50": 0,
+          "p95": 0.1,
+          "max": 0.1,
+          "n": 4,
+          "p99": 0.1
+        },
+        "load": {
+          "p50": 0.1,
+          "p95": 0.1,
+          "max": 0.1,
+          "n": 4,
+          "p99": 0.1
+        },
+        "surfaceDiff": {
+          "p50": 0.4,
+          "p95": 0.5,
+          "max": 0.5,
+          "n": 4,
+          "p99": 0.5
+        },
+        "sync": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 4,
+          "p99": 0
+        },
+        "total": {
+          "p50": 90,
+          "p95": 121,
+          "max": 121,
+          "n": 4,
+          "p99": 121
+        }
+      },
+      "outsideEngine": {
+        "p50": 27,
+        "p95": 27.4,
+        "max": 27.4,
+        "n": 4,
+        "p99": 27.4
+      },
+      "n": 4
+    },
+    "testRoundPhases": {
+      "phases": {
+        "gate": {
+          "p50": 0,
+          "p95": 0.1,
+          "max": 0.1,
+          "n": 4,
+          "p99": 0.1
+        },
+        "selection": {
+          "p50": 1,
+          "p95": 12.3,
+          "max": 12.3,
+          "n": 4,
+          "p99": 12.3
+        },
+        "sync": {
+          "p50": 13.3,
+          "p95": 14.8,
+          "max": 14.8,
+          "n": 4,
+          "p99": 14.8
+        },
+        "total": {
+          "p50": 17,
+          "p95": 279,
+          "max": 279,
+          "n": 4,
+          "p99": 279
+        }
+      },
+      "outsideEngine": {
+        "p50": 24.3,
+        "p95": 35.8,
+        "max": 35.8,
+        "n": 4,
+        "p99": 35.8
+      },
+      "n": 4
+    }
+  },
+  "multiAgent": {
+    "writers": {
+      "clients": 4,
+      "editsPerClient": 10,
+      "wallMs": 136625.1688,
+      "checks": 40,
+      "unanswered": 0,
+      "notRun": 0,
+      "gate": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 40,
+        "p99": 0
+      },
+      "gateByHolder": {
+        "CheckChanges": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 3,
+          "p99": 0
+        },
+        "CheckFiles": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 8,
+          "p99": 0
+        },
+        "PlanAffectedTests": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 28,
+          "p99": 0
+        }
+      },
+      "engineTotal": {
+        "p50": 112,
+        "p95": 772,
+        "max": 883,
+        "n": 40,
+        "p99": 883
+      },
+      "singleClientTotalP50": 134
+    },
+    "builds": {
+      "clients": 3,
+      "rounds": 5,
+      "wallMs": 21485.8739,
+      "each": {
+        "p50": 285.6,
+        "p95": 19534.1,
+        "max": 19534.1,
+        "n": 15,
+        "p99": 19534.1
+      },
+      "collisions": 0,
+      "collisionSamples": []
+    },
+    "rounds": [
+      {
+        "index": 1,
+        "project": "MediaBrowser.Model.csproj",
+        "edit": "MediaBrowser.Model/Configuration/LibraryOptions.cs",
+        "ms": 94841.1608,
+        "testProjects": [
+          "Jellyfin.Api.Tests",
+          "Jellyfin.Controller.Tests",
+          "Jellyfin.LiveTv.Tests",
+          "Jellyfin.MediaEncoding.Hls.Tests",
+          "Jellyfin.MediaEncoding.Tests",
+          "Jellyfin.Networking.Tests",
+          "Jellyfin.Providers.Tests",
+          "Jellyfin.Server.Implementations.Tests",
+          "Jellyfin.Server.Integration.Tests",
+          "Jellyfin.Server.Tests",
+          "Jellyfin.XbmcMetadata.Tests"
+        ],
+        "failingTests": 0
+      },
+      {
+        "index": 2,
+        "project": "Jellyfin.MediaEncoding.Keyframes.csproj",
+        "edit": "src/Jellyfin.MediaEncoding.Keyframes/FfProbe/FfProbeKeyframeExtractor.cs",
+        "ms": 94324.9739,
+        "testProjects": [
+          "Jellyfin.Api.Tests",
+          "Jellyfin.Controller.Tests",
+          "Jellyfin.LiveTv.Tests",
+          "Jellyfin.MediaEncoding.Hls.Tests",
+          "Jellyfin.MediaEncoding.Keyframes.Tests",
+          "Jellyfin.MediaEncoding.Tests",
+          "Jellyfin.Networking.Tests",
+          "Jellyfin.Providers.Tests",
+          "Jellyfin.Server.Implementations.Tests",
+          "Jellyfin.Server.Integration.Tests",
+          "Jellyfin.Server.Tests",
+          "Jellyfin.XbmcMetadata.Tests"
+        ],
+        "failingTests": 0
+      },
+      {
+        "index": 3,
+        "project": "Jellyfin.MediaEncoding.Keyframes.csproj",
+        "edit": "src/Jellyfin.MediaEncoding.Keyframes/FfProbe/FfProbeKeyframeExtractor.cs",
+        "ms": 90398.414,
+        "testProjects": [
+          "Jellyfin.Api.Tests",
+          "Jellyfin.Controller.Tests",
+          "Jellyfin.LiveTv.Tests",
+          "Jellyfin.MediaEncoding.Hls.Tests",
+          "Jellyfin.MediaEncoding.Keyframes.Tests",
+          "Jellyfin.MediaEncoding.Tests",
+          "Jellyfin.Networking.Tests",
+          "Jellyfin.Providers.Tests",
+          "Jellyfin.Server.Implementations.Tests",
+          "Jellyfin.Server.Integration.Tests",
+          "Jellyfin.Server.Tests",
+          "Jellyfin.XbmcMetadata.Tests"
+        ],
+        "failingTests": 0
+      }
+    ],
+    "attribution": {
+      "renamedIn": "MediaBrowser.Model/Configuration/LibraryOptions.cs",
+      "method": "GetTypeOptions",
+      "brokenIn": "MediaBrowser.Providers/Manager/ItemImageProvider.cs",
+      "ownWithoutSessions": 4,
+      "otherWithoutSessions": 2,
+      "ownWithSessions": 4,
+      "otherWithSessions": 0,
+      "leftToOtherSessions": 8,
+      "msWithoutSessions": 120.8146,
+      "msWithSessions": 420.797
+    },
+    "stops": {
+      "changedFiles": 20,
+      "firstMs": 1215.4867,
+      "repeat": {
+        "p50": 128.2,
+        "p95": 130.8,
+        "max": 130.8,
+        "n": 5,
+        "p99": 130.8
+      },
+      "mostReused": 19
+    },
+    "tests": {
+      "edit": "MediaBrowser.Model/Configuration/LibraryOptions.cs",
+      "aloneMs": 93530.5026,
+      "pairWallMs": 117520.2426,
+      "pairEach": {
+        "p50": 101057.9,
+        "p95": 117519.4,
+        "max": 117519.4,
+        "n": 2,
+        "p99": 117519.4
+      },
+      "notPassed": 0
+    },
+    "stopsUnchangedRepeat": [
+      {
+        "ms": 28.7698,
+        "documentsBound": 0
+      },
+      {
+        "ms": 23.3249,
+        "documentsBound": 0
+      },
+      {
+        "ms": 23.7019,
+        "documentsBound": 0
+      }
+    ],
+    "scopeOnly": [
+      {
+        "form": "directory",
+        "arg": "tests/Jellyfin.Api.Tests",
+        "projectsPlanned": 11,
+        "testsSelected": 42,
+        "mode": "shadow",
+        "ms": 4096.1702
+      },
+      {
+        "form": "project",
+        "arg": "tests/Jellyfin.Api.Tests/Jellyfin.Api.Tests.csproj",
+        "projectsPlanned": 11,
+        "testsSelected": 42,
+        "mode": "shadow",
+        "ms": 4053.4721
+      },
+      {
+        "form": "build-only",
+        "arg": "--no-build",
+        "projectsPlanned": 11,
+        "testsSelected": 387,
+        "mode": "shadow",
+        "ms": 6369.9959
+      }
+    ],
+    "plainRun": {
+      "form": "plain",
+      "arg": "",
+      "projectsPlanned": 11,
+      "testsSelected": 387,
+      "mode": "shadow",
+      "ms": 84927.6925
+    },
+    "wholeRun": {
+      "form": "all",
+      "arg": "--all",
+      "projectsPlanned": 16,
+      "testsSelected": 2,
+      "mode": "msbuild",
+      "ms": 44584.3008
+    },
+    "scopeRefusal": {
+      "arg": "Emby.Naming",
+      "refused": true,
+      "exitCode": 2
+    }
+  },
+  "engineWorkingSetMb": 856.6,
+  "enginePeakWorkingSetMb": 1166.6,
+  "engineIdleWorkingSetMb": 836.8,
+  "treeCleanAfter": true
+}

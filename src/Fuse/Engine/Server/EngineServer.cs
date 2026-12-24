@@ -16,6 +16,7 @@ using Fuse.Telemetry;
 using Fuse.Testing.Caching;
 using Fuse.Workspace.Generations;
 using Fuse.Workspace.Indexing;
+using Fuse.Workspace.Indexing.Assets;
 using Fuse.Workspace.Views;
 namespace Fuse.Engine.Server;
 
@@ -57,6 +58,21 @@ internal static class EngineServer
             _ = setsid();
         Directory.SetCurrentDirectory(root.Path);
 
+        // Enforce single-instance with a persistent non-DeleteOnClose file lock (POSIX flock on Unix,
+        // exclusive share on Windows). Named Mutex alone can fail to exclude concurrent engines on Linux.
+        Directory.CreateDirectory(root.StateDirectory);
+        var lockPath = Path.Combine(root.StateDirectory, "engine.lock");
+        FileStream? instanceLock = null;
+        try
+        {
+            instanceLock = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1);
+        }
+        catch (IOException)
+        {
+            return 0;
+        }
+
+        using var holdInstanceLock = instanceLock;
         using var mutex = new Mutex(false, "fuse-engine-" + root.PipeName);
         try
         {
@@ -83,9 +99,18 @@ internal static class EngineServer
         var runningLock = new Lock();
         var hub = new WatchHub();
         using var router = new RequestRouter(root, log, hub);
-        _ = router.InitializeAsync(shutdown.Token);
-
         var state = new IdleClock(TimeProvider.System);
+        var initTask = router.InitializeAsync(shutdown.Token);
+        _ = initTask.ContinueWith(
+            static (t, s) =>
+            {
+                if (t.IsCompletedSuccessfully)
+                    ((IdleClock)s!).RecordLoadDuration(t.Result);
+            },
+            state,
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
         var watchdog = WatchIdleAsync(root, router, state, shutdown, log);
         var acceptFailures = 0;
         try
@@ -672,10 +697,12 @@ internal static class EngineServer
         try
         {
             var indexes = SyntaxTokenIndex.ReleaseIdleAll();
+            var edgeIndexes = SymbolEdgeIndex.ReleaseIdleAll();
+            var assetIndexes = WorkspaceAssetIndex.ReleaseIdleAll();
             var slices = SliceTestCache.ReleaseIdleAll();
             var maps = DynamicTestMap.ReleaseIdleAll();
             RepoWorkspace.ReleaseIdleAll();
-            log.Write($"idle release: dropped {indexes} token index entries, {slices} slice cache entries and {maps} dynamic map projects");
+            log.Write($"idle release: dropped {indexes} token index entries, {edgeIndexes} symbol edge entries, {assetIndexes} asset index entries, {slices} slice cache entries and {maps} dynamic map projects");
         }
         catch (Exception e)
         {

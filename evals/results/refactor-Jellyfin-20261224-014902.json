@@ -1,0 +1,189 @@
+{
+  "suite": "refactor",
+  "repo": "Jellyfin",
+  "commit": "1d7c6af520da5c84ceac1c21a1d2da34837540ac",
+  "fuseBuild": "8.1.0/4936942777cd431584d9e8d3634ebe77",
+  "dotnetSdk": "10.0.405",
+  "outline": {
+    "directory": "Jellyfin.Api",
+    "fileCount": 171,
+    "rawSourceBytes": 1226231,
+    "skeleton": {
+      "wallLatency": {
+        "p50": 46.8,
+        "p95": 66.3,
+        "max": 66.3,
+        "n": 5,
+        "p99": 66.3
+      },
+      "engineLatency": {
+        "p50": 5,
+        "p95": 21,
+        "max": 21,
+        "n": 5,
+        "p99": 21
+      },
+      "reportFileCount": 171,
+      "reportTypeCount": 171,
+      "outputBytes": 296916,
+      "compressionRatio": 4.13
+    },
+    "types": {
+      "wallLatency": {
+        "p50": 30.4,
+        "p95": 33.8,
+        "max": 33.8,
+        "n": 5,
+        "p99": 33.8
+      },
+      "engineLatency": {
+        "p50": 5,
+        "p95": 5,
+        "max": 5,
+        "n": 5,
+        "p99": 5
+      },
+      "reportFileCount": 171,
+      "reportTypeCount": 171,
+      "outputBytes": 22703,
+      "compressionRatio": 54.01
+    }
+  },
+  "refs": {
+    "symbol": "Emby.Server.Implementations.IStartupOptions",
+    "kind": "interface",
+    "declaringFile": "Emby.Server.Implementations/IStartupOptions.cs",
+    "wallLatency": {
+      "p50": 25.1,
+      "p95": 44.7,
+      "max": 44.7,
+      "n": 5,
+      "p99": 44.7
+    },
+    "engineLatency": {
+      "p50": 365,
+      "p95": 365,
+      "max": 365,
+      "n": 5,
+      "p99": 365
+    },
+    "definitions": 1,
+    "implementations": 1,
+    "references": 9,
+    "totalReferenceCount": 9
+  },
+  "rename": {
+    "symbol": "Emby.Server.Implementations.IStartupOptions",
+    "newName": "IStartupOptionsEvalRenamed",
+    "preview": {
+      "previewLatency": {
+        "p50": 1165.7,
+        "p95": 1188.7,
+        "max": 1188.7,
+        "n": 3,
+        "p99": 1188.7
+      },
+      "previewEngineLatency": {
+        "p50": 1137,
+        "p95": 1161,
+        "max": 1161,
+        "n": 3,
+        "p99": 1161
+      },
+      "previewClean": true,
+      "previewEdits": 6,
+      "previewMoves": 1,
+      "previewDeletes": 0,
+      "introducedErrors": 0,
+      "otherFileMentions": 0,
+      "conflictKinds": []
+    },
+    "applyExitCode": 0,
+    "buildExitCode": 0,
+    "buildErrors": []
+  },
+  "move": {
+    "source": "Jellyfin.Api/Attributes/ParameterObsoleteAttribute.cs",
+    "destination": "Jellyfin.Api/EvalMove/ParameterObsoleteAttribute.cs",
+    "preview": {
+      "previewLatency": {
+        "p50": 896.2,
+        "p95": 905.6,
+        "max": 905.6,
+        "n": 3,
+        "p99": 905.6
+      },
+      "previewEngineLatency": {
+        "p50": 869,
+        "p95": 879,
+        "max": 879,
+        "n": 3,
+        "p99": 879
+      },
+      "previewClean": true,
+      "previewEdits": 9,
+      "previewMoves": 1,
+      "previewDeletes": 0,
+      "introducedErrors": 0,
+      "otherFileMentions": 0,
+      "conflictKinds": []
+    },
+    "applyExitCode": 0,
+    "buildExitCode": 0,
+    "buildErrors": []
+  },
+  "treeCleanAfter": true,
+  "find": {
+    "query": "IStartupOptions",
+    "cSharpWallLatency": {
+      "p50": 294.1,
+      "p95": 300.2,
+      "max": 300.2,
+      "n": 5,
+      "p99": 300.2
+    },
+    "cSharpEngineLatency": {
+      "p50": 266,
+      "p95": 272,
+      "max": 272,
+      "n": 5,
+      "p99": 272
+    },
+    "cSharpTotalCount": 1,
+    "allAssetsWallLatency": {
+      "p50": 294.4,
+      "p95": 315.8,
+      "max": 315.8,
+      "n": 5,
+      "p99": 315.8
+    },
+    "allAssetsEngineLatency": {
+      "p50": 269,
+      "p95": 289,
+      "max": 289,
+      "n": 5,
+      "p99": 289
+    },
+    "allAssetsTotalCount": 1
+  },
+  "path": {
+    "fromSymbol": "Emby.Naming.AudioBook.AudioBookListResolver.Resolve",
+    "toSymbol": "Emby.Naming.AudioBook.AudioBookListResolver.FindExtraAndAlternativeFiles",
+    "wallLatency": {
+      "p50": 58,
+      "p95": 78.5,
+      "max": 78.5,
+      "n": 3,
+      "p99": 78.5
+    },
+    "engineLatency": {
+      "p50": 32,
+      "p95": 51,
+      "max": 51,
+      "n": 3,
+      "p99": 51
+    },
+    "pathCount": 1,
+    "shortestHops": 1
+  }
+}

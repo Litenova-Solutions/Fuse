@@ -1,0 +1,37 @@
+{
+  "suite": "analyzers",
+  "repo": "analyzer-fixture",
+  "commit": "a3f5e09cdb18852b5bb8a16abcedfcb7678279c7",
+  "fuseBuild": "8.1.0/8dc610725a5f4291ba96131a488b8b1e",
+  "files": 300,
+  "compilationWide": true,
+  "planLine": "analyzers of App: 5 per file, 1 compilation-wide (Slow.Analyzers/WholeProjectAnalyzer 4004 ms on one file)",
+  "coldCheckMs": 15321.053,
+  "postEditHook": {
+    "p50": 37.9,
+    "p95": 109.5,
+    "max": 109.5,
+    "n": 5,
+    "p99": 109.5
+  },
+  "checkOneFile": {
+    "p50": 2064,
+    "p95": 2112.8,
+    "max": 2112.8,
+    "n": 5,
+    "p99": 2112.8
+  },
+  "checkManyFiles": {
+    "p50": 2132.6,
+    "p95": 2167,
+    "max": 2167,
+    "n": 2,
+    "p99": 2167
+  },
+  "manyFiles": 20,
+  "reportedByCheck": true,
+  "leftOutByHook": true,
+  "enginePeakWorkingSetMb": 348.6,
+  "engineIdleWorkingSetMb": 283,
+  "treeCleanAfter": true
+}

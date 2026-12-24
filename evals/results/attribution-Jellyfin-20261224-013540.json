@@ -1,0 +1,79 @@
+{
+  "suite": "attribution",
+  "repo": "Jellyfin",
+  "commit": "1d7c6af520da5c84ceac1c21a1d2da34837540ac",
+  "fuseBuild": "8.1.0/4936942777cd431584d9e8d3634ebe77",
+  "pairs": [
+    {
+      "renamedIn": "MediaBrowser.Model/Configuration/LibraryOptions.cs",
+      "method": "GetTypeOptions",
+      "brokenIn": "MediaBrowser.Providers/Manager/ItemImageProvider.cs",
+      "ownWithoutSessions": 4,
+      "otherWithoutSessions": 2,
+      "ownWithSessions": 4,
+      "otherWithSessions": 0,
+      "leftToOtherSessions": 8,
+      "msWithoutSessions": 125.78280000000001,
+      "msWithSessions": 84.74860000000001
+    },
+    {
+      "renamedIn": "MediaBrowser.Model/Configuration/LibraryOptions.cs",
+      "method": "GetTypeOptions",
+      "brokenIn": "MediaBrowser.Providers/Manager/ProviderManager.cs",
+      "ownWithoutSessions": 4,
+      "otherWithoutSessions": 3,
+      "ownWithSessions": 4,
+      "otherWithSessions": 0,
+      "leftToOtherSessions": 9,
+      "msWithoutSessions": 106.8186,
+      "msWithSessions": 186.04149999999998
+    },
+    {
+      "renamedIn": "MediaBrowser.Model/Dlna/ResolutionNormalizer.cs",
+      "method": "Normalize",
+      "brokenIn": "Jellyfin.Api/Helpers/StreamingHelpers.cs",
+      "ownWithoutSessions": 2,
+      "otherWithoutSessions": 1,
+      "ownWithSessions": 2,
+      "otherWithSessions": 0,
+      "leftToOtherSessions": 36,
+      "msWithoutSessions": 132.6396,
+      "msWithSessions": 299.24240000000003
+    }
+  ],
+  "external": [
+    {
+      "renamedIn": "MediaBrowser.Model/Configuration/LibraryOptions.cs",
+      "method": "GetTypeOptions",
+      "brokenIn": "MediaBrowser.Providers/Manager/ItemImageProvider.cs",
+      "otherWithRegistration": 0,
+      "blockedWhileRegistered": true,
+      "blockedAfterEnd": true,
+      "expiredShielding": null,
+      "msWithRegistration": 104.2048,
+      "msAfterEnd": 52.9705,
+      "note": null
+    }
+  ],
+  "externalSkipped": null,
+  "ownWithoutSessions": 10,
+  "otherWithoutSessions": 6,
+  "ownWithSessions": 10,
+  "otherWithSessions": 0,
+  "leftToOtherSessions": 53,
+  "msWithoutSessions": {
+    "p50": 125.8,
+    "p95": 132.6,
+    "max": 132.6,
+    "n": 3,
+    "p99": 132.6
+  },
+  "msWithSessions": {
+    "p50": 186,
+    "p95": 299.2,
+    "max": 299.2,
+    "n": 3,
+    "p99": 299.2
+  },
+  "treeCleanAfter": true
+}

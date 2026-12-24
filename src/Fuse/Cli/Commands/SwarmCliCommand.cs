@@ -1,9 +1,10 @@
 using Fuse.Operations;
 using Fuse.Operations.Fix;
 using Fuse.Operations.Swarm;
+using Fuse.Operations.Swarm.Runner;
 namespace Fuse.Cli;
 
-/// <summary>Swarm orchestration client commands: <c>fuse fix</c>, <c>fuse brief</c>, <c>fuse partition</c>, and <c>fuse swarm verify|land</c>.</summary>
+/// <summary>Swarm orchestration client commands: <c>fuse fix</c>, <c>fuse brief</c>, <c>fuse partition</c>, and <c>fuse swarm verify|land|run</c>.</summary>
 internal static class SwarmCliCommand
 {
     /// <summary>Runs <c>fuse fix</c>: previews or applies compiler-verified deterministic auto-fixes.</summary>
@@ -87,12 +88,29 @@ internal static class SwarmCliCommand
         return CommandDispatcher.Print(result);
     }
 
-    /// <summary>Runs <c>fuse swarm verify</c> or <c>fuse swarm land</c>: judges completed slices against the integration overlay, or lands the verified green subset.</summary>
-    /// <param name="args">The command line after <c>swarm</c>, starting with <c>verify</c> or <c>land</c>.</param>
+    /// <summary>Runs <c>fuse swarm verify</c>, <c>fuse swarm land</c> or <c>fuse swarm run</c>: judges completed slices against the integration overlay, lands the verified green subset, or runs the continuous work-stealing DAG runner.</summary>
+    /// <param name="args">The command line after <c>swarm</c>, starting with <c>verify</c>, <c>land</c> or <c>run</c>.</param>
     /// <param name="cancellationToken">Cancels the wait for the answer.</param>
     /// <returns>The exit code: 0 landed or verified clean, 1 rework queued or nothing landed green, 2 invalid arguments or no answer.</returns>
     internal static async Task<int> SwarmAsync(string[] args, CancellationToken cancellationToken)
     {
+        if (args.Length > 0 && string.Equals(args[0], "run", StringComparison.Ordinal))
+        {
+            if (CommandDispatcher.HasHelp(args[1..]))
+                return CommandDispatcher.PrintCommandUsage(CommandUsage.Swarm, 0);
+            var runRoot = CommandDispatcher.RequireRoot();
+            if (runRoot is null)
+                return 2;
+            var runResult = await SwarmRunOperation.RunAsync(runRoot, args[1..], cancellationToken).ConfigureAwait(false);
+            if (runResult.Outcome == Outcome.Unanswered)
+            {
+                Console.Error.WriteLine(runResult.Text);
+                return 2;
+            }
+
+            return CommandDispatcher.Print(runResult);
+        }
+
         var parsed = SwarmArguments.Parse(args);
         if (parsed is ParseResult<SwarmArguments>.Refused refused)
         {

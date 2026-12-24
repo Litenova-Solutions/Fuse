@@ -24,8 +24,9 @@ public class EngineMemoryScalingTests
         Assert.Equal(2 * Gb, EngineLauncher.ComputeHeapHardLimitBytes(8 * Gb));
         Assert.Equal(8 * Gb, EngineLauncher.ComputeHeapHardLimitBytes(32 * Gb));
         Assert.Equal(16 * Gb, EngineLauncher.ComputeHeapHardLimitBytes(64 * Gb));
-        Assert.Equal(16 * Gb, EngineLauncher.ComputeHeapHardLimitBytes(125 * Gb));
-        Assert.Equal(16 * Gb, EngineLauncher.ComputeHeapHardLimitBytes(128 * Gb));
+        Assert.Equal((125 * Gb) / 4, EngineLauncher.ComputeHeapHardLimitBytes(125 * Gb));
+        Assert.Equal(32 * Gb, EngineLauncher.ComputeHeapHardLimitBytes(128 * Gb));
+        Assert.Equal(32 * Gb, EngineLauncher.ComputeHeapHardLimitBytes(256 * Gb));
     }
 
     [Fact]
@@ -117,7 +118,8 @@ public class EngineMemoryScalingTests
         Assert.Equal(2 * Gb, MemoryBudget.ResolveDefaultCeilingBytes(_ => null, 8 * Gb));
         Assert.Equal(8 * Gb, MemoryBudget.ResolveDefaultCeilingBytes(_ => null, 32 * Gb));
         Assert.Equal(16 * Gb, MemoryBudget.ResolveDefaultCeilingBytes(_ => null, 64 * Gb));
-        Assert.Equal(16 * Gb, MemoryBudget.ResolveDefaultCeilingBytes(_ => null, 128 * Gb));
+        Assert.Equal(32 * Gb, MemoryBudget.ResolveDefaultCeilingBytes(_ => null, 128 * Gb));
+        Assert.Equal(32 * Gb, MemoryBudget.ResolveDefaultCeilingBytes(_ => null, 256 * Gb));
     }
 
     [Fact]

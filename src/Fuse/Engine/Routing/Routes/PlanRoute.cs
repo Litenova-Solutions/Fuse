@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Fuse.Dotnet.Processes;
 using Fuse.Failures;
+using Fuse.Graph;
 using Fuse.Identity;
 using Fuse.Inspection.Brief;
 using Fuse.Languages;
@@ -54,9 +55,11 @@ internal sealed class PlanRoute : IDisposable
     internal PlanLedgerStore Store => _store;
 
     /// <summary>
-    ///     Compiles and persists a plan: syncs and pins the generation, reads the scoped tracked files, extracts
-    ///     C# (and frontend, when a backend serves frontend roots) file nodes in parallel, compiles or validates
-    ///     the authored slices, and writes the immutable plan through the store.
+    ///     Compiles and persists a plan: syncs and pins the generation, reads the scoped tracked files, filters
+    ///     generated files out of scope unless asked to keep them (keeping any an authored slice names), then
+    ///     compiles by granularity — file nodes through the graph partitioner for <c>file</c>, grouped slices
+    ///     straight from paths and project membership for <c>project</c> and <c>folder</c>, which never extract
+    ///     file nodes — and writes the immutable plan through the store.
     /// </summary>
     /// <param name="request">The compile request.</param>
     /// <param name="phases">The request phase times.</param>
@@ -75,9 +78,41 @@ internal sealed class PlanRoute : IDisposable
                 return Refused($"workers must be between 1 and {PlanLimits.MaxWorkers}, got {request.Workers}");
             if (!string.IsNullOrWhiteSpace(request.PlanId) && !PlanLedgerStore.IsValidPlanId(request.PlanId))
                 return Refused($"'{request.PlanId}' is not a valid plan id: use 1 to 64 lowercase letters, digits, and hyphens");
+            var granularity = string.IsNullOrWhiteSpace(request.Granularity)
+                ? "file"
+                : request.Granularity.Trim().ToLowerInvariant();
+            if (granularity is not ("file" or "project" or "folder"))
+                return Refused($"granularity must be 'file', 'project' or 'folder', got '{request.Granularity}'");
 
             var syncing = phases.Start();
-            var generation = await _workspace.SyncAndPinAsync([], cancellationToken).ConfigureAwait(false);
+            PlanCompiler.AuthoredSlice[]? authored = null;
+            if (request.AuthoredSliceJson.Length > 0)
+            {
+                authored = ParseAuthored(request.AuthoredSliceJson, out var parseError);
+                if (parseError is not null)
+                    return Refused(parseError);
+            }
+
+            var fastGroupCompile = authored is null && granularity is "project" or "folder";
+            Generation? generation = null;
+            RepoGraph? groupGraph = null;
+            string headOid;
+            if (fastGroupCompile)
+            {
+                var pinned = _workspace.PinGeneration();
+                groupGraph = pinned.Graph.Projects.Count > 0
+                    ? pinned.Graph
+                    : await RepoGraph.EvaluateAsync(_root, cancellationToken).ConfigureAwait(false);
+                headOid = !string.IsNullOrEmpty(pinned.Head)
+                    ? pinned.Head
+                    : await HeadOidAsync(cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                generation = await _workspace.SyncAndPinAsync([], cancellationToken).ConfigureAwait(false);
+                headOid = generation.Head ?? "";
+            }
+
             phases.Add(Phase.Sync, syncing);
             var selecting = phases.Start();
             var tracked = await TrackedFilesAsync(cancellationToken).ConfigureAwait(false);
@@ -86,24 +121,46 @@ internal sealed class PlanRoute : IDisposable
                 return Refused(scopeError);
 
             var caseSensitive = !_root.VolumeIsCaseInsensitive;
-            var nodes = await PlanNodesAsync(generation, scoped, cancellationToken).ConfigureAwait(false);
+            var resolvedPlanId = string.IsNullOrWhiteSpace(request.PlanId) ? null : request.PlanId;
+
+            var authoredFiles = authored is null
+                ? new HashSet<string>(StringComparer.Ordinal)
+                : authored.SelectMany(slice => slice.OwnedFiles.Select(WavePartitioner.NormalizePath))
+                    .ToHashSet(StringComparer.Ordinal);
+            var effectiveScoped = request.IncludeGenerated
+                ? scoped
+                : scoped.Where(path => !GroupPlanCompiler.IsGeneratedPath(path) || authoredFiles.Contains(path)).ToArray();
             CompiledPlan plan;
-            if (request.AuthoredSliceJson.Length > 0)
+            if (authored is not null)
             {
-                var authored = ParseAuthored(request.AuthoredSliceJson, out var parseError);
-                if (parseError is not null)
-                    return Refused(parseError);
+                var nodes = await PlanNodesAsync(generation!, effectiveScoped, cancellationToken).ConfigureAwait(false);
                 plan = PlanCompiler.CompileAuthored(
-                    nodes, scoped, authored!, generation.Head ?? "", request.Workers,
-                    string.IsNullOrWhiteSpace(request.PlanId) ? null : request.PlanId,
-                    request.AuthoredSpecHash, caseSensitive);
+                    nodes, effectiveScoped, authored, headOid, request.Workers,
+                    resolvedPlanId, request.AuthoredSpecHash, caseSensitive);
+            }
+            else if (fastGroupCompile)
+            {
+                var projects = groupGraph!.Projects
+                    .Select(project => new GroupPlanCompiler.ProjectInfo(
+                        project.Name,
+                        project.Directory.Relative,
+                        project.Path.Relative,
+                        [.. project.References.Select(reference => reference.Relative)]))
+                    .ToArray();
+                plan = granularity == "project"
+                    ? GroupPlanCompiler.CompileProject(
+                        effectiveScoped, projects, headOid, request.Workers,
+                        resolvedPlanId, request.AuthoredSpecHash, includeGenerated: true)
+                    : GroupPlanCompiler.CompileFolder(
+                        effectiveScoped, projects, headOid, request.Workers,
+                        resolvedPlanId, request.AuthoredSpecHash, includeGenerated: true);
             }
             else
             {
+                var nodes = await PlanNodesAsync(generation!, effectiveScoped, cancellationToken).ConfigureAwait(false);
                 plan = PlanCompiler.Compile(
-                    nodes, scoped, generation.Head ?? "", request.Workers,
-                    string.IsNullOrWhiteSpace(request.PlanId) ? null : request.PlanId,
-                    request.AuthoredSpecHash);
+                    nodes, effectiveScoped, headOid, request.Workers,
+                    resolvedPlanId, request.AuthoredSpecHash);
             }
 
             phases.Add(Phase.Selection, selecting);
@@ -306,7 +363,7 @@ internal sealed class PlanRoute : IDisposable
             var resolvedWorktree = string.IsNullOrWhiteSpace(state.WorktreePath)
                 ? PoolWorktreePath(request.PlanId, state.SlotName ?? "")
                 : state.WorktreePath;
-            var brief = await BriefForAsync(slice, cancellationToken).ConfigureAwait(false);
+            var brief = request.SkipBrief ? null : await BriefForAsync(slice, cancellationToken).ConfigureAwait(false);
             var claim = new PlanReport.ClaimEntry(
                 slice.SliceId,
                 slice.Wave,
@@ -513,7 +570,9 @@ internal sealed class PlanRoute : IDisposable
             return null;
         try
         {
-            var generation = await _workspace.SyncAndPinAsync([], cancellationToken).ConfigureAwait(false);
+            if (!await _workspace.TrySyncAsync(TimeSpan.FromMilliseconds(250), cancellationToken).ConfigureAwait(false))
+                return null;
+            var generation = _workspace.PinGeneration();
             var brief = await ContextBriefBuilder.BuildAsync(
                 _workspace, generation, slice.OwnedFiles, ContextBriefBuilder.DefaultBudgetBytes, cancellationToken)
                 .ConfigureAwait(false);
@@ -736,6 +795,19 @@ internal sealed class PlanRoute : IDisposable
         }
 
         return PathPattern.Matches(text.TrimEnd('/'), relative);
+    }
+
+    /// <summary>Current HEAD commit OID from <c>git rev-parse HEAD</c>, or empty when git cannot answer.</summary>
+    /// <param name="cancellationToken">Cancels git.</param>
+    /// <returns>The trimmed HEAD OID, or empty.</returns>
+    private async Task<string> HeadOidAsync(CancellationToken cancellationToken)
+    {
+        var result = await ProcessRunner.RunAsync(
+            "git",
+            ["--no-optional-locks", "rev-parse", "HEAD"],
+            _root.Path,
+            cancellationToken).ConfigureAwait(false);
+        return result.ExitCode == 0 ? result.Output.Trim() : "";
     }
 
     /// <summary>Every tracked file from <c>git ls-files</c>, sorted; empty when git cannot answer.</summary>

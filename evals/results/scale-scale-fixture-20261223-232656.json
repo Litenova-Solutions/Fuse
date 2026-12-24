@@ -1,0 +1,19 @@
+{
+  "suite": "scale",
+  "repo": "scale-fixture",
+  "commit": "394cfbdf80f808aa63d77dd9aeb49a48b7254d86",
+  "fuseBuild": "8.1.0/8dc610725a5f4291ba96131a488b8b1e",
+  "filesTotal": 6002,
+  "filesChanged": 1500,
+  "projectsTotal": 31,
+  "projectsLoaded": 30,
+  "checkMs": 35924.1696,
+  "filesChecked": 1500,
+  "wholeProjectsBound": false,
+  "enginePeakWorkingSetMb": 484.7,
+  "engineIdleWorkingSetMb": 382.5,
+  "scaleFactor": 2.5,
+  "checkMsPer1kChanged": 23949.4,
+  "verdict": "answered",
+  "treeCleanAfter": true
+}

@@ -1,0 +1,247 @@
+{
+  "suite": "swarm",
+  "repo": "Jellyfin",
+  "commit": "1d7c6af520da5c84ceac1c21a1d2da34837540ac",
+  "fuseBuild": "8.1.0/4936942777cd431584d9e8d3634ebe77",
+  "dotnetSdk": "10.0.405",
+  "worktrees": {
+    "secondaryWorktrees": 15,
+    "singleWorktreeEngineCount": 1,
+    "singleWorktreeWorkingSetMb": 326.1,
+    "singleWorktreePeakWorkingSetMb": 326.3,
+    "multiWorktreeEngineCount": 1,
+    "sharedEnginePidCount": 1,
+    "multiWorktreeWorkingSetMb": 1984,
+    "multiWorktreePeakWorkingSetMb": 1984.1,
+    "multiWorktreeIdleWorkingSetMb": 1276,
+    "workingSetPerWorktreeMb": 124,
+    "zeroRestoreColdCheck": {
+      "p50": 306.8,
+      "p95": 311.9,
+      "max": 311.9,
+      "n": 15,
+      "p99": 311.9
+    },
+    "zeroRestoreEditCheck": {
+      "p50": 2368.2,
+      "p95": 2438.2,
+      "max": 2438.2,
+      "n": 15,
+      "p99": 2438.2
+    }
+  },
+  "worktreeLevels": [
+    {
+      "secondaryWorktrees": 3,
+      "singleWorktreeEngineCount": 1,
+      "singleWorktreeWorkingSetMb": 326.1,
+      "singleWorktreePeakWorkingSetMb": 326.3,
+      "multiWorktreeEngineCount": 1,
+      "sharedEnginePidCount": 1,
+      "multiWorktreeWorkingSetMb": 712.9,
+      "multiWorktreePeakWorkingSetMb": 712.9,
+      "multiWorktreeIdleWorkingSetMb": 1380.8,
+      "workingSetPerWorktreeMb": 178.2,
+      "zeroRestoreColdCheck": {
+        "p50": 249.1,
+        "p95": 251.6,
+        "max": 251.6,
+        "n": 3,
+        "p99": 251.6
+      },
+      "zeroRestoreEditCheck": {
+        "p50": 1237.9,
+        "p95": 1238.4,
+        "max": 1238.4,
+        "n": 3,
+        "p99": 1238.4
+      }
+    },
+    {
+      "secondaryWorktrees": 15,
+      "singleWorktreeEngineCount": 1,
+      "singleWorktreeWorkingSetMb": 326.1,
+      "singleWorktreePeakWorkingSetMb": 326.3,
+      "multiWorktreeEngineCount": 1,
+      "sharedEnginePidCount": 1,
+      "multiWorktreeWorkingSetMb": 1984,
+      "multiWorktreePeakWorkingSetMb": 1984.1,
+      "multiWorktreeIdleWorkingSetMb": 1276,
+      "workingSetPerWorktreeMb": 124,
+      "zeroRestoreColdCheck": {
+        "p50": 306.8,
+        "p95": 311.9,
+        "max": 311.9,
+        "n": 15,
+        "p99": 311.9
+      },
+      "zeroRestoreEditCheck": {
+        "p50": 2368.2,
+        "p95": 2438.2,
+        "max": 2438.2,
+        "n": 15,
+        "p99": 2438.2
+      }
+    }
+  ],
+  "marginalWorkingSetMbPerWorktree": 105.9,
+  "slim": {
+    "wallMs": 1312.1,
+    "exitCode": 0,
+    "beforeWorkingSetMb": 1276.2,
+    "afterWorkingSetMb": 1274,
+    "reclaimedMb": 2.2
+  },
+  "checkBrief": {
+    "target": "MediaBrowser.Model/Configuration/LibraryOptions.cs",
+    "latency": {
+      "p50": 174.6,
+      "p95": 632.7,
+      "max": 632.7,
+      "n": 5,
+      "p99": 632.7
+    },
+    "hintsFound": 5,
+    "rounds": 5
+  },
+  "gate": {
+    "failCheckMs": 3897.7,
+    "failCheckExitCode": 1,
+    "passTest": {
+      "p50": 237.9,
+      "p95": 877.4,
+      "max": 877.4,
+      "n": 3,
+      "p99": 877.4
+    },
+    "passFailures": 0,
+    "passFailureOutputs": []
+  },
+  "judge": {
+    "combine": {
+      "p50": 569.9,
+      "p95": 1487.2,
+      "max": 1487.2,
+      "n": 3,
+      "p99": 1487.2
+    },
+    "combinePassed": true,
+    "race": {
+      "p50": 541.5,
+      "p95": 624.3,
+      "max": 624.3,
+      "n": 3,
+      "p99": 624.3
+    },
+    "racePassed": true
+  },
+  "batch": {
+    "requests": 20,
+    "responses": 20,
+    "totalMs": 39.5,
+    "perRequestMs": 1.98,
+    "exitCode": 0
+  },
+  "graph": {
+    "graphJson": {
+      "p50": 29.8,
+      "p95": 43.7,
+      "max": 43.7,
+      "n": 5,
+      "p99": 43.7
+    },
+    "graphBytes": 144714,
+    "impactJson": {
+      "p50": 51.6,
+      "p95": 92.5,
+      "max": 92.5,
+      "n": 5,
+      "p99": 92.5
+    },
+    "impactBytes": 1284
+  },
+  "shadow": {
+    "target": "Jellyfin.Server/Startup.cs",
+    "testRound": {
+      "p50": 138.6,
+      "p95": 140.8,
+      "max": 140.8,
+      "n": 3,
+      "p99": 140.8
+    },
+    "shadowRuns": 0,
+    "msbuildRuns": 0,
+    "phases": {
+      "phases": {
+        "emit": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 3,
+          "p99": 0
+        },
+        "gate": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 3,
+          "p99": 0
+        },
+        "mirror": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 3,
+          "p99": 0
+        },
+        "selection": {
+          "p50": 95.4,
+          "p95": 100.6,
+          "max": 100.6,
+          "n": 3,
+          "p99": 100.6
+        },
+        "sync": {
+          "p50": 15.3,
+          "p95": 15.5,
+          "max": 15.5,
+          "n": 3,
+          "p99": 15.5
+        },
+        "total": {
+          "p50": 113,
+          "p95": 115,
+          "max": 115,
+          "n": 3,
+          "p99": 115
+        }
+      },
+      "outsideEngine": {
+        "p50": 25.6,
+        "p95": 25.8,
+        "max": 25.8,
+        "n": 3,
+        "p99": 25.8
+      },
+      "n": 3
+    }
+  },
+  "treeCleanAfter": true,
+  "cleanupFailures": [],
+  "gatePassed": true,
+  "gateFailures": [],
+  "planBrief": {
+    "planCompileMs": 1509.5,
+    "planSlices": 51,
+    "planWaves": 13,
+    "briefLatency": {
+      "p50": 48.4,
+      "p95": 58.9,
+      "max": 58.9,
+      "n": 3,
+      "p99": 58.9
+    },
+    "briefBytes": 16336,
+    "targetSourceBytes": 4985
+  }
+}

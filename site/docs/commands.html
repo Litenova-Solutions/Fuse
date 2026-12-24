@@ -20,12 +20,12 @@
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="The Fuse icon and name above the text: Faster full-stack build and test loop for AI coding agents. Checks .NET edits 2.9x to 25.6x faster than dotnet build, plus TypeScript, Svelte and API contracts. dotnet tool install -g Fuse.">
+<meta property="og:image:alt" content="The Fuse icon and name above the text: Warm workspace, verification and swarm engine for AI coding agents. Checks .NET edits 7.1x to 16.2x faster than dotnet build, plus TypeScript, Svelte, code intelligence and swarms. dotnet tool install -g Fuse.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Fuse Commands: check, test, build, fix, brief, partition, outline, refs, refactor and more">
 <meta name="twitter:description" content="Reference for every fuse command, including fuse check, fuse test, fuse build, fuse fix, fuse brief, fuse partition, fuse outline, fuse refs, fuse refactor, fuse gate, fuse judge, fuse graph and fuse impact, with their options, output lines and exit codes.">
 <meta name="twitter:image" content="https://fuse.codes/assets/og.png">
-<meta name="twitter:image:alt" content="The Fuse icon and name above the text: Faster full-stack build and test loop for AI coding agents. Checks .NET edits 2.9x to 25.6x faster than dotnet build, plus TypeScript, Svelte and API contracts. dotnet tool install -g Fuse.">
+<meta name="twitter:image:alt" content="The Fuse icon and name above the text: Warm workspace, verification and swarm engine for AI coding agents. Checks .NET edits 7.1x to 16.2x faster than dotnet build, plus TypeScript, Svelte, code intelligence and swarms. dotnet tool install -g Fuse.">
 <link rel="icon" href="../assets/favicon.png" type="image/png" sizes="48x48">
 <link rel="icon" href="../assets/fuse-icon.svg" type="image/svg+xml" sizes="any">
 <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
@@ -45,7 +45,7 @@
       "url": "https://fuse.codes/docs/commands",
       "mainEntityOfPage": "https://fuse.codes/docs/commands",
       "inLanguage": "en",
-      "dateModified": "2026-12-15",
+      "dateModified": "2026-12-23",
       "image": "https://fuse.codes/assets/og.png",
       "isPartOf": {
         "@type": "WebSite",
@@ -149,8 +149,10 @@
         <li><a href="#fuse-plan">fuse plan</a></li>
         <li><a href="#fuse-swarm">fuse swarm</a></li>
         <li><a href="#fuse-worktree">fuse worktree</a></li>
+        <li><a href="#fuse-find">fuse find</a></li>
         <li><a href="#fuse-outline">fuse outline</a></li>
         <li><a href="#fuse-refs">fuse refs</a></li>
+        <li><a href="#fuse-path">fuse path</a></li>
         <li><a href="#fuse-refactor">fuse refactor</a></li>
         <li><a href="#fuse-fix">fuse fix</a></li>
         <li><a href="#fuse-slim">fuse slim</a></li>
@@ -341,10 +343,10 @@ fuse: 1 error(s) introduced in 1 file(s) (App) in &lt;seconds&gt; s; tree 9f2c41
     </table>
     </div>
     <p>After the parts, every <code>fuse check</code> summary names the tree the command ended on: <code>; tree &lt;12 hex&gt; over N changed file(s)</code>. On a clean answer it sits inside the parentheses. Hook and MCP answers carry no stamp. When a limit or practice slows the answer down, the command prints one <code>fuse: note: ...</code> line with it, as <a href="messages#other-lines">Messages and fixes</a> lists; the note never changes the exit code.</p>
-    <p>With <code>--json</code> each error prints as one JSON object with <code>file</code>, <code>line</code>, <code>column</code>, <code>code</code> and <code>message</code>. It adds <code>cause</code> when the error has one, <code>generated</code> when a generated file declares what the error is about, and <code>causedBy</code> when exactly one session wrote the file holding the cause's declaration, so a judge can route the error to that session. The text answer prints no <code>causedBy</code>. With <code>--brief</code> it adds <code>repair</code> with <code>sourceWindow</code>, <code>candidates</code>, <code>suggestedUsings</code> and <code>interfaceStub</code>, leaving out each part that has nothing to say. <code>line</code> and <code>column</code> are left out for a general error. The results file is still written:</p>
+    <p>With <code>--json</code> each error prints as one JSON object with <code>file</code>, <code>line</code>, <code>column</code>, <code>code</code> and <code>message</code>, followed by a final JSON summary object with error counts, checked file counts, load and bind timings, unfinished analyzers, and changed non-C# files (instead of a plain text line). Each error object adds <code>cause</code> when the error has one, <code>generated</code> when a generated file declares what the error is about, and <code>causedBy</code> when exactly one session wrote the file holding the cause's declaration, so a judge can route the error to that session. The text answer prints no <code>causedBy</code>. With <code>--brief</code> it adds <code>repair</code> with <code>sourceWindow</code>, <code>candidates</code>, <code>suggestedUsings</code> and <code>interfaceStub</code>, leaving out each part that has nothing to say. <code>line</code> and <code>column</code> are left out for a general error. The results file is still written:</p>
     <pre class="out" data-label="Output"><code>$ fuse check --json
 {"file":"App/Program.cs","line":3,"column":30,"code":"CS1061","message":"'Calc' does not contain a definition for 'Add' and no accessible extension method 'Add' accepting a first argument of type 'Calc' could be found (are you missing a using directive or an assembly reference?)","cause":"removed: public int Add(int a, int b)"}
-fuse: 1 error(s) introduced in 1 file(s) (App) in &lt;seconds&gt; s; tree 9f2c41aa07b3 over 3 changed file(s)</code></pre>
+{"summary":true,"errorCount":1,"fileCount":1,"filesChecked":3,"tree":"9f2c41aa07b3","changedFileCount":3}</code></pre>
     <p>An error counts as introduced when HEAD has fewer errors with the same file, id and message than the working tree. Line numbers are ignored, so an error that only moved is not reported. A file renamed since HEAD is compared with the errors HEAD had under its old name. Errors are compiler errors, warnings the project treats as errors, and analyzer diagnostics at error severity. Warnings are not reported.</p>
     <p>When an error was introduced, the exit code is 1. When none was, it is 0. When Fuse could not answer or the arguments did not parse, it is 2.</p>
 
@@ -531,17 +533,18 @@ fuse: 3 project(s), 1 cluster(s), 1 test project(s) (tree 9f2c41aa07b3)
     <p>Any other argument prints <code>fuse: graph takes [--json]; '&lt;token&gt;' is not one</code> with the usage on standard error and exits with 2. Otherwise the exit code is 0.</p>
 
     <h2 id="fuse-impact">fuse impact <a class="anchor" href="#fuse-impact" aria-label="Link to this section">#</a></h2>
-    <pre data-label="Usage"><code>fuse impact &lt;paths...&gt; [--json]</code></pre>
-    <p>This command prints what the named paths reach: the projects that own them, the owning and dependent projects, the test projects that depend on them, and how many source files are in reach. Give a path relative to your current directory, or an absolute path, as for <code>fuse check</code>. After <code>--</code> every token is a path, even one that looks like an option.</p>
+    <pre data-label="Usage"><code>fuse impact (&lt;paths...&gt; | --symbol &lt;name&gt;) [--json]</code></pre>
+    <p>This command prints what the named paths or symbol reach: the projects that own them, the owning and dependent projects, the test projects that depend on them, the source files in reach, any semantic cross-stack contract edges, and any non-C# assets (YAML specs, Markdown docs, or frontend files) mentioning modified C# types or SQL tables (labeled <code>text-ref</code>). With <code>--symbol &lt;name&gt;</code>, Fuse traverses the persistent symbol edge index backward to report transitively affected symbols, files, projects, and test projects. Give a path relative to your current directory, or an absolute path, as for <code>fuse check</code>. After <code>--</code> every token is a path, even one that looks like an option.</p>
     <pre class="out" data-label="Output"><code>$ fuse impact Lib/Calc.cs
 fuse: 2 affected project(s), 1 test project(s)
   owning: Lib
   affected projects: Lib, App
   affected tests: Lib.Tests
-  affected files: 4</code></pre>
-    <p>The first line is the report's summary, or <code>N affected project(s), M test project(s)</code> when it has none. Each line below it prints only when it has something to say: <code>owning:</code>, <code>affected projects:</code>, <code>affected tests:</code>, <code>affected files:</code> with the count, and <code>broad reach: true</code> when the paths touch build files or reach past a single slice.</p>
-    <p>With <code>--json</code> the command prints the report with <code>inputPaths</code>, <code>owningProjects</code>, <code>affectedProjects</code>, <code>affectedFiles</code>, <code>affectedTestProjects</code>, <code>broadReach</code> and <code>summary</code>.</p>
-    <p>With no paths the command prints the usage on standard error and exits with 2. An option other than <code>--json</code> prints <code>fuse: impact takes &lt;paths...&gt; [--json]; '&lt;token&gt;' is not one</code> with the usage and exits with 2. A path that is not a path prints <code>fuse: "&lt;path&gt;" named in the check is not a valid path</code> and exits with 2. Otherwise the exit code is 0.</p>
+  affected files: 4
+  text-ref docs/calc-adr.md:12 [markdown] mentions Calc</code></pre>
+    <p>The first line is the report's summary, or <code>N affected project(s), M test project(s)</code> when it has none. Each line below it prints only when it has something to say: <code>symbol:</code>, <code>owning:</code>, <code>affected projects:</code>, <code>affected tests:</code>, <code>affected symbols:</code>, <code>affected files:</code> with the count, <code>broad reach: true</code>, cross-stack contract edges, and <code>text-ref</code> non-C# asset mentions.</p>
+    <p>With <code>--json</code> the command prints the report with <code>inputPaths</code>, <code>owningProjects</code>, <code>affectedProjects</code>, <code>affectedFiles</code>, <code>affectedTestProjects</code>, <code>broadReach</code>, <code>summary</code>, <code>frontendRoots</code>, <code>crossStackEdges</code>, optional <code>symbol</code> and <code>affectedSymbols</code>, and optional <code>assetReferences</code>.</p>
+    <p>With neither paths nor <code>--symbol</code>, or with both together, the command prints the usage on standard error and exits with 2. Otherwise the exit code is 0.</p>
 
     <h2 id="fuse-brief">fuse brief <a class="anchor" href="#fuse-brief" aria-label="Link to this section">#</a></h2>
     <pre data-label="Usage"><code>fuse brief &lt;paths...&gt; [--budget &lt;bytes&gt;] [--json]</code></pre>
@@ -566,7 +569,7 @@ fuse: 2 affected project(s), 1 test project(s)
     <p>An unknown option, or a worker count outside 1 to 64, prints the usage on standard error and exits with 2. A file the emit options name that cannot be written also exits with 2. Otherwise the exit code is 0.</p>
 
     <h2 id="fuse-plan">fuse plan <a class="anchor" href="#fuse-plan" aria-label="Link to this section">#</a></h2>
-    <pre data-label="Usage"><code>fuse plan compile [&lt;planId&gt;] [scopes...] [--workers &lt;n&gt;] [--scope &lt;path&gt;] [--json]
+    <pre data-label="Usage"><code>fuse plan compile [&lt;planId&gt;] [scopes...] [--workers &lt;n&gt;] [--scope &lt;path&gt;] [--granularity file|project|folder] [--include-generated] [--json]
 fuse plan validate &lt;planId&gt; [--json]
 fuse plan status &lt;planId&gt; [--rework &lt;sliceId&gt;] [--json]
 fuse plan next &lt;planId&gt; [--budget &lt;bytes&gt;] [--json]
@@ -576,6 +579,8 @@ fuse plan teardown &lt;planId&gt; [--reason &lt;text&gt;] [--json]</code></pre>
     <ul>
       <li><code>--workers &lt;n&gt;</code> caps the parallel worker slices per wave at compile time, from 1 to 256. Without it the cap is 4. One plan holds at most 512 slices.</li>
       <li><code>--scope &lt;path&gt;</code> names a path scope to partition at compile time and can be repeated; positional scopes name the same thing.</li>
+      <li><code>--granularity file|project|folder</code> controls how slices group files at compile time (project and folder compiles answer without waiting for a full Roslyn preload).</li>
+      <li><code>--include-generated</code> keeps generated sources in scope at compile time; by default generated files are excluded.</li>
       <li><code>--rework &lt;id&gt;</code> is for <code>status</code> only: the slice whose rework errors and conflict partners to report.</li>
       <li><code>--budget &lt;bytes&gt;</code> is for <code>next</code> only: the maximum brief size in bytes, from 2048 to 131072. Without it the budget is 16384.</li>
       <li><code>--reason &lt;text&gt;</code> is for <code>release</code> and <code>teardown</code> only: the reason is recorded with the ledger event.</li>
@@ -584,16 +589,17 @@ fuse plan teardown &lt;planId&gt; [--reason &lt;text&gt;] [--json]</code></pre>
     <p>An option on the wrong subcommand, or a worker count or budget outside its range, prints the usage on standard error and exits with 2. Otherwise the exit code is 0.</p>
 
     <h2 id="fuse-swarm">fuse swarm <a class="anchor" href="#fuse-swarm" aria-label="Link to this section">#</a></h2>
-    <pre data-label="Usage"><code>fuse swarm verify &lt;planId&gt; [--wave &lt;n&gt;] [--test] [--bisect] [--json]
-fuse swarm land &lt;planId&gt; [--wave &lt;n&gt;] [--apply] [--force] [--json]</code></pre>
-    <p>This command verifies and lands multi-agent swarm waves from a compiled plan. <code>verify</code> judges all claimed slices in the wave in memory, marks clean slices verified, and marks blamed slices for rework. <code>land</code> previews by default and writes a verified wave's merged diff into the main working tree only with <code>--apply</code>, after checking that HEAD has not moved and the main tree is clean enough to take it. A wave lands only when every slice in it is verified, no test project was omitted or left unprepared, and no contract change lacks its committed artifact or generated client.</p>
+    <pre data-label="Usage"><code>fuse swarm run &lt;planId&gt; --runner &lt;spec&gt; [--workers &lt;n&gt;] [--brief &lt;file&gt;] [--rework &lt;n&gt;] [--post-hook &lt;cmd&gt;] [--stall-seconds &lt;n&gt;] [--timeout-seconds &lt;n&gt;] [--land] [--apply] [--no-tests] [--json]
+fuse swarm verify &lt;planId&gt; [--wave &lt;n&gt;] [--slice &lt;id&gt;...] [--test] [--no-tests] [--bisect] [--json]
+fuse swarm land &lt;planId&gt; [--wave &lt;n&gt;] [--apply] [--no-tests] [--force] [--json]</code></pre>
+    <p>This command executes, verifies, and lands multi-agent swarms from a compiled plan. <code>run</code> drives a continuous work-stealing DAG loop: it claims ready slices into worktree slots, launches workers via a built-in preset (<code>agentastic</code>, <code>muse</code>, <code>opencode</code>) or <code>cmd:&lt;executable&gt;</code> with comma-separated fallback on quota or authentication errors, verifies each slice as its worker exits, retries blamed slices with their diagnostics until <code>--rework</code> is spent, and with <code>--land --apply</code> lands verified slices as soon as they pass. <code>verify</code> judges claimed slices in memory, marks clean slices verified, and marks blamed slices for rework. <code>land</code> previews by default and writes a verified wave's merged diff into the main working tree only with <code>--apply</code>.</p>
     <ul>
-      <li><code>--wave &lt;n&gt;</code> names the wave to verify or land. Without it, verify takes the lowest wave with claimed or verified slices, and land takes the lowest verified wave.</li>
-      <li><code>--test</code> is for <code>verify</code> only: shadow-test the clean combined fork in memory before marking slices verified.</li>
-      <li><code>--bisect</code> is for <code>verify</code> only: isolate the failing slices when combined verification fails.</li>
-      <li><code>--apply</code> is for <code>land</code> only: write the verified wave to the main working tree. Without it, land only previews.</li>
-      <li><code>--force</code> is for <code>land</code> only: allow landing when unrelated uncommitted changes exist on the main tree.</li>
-      <li><code>--json</code> prints the structured verification or landing JSON report instead of text.</li>
+      <li><code>--runner &lt;spec&gt;</code> is for <code>run</code>: one preset or comma-separated fallback chain (<code>agentastic</code>, <code>muse</code>, <code>opencode</code>, or <code>cmd:&lt;executable&gt;</code>).</li>
+      <li><code>--workers &lt;n&gt;</code>, <code>--brief &lt;file&gt;</code>, <code>--rework &lt;n&gt;</code>, <code>--post-hook &lt;cmd&gt;</code>, <code>--stall-seconds &lt;n&gt;</code>, <code>--timeout-seconds &lt;n&gt;</code>, and <code>--land</code> configure continuous execution under <code>run</code>.</li>
+      <li><code>--wave &lt;n&gt;</code> and repeatable <code>--slice &lt;id&gt;</code> narrow <code>verify</code> or <code>land</code>.</li>
+      <li><code>--no-tests</code> gates on compiler and analyzer checks only, skipping shadow test execution.</li>
+      <li><code>--apply</code> writes verified slices to the main working tree; without it, <code>land</code> previews only.</li>
+      <li><code>--json</code> prints the structured run, verification, or landing JSON report instead of text.</li>
     </ul>
     <p>Pool worktrees live under Fuse local state, never in the main working tree, so a preview or a refused land writes nothing there. An unknown option or subcommand prints the usage on standard error and exits with 2.</p>
 
@@ -605,6 +611,19 @@ fuse swarm land &lt;planId&gt; [--wave &lt;n&gt;] [--apply] [--force] [--json]</
       <li><code>--force</code> is for <code>prune</code> only: also remove registered slots, not only the ones a crash left unregistered.</li>
       <li><code>--json</code> prints the slot list or the prune result as one JSON object.</li>
     </ul>
+
+    <h2 id="fuse-find">fuse find <a class="anchor" href="#fuse-find" aria-label="Link to this section">#</a></h2>
+    <pre data-label="Usage"><code>fuse find [&lt;query&gt;] [--types] [--derived &lt;baseType&gt;] [--project &lt;name&gt;] [--all | --assets &lt;kind&gt; | --docs | --specs | --sql | --frontend] [--max &lt;n&gt;] [--json]</code></pre>
+    <p>This command searches Fuse's syntax and non-C# asset indexes without compiling, so it answers in milliseconds even on a broken or unloaded working tree. By default it searches C# declared types, base-type lists, and member names.</p>
+    <ul>
+      <li><code>--types</code> returns only declared top-level types, skipping member occurrences.</li>
+      <li><code>--derived &lt;baseType&gt;</code> lists C# types that declare <code>&lt;baseType&gt;</code> in their base list.</li>
+      <li><code>--project &lt;name&gt;</code> narrows C# matches to one project.</li>
+      <li><code>--all</code> searches C# and non-C# assets together, grouped by category (<code>csharp</code>, <code>ts/svelte</code>, <code>yaml</code>, <code>markdown</code>, <code>sql</code>).</li>
+      <li><code>--assets &lt;kind&gt;</code> (comma-separated: <code>ts</code>, <code>svelte</code>, <code>frontend</code>, <code>yaml</code>, <code>specs</code>, <code>markdown</code>, <code>docs</code>, <code>sql</code>) or the shorthand flags <code>--docs</code>, <code>--specs</code>, <code>--sql</code>, <code>--frontend</code> target specific non-C# categories.</li>
+      <li><code>--max &lt;n&gt;</code> caps returned matches from 1 to 500 (default 50). <code>--json</code> prints the <code>FindReport</code> JSON object.</li>
+    </ul>
+    <p>See <a href="code-intelligence#find">Code intelligence and refactoring</a> for examples. Exit code is 0 on success (even with 0 matches) and 2 on invalid arguments or an unanswered engine error.</p>
 
     <h2 id="fuse-outline">fuse outline <a class="anchor" href="#fuse-outline" aria-label="Link to this section">#</a></h2>
     <pre data-label="Usage"><code>fuse outline &lt;paths...&gt; [--project &lt;name&gt;] [--types] [--json]</code></pre>
@@ -623,12 +642,14 @@ Lib.Calc (sealed class, Lib/Calc.cs:3)</code></pre>
     <p>A call covers at most 200 paths, or 1000 with <code>--types</code>. Past that the command prints <code>fuse: the outline names N paths, more than the &lt;limit&gt; a call covers; name a narrower path or a glob</code> and exits with 2. A pattern that matches no C# file refuses the call with the unmatched pattern named, and explicitly naming only a non-C# file refuses it too. With <code>--json</code> the command prints the <code>OutlineReport</code> with one <code>OutlinedFile</code> per file. The exit code is 0 on success and 2 on a refusal or an unanswered engine error.</p>
 
     <h2 id="fuse-refs">fuse refs <a class="anchor" href="#fuse-refs" aria-label="Link to this section">#</a></h2>
-    <pre data-label="Usage"><code>fuse refs (--at &lt;path:line:col&gt; | --symbol &lt;qualified-name&gt;) [--implementations] [--max &lt;n&gt;] [--json]</code></pre>
-    <p>This command prints where one C# symbol is defined and used: its definitions, its implementations, overrides and derived types, and its semantic references grouped by project. The target is one symbol, named once: <code>--at path/to/File.cs:42:18</code> with a 1-based line and column, or <code>--symbol Namespace.Type.Member</code> with a qualified name. On whitespace or punctuation the lookup steps to the nearest enclosing identifier on the same token boundary.</p>
+    <pre data-label="Usage"><code>fuse refs (--at &lt;path:line:col&gt; | --symbol &lt;qualified-name&gt;) [--implementations] [--callers [--depth &lt;n&gt;] | --kind &lt;kind&gt;] [--max &lt;n&gt;] [--json]</code></pre>
+    <p>This command prints where one C# or frontend symbol is defined and used: its definitions, its implementations, overrides and derived types, and its semantic references grouped by project. The target is one symbol, named once: <code>--at path/to/File.cs:42:18</code> with a 1-based line and column, or <code>--symbol Namespace.Type.Member</code> with a qualified name. On whitespace or punctuation the lookup steps to the nearest enclosing identifier on the same token boundary.</p>
     <ul>
       <li><code>--implementations</code> includes interface implementations, overrides and derived types in the answer.</li>
+      <li><code>--callers</code> keeps only call sites. Add <code>--depth &lt;n&gt;</code> (1 to 8; default 1) to walk transitive callers backward across projects and interfaces with cycle detection.</li>
+      <li><code>--kind &lt;kind&gt;</code> filters to one reference kind (<code>call</code>, <code>read</code>, <code>write</code>, <code>type</code>, <code>base</code>, <code>attribute</code>, <code>using</code>, or <code>cref</code>); cannot be combined with <code>--callers</code>.</li>
       <li><code>--max &lt;n&gt;</code>, in space or <code>=</code> form, shows at most <code>n</code> references, where <code>n</code> counts from 1 to 10000. Without it the command shows the first 100 and prints how many it left out.</li>
-      <li><code>--json</code> prints the <code>SymbolRefsReport</code> with full locations and kinds.</li>
+      <li><code>--json</code> prints the <code>SymbolRefsReport</code> with full locations, kinds, and optional <code>depth</code> and <code>callerSymbol</code> fields.</li>
     </ul>
     <pre class="out" data-label="Output"><code>$ fuse refs --at Lib/Calc.cs:5:16
 fuse: method Calc.Add (Lib)
@@ -638,6 +659,17 @@ references: 2
   Lib.Tests:
     Lib.Tests/CalcTests.cs(6,12): [call] var result = calc.Add(2, 3);</code></pre>
     <p>Each reference line reads <code>path(line,column): [kind] source line</code>, where <code>kind</code> is <code>call</code>, <code>read</code>, <code>write</code>, <code>type</code>, <code>base</code>, <code>attribute</code>, <code>using</code> or <code>cref</code>. Definitions list every declaring location, including every part of a <code>partial</code> type. A symbol the engine resolves to several unrelated declarations refuses the call and lists every candidate with its <code>path:line:col</code> and signature, so the caller can pick one with <code>--at</code>. The exit code is 0 on a found symbol, even with no references, and 2 on a symbol not found, an ambiguous symbol, an invalid location, or an unanswered engine error.</p>
+
+    <h2 id="fuse-path">fuse path <a class="anchor" href="#fuse-path" aria-label="Link to this section">#</a></h2>
+    <pre data-label="Usage"><code>fuse path &lt;from-symbol&gt; &lt;to-symbol&gt; [--max-depth &lt;n&gt;] [--max-paths &lt;n&gt;] [--kinds &lt;list&gt;] [--json]</code></pre>
+    <p>This command traces shortest cycle-free call and dependency paths from <code>&lt;from-symbol&gt;</code> to <code>&lt;to-symbol&gt;</code> over Fuse's incremental symbol edge index, bridging interface calls through concrete <code>implementation</code> and <code>override</code> edges in one graph.</p>
+    <ul>
+      <li><code>--max-depth &lt;n&gt;</code> bounds edges per path from 1 to 16 (default 6).</li>
+      <li><code>--max-paths &lt;n&gt;</code> caps returned paths from 1 to 25 (default 5).</li>
+      <li><code>--kinds &lt;list&gt;</code> filters to a comma-separated subset of <code>call</code>, <code>implementation</code>, <code>override</code>, <code>type</code>, <code>read</code>, <code>write</code>, and <code>attribute</code>.</li>
+      <li><code>--json</code> prints the <code>SymbolPathReport</code> JSON object, with each step tagged <code>semantic</code> or <code>syntax</code>.</li>
+    </ul>
+    <p>Exit code is 0 on success (even when no path exists within the depth limit) and 2 when either symbol is not found or arguments fail to parse.</p>
 
     <h2 id="fuse-refactor">fuse refactor <a class="anchor" href="#fuse-refactor" aria-label="Link to this section">#</a></h2>
     <pre data-label="Usage"><code>fuse refactor rename (--at &lt;path:line:col&gt; | --symbol &lt;name&gt; | --file &lt;path&gt;) --to &lt;new-name&gt; [--keep-file-name] [--overloads] [--in-comments] [--diff] [--apply] [--allow-errors] [--json]
@@ -702,7 +734,7 @@ fuse: 3 changed file(s) since HEAD; tree 9f2c41aa07b3; HEAD 1a2b3c4d5e6f
 fuse: 3 changed C# source(s) in a project; 12 of 2000 touched paths before projects re-evaluate; past 500 changed files a check skips its kept answer; past 500 files in reach a check binds whole projects
 fuse: 1 active session(s): worker-a
 fuse: session worker-a  pid=1234  paths=src/WorkerA/**  expires=3h5m</code></pre>
-    <p>The first line says whether an engine runs: <code>fuse: engine running for &lt;root&gt; (pid &lt;pid&gt;), &lt;MB&gt; MB of &lt;ceiling MB&gt; MB budget (GC load &lt;MB&gt; MB); idle exits after 30 min, or 5 min when another engine needs memory</code>, with <code>; &lt;holder&gt; holds a reader</code> added while a reader runs, <code>fuse: engine for &lt;root&gt; did not answer in 2 s</code>, or <code>fuse: no engine runs for &lt;root&gt;; the next check starts one</code>. The budget is the engine's memory ceiling, which scales with the machine's physical memory to at most 16 GB (one quarter of physical memory, at least 768 MB) with no setting to tune; an explicit <code>DOTNET_GCHeapHardLimit</code> in the environment replaces it. The second line counts the changed files and stamps the tree: <code>fuse: N changed file(s) since HEAD; tree &lt;hash&gt;; HEAD &lt;12 hex&gt;</code>. The third line counts the limits as the code counts them. With no engine it reads <code>fuse: large-tree limits: past 300 changed C# sources in one sync a sync reloads projects; past 500 changed files a check skips its kept answer; past 500 files in reach a check binds whole projects; past 2000 touched paths projects re-evaluate</code>. When the last sync reloaded, a fourth line reads <code>fuse: last sync reload took &lt;ms&gt; ms</code>.</p>
+    <p>The first line says whether an engine runs: <code>fuse: engine running for &lt;root&gt; (pid &lt;pid&gt;), &lt;MB&gt; MB of &lt;ceiling MB&gt; MB budget (GC load &lt;MB&gt; MB); idle exits after 30 min, or 5 min when another engine needs memory</code>, with <code>; &lt;holder&gt; holds a reader</code> added while a reader runs, <code>fuse: engine for &lt;root&gt; did not answer in 2 s</code>, or <code>fuse: no engine runs for &lt;root&gt;; the next check starts one</code>. The budget is the engine's memory ceiling, which scales with the machine's physical memory to at most 32 GB (one quarter of physical memory, at least 768 MB, scaling down when multiple engines run concurrently) with no setting to tune; an explicit <code>DOTNET_GCHeapHardLimit</code> in the environment replaces it. The second line counts the changed files and stamps the tree: <code>fuse: N changed file(s) since HEAD; tree &lt;hash&gt;; HEAD &lt;12 hex&gt;</code>. The third line counts the limits as the code counts them. With no engine it reads <code>fuse: large-tree limits: past 300 changed C# sources in one sync a sync reloads projects; past 500 changed files a check skips its kept answer; past 500 files in reach a check binds whole projects; past 2000 touched paths projects re-evaluate</code>. When the last sync reloaded, a fourth line reads <code>fuse: last sync reload took &lt;ms&gt; ms</code>.</p>
     <p>The answer then lists every live session with its name, process id, path patterns and time left, and every note the repository currently carries. A note is one <code>fuse: note: ...</code> line naming a limit or practice that slows the answer down, as <a href="messages#other-lines">Messages and fixes</a> lists. Hooks never print notes, and notes never change the exit code.</p>
     <p>With <code>--json</code> the command prints one object with these fields:</p>
     <div class="table-scroll" role="region" aria-label="fuse status fields" tabindex="0">
@@ -809,7 +841,7 @@ fuse: stopped the engine for /home/me/src/my-repo</code></pre>
         <tr><th scope="row"><code>fuse_check</code></th><td><code>files</code>: array of paths, relative to the repository root or absolute; omit to check every change. <code>max_errors</code>: integer from 1 to 100000; omit for the first 20</td><td><code>fuse check</code></td></tr>
         <tr><th scope="row"><code>fuse_test</code></th><td><code>all</code>: <code>true</code> to run every test. <code>failed</code>: <code>true</code> to rerun the tests that failed in the last recorded run</td><td><code>fuse test</code>, <code>fuse test --all</code> or <code>fuse test --failed</code></td></tr>
         <tr><th scope="row"><code>fuse_build</code></th><td><code>target</code>: project or solution; omit to build what <code>dotnet build</code> picks in the repository root</td><td><code>fuse build</code></td></tr>
-        <tr><th scope="row"><code>fuse_inspect</code></th><td><code>mode</code>: <code>outline</code>, <code>refs</code>, <code>brief</code> or <code>partition</code> (required). For <code>outline</code>: <code>paths</code>, optional <code>project</code> and <code>types_only</code>. For <code>refs</code>: <code>at</code> or <code>symbol</code>, optional <code>implementations</code> and <code>max_refs</code>. For <code>brief</code>: <code>paths</code>, optional <code>budget</code>. For <code>partition</code>: optional <code>paths</code> and <code>workers</code></td><td><code>fuse outline</code>, <code>fuse refs</code>, <code>fuse brief</code> or <code>fuse partition</code></td></tr>
+        <tr><th scope="row"><code>fuse_inspect</code></th><td><code>mode</code>: <code>outline</code>, <code>find</code>, <code>refs</code>, <code>path</code>, <code>graph</code>, <code>impact</code>, <code>brief</code> or <code>partition</code> (required). For <code>find</code>: <code>query</code> or <code>derived</code>, optional <code>project</code>, <code>types_only</code>, <code>all</code>, <code>assets</code>, <code>max_results</code>. For <code>outline</code>: <code>paths</code>, optional <code>project</code> and <code>types_only</code>. For <code>refs</code>: <code>at</code> or <code>symbol</code>, optional <code>implementations</code>, <code>callers</code>, <code>depth</code>, <code>kind</code> and <code>max_refs</code>. For <code>path</code>: <code>from</code>, <code>to</code>, optional <code>max_depth</code>, <code>max_paths</code>, <code>kinds</code>. For <code>impact</code>: <code>paths</code> or <code>symbol</code>. For <code>brief</code>: <code>paths</code>, optional <code>budget</code>. For <code>partition</code>: optional <code>paths</code> and <code>workers</code></td><td><code>fuse outline</code>, <code>fuse find</code>, <code>fuse refs</code>, <code>fuse path</code>, <code>fuse graph</code>, <code>fuse impact</code>, <code>fuse brief</code> or <code>fuse partition</code></td></tr>
         <tr><th scope="row"><code>fuse_refactor_preview</code></th><td><code>operation</code>: <code>rename</code>, <code>move</code>, <code>adjust_namespaces</code>, <code>fix_usings</code>, <code>batch</code> or <code>autofix</code> (required), with its fields. For <code>autofix</code>: optional <code>paths</code>. <code>diff</code> asks for the unified diff. This tool never writes.</td><td><code>fuse refactor</code> or <code>fuse fix</code> preview</td></tr>
         <tr><th scope="row"><code>fuse_refactor_apply</code></th><td>The same fields as <code>fuse_refactor_preview</code>. This tool writes the plan to the working tree, and only when the plan is clean.</td><td><code>fuse refactor --apply</code> or <code>fuse fix --apply</code></td></tr>
         <tr><th scope="row"><code>fuse_status</code></th><td><code>json</code>: <code>true</code> for one JSON object instead of text. This tool never starts an engine.</td><td><code>fuse status</code></td></tr>
@@ -891,6 +923,7 @@ fuse: stopped the engine for /home/me/src/my-repo</code></pre>
         <li><a href="getting-started">Getting started</a></li>
         <li><a href="harnesses">Connect your agent</a></li>
         <li><a href="frontend">Frontend and contracts</a></li>
+        <li><a href="code-intelligence">Code intelligence and refactoring</a></li>
         <li><a href="parallel-agents">Subagents and parallel agents</a></li>
         <li><a href="planning">Planning and landing swarms</a></li>
         <li><a href="best-practices">Best practices</a></li>

@@ -30,6 +30,17 @@ internal sealed class IdleClock
     private int _active;
     private long _lastRequest;
     private int _released;
+    private long _exitAfterTicks = ExitAfter.Ticks;
+
+    /// <summary>Updates the idle exit timeout proportionally to the initial cold workspace load cost.</summary>
+    public void RecordLoadDuration(TimeSpan coldLoadDuration)
+    {
+        var scaled = Fuse.Identity.PlanLimits.IdleExitAfter(coldLoadDuration);
+        Volatile.Write(ref _exitAfterTicks, scaled.Ticks);
+    }
+
+    /// <summary>The active idle exit duration after scaling for workspace load cost.</summary>
+    public TimeSpan EffectiveExitAfter => TimeSpan.FromTicks(Volatile.Read(ref _exitAfterTicks));
 
     public IdleClock(TimeProvider time)
     {
@@ -58,8 +69,8 @@ internal sealed class IdleClock
         Interlocked.Exchange(ref _released, 0);
     }
 
-    /// <summary>True when no request is running and none came for <see cref="ExitAfter"/>.</summary>
-    public bool ShouldExit => Volatile.Read(ref _active) == 0 && IdleFor >= ExitAfter;
+    /// <summary>True when no request is running and none came for <see cref="EffectiveExitAfter"/>.</summary>
+    public bool ShouldExit => Volatile.Read(ref _active) == 0 && IdleFor >= EffectiveExitAfter;
 
     /// <summary>True when no request is running and none came for <see cref="ExitAfterShortened"/>, the shortened idle an engine leaves on when another engine needs memory.</summary>
     public bool ShouldExitShortened => Volatile.Read(ref _active) == 0 && IdleFor >= ExitAfterShortened;

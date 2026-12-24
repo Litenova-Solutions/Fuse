@@ -17,6 +17,14 @@ internal sealed class CandidateBinding
 {
     internal const int WholeProjectThreshold = 500;
 
+    private int _wholeProjectThreshold = WholeProjectThreshold;
+
+    /// <summary>The active candidate count past which whole projects are bound.</summary>
+    internal int WholeProjectLimit => Volatile.Read(ref _wholeProjectThreshold);
+
+    /// <summary>Updates the whole-project binding cutoff scaled from engine memory ceiling and tree size.</summary>
+    internal void UpdateWholeProjectLimit(int threshold) => Volatile.Write(ref _wholeProjectThreshold, Math.Max(WholeProjectThreshold, threshold));
+
     private readonly RepoWorkspace _workspace;
     private readonly IntroducedErrors _introduced;
     private readonly Func<int>? _innerParallelism;
@@ -65,7 +73,7 @@ internal sealed class CandidateBinding
         // they are not the files an edit just wrote, so the reuse key costs less than binding them again,
         // and a state a check already bound (the tree as it was before the edit, most often) answers from it.
         var binding = context.WithReuse();
-        if (candidates.Count <= WholeProjectThreshold)
+        if (candidates.Count <= WholeProjectLimit)
             return (await _introduced.InFilesAsync(candidates, generation, binding, cancellationToken).ConfigureAwait(false), targets.Count + candidates.Count(c => graph.OwnersOf(c).Count > 0), false, []);
 
         // Past the threshold only a reached project that owns at least one candidate or target is bound whole:

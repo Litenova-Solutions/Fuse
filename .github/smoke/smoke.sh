@@ -242,7 +242,7 @@ write_calc 'a + b'
 capture "$fuse" check
 assert_code 0 "fuse check after the concurrency rounds"
 
-echo "smoke: fuse graph and fuse impact"
+echo "smoke: fuse graph, fuse impact, fuse find, fuse refs --callers and fuse path"
 capture "$fuse" graph --json
 assert_code 0 "fuse graph --json"
 assert_contains "{" "fuse graph --json"
@@ -250,6 +250,19 @@ assert_contains "Lib" "fuse graph --json"
 capture "$fuse" impact Lib/Calc.cs --json
 assert_code 0 "fuse impact Lib/Calc.cs --json"
 assert_contains "{" "fuse impact Lib/Calc.cs --json"
+capture "$fuse" find Calc --all --json
+assert_code 0 "fuse find Calc --all --json"
+assert_contains "Calc" "fuse find Calc --all --json"
+capture "$fuse" refs --symbol Lib.Calc.Add --callers --depth 2 --json
+assert_code 0 "fuse refs --symbol Lib.Calc.Add --callers --depth 2 --json"
+assert_contains "Calc.Add" "fuse refs --symbol Lib.Calc.Add --callers --depth 2 --json"
+assert_contains "callerSymbol" "fuse refs --symbol Lib.Calc.Add --callers --depth 2 --json"
+capture "$fuse" path CalcTests.Add_adds_two_numbers Lib.Calc.Add --json
+assert_code 0 "fuse path CalcTests.Add_adds_two_numbers Lib.Calc.Add --json"
+assert_contains "Lib.Calc.Add" "fuse path CalcTests.Add_adds_two_numbers Lib.Calc.Add --json"
+capture "$fuse" impact --symbol Lib.Calc.Add --json
+assert_code 0 "fuse impact --symbol Lib.Calc.Add --json"
+assert_contains "{" "fuse impact --symbol Lib.Calc.Add --json"
 
 echo "smoke: fuse check --brief repair packet"
 write_app 'Console.WriteLine(Calc.Ad(1, 2));'

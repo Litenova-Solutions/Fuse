@@ -1,0 +1,1794 @@
+{
+  "suite": "correctness",
+  "repo": "FluentValidation",
+  "commit": "fa3c160b17796ff67d6aa5ae6c4b05b471f1a791",
+  "fuseBuild": "8.1.0/8dc610725a5f4291ba96131a488b8b1e",
+  "seed": 1,
+  "requested": 30,
+  "cases": 30,
+  "breaking": 29,
+  "neutral": 1,
+  "falseGreen": 0,
+  "falseRedCases": 0,
+  "falseRedErrors": 0,
+  "unverifiableErrors": 86,
+  "deferredByCompilerErrors": 8,
+  "messageMismatchErrors": 0,
+  "causeLines": 11,
+  "causeBytes": 784,
+  "outputBytes": 43278,
+  "filesChecked": 272,
+  "documentsBound": 34,
+  "filesWithReusedErrors": 0,
+  "keptAnswerHits": 0,
+  "partialMisses": 1,
+  "exactAgreement": 29,
+  "fileAgreement": 29,
+  "fuseUnanswered": 0,
+  "unmeasuredCases": 0,
+  "resultsIncompleteCases": 0,
+  "cappedCasesComplete": true,
+  "fuseMedianMs": 301.25615,
+  "buildMedianSeconds": 3.73764375,
+  "fuseStats": {
+    "n": 30,
+    "fastest": 0.12376999999999999,
+    "median": 0.30125615,
+    "mean": 1.3007162600000002,
+    "standardDeviation": 2.930709310357914,
+    "p95": 7.2872267,
+    "slowest": 13.8061003,
+    "total": 39.0214878
+  },
+  "dotnetStats": {
+    "n": 30,
+    "fastest": 2.2206695,
+    "median": 3.73764375,
+    "mean": 4.524891496666666,
+    "standardDeviation": 2.893489441590645,
+    "p95": 11.4730807,
+    "slowest": 12.9566135,
+    "total": 135.74674489999998
+  },
+  "headBuildErrors": 0,
+  "truthKey": "truth-v2-correctness-FluentValidation-32572242c86e-s1-n30-sdk10.0.405-g671229f3d485",
+  "truthOrigins": [
+    "local"
+  ],
+  "treeCleanAfter": true,
+  "details": [
+    {
+      "index": 0,
+      "edits": [
+        {
+          "path": "src/FluentValidation/Resources/Languages/UzbekLatinLanguage.cs",
+          "kind": "change-return-type",
+          "description": "changed the return type of UzbekLatinLanguage.GetTranslation from string to object",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/FluentValidation/Resources/LanguageManager.cs(96,34): error CS0029: Cannot implicitly convert type \u0027object\u0027 to \u0027string\u0027"
+      ],
+      "fuse": [
+        "src/FluentValidation/Resources/LanguageManager.cs(96,34): error CS0029: Cannot implicitly convert type \u0027object\u0027 to \u0027string\u0027"
+      ],
+      "fuseCount": 1,
+      "fuseExit": 1,
+      "fuseMilliseconds": 13806.1003,
+      "buildSeconds": 11.4730807,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 1,
+      "outputBytes": 366,
+      "causeBytes": 58,
+      "filesChecked": 2,
+      "documentsBound": 1,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 1,
+      "totalErrors": 1,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 1,
+      "edits": [
+        {
+          "path": "src/FluentValidation.DependencyInjectionExtensions/ServiceCollectionExtensions.cs",
+          "kind": "remove-member",
+          "description": "removed ServiceCollectionExtensions.AddValidatorsFromAssemblyContaining",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/FluentValidation.Tests/DependencyInjectionExtensions/ServiceCollectionExtensionsTests.cs(29,42): error CS0411: The type arguments for method \u0027ServiceCollectionExtensions.AddValidatorsFromAssemblyContaining\u003CT\u003E(IServiceCollection, ServiceLifetime, Func\u003CAssemblyScanner.AssemblyScanResult, bool\u003E, bool)\u0027 cannot be inferred from the usage. Try specifying the type arguments explicitly.",
+        "src/FluentValidation.Tests/DependencyInjectionExtensions/ServiceCollectionExtensionsTests.cs(37,42): error CS0411: The type arguments for method \u0027ServiceCollectionExtensions.AddValidatorsFromAssemblyContaining\u003CT\u003E(IServiceCollection, ServiceLifetime, Func\u003CAssemblyScanner.AssemblyScanResult, bool\u003E, bool)\u0027 cannot be inferred from the usage. Try specifying the type arguments explicitly.",
+        "src/FluentValidation.Tests/DependencyInjectionExtensions/ServiceCollectionExtensionsTests.cs(46,42): error CS0411: The type arguments for method \u0027ServiceCollectionExtensions.AddValidatorsFromAssemblyContaining\u003CT\u003E(IServiceCollection, ServiceLifetime, Func\u003CAssemblyScanner.AssemblyScanResult, bool\u003E, bool)\u0027 cannot be inferred from the usage. Try specifying the type arguments explicitly.",
+        "src/FluentValidation.Tests/DependencyInjectionExtensions/ServiceCollectionExtensionsTests.cs(58,42): error CS0411: The type arguments for method \u0027ServiceCollectionExtensions.AddValidatorsFromAssemblyContaining\u003CT\u003E(IServiceCollection, ServiceLifetime, Func\u003CAssemblyScanner.AssemblyScanResult, bool\u003E, bool)\u0027 cannot be inferred from the usage. Try specifying the type arguments explicitly."
+      ],
+      "fuse": [
+        "src/FluentValidation.Tests/DependencyInjectionExtensions/ServiceCollectionExtensionsTests.cs(29,42): error CS0411: The type arguments for method \u0027ServiceCollectionExtensions.AddValidatorsFromAssemblyContaining\u003CT\u003E(IServiceCollection, ServiceLifetime, Func\u003CAssemblyScanner.AssemblyScanResult, bool\u003E, bool)\u0027 cannot be inferred from the usage. Try specifying the type arguments explicitly.",
+        "src/FluentValidation.Tests/DependencyInjectionExtensions/ServiceCollectionExtensionsTests.cs(37,42): error CS0411: The type arguments for method \u0027ServiceCollectionExtensions.AddValidatorsFromAssemblyContaining\u003CT\u003E(IServiceCollection, ServiceLifetime, Func\u003CAssemblyScanner.AssemblyScanResult, bool\u003E, bool)\u0027 cannot be inferred from the usage. Try specifying the type arguments explicitly.",
+        "src/FluentValidation.Tests/DependencyInjectionExtensions/ServiceCollectionExtensionsTests.cs(46,42): error CS0411: The type arguments for method \u0027ServiceCollectionExtensions.AddValidatorsFromAssemblyContaining\u003CT\u003E(IServiceCollection, ServiceLifetime, Func\u003CAssemblyScanner.AssemblyScanResult, bool\u003E, bool)\u0027 cannot be inferred from the usage. Try specifying the type arguments explicitly.",
+        "src/FluentValidation.Tests/DependencyInjectionExtensions/ServiceCollectionExtensionsTests.cs(58,42): error CS0411: The type arguments for method \u0027ServiceCollectionExtensions.AddValidatorsFromAssemblyContaining\u003CT\u003E(IServiceCollection, ServiceLifetime, Func\u003CAssemblyScanner.AssemblyScanResult, bool\u003E, bool)\u0027 cannot be inferred from the usage. Try specifying the type arguments explicitly."
+      ],
+      "fuseCount": 4,
+      "fuseExit": 1,
+      "fuseMilliseconds": 1452.0405,
+      "buildSeconds": 12.9566135,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 2046,
+      "causeBytes": 0,
+      "filesChecked": 2,
+      "documentsBound": 1,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 4,
+      "totalErrors": 4,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 2,
+      "edits": [
+        {
+          "path": "src/FluentValidation/Resources/Languages/TamilLanguage.cs",
+          "kind": "change-parameters",
+          "description": "added an int parameter to TamilLanguage.GetTranslation",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/FluentValidation/Resources/LanguageManager.cs(100,43): error CS7036: There is no argument given that corresponds to the required parameter \u0027fuseExtra\u0027 of \u0027TamilLanguage.GetTranslation(string, int)\u0027"
+      ],
+      "fuse": [
+        "src/FluentValidation/Resources/LanguageManager.cs(100,43): error CS7036: There is no argument given that corresponds to the required parameter \u0027fuseExtra\u0027 of \u0027TamilLanguage.GetTranslation(string, int)\u0027"
+      ],
+      "fuseCount": 1,
+      "fuseExit": 1,
+      "fuseMilliseconds": 416.5738,
+      "buildSeconds": 10.4648524,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 1,
+      "outputBytes": 443,
+      "causeBytes": 58,
+      "filesChecked": 2,
+      "documentsBound": 1,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 1,
+      "totalErrors": 1,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 3,
+      "edits": [
+        {
+          "path": "src/FluentValidation/TestHelper/TestValidationResult.cs",
+          "kind": "make-private",
+          "description": "made TestValidationResult.ShouldHaveValidationErrorFor private",
+          "newText": null
+        },
+        {
+          "path": "src/FluentValidation.Tests.Benchmarks/InitializationBenchmark.cs",
+          "kind": "delete-file",
+          "description": "deleted the file",
+          "newText": null
+        },
+        {
+          "path": "src/FluentValidation.DependencyInjectionExtensions/ServiceCollectionExtensions.cs",
+          "kind": "duplicate-signature",
+          "description": "duplicated the signature of ServiceCollectionExtensions.AddValidatorsFromAssemblyContaining",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/FluentValidation.DependencyInjectionExtensions/ServiceCollectionExtensions.cs(73,34): error CS0111: Type \u0027ServiceCollectionExtensions\u0027 already defines a member called \u0027AddValidatorsFromAssemblyContaining\u0027 with the same parameter types"
+      ],
+      "fuse": [
+        "src/FluentValidation.DependencyInjectionExtensions/ServiceCollectionExtensions.cs(73,34): error CS0111: Type \u0027ServiceCollectionExtensions\u0027 already defines a member called \u0027AddValidatorsFromAssemblyContaining\u0027 with the same parameter types",
+        "src/FluentValidation.Tests/DependencyInjectionExtensions/ServiceCollectionExtensionsTests.cs(29,42): error CS0121: The call is ambiguous between the following methods or properties: \u0027FluentValidation.ServiceCollectionExtensions.AddValidatorsFromAssemblyContaining(Microsoft.Extensions.DependencyInjection.IServiceCollection, System.Type, Microsoft.Extensions.DependencyInjection.ServiceLifetime, System.Func\u003CFluentValidation.AssemblyScanner.AssemblyScanResult, bool\u003E, bool) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation.DependencyInjectionExtensions/ServiceCollectionExtensions.cs(70)]\u0027 and \u0027FluentValidation.ServiceCollectionExtensions.AddValidatorsFromAssemblyContaining(Microsoft.Extensions.DependencyInjection.IServiceCollection, System.Type, Microsoft.Extensions.DependencyInjection.ServiceLifetime, System.Func\u003CFluentValidation.AssemblyScanner.AssemblyScanResult, bool\u003E, bool) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation.DependencyInjectionExtensions/ServiceCollectionExtensions.cs(73)]\u0027",
+        "src/FluentValidation.Tests/DependencyInjectionExtensions/ServiceCollectionExtensionsTests.cs(37,42): error CS0121: The call is ambiguous between the following methods or properties: \u0027FluentValidation.ServiceCollectionExtensions.AddValidatorsFromAssemblyContaining(Microsoft.Extensions.DependencyInjection.IServiceCollection, System.Type, Microsoft.Extensions.DependencyInjection.ServiceLifetime, System.Func\u003CFluentValidation.AssemblyScanner.AssemblyScanResult, bool\u003E, bool) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation.DependencyInjectionExtensions/ServiceCollectionExtensions.cs(70)]\u0027 and \u0027FluentValidation.ServiceCollectionExtensions.AddValidatorsFromAssemblyContaining(Microsoft.Extensions.DependencyInjection.IServiceCollection, System.Type, Microsoft.Extensions.DependencyInjection.ServiceLifetime, System.Func\u003CFluentValidation.AssemblyScanner.AssemblyScanResult, bool\u003E, bool) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation.DependencyInjectionExtensions/ServiceCollectionExtensions.cs(73)]\u0027",
+        "src/FluentValidation.Tests/DependencyInjectionExtensions/ServiceCollectionExtensionsTests.cs(46,42): error CS0121: The call is ambiguous between the following methods or properties: \u0027FluentValidation.ServiceCollectionExtensions.AddValidatorsFromAssemblyContaining(Microsoft.Extensions.DependencyInjection.IServiceCollection, System.Type, Microsoft.Extensions.DependencyInjection.ServiceLifetime, System.Func\u003CFluentValidation.AssemblyScanner.AssemblyScanResult, bool\u003E, bool) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation.DependencyInjectionExtensions/ServiceCollectionExtensions.cs(70)]\u0027 and \u0027FluentValidation.ServiceCollectionExtensions.AddValidatorsFromAssemblyContaining(Microsoft.Extensions.DependencyInjection.IServiceCollection, System.Type, Microsoft.Extensions.DependencyInjection.ServiceLifetime, System.Func\u003CFluentValidation.AssemblyScanner.AssemblyScanResult, bool\u003E, bool) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation.DependencyInjectionExtensions/ServiceCollectionExtensions.cs(73)]\u0027",
+        "src/FluentValidation.Tests/DependencyInjectionExtensions/ServiceCollectionExtensionsTests.cs(58,42): error CS0121: The call is ambiguous between the following methods or properties: \u0027FluentValidation.ServiceCollectionExtensions.AddValidatorsFromAssemblyContaining(Microsoft.Extensions.DependencyInjection.IServiceCollection, System.Type, Microsoft.Extensions.DependencyInjection.ServiceLifetime, System.Func\u003CFluentValidation.AssemblyScanner.AssemblyScanResult, bool\u003E, bool) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation.DependencyInjectionExtensions/ServiceCollectionExtensions.cs(70)]\u0027 and \u0027FluentValidation.ServiceCollectionExtensions.AddValidatorsFromAssemblyContaining(Microsoft.Extensions.DependencyInjection.IServiceCollection, System.Type, Microsoft.Extensions.DependencyInjection.ServiceLifetime, System.Func\u003CFluentValidation.AssemblyScanner.AssemblyScanResult, bool\u003E, bool) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation.DependencyInjectionExtensions/ServiceCollectionExtensions.cs(73)]\u0027",
+        "src/FluentValidation.Tests/ValidatorTesterTester.cs(677,11): error CS0411: The type arguments for method \u0027TestValidationResult\u003CPerson\u003E.ShouldHaveValidationErrorFor\u003CTProperty\u003E(Expression\u003CFunc\u003CPerson, TProperty\u003E\u003E)\u0027 cannot be inferred from the usage. Try specifying the type arguments explicitly.",
+        "src/FluentValidation.Tests/ValidatorTesterTester.cs(689,10): error CS0411: The type arguments for method \u0027TestValidationResult\u003CPerson\u003E.ShouldHaveValidationErrorFor\u003CTProperty\u003E(Expression\u003CFunc\u003CPerson, TProperty\u003E\u003E)\u0027 cannot be inferred from the usage. Try specifying the type arguments explicitly.",
+        "src/FluentValidation.Tests/ValidatorTesterTester.cs(715,10): error CS0411: The type arguments for method \u0027TestValidationResult\u003CPerson\u003E.ShouldHaveValidationErrorFor\u003CTProperty\u003E(Expression\u003CFunc\u003CPerson, TProperty\u003E\u003E)\u0027 cannot be inferred from the usage. Try specifying the type arguments explicitly.",
+        "src/FluentValidation.Tests/ValidatorTesterTester.cs(965,5): error CS0411: The type arguments for method \u0027TestValidationResult\u003CPerson\u003E.ShouldHaveValidationErrorFor\u003CTProperty\u003E(Expression\u003CFunc\u003CPerson, TProperty\u003E\u003E)\u0027 cannot be inferred from the usage. Try specifying the type arguments explicitly.",
+        "src/FluentValidation.Tests/ValidatorTesterTester.cs(978,6): error CS0411: The type arguments for method \u0027TestValidationResult\u003CPerson\u003E.ShouldHaveValidationErrorFor\u003CTProperty\u003E(Expression\u003CFunc\u003CPerson, TProperty\u003E\u003E)\u0027 cannot be inferred from the usage. Try specifying the type arguments explicitly."
+      ],
+      "fuseCount": 10,
+      "fuseExit": 1,
+      "fuseMilliseconds": 7287.2267,
+      "buildSeconds": 10.9895614,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [
+        "src/FluentValidation.Tests/DependencyInjectionExtensions/ServiceCollectionExtensionsTests.cs(29,42): error CS0121: The call is ambiguous between the following methods or properties: \u0027FluentValidation.ServiceCollectionExtensions.AddValidatorsFromAssemblyContaining(Microsoft.Extensions.DependencyInjection.IServiceCollection, System.Type, Microsoft.Extensions.DependencyInjection.ServiceLifetime, System.Func\u003CFluentValidation.AssemblyScanner.AssemblyScanResult, bool\u003E, bool) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation.DependencyInjectionExtensions/ServiceCollectionExtensions.cs(70)]\u0027 and \u0027FluentValidation.ServiceCollectionExtensions.AddValidatorsFromAssemblyContaining(Microsoft.Extensions.DependencyInjection.IServiceCollection, System.Type, Microsoft.Extensions.DependencyInjection.ServiceLifetime, System.Func\u003CFluentValidation.AssemblyScanner.AssemblyScanResult, bool\u003E, bool) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation.DependencyInjectionExtensions/ServiceCollectionExtensions.cs(73)]\u0027",
+        "src/FluentValidation.Tests/DependencyInjectionExtensions/ServiceCollectionExtensionsTests.cs(37,42): error CS0121: The call is ambiguous between the following methods or properties: \u0027FluentValidation.ServiceCollectionExtensions.AddValidatorsFromAssemblyContaining(Microsoft.Extensions.DependencyInjection.IServiceCollection, System.Type, Microsoft.Extensions.DependencyInjection.ServiceLifetime, System.Func\u003CFluentValidation.AssemblyScanner.AssemblyScanResult, bool\u003E, bool) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation.DependencyInjectionExtensions/ServiceCollectionExtensions.cs(70)]\u0027 and \u0027FluentValidation.ServiceCollectionExtensions.AddValidatorsFromAssemblyContaining(Microsoft.Extensions.DependencyInjection.IServiceCollection, System.Type, Microsoft.Extensions.DependencyInjection.ServiceLifetime, System.Func\u003CFluentValidation.AssemblyScanner.AssemblyScanResult, bool\u003E, bool) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation.DependencyInjectionExtensions/ServiceCollectionExtensions.cs(73)]\u0027",
+        "src/FluentValidation.Tests/DependencyInjectionExtensions/ServiceCollectionExtensionsTests.cs(46,42): error CS0121: The call is ambiguous between the following methods or properties: \u0027FluentValidation.ServiceCollectionExtensions.AddValidatorsFromAssemblyContaining(Microsoft.Extensions.DependencyInjection.IServiceCollection, System.Type, Microsoft.Extensions.DependencyInjection.ServiceLifetime, System.Func\u003CFluentValidation.AssemblyScanner.AssemblyScanResult, bool\u003E, bool) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation.DependencyInjectionExtensions/ServiceCollectionExtensions.cs(70)]\u0027 and \u0027FluentValidation.ServiceCollectionExtensions.AddValidatorsFromAssemblyContaining(Microsoft.Extensions.DependencyInjection.IServiceCollection, System.Type, Microsoft.Extensions.DependencyInjection.ServiceLifetime, System.Func\u003CFluentValidation.AssemblyScanner.AssemblyScanResult, bool\u003E, bool) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation.DependencyInjectionExtensions/ServiceCollectionExtensions.cs(73)]\u0027",
+        "src/FluentValidation.Tests/DependencyInjectionExtensions/ServiceCollectionExtensionsTests.cs(58,42): error CS0121: The call is ambiguous between the following methods or properties: \u0027FluentValidation.ServiceCollectionExtensions.AddValidatorsFromAssemblyContaining(Microsoft.Extensions.DependencyInjection.IServiceCollection, System.Type, Microsoft.Extensions.DependencyInjection.ServiceLifetime, System.Func\u003CFluentValidation.AssemblyScanner.AssemblyScanResult, bool\u003E, bool) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation.DependencyInjectionExtensions/ServiceCollectionExtensions.cs(70)]\u0027 and \u0027FluentValidation.ServiceCollectionExtensions.AddValidatorsFromAssemblyContaining(Microsoft.Extensions.DependencyInjection.IServiceCollection, System.Type, Microsoft.Extensions.DependencyInjection.ServiceLifetime, System.Func\u003CFluentValidation.AssemblyScanner.AssemblyScanResult, bool\u003E, bool) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation.DependencyInjectionExtensions/ServiceCollectionExtensions.cs(73)]\u0027",
+        "src/FluentValidation.Tests/ValidatorTesterTester.cs(677,11): error CS0411: The type arguments for method \u0027TestValidationResult\u003CPerson\u003E.ShouldHaveValidationErrorFor\u003CTProperty\u003E(Expression\u003CFunc\u003CPerson, TProperty\u003E\u003E)\u0027 cannot be inferred from the usage. Try specifying the type arguments explicitly.",
+        "src/FluentValidation.Tests/ValidatorTesterTester.cs(689,10): error CS0411: The type arguments for method \u0027TestValidationResult\u003CPerson\u003E.ShouldHaveValidationErrorFor\u003CTProperty\u003E(Expression\u003CFunc\u003CPerson, TProperty\u003E\u003E)\u0027 cannot be inferred from the usage. Try specifying the type arguments explicitly.",
+        "src/FluentValidation.Tests/ValidatorTesterTester.cs(715,10): error CS0411: The type arguments for method \u0027TestValidationResult\u003CPerson\u003E.ShouldHaveValidationErrorFor\u003CTProperty\u003E(Expression\u003CFunc\u003CPerson, TProperty\u003E\u003E)\u0027 cannot be inferred from the usage. Try specifying the type arguments explicitly.",
+        "src/FluentValidation.Tests/ValidatorTesterTester.cs(965,5): error CS0411: The type arguments for method \u0027TestValidationResult\u003CPerson\u003E.ShouldHaveValidationErrorFor\u003CTProperty\u003E(Expression\u003CFunc\u003CPerson, TProperty\u003E\u003E)\u0027 cannot be inferred from the usage. Try specifying the type arguments explicitly.",
+        "src/FluentValidation.Tests/ValidatorTesterTester.cs(978,6): error CS0411: The type arguments for method \u0027TestValidationResult\u003CPerson\u003E.ShouldHaveValidationErrorFor\u003CTProperty\u003E(Expression\u003CFunc\u003CPerson, TProperty\u003E\u003E)\u0027 cannot be inferred from the usage. Try specifying the type arguments explicitly."
+      ],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 6675,
+      "causeBytes": 0,
+      "filesChecked": 5,
+      "documentsBound": 2,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 10,
+      "totalErrors": 10,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 4,
+      "edits": [
+        {
+          "path": "src/FluentValidation/Internal/RuleBase.cs",
+          "kind": "rename-member",
+          "description": "renamed RuleBase.SetDisplayName to SetDisplayNameRenamed",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/FluentValidation/Internal/RuleBase.cs(31,58): error CS0535: \u0027RuleBase\u003CT, TProperty, TValue\u003E\u0027 does not implement interface member \u0027IValidationRule.SetDisplayName(string)\u0027"
+      ],
+      "fuse": [
+        "src/FluentValidation/Internal/RuleBase.cs(31,58): error CS0535: \u0027RuleBase\u003CT, TProperty, TValue\u003E\u0027 does not implement interface member \u0027IValidationRule.SetDisplayName(string)\u0027"
+      ],
+      "fuseCount": 1,
+      "fuseExit": 1,
+      "fuseMilliseconds": 496.0317,
+      "buildSeconds": 4.6496236,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 356,
+      "causeBytes": 0,
+      "filesChecked": 5,
+      "documentsBound": 2,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 1,
+      "totalErrors": 1,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 5,
+      "edits": [
+        {
+          "path": "src/FluentValidation/Resources/Languages/HungarianLanguage.cs",
+          "kind": "delete-file",
+          "description": "deleted the file",
+          "newText": null
+        },
+        {
+          "path": "src/FluentValidation.DependencyInjectionExtensions/ServiceCollectionExtensions.cs",
+          "kind": "change-parameters",
+          "description": "added an int parameter to ServiceCollectionExtensions.AddValidatorsFromAssemblyContaining",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/FluentValidation/Resources/LanguageManager.cs(65,4): error CS0103: The name \u0027HungarianLanguage\u0027 does not exist in the current context",
+        "src/FluentValidation/Resources/LanguageManager.cs(65,33): error CS0103: The name \u0027HungarianLanguage\u0027 does not exist in the current context"
+      ],
+      "fuse": [
+        "src/FluentValidation.DependencyInjectionExtensions/ServiceCollectionExtensions.cs(81,268): error CS1737: Optional parameters must appear after all required parameters",
+        "src/FluentValidation/Resources/LanguageManager.cs(65,4): error CS0103: The name \u0027HungarianLanguage\u0027 does not exist in the current context",
+        "src/FluentValidation/Resources/LanguageManager.cs(65,33): error CS0103: The name \u0027HungarianLanguage\u0027 does not exist in the current context"
+      ],
+      "fuseCount": 3,
+      "fuseExit": 1,
+      "fuseMilliseconds": 428.9938,
+      "buildSeconds": 3.7601094,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [
+        "src/FluentValidation.DependencyInjectionExtensions/ServiceCollectionExtensions.cs(81,268): error CS1737: Optional parameters must appear after all required parameters"
+      ],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 777,
+      "causeBytes": 0,
+      "filesChecked": 4,
+      "documentsBound": 1,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 3,
+      "totalErrors": 3,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 6,
+      "edits": [
+        {
+          "path": "src/FluentValidation/Validators/PolymorphicValidator.cs",
+          "kind": "delete-file",
+          "description": "deleted the file",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/FluentValidation/DefaultValidatorExtensions.cs(1242,139): error CS0246: The type or namespace name \u0027PolymorphicValidator\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "fuse": [
+        "src/FluentValidation.Tests/InheritanceValidatorTest.cs(38,3): error CS0246: The type or namespace name \u0027PolymorphicValidator\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/InheritanceValidatorTest.cs(62,3): error CS0246: The type or namespace name \u0027PolymorphicValidator\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/InheritanceValidatorTest.cs(86,3): error CS0246: The type or namespace name \u0027PolymorphicValidator\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/InheritanceValidatorTest.cs(109,3): error CS0246: The type or namespace name \u0027PolymorphicValidator\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/InheritanceValidatorTest.cs(132,3): error CS0246: The type or namespace name \u0027PolymorphicValidator\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/InheritanceValidatorTest.cs(156,3): error CS0246: The type or namespace name \u0027PolymorphicValidator\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/InheritanceValidatorTest.cs(180,3): error CS0246: The type or namespace name \u0027PolymorphicValidator\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/InheritanceValidatorTest.cs(210,3): error CS0246: The type or namespace name \u0027PolymorphicValidator\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/InheritanceValidatorTest.cs(250,3): error CS0246: The type or namespace name \u0027PolymorphicValidator\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/InheritanceValidatorTest.cs(282,3): error CS0246: The type or namespace name \u0027PolymorphicValidator\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/InheritanceValidatorTest.cs(300,51): error CS1503: Argument 1: cannot convert from \u0027FluentValidation.Tests.InheritanceValidatorTest.TypeUnsafePolymorphicValidator\u003CFluentValidation.Tests.InheritanceValidatorTest.Root, FluentValidation.Tests.InheritanceValidatorTest.IFoo\u003E\u0027 to \u0027FluentValidation.Validators.IAsyncPropertyValidator\u003CFluentValidation.Tests.InheritanceValidatorTest.Root, FluentValidation.Tests.InheritanceValidatorTest.IFoo\u003E\u0027",
+        "src/FluentValidation.Tests/InheritanceValidatorTest.cs(314,4): error CS0246: The type or namespace name \u0027PolymorphicValidator\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/InheritanceValidatorTest.cs(330,63): error CS0246: The type or namespace name \u0027PolymorphicValidator\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/InheritanceValidatorTest.cs(335,4): error CS0103: The name \u0027Add\u0027 does not exist in the current context",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(1242,139): error CS0246: The type or namespace name \u0027PolymorphicValidator\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(1244,23): error CS0246: The type or namespace name \u0027PolymorphicValidator\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "fuseCount": 16,
+      "fuseExit": 1,
+      "fuseMilliseconds": 1343.1384,
+      "buildSeconds": 3.5601849,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [
+        "src/FluentValidation.Tests/InheritanceValidatorTest.cs(38,3): error CS0246: The type or namespace name \u0027PolymorphicValidator\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/InheritanceValidatorTest.cs(62,3): error CS0246: The type or namespace name \u0027PolymorphicValidator\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/InheritanceValidatorTest.cs(86,3): error CS0246: The type or namespace name \u0027PolymorphicValidator\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/InheritanceValidatorTest.cs(109,3): error CS0246: The type or namespace name \u0027PolymorphicValidator\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/InheritanceValidatorTest.cs(132,3): error CS0246: The type or namespace name \u0027PolymorphicValidator\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/InheritanceValidatorTest.cs(156,3): error CS0246: The type or namespace name \u0027PolymorphicValidator\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/InheritanceValidatorTest.cs(180,3): error CS0246: The type or namespace name \u0027PolymorphicValidator\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/InheritanceValidatorTest.cs(210,3): error CS0246: The type or namespace name \u0027PolymorphicValidator\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/InheritanceValidatorTest.cs(250,3): error CS0246: The type or namespace name \u0027PolymorphicValidator\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/InheritanceValidatorTest.cs(282,3): error CS0246: The type or namespace name \u0027PolymorphicValidator\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/InheritanceValidatorTest.cs(300,51): error CS1503: Argument 1: cannot convert from \u0027FluentValidation.Tests.InheritanceValidatorTest.TypeUnsafePolymorphicValidator\u003CFluentValidation.Tests.InheritanceValidatorTest.Root, FluentValidation.Tests.InheritanceValidatorTest.IFoo\u003E\u0027 to \u0027FluentValidation.Validators.IAsyncPropertyValidator\u003CFluentValidation.Tests.InheritanceValidatorTest.Root, FluentValidation.Tests.InheritanceValidatorTest.IFoo\u003E\u0027",
+        "src/FluentValidation.Tests/InheritanceValidatorTest.cs(314,4): error CS0246: The type or namespace name \u0027PolymorphicValidator\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/InheritanceValidatorTest.cs(330,63): error CS0246: The type or namespace name \u0027PolymorphicValidator\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/InheritanceValidatorTest.cs(335,4): error CS0103: The name \u0027Add\u0027 does not exist in the current context"
+      ],
+      "deferredByCompiler": [
+        "src/FluentValidation/DefaultValidatorExtensions.cs(1244,23): error CS0246: The type or namespace name \u0027PolymorphicValidator\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 1,
+      "outputBytes": 4018,
+      "causeBytes": 158,
+      "filesChecked": 4,
+      "documentsBound": 0,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 16,
+      "totalErrors": 16,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 7,
+      "edits": [
+        {
+          "path": "src/FluentValidation/Internal/ConditionBuilder.cs",
+          "kind": "duplicate-signature",
+          "description": "duplicated the signature of ConditionBuilder.Unless",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/FluentValidation/Internal/ConditionBuilder.cs(91,26): error CS0111: Type \u0027ConditionBuilder\u003CT\u003E\u0027 already defines a member called \u0027Unless\u0027 with the same parameter types"
+      ],
+      "fuse": [
+        "src/FluentValidation/AbstractValidator.cs(293,41): error CS0121: The call is ambiguous between the following methods or properties: \u0027FluentValidation.Internal.ConditionBuilder\u003CT\u003E.Unless(System.Func\u003CT, FluentValidation.ValidationContext\u003CT\u003E, bool\u003E, System.Action) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Internal/ConditionBuilder.cs(87)]\u0027 and \u0027FluentValidation.Internal.ConditionBuilder\u003CT\u003E.Unless(System.Func\u003CT, FluentValidation.ValidationContext\u003CT\u003E, bool\u003E, System.Action) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Internal/ConditionBuilder.cs(91)]\u0027",
+        "src/FluentValidation/Internal/ConditionBuilder.cs(91,26): error CS0111: Type \u0027ConditionBuilder\u003CT\u003E\u0027 already defines a member called \u0027Unless\u0027 with the same parameter types"
+      ],
+      "fuseCount": 2,
+      "fuseExit": 1,
+      "fuseMilliseconds": 239.1132,
+      "buildSeconds": 3.9845206,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [
+        "src/FluentValidation/AbstractValidator.cs(293,41): error CS0121: The call is ambiguous between the following methods or properties: \u0027FluentValidation.Internal.ConditionBuilder\u003CT\u003E.Unless(System.Func\u003CT, FluentValidation.ValidationContext\u003CT\u003E, bool\u003E, System.Action) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Internal/ConditionBuilder.cs(87)]\u0027 and \u0027FluentValidation.Internal.ConditionBuilder\u003CT\u003E.Unless(System.Func\u003CT, FluentValidation.ValidationContext\u003CT\u003E, bool\u003E, System.Action) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Internal/ConditionBuilder.cs(91)]\u0027"
+      ],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 1,
+      "outputBytes": 1085,
+      "causeBytes": 104,
+      "filesChecked": 2,
+      "documentsBound": 2,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 2,
+      "totalErrors": 2,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 8,
+      "edits": [
+        {
+          "path": "src/FluentValidation/Internal/DefaultValidatorSelector.cs",
+          "kind": "rename-member",
+          "description": "renamed DefaultValidatorSelector.CanExecute to CanExecuteRenamed",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/FluentValidation/Internal/DefaultValidatorSelector.cs(27,41): error CS0535: \u0027DefaultValidatorSelector\u0027 does not implement interface member \u0027IValidatorSelector.CanExecute(IValidationRule, string, IValidationContext)\u0027"
+      ],
+      "fuse": [
+        "src/FluentValidation/Internal/DefaultValidatorSelector.cs(27,41): error CS0535: \u0027DefaultValidatorSelector\u0027 does not implement interface member \u0027IValidatorSelector.CanExecute(IValidationRule, string, IValidationContext)\u0027"
+      ],
+      "fuseCount": 1,
+      "fuseExit": 1,
+      "fuseMilliseconds": 209.7841,
+      "buildSeconds": 3.231079,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 402,
+      "causeBytes": 0,
+      "filesChecked": 4,
+      "documentsBound": 2,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 1,
+      "totalErrors": 1,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 9,
+      "edits": [
+        {
+          "path": "src/FluentValidation/TestHelper/ITestValidationContinuation.cs",
+          "kind": "duplicate-signature",
+          "description": "duplicated the signature of TestValidationContinuation.ApplyPredicate",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/FluentValidation/TestHelper/ITestValidationContinuation.cs(33,13): error CS0111: Type \u0027TestValidationContinuation\u0027 already defines a member called \u0027ApplyPredicate\u0027 with the same parameter types"
+      ],
+      "fuse": [
+        "src/FluentValidation/TestHelper/ITestValidationContinuation.cs(33,13): error CS0111: Type \u0027TestValidationContinuation\u0027 already defines a member called \u0027ApplyPredicate\u0027 with the same parameter types",
+        "src/FluentValidation/TestHelper/TestValidationResult.cs(67,10): error CS0121: The call is ambiguous between the following methods or properties: \u0027FluentValidation.TestHelper.TestValidationContinuation.ApplyPredicate(System.Func\u003CFluentValidation.Results.ValidationFailure, bool\u003E) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/TestHelper/ITestValidationContinuation.cs(29)]\u0027 and \u0027FluentValidation.TestHelper.TestValidationContinuation.ApplyPredicate(System.Func\u003CFluentValidation.Results.ValidationFailure, bool\u003E) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/TestHelper/ITestValidationContinuation.cs(33)]\u0027",
+        "src/FluentValidation/TestHelper/ValidatorTestExtensions.cs(143,10): error CS0121: The call is ambiguous between the following methods or properties: \u0027FluentValidation.TestHelper.TestValidationContinuation.ApplyPredicate(System.Func\u003CFluentValidation.Results.ValidationFailure, bool\u003E) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/TestHelper/ITestValidationContinuation.cs(29)]\u0027 and \u0027FluentValidation.TestHelper.TestValidationContinuation.ApplyPredicate(System.Func\u003CFluentValidation.Results.ValidationFailure, bool\u003E) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/TestHelper/ITestValidationContinuation.cs(33)]\u0027",
+        "src/FluentValidation/TestHelper/ValidatorTestExtensions.cs(157,10): error CS0121: The call is ambiguous between the following methods or properties: \u0027FluentValidation.TestHelper.TestValidationContinuation.ApplyPredicate(System.Func\u003CFluentValidation.Results.ValidationFailure, bool\u003E) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/TestHelper/ITestValidationContinuation.cs(29)]\u0027 and \u0027FluentValidation.TestHelper.TestValidationContinuation.ApplyPredicate(System.Func\u003CFluentValidation.Results.ValidationFailure, bool\u003E) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/TestHelper/ITestValidationContinuation.cs(33)]\u0027"
+      ],
+      "fuseCount": 4,
+      "fuseExit": 1,
+      "fuseMilliseconds": 237.7093,
+      "buildSeconds": 3.175938,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [
+        "src/FluentValidation/TestHelper/TestValidationResult.cs(67,10): error CS0121: The call is ambiguous between the following methods or properties: \u0027FluentValidation.TestHelper.TestValidationContinuation.ApplyPredicate(System.Func\u003CFluentValidation.Results.ValidationFailure, bool\u003E) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/TestHelper/ITestValidationContinuation.cs(29)]\u0027 and \u0027FluentValidation.TestHelper.TestValidationContinuation.ApplyPredicate(System.Func\u003CFluentValidation.Results.ValidationFailure, bool\u003E) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/TestHelper/ITestValidationContinuation.cs(33)]\u0027",
+        "src/FluentValidation/TestHelper/ValidatorTestExtensions.cs(143,10): error CS0121: The call is ambiguous between the following methods or properties: \u0027FluentValidation.TestHelper.TestValidationContinuation.ApplyPredicate(System.Func\u003CFluentValidation.Results.ValidationFailure, bool\u003E) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/TestHelper/ITestValidationContinuation.cs(29)]\u0027 and \u0027FluentValidation.TestHelper.TestValidationContinuation.ApplyPredicate(System.Func\u003CFluentValidation.Results.ValidationFailure, bool\u003E) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/TestHelper/ITestValidationContinuation.cs(33)]\u0027",
+        "src/FluentValidation/TestHelper/ValidatorTestExtensions.cs(157,10): error CS0121: The call is ambiguous between the following methods or properties: \u0027FluentValidation.TestHelper.TestValidationContinuation.ApplyPredicate(System.Func\u003CFluentValidation.Results.ValidationFailure, bool\u003E) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/TestHelper/ITestValidationContinuation.cs(29)]\u0027 and \u0027FluentValidation.TestHelper.TestValidationContinuation.ApplyPredicate(System.Func\u003CFluentValidation.Results.ValidationFailure, bool\u003E) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/TestHelper/ITestValidationContinuation.cs(33)]\u0027"
+      ],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 2510,
+      "causeBytes": 0,
+      "filesChecked": 3,
+      "documentsBound": 2,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 4,
+      "totalErrors": 4,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 10,
+      "edits": [
+        {
+          "path": "src/FluentValidation/Resources/Languages/TamilLanguage.cs",
+          "kind": "delete-file",
+          "description": "deleted the file",
+          "newText": null
+        },
+        {
+          "path": "src/FluentValidation.Tests.Benchmarks/InitializationBenchmark.cs",
+          "kind": "remove-member",
+          "description": "removed InitializationBenchmark.Initialization_using_cache",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/FluentValidation/Resources/LanguageManager.cs(100,4): error CS0103: The name \u0027TamilLanguage\u0027 does not exist in the current context",
+        "src/FluentValidation/Resources/LanguageManager.cs(100,29): error CS0103: The name \u0027TamilLanguage\u0027 does not exist in the current context"
+      ],
+      "fuse": [
+        "src/FluentValidation/Resources/LanguageManager.cs(100,4): error CS0103: The name \u0027TamilLanguage\u0027 does not exist in the current context",
+        "src/FluentValidation/Resources/LanguageManager.cs(100,29): error CS0103: The name \u0027TamilLanguage\u0027 does not exist in the current context"
+      ],
+      "fuseCount": 2,
+      "fuseExit": 1,
+      "fuseMilliseconds": 229.2087,
+      "buildSeconds": 3.7531989,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 539,
+      "causeBytes": 0,
+      "filesChecked": 3,
+      "documentsBound": 1,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 2,
+      "totalErrors": 2,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 11,
+      "edits": [
+        {
+          "path": "src/FluentValidation/IValidator.cs",
+          "kind": "delete-file",
+          "description": "deleted the file",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/FluentValidation/AbstractValidator.cs(36,54): error CS0246: The type or namespace name \u0027IValidator\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/AbstractValidator.cs(83,19): error CS0246: The type or namespace name \u0027IValidator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/AbstractValidator.cs(88,25): error CS0246: The type or namespace name \u0027IValidator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/AbstractValidator.cs(196,7): error CS0246: The type or namespace name \u0027IValidator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/AbstractValidator.cs(83,19): error CS0538: \u0027IValidator\u0027 in explicit interface declaration is not an interface",
+        "src/FluentValidation/AbstractValidator.cs(88,25): error CS0538: \u0027IValidator\u0027 in explicit interface declaration is not an interface",
+        "src/FluentValidation/AbstractValidator.cs(196,7): error CS0538: \u0027IValidator\u0027 in explicit interface declaration is not an interface",
+        "src/FluentValidation/AbstractValidator.cs(345,22): error CS0246: The type or namespace name \u0027IValidator\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/AbstractValidator.cs(355,89): error CS0246: The type or namespace name \u0027IValidator\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/IValidatorFactory.cs(31,2): error CS0246: The type or namespace name \u0027IValidator\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/IValidatorFactory.cs(36,2): error CS0246: The type or namespace name \u0027IValidator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/Syntax.cs(58,49): error CS0246: The type or namespace name \u0027IValidator\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/Syntax.cs(66,22): error CS0246: The type or namespace name \u0027IValidator\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/Syntax.cs(74,22): error CS0246: The type or namespace name \u0027IValidator\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/Syntax.cs(58,49): error CS1961: Invalid variance: The type parameter \u0027TProperty\u0027 must be invariantly valid on \u0027IRuleBuilder\u003CT, TProperty\u003E.SetValidator(IValidator\u003CTProperty\u003E, params string[])\u0027. \u0027TProperty\u0027 is covariant.",
+        "src/FluentValidation/Syntax.cs(65,49): error CS1961: Invalid variance: The type parameter \u0027TProperty\u0027 must be invariantly valid on \u0027IRuleBuilder\u003CT, TProperty\u003E.SetValidator\u003CTValidator\u003E(Func\u003CT, TValidator\u003E, params string[])\u0027. \u0027TProperty\u0027 is covariant.",
+        "src/FluentValidation/Syntax.cs(73,49): error CS1961: Invalid variance: The type parameter \u0027TProperty\u0027 must be invariantly valid on \u0027IRuleBuilder\u003CT, TProperty\u003E.SetValidator\u003CTValidator\u003E(Func\u003CT, TProperty, TValidator\u003E, params string[])\u0027. \u0027TProperty\u0027 is covariant.",
+        "src/FluentValidation/ValidatorFactoryBase.cs(33,9): error CS0246: The type or namespace name \u0027IValidator\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/ValidatorFactoryBase.cs(41,9): error CS0246: The type or namespace name \u0027IValidator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/ValidatorFactoryBase.cs(51,18): error CS0246: The type or namespace name \u0027IValidator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/TestHelper/ValidatorTestExtensions.cs(38,65): error CS0246: The type or namespace name \u0027IValidator\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/TestHelper/ValidatorTestExtensions.cs(86,61): error CS0246: The type or namespace name \u0027IValidator\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/TestHelper/ValidatorTestExtensions.cs(94,61): error CS0246: The type or namespace name \u0027IValidator\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/DefaultValidatorExtensions_Validate.cs(37,50): error CS0246: The type or namespace name \u0027IValidator\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/Validators/ChildValidatorAdaptor.cs(88,17): error CS0246: The type or namespace name \u0027IValidator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/DefaultValidatorExtensions_Validate.cs(49,61): error CS0246: The type or namespace name \u0027IValidator\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/TestHelper/ValidatorTestExtensions.cs(109,72): error CS0246: The type or namespace name \u0027IValidator\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/DefaultValidatorExtensions_Validate.cs(58,46): error CS0246: The type or namespace name \u0027IValidator\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/Validators/ChildValidatorAdaptor.cs(28,31): error CS0246: The type or namespace name \u0027IValidator\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/TestHelper/ValidatorTestExtensions.cs(117,78): error CS0246: The type or namespace name \u0027IValidator\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/Validators/ChildValidatorAdaptor.cs(33,69): error CS0246: The type or namespace name \u0027IValidator\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/DefaultValidatorExtensions_Validate.cs(71,57): error CS0246: The type or namespace name \u0027IValidator\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/Validators/ChildValidatorAdaptor.cs(19,57): error CS0246: The type or namespace name \u0027IValidator\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/Validators/ChildValidatorAdaptor.cs(20,19): error CS0246: The type or namespace name \u0027IValidator\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/Validators/PolymorphicValidator.cs(46,58): error CS0246: The type or namespace name \u0027IValidator\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/Validators/PolymorphicValidator.cs(59,66): error CS0246: The type or namespace name \u0027IValidator\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/Validators/PolymorphicValidator.cs(72,76): error CS0246: The type or namespace name \u0027IValidator\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/Validators/PolymorphicValidator.cs(88,70): error CS0246: The type or namespace name \u0027IValidator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/Validators/PolymorphicValidator.cs(99,18): error CS0246: The type or namespace name \u0027IValidator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/Validators/PolymorphicValidator.cs(118,11): error CS0246: The type or namespace name \u0027IValidator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/Validators/PolymorphicValidator.cs(119,58): error CS0246: The type or namespace name \u0027IValidator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/Validators/PolymorphicValidator.cs(122,34): error CS0246: The type or namespace name \u0027IValidator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/Validators/PolymorphicValidator.cs(127,72): error CS0246: The type or namespace name \u0027IValidator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/Validators/PolymorphicValidator.cs(132,10): error CS0246: The type or namespace name \u0027IValidator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/Internal/RuleBuilder.cs(66,56): error CS0246: The type or namespace name \u0027IValidator\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/Internal/RuleBuilder.cs(76,152): error CS0246: The type or namespace name \u0027IValidator\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/Internal/IncludeRule.cs(43,38): error CS0246: The type or namespace name \u0027IValidator\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/Internal/RuleBuilder.cs(86,163): error CS0246: The type or namespace name \u0027IValidator\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/Internal/IncludeRule.cs(20,21): error CS0246: The type or namespace name \u0027IValidator\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/Internal/IncludeRule.cs(32,51): error CS0246: The type or namespace name \u0027IValidator\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/Internal/IncludeRule.cs(51,22): error CS0246: The type or namespace name \u0027IValidator\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "fuse": [
+        "src/FluentValidation.Tests.Benchmarks/EngineOnlyBenchmark.cs(38,50): error CS0246: The type or namespace name \u0027IValidator\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests.Benchmarks/EngineOnlyBenchmark.cs(40,5): error CS0246: The type or namespace name \u0027IValidator\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.DependencyInjectionExtensions/ServiceProviderValidatorFactory.cs(32,18): error CS0246: The type or namespace name \u0027IValidator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.DependencyInjectionExtensions/ServiceProviderValidatorFactory.cs(33,52): error CS0246: The type or namespace name \u0027IValidator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/AccessorCacheTests.cs(135,37): error CS0246: The type or namespace name \u0027IValidator\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/AccessorCacheTests.cs(137,4): error CS0246: The type or namespace name \u0027IValidator\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "fuseCount": 2907,
+      "fuseExit": 1,
+      "fuseMilliseconds": 6919.0849,
+      "buildSeconds": 3.5503302,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [
+        "src/FluentValidation.Tests.Benchmarks/EngineOnlyBenchmark.cs(38,50): error CS0246: The type or namespace name \u0027IValidator\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests.Benchmarks/EngineOnlyBenchmark.cs(40,5): error CS0246: The type or namespace name \u0027IValidator\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.DependencyInjectionExtensions/ServiceProviderValidatorFactory.cs(32,18): error CS0246: The type or namespace name \u0027IValidator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.DependencyInjectionExtensions/ServiceProviderValidatorFactory.cs(33,52): error CS0246: The type or namespace name \u0027IValidator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/AccessorCacheTests.cs(135,37): error CS0246: The type or namespace name \u0027IValidator\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/AccessorCacheTests.cs(137,4): error CS0246: The type or namespace name \u0027IValidator\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 1882,
+      "causeBytes": 0,
+      "filesChecked": 83,
+      "documentsBound": 0,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 6,
+      "totalErrors": 2907,
+      "resultsFileErrors": 2907
+    },
+    {
+      "index": 12,
+      "edits": [
+        {
+          "path": "src/FluentValidation/Internal/PropertyChain.cs",
+          "kind": "remove-member",
+          "description": "removed PropertyChain.AddIndexer",
+          "newText": null
+        },
+        {
+          "path": "src/FluentValidation.DependencyInjectionExtensions/ServiceCollectionExtensions.cs",
+          "kind": "delete-file",
+          "description": "deleted the file",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/FluentValidation/Internal/CollectionPropertyRule.cs(162,27): error CS1061: \u0027PropertyChain\u0027 does not contain a definition for \u0027AddIndexer\u0027 and no accessible extension method \u0027AddIndexer\u0027 accepting a first argument of type \u0027PropertyChain\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/obj/Release/net8.0/Zomp.SyncMethodGenerator/Zomp.SyncMethodGenerator.SyncMethodSourceGenerator/FluentValidation.Internal.CollectionPropertyRule{T,TElement}.ValidateAsync.g.cs(86,27): error CS1061: \u0027PropertyChain\u0027 does not contain a definition for \u0027AddIndexer\u0027 and no accessible extension method \u0027AddIndexer\u0027 accepting a first argument of type \u0027PropertyChain\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/obj/Debug/net8.0/Zomp.SyncMethodGenerator/Zomp.SyncMethodGenerator.SyncMethodSourceGenerator/FluentValidation.Internal.CollectionPropertyRule{T,TElement}.ValidateAsync.g.cs(86,27): error CS1061: \u0027PropertyChain\u0027 does not contain a definition for \u0027AddIndexer\u0027 and no accessible extension method \u0027AddIndexer\u0027 accepting a first argument of type \u0027PropertyChain\u0027 could be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "fuse": [
+        "src/FluentValidation.Tests/DependencyInjectionExtensions/ServiceCollectionExtensionsTests.cs(29,42): error CS1061: \u0027ServiceCollection\u0027 does not contain a definition for \u0027AddValidatorsFromAssemblyContaining\u0027 and no accessible extension method \u0027AddValidatorsFromAssemblyContaining\u0027 accepting a first argument of type \u0027ServiceCollection\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/DependencyInjectionExtensions/ServiceCollectionExtensionsTests.cs(37,42): error CS1061: \u0027ServiceCollection\u0027 does not contain a definition for \u0027AddValidatorsFromAssemblyContaining\u0027 and no accessible extension method \u0027AddValidatorsFromAssemblyContaining\u0027 accepting a first argument of type \u0027ServiceCollection\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/DependencyInjectionExtensions/ServiceCollectionExtensionsTests.cs(46,42): error CS1061: \u0027ServiceCollection\u0027 does not contain a definition for \u0027AddValidatorsFromAssemblyContaining\u0027 and no accessible extension method \u0027AddValidatorsFromAssemblyContaining\u0027 accepting a first argument of type \u0027ServiceCollection\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/DependencyInjectionExtensions/ServiceCollectionExtensionsTests.cs(58,42): error CS1061: \u0027ServiceCollection\u0027 does not contain a definition for \u0027AddValidatorsFromAssemblyContaining\u0027 and no accessible extension method \u0027AddValidatorsFromAssemblyContaining\u0027 accepting a first argument of type \u0027ServiceCollection\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/PropertyChainTests.cs(46,9): error CS1061: \u0027PropertyChain\u0027 does not contain a definition for \u0027AddIndexer\u0027 and no accessible extension method \u0027AddIndexer\u0027 accepting a first argument of type \u0027PropertyChain\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/PropertyChainTests.cs(55,56): error CS1061: \u0027PropertyChain\u0027 does not contain a definition for \u0027AddIndexer\u0027 and no accessible extension method \u0027AddIndexer\u0027 accepting a first argument of type \u0027PropertyChain\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/PropertyChainTests.cs(129,9): error CS1061: \u0027PropertyChain\u0027 does not contain a definition for \u0027AddIndexer\u0027 and no accessible extension method \u0027AddIndexer\u0027 accepting a first argument of type \u0027PropertyChain\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/Internal/CollectionPropertyRule.cs(162,27): error CS1061: \u0027PropertyChain\u0027 does not contain a definition for \u0027AddIndexer\u0027 and no accessible extension method \u0027AddIndexer\u0027 accepting a first argument of type \u0027PropertyChain\u0027 could be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "fuseCount": 8,
+      "fuseExit": 1,
+      "fuseMilliseconds": 278.976,
+      "buildSeconds": 3.7220886,
+      "verdict": "partial",
+      "falseRed": [],
+      "missed": [
+        "src/FluentValidation/obj/Release/net8.0/Zomp.SyncMethodGenerator/Zomp.SyncMethodGenerator.SyncMethodSourceGenerator/FluentValidation.Internal.CollectionPropertyRule{T,TElement}.ValidateAsync.g.cs(86,27): error CS1061: \u0027PropertyChain\u0027 does not contain a definition for \u0027AddIndexer\u0027 and no accessible extension method \u0027AddIndexer\u0027 accepting a first argument of type \u0027PropertyChain\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/obj/Debug/net8.0/Zomp.SyncMethodGenerator/Zomp.SyncMethodGenerator.SyncMethodSourceGenerator/FluentValidation.Internal.CollectionPropertyRule{T,TElement}.ValidateAsync.g.cs(86,27): error CS1061: \u0027PropertyChain\u0027 does not contain a definition for \u0027AddIndexer\u0027 and no accessible extension method \u0027AddIndexer\u0027 accepting a first argument of type \u0027PropertyChain\u0027 could be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "unverifiable": [
+        "src/FluentValidation.Tests/DependencyInjectionExtensions/ServiceCollectionExtensionsTests.cs(29,42): error CS1061: \u0027ServiceCollection\u0027 does not contain a definition for \u0027AddValidatorsFromAssemblyContaining\u0027 and no accessible extension method \u0027AddValidatorsFromAssemblyContaining\u0027 accepting a first argument of type \u0027ServiceCollection\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/DependencyInjectionExtensions/ServiceCollectionExtensionsTests.cs(37,42): error CS1061: \u0027ServiceCollection\u0027 does not contain a definition for \u0027AddValidatorsFromAssemblyContaining\u0027 and no accessible extension method \u0027AddValidatorsFromAssemblyContaining\u0027 accepting a first argument of type \u0027ServiceCollection\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/DependencyInjectionExtensions/ServiceCollectionExtensionsTests.cs(46,42): error CS1061: \u0027ServiceCollection\u0027 does not contain a definition for \u0027AddValidatorsFromAssemblyContaining\u0027 and no accessible extension method \u0027AddValidatorsFromAssemblyContaining\u0027 accepting a first argument of type \u0027ServiceCollection\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/DependencyInjectionExtensions/ServiceCollectionExtensionsTests.cs(58,42): error CS1061: \u0027ServiceCollection\u0027 does not contain a definition for \u0027AddValidatorsFromAssemblyContaining\u0027 and no accessible extension method \u0027AddValidatorsFromAssemblyContaining\u0027 accepting a first argument of type \u0027ServiceCollection\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/PropertyChainTests.cs(46,9): error CS1061: \u0027PropertyChain\u0027 does not contain a definition for \u0027AddIndexer\u0027 and no accessible extension method \u0027AddIndexer\u0027 accepting a first argument of type \u0027PropertyChain\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/PropertyChainTests.cs(55,56): error CS1061: \u0027PropertyChain\u0027 does not contain a definition for \u0027AddIndexer\u0027 and no accessible extension method \u0027AddIndexer\u0027 accepting a first argument of type \u0027PropertyChain\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/PropertyChainTests.cs(129,9): error CS1061: \u0027PropertyChain\u0027 does not contain a definition for \u0027AddIndexer\u0027 and no accessible extension method \u0027AddIndexer\u0027 accepting a first argument of type \u0027PropertyChain\u0027 could be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": false,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 3528,
+      "causeBytes": 0,
+      "filesChecked": 5,
+      "documentsBound": 1,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 8,
+      "totalErrors": 8,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 13,
+      "edits": [
+        {
+          "path": "src/FluentValidation/Resources/Languages/KoreanLanguage.cs",
+          "kind": "rename-member",
+          "description": "renamed KoreanLanguage.GetTranslation to GetTranslationRenamed",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/FluentValidation/Resources/LanguageManager.cs(72,45): error CS0117: \u0027KoreanLanguage\u0027 does not contain a definition for \u0027GetTranslation\u0027"
+      ],
+      "fuse": [
+        "src/FluentValidation/Resources/LanguageManager.cs(72,45): error CS0117: \u0027KoreanLanguage\u0027 does not contain a definition for \u0027GetTranslation\u0027"
+      ],
+      "fuseCount": 1,
+      "fuseExit": 1,
+      "fuseMilliseconds": 179.4557,
+      "buildSeconds": 3.7827419,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 1,
+      "outputBytes": 381,
+      "causeBytes": 58,
+      "filesChecked": 2,
+      "documentsBound": 1,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 1,
+      "totalErrors": 1,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 14,
+      "edits": [
+        {
+          "path": "src/FluentValidation/Internal/Extensions.cs",
+          "kind": "make-private",
+          "description": "made Extensions.GetMember private",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/FluentValidation/DefaultValidatorExtensions.cs(316,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(317,49): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(318,50): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(319,76): error CS1503: Argument 2: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(336,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(337,49): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(338,50): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(339,73): error CS1503: Argument 2: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/TestHelper/ValidatorTestExtensions.cs(40,41): error CS1061: \u0027Expression\u003CFunc\u003CT, TProperty\u003E\u003E\u0027 does not contain a definition for \u0027GetMember\u0027 and no accessible extension method \u0027GetMember\u0027 accepting a first argument of type \u0027Expression\u003CFunc\u003CT, TProperty\u003E\u003E\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(384,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(385,49): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(386,29): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(387,73): error CS1503: Argument 2: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(402,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(403,49): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(404,29): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(405,70): error CS1503: Argument 2: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/TestHelper/TestValidationResult.cs(37,96): error CS1061: \u0027Expression\u003CFunc\u003CT, TProperty\u003E\u003E\u0027 does not contain a definition for \u0027GetMember\u0027 and no accessible extension method \u0027GetMember\u0027 accepting a first argument of type \u0027Expression\u003CFunc\u003CT, TProperty\u003E\u003E\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/TestHelper/TestValidationResult.cs(42,96): error CS1061: \u0027Expression\u003CFunc\u003CT, TProperty\u003E\u003E\u0027 does not contain a definition for \u0027GetMember\u0027 and no accessible extension method \u0027GetMember\u0027 accepting a first argument of type \u0027Expression\u003CFunc\u003CT, TProperty\u003E\u003E\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/Internal/MemberNameValidatorSelector.cs(151,89): error CS1061: \u0027Expression\u003CFunc\u003CT, object\u003E\u003E\u0027 does not contain a definition for \u0027GetMember\u0027 and no accessible extension method \u0027GetMember\u0027 accepting a first argument of type \u0027Expression\u003CFunc\u003CT, object\u003E\u003E\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/DefaultValidatorOptions.cs(459,21): error CS1061: \u0027Expression\u003CFunc\u003CT, object\u003E\u003E\u0027 does not contain a definition for \u0027GetMember\u0027 and no accessible extension method \u0027GetMember\u0027 accepting a first argument of type \u0027Expression\u003CFunc\u003CT, object\u003E\u003E\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/ValidatorDescriptor.cs(99,35): error CS1061: \u0027Expression\u003CFunc\u003CT, object\u003E\u003E\u0027 does not contain a definition for \u0027GetMember\u0027 and no accessible extension method \u0027GetMember\u0027 accepting a first argument of type \u0027Expression\u003CFunc\u003CT, object\u003E\u003E\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(641,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(642,49): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(643,29): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(644,76): error CS1503: Argument 2: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/Internal/CollectionPropertyRule.cs(64,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/Internal/CollectionPropertyRule.cs(65,53): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/Internal/CollectionPropertyRule.cs(66,50): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/Internal/PropertyRule.cs(41,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/Internal/PropertyRule.cs(42,53): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/Internal/PropertyRule.cs(43,41): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(662,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(663,49): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(664,29): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(668,11): error CS0029: Cannot implicitly convert type \u0027(bool HasValue, TProperty)\u0027 to \u0027TProperty\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(668,11): error CS1662: Cannot convert lambda expression to intended delegate type because some of the return types in the block are not implicitly convertible to the delegate return type",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(687,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(688,49): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(689,29): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(691,76): error CS1503: Argument 2: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(709,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(710,49): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(711,29): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(715,11): error CS0029: Cannot implicitly convert type \u0027(bool HasValue, TProperty)\u0027 to \u0027TProperty\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(715,11): error CS1662: Cannot convert lambda expression to intended delegate type because some of the return types in the block are not implicitly convertible to the delegate return type",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(733,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(734,49): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(735,29): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(737,82): error CS0029: Cannot implicitly convert type \u0027TProperty\u0027 to \u0027(bool HasValue, TProperty Value)\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(737,82): error CS1662: Cannot convert lambda expression to intended delegate type because some of the return types in the block are not implicitly convertible to the delegate return type",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(755,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(756,49): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(757,29): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(761,11): error CS0029: Cannot implicitly convert type \u0027(bool HasValue, TProperty)\u0027 to \u0027TProperty\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(761,11): error CS1662: Cannot convert lambda expression to intended delegate type because some of the return types in the block are not implicitly convertible to the delegate return type",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(780,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(781,49): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(782,29): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(784,83): error CS1503: Argument 2: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(802,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(803,49): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(804,29): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(808,11): error CS0029: Cannot implicitly convert type \u0027(bool HasValue, TProperty)\u0027 to \u0027TProperty\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(808,11): error CS1662: Cannot convert lambda expression to intended delegate type because some of the return types in the block are not implicitly convertible to the delegate return type",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(827,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(828,49): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(829,29): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(831,79): error CS1503: Argument 2: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(849,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(850,49): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(851,29): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(855,11): error CS0029: Cannot implicitly convert type \u0027(bool HasValue, TProperty)\u0027 to \u0027TProperty\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(855,11): error CS1662: Cannot convert lambda expression to intended delegate type because some of the return types in the block are not implicitly convertible to the delegate return type",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(874,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(875,49): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(876,29): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(878,78): error CS0029: Cannot implicitly convert type \u0027TProperty\u0027 to \u0027(bool HasValue, TProperty Value)\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(878,78): error CS1662: Cannot convert lambda expression to intended delegate type because some of the return types in the block are not implicitly convertible to the delegate return type",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(896,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(897,49): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(898,29): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(902,11): error CS0029: Cannot implicitly convert type \u0027(bool HasValue, TProperty)\u0027 to \u0027TProperty\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(902,11): error CS1662: Cannot convert lambda expression to intended delegate type because some of the return types in the block are not implicitly convertible to the delegate return type",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(921,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(922,49): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(923,29): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(925,86): error CS1503: Argument 2: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(943,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(944,49): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(945,29): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(949,11): error CS0029: Cannot implicitly convert type \u0027(bool HasValue, TProperty)\u0027 to \u0027TProperty\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(949,11): error CS1662: Cannot convert lambda expression to intended delegate type because some of the return types in the block are not implicitly convertible to the delegate return type",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(968,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(969,49): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(970,29): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(974,11): error CS0029: Cannot implicitly convert type \u0027(bool HasValue, TProperty)\u0027 to \u0027TProperty\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(974,11): error CS1662: Cannot convert lambda expression to intended delegate type because some of the return types in the block are not implicitly convertible to the delegate return type",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(993,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(994,49): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(995,29): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(997,86): error CS1503: Argument 2: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027"
+      ],
+      "fuse": [
+        "src/FluentValidation.Tests.Benchmarks/AccessorCacheBenchmark.cs(37,24): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation.Tests/AccessorCacheTests.cs(85,23): error CS1061: \u0027Expression\u003CFunc\u003CPerson, string\u003E\u003E\u0027 does not contain a definition for \u0027GetMember\u0027 and no accessible extension method \u0027GetMember\u0027 accepting a first argument of type \u0027Expression\u003CFunc\u003CPerson, string\u003E\u003E\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/AccessorCacheTests.cs(86,23): error CS1061: \u0027Expression\u003CFunc\u003CPerson, string\u003E\u003E\u0027 does not contain a definition for \u0027GetMember\u0027 and no accessible extension method \u0027GetMember\u0027 accepting a first argument of type \u0027Expression\u003CFunc\u003CPerson, string\u003E\u003E\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/AccessorCacheTests.cs(87,23): error CS1061: \u0027Expression\u003CFunc\u003CPerson, string\u003E\u003E\u0027 does not contain a definition for \u0027GetMember\u0027 and no accessible extension method \u0027GetMember\u0027 accepting a first argument of type \u0027Expression\u003CFunc\u003CPerson, string\u003E\u003E\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/AccessorCacheTests.cs(98,9): error CS1061: \u0027Expression\u003CFunc\u003CPerson, string\u003E\u003E\u0027 does not contain a definition for \u0027GetMember\u0027 and no accessible extension method \u0027GetMember\u0027 accepting a first argument of type \u0027Expression\u003CFunc\u003CPerson, string\u003E\u003E\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/AccessorCacheTests.cs(99,9): error CS1061: \u0027Expression\u003CFunc\u003CPerson, string\u003E\u003E\u0027 does not contain a definition for \u0027GetMember\u0027 and no accessible extension method \u0027GetMember\u0027 accepting a first argument of type \u0027Expression\u003CFunc\u003CPerson, string\u003E\u003E\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/AccessorCacheTests.cs(105,9): error CS1061: \u0027Expression\u003CFunc\u003CPerson, string\u003E\u003E\u0027 does not contain a definition for \u0027GetMember\u0027 and no accessible extension method \u0027GetMember\u0027 accepting a first argument of type \u0027Expression\u003CFunc\u003CPerson, string\u003E\u003E\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/ExtensionTester.cs(31,27): error CS1061: \u0027Expression\u003CFunc\u003CPerson, string\u003E\u003E\u0027 does not contain a definition for \u0027GetMember\u0027 and no accessible extension method \u0027GetMember\u0027 accepting a first argument of type \u0027Expression\u003CFunc\u003CPerson, string\u003E\u003E\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/ExtensionTester.cs(38,14): error CS1061: \u0027Expression\u003CFunc\u003CPerson, string\u003E\u003E\u0027 does not contain a definition for \u0027GetMember\u0027 and no accessible extension method \u0027GetMember\u0027 accepting a first argument of type \u0027Expression\u003CFunc\u003CPerson, string\u003E\u003E\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(316,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(317,49): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(318,50): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(319,76): error CS1503: Argument 2: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(336,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(337,49): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(338,50): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(339,73): error CS1503: Argument 2: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(384,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(385,49): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(386,29): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(387,73): error CS1503: Argument 2: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(402,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(403,49): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(404,29): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(405,70): error CS1503: Argument 2: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(641,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(642,49): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(643,29): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(644,76): error CS1503: Argument 2: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(662,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(663,49): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(664,29): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(668,11): error CS1662: Cannot convert lambda expression to intended delegate type because some of the return types in the block are not implicitly convertible to the delegate return type",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(668,11): error CS0029: Cannot implicitly convert type \u0027(bool HasValue, TProperty)\u0027 to \u0027TProperty\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(687,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(688,49): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(689,29): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(691,76): error CS1503: Argument 2: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(709,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(710,49): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(711,29): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(715,11): error CS1662: Cannot convert lambda expression to intended delegate type because some of the return types in the block are not implicitly convertible to the delegate return type",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(715,11): error CS0029: Cannot implicitly convert type \u0027(bool HasValue, TProperty)\u0027 to \u0027TProperty\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(733,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(734,49): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(735,29): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(737,82): error CS1662: Cannot convert lambda expression to intended delegate type because some of the return types in the block are not implicitly convertible to the delegate return type",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(737,82): error CS0029: Cannot implicitly convert type \u0027TProperty\u0027 to \u0027(bool HasValue, TProperty Value)\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(755,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(756,49): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(757,29): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(761,11): error CS1662: Cannot convert lambda expression to intended delegate type because some of the return types in the block are not implicitly convertible to the delegate return type",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(761,11): error CS0029: Cannot implicitly convert type \u0027(bool HasValue, TProperty)\u0027 to \u0027TProperty\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(780,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(781,49): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(782,29): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(784,83): error CS1503: Argument 2: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(802,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(803,49): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(804,29): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(808,11): error CS1662: Cannot convert lambda expression to intended delegate type because some of the return types in the block are not implicitly convertible to the delegate return type",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(808,11): error CS0029: Cannot implicitly convert type \u0027(bool HasValue, TProperty)\u0027 to \u0027TProperty\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(827,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(828,49): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(829,29): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(831,79): error CS1503: Argument 2: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(849,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(850,49): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(851,29): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(855,11): error CS1662: Cannot convert lambda expression to intended delegate type because some of the return types in the block are not implicitly convertible to the delegate return type",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(855,11): error CS0029: Cannot implicitly convert type \u0027(bool HasValue, TProperty)\u0027 to \u0027TProperty\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(874,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(875,49): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(876,29): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(878,78): error CS1662: Cannot convert lambda expression to intended delegate type because some of the return types in the block are not implicitly convertible to the delegate return type",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(878,78): error CS0029: Cannot implicitly convert type \u0027TProperty\u0027 to \u0027(bool HasValue, TProperty Value)\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(896,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(897,49): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(898,29): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(902,11): error CS1662: Cannot convert lambda expression to intended delegate type because some of the return types in the block are not implicitly convertible to the delegate return type",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(902,11): error CS0029: Cannot implicitly convert type \u0027(bool HasValue, TProperty)\u0027 to \u0027TProperty\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(921,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(922,49): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(923,29): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(925,86): error CS1503: Argument 2: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(943,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(944,49): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(945,29): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(949,11): error CS1662: Cannot convert lambda expression to intended delegate type because some of the return types in the block are not implicitly convertible to the delegate return type",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(949,11): error CS0029: Cannot implicitly convert type \u0027(bool HasValue, TProperty)\u0027 to \u0027TProperty\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(968,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(969,49): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(970,29): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(974,11): error CS1662: Cannot convert lambda expression to intended delegate type because some of the return types in the block are not implicitly convertible to the delegate return type",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(974,11): error CS0029: Cannot implicitly convert type \u0027(bool HasValue, TProperty)\u0027 to \u0027TProperty\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(993,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(994,49): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(995,29): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(997,86): error CS1503: Argument 2: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/DefaultValidatorOptions.cs(459,21): error CS1061: \u0027Expression\u003CFunc\u003CT, object\u003E\u003E\u0027 does not contain a definition for \u0027GetMember\u0027 and no accessible extension method \u0027GetMember\u0027 accepting a first argument of type \u0027Expression\u003CFunc\u003CT, object\u003E\u003E\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/Internal/CollectionPropertyRule.cs(64,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/Internal/CollectionPropertyRule.cs(65,53): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/Internal/CollectionPropertyRule.cs(66,50): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/Internal/MemberNameValidatorSelector.cs(151,89): error CS1061: \u0027Expression\u003CFunc\u003CT, object\u003E\u003E\u0027 does not contain a definition for \u0027GetMember\u0027 and no accessible extension method \u0027GetMember\u0027 accepting a first argument of type \u0027Expression\u003CFunc\u003CT, object\u003E\u003E\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/Internal/PropertyRule.cs(41,27): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation/Internal/PropertyRule.cs(42,53): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/Internal/PropertyRule.cs(43,41): error CS1503: Argument 1: cannot convert from \u0027System.Reflection.MemberInfo[]\u0027 to \u0027System.Reflection.MemberInfo\u0027",
+        "src/FluentValidation/TestHelper/TestValidationResult.cs(37,96): error CS1061: \u0027Expression\u003CFunc\u003CT, TProperty\u003E\u003E\u0027 does not contain a definition for \u0027GetMember\u0027 and no accessible extension method \u0027GetMember\u0027 accepting a first argument of type \u0027Expression\u003CFunc\u003CT, TProperty\u003E\u003E\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/TestHelper/TestValidationResult.cs(42,96): error CS1061: \u0027Expression\u003CFunc\u003CT, TProperty\u003E\u003E\u0027 does not contain a definition for \u0027GetMember\u0027 and no accessible extension method \u0027GetMember\u0027 accepting a first argument of type \u0027Expression\u003CFunc\u003CT, TProperty\u003E\u003E\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/TestHelper/ValidatorTestExtensions.cs(40,41): error CS1061: \u0027Expression\u003CFunc\u003CT, TProperty\u003E\u003E\u0027 does not contain a definition for \u0027GetMember\u0027 and no accessible extension method \u0027GetMember\u0027 accepting a first argument of type \u0027Expression\u003CFunc\u003CT, TProperty\u003E\u003E\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/ValidatorDescriptor.cs(99,35): error CS1061: \u0027Expression\u003CFunc\u003CT, object\u003E\u003E\u0027 does not contain a definition for \u0027GetMember\u0027 and no accessible extension method \u0027GetMember\u0027 accepting a first argument of type \u0027Expression\u003CFunc\u003CT, object\u003E\u003E\u0027 could be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "fuseCount": 111,
+      "fuseExit": 1,
+      "fuseMilliseconds": 412.7495,
+      "buildSeconds": 3.8435917,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [
+        "src/FluentValidation.Tests.Benchmarks/AccessorCacheBenchmark.cs(37,24): error CS1501: No overload for method \u0027GetMember\u0027 takes 0 arguments",
+        "src/FluentValidation.Tests/AccessorCacheTests.cs(85,23): error CS1061: \u0027Expression\u003CFunc\u003CPerson, string\u003E\u003E\u0027 does not contain a definition for \u0027GetMember\u0027 and no accessible extension method \u0027GetMember\u0027 accepting a first argument of type \u0027Expression\u003CFunc\u003CPerson, string\u003E\u003E\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/AccessorCacheTests.cs(86,23): error CS1061: \u0027Expression\u003CFunc\u003CPerson, string\u003E\u003E\u0027 does not contain a definition for \u0027GetMember\u0027 and no accessible extension method \u0027GetMember\u0027 accepting a first argument of type \u0027Expression\u003CFunc\u003CPerson, string\u003E\u003E\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/AccessorCacheTests.cs(87,23): error CS1061: \u0027Expression\u003CFunc\u003CPerson, string\u003E\u003E\u0027 does not contain a definition for \u0027GetMember\u0027 and no accessible extension method \u0027GetMember\u0027 accepting a first argument of type \u0027Expression\u003CFunc\u003CPerson, string\u003E\u003E\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/AccessorCacheTests.cs(98,9): error CS1061: \u0027Expression\u003CFunc\u003CPerson, string\u003E\u003E\u0027 does not contain a definition for \u0027GetMember\u0027 and no accessible extension method \u0027GetMember\u0027 accepting a first argument of type \u0027Expression\u003CFunc\u003CPerson, string\u003E\u003E\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/AccessorCacheTests.cs(99,9): error CS1061: \u0027Expression\u003CFunc\u003CPerson, string\u003E\u003E\u0027 does not contain a definition for \u0027GetMember\u0027 and no accessible extension method \u0027GetMember\u0027 accepting a first argument of type \u0027Expression\u003CFunc\u003CPerson, string\u003E\u003E\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/AccessorCacheTests.cs(105,9): error CS1061: \u0027Expression\u003CFunc\u003CPerson, string\u003E\u003E\u0027 does not contain a definition for \u0027GetMember\u0027 and no accessible extension method \u0027GetMember\u0027 accepting a first argument of type \u0027Expression\u003CFunc\u003CPerson, string\u003E\u003E\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/ExtensionTester.cs(31,27): error CS1061: \u0027Expression\u003CFunc\u003CPerson, string\u003E\u003E\u0027 does not contain a definition for \u0027GetMember\u0027 and no accessible extension method \u0027GetMember\u0027 accepting a first argument of type \u0027Expression\u003CFunc\u003CPerson, string\u003E\u003E\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/ExtensionTester.cs(38,14): error CS1061: \u0027Expression\u003CFunc\u003CPerson, string\u003E\u003E\u0027 does not contain a definition for \u0027GetMember\u0027 and no accessible extension method \u0027GetMember\u0027 accepting a first argument of type \u0027Expression\u003CFunc\u003CPerson, string\u003E\u003E\u0027 could be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 969,
+      "causeBytes": 0,
+      "filesChecked": 12,
+      "documentsBound": 1,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 2,
+      "totalErrors": 111,
+      "resultsFileErrors": 111
+    },
+    {
+      "index": 15,
+      "edits": [
+        {
+          "path": "src/FluentValidation/Internal/RuleComponentForNullableStruct.cs",
+          "kind": "delete-file",
+          "description": "deleted the file",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/FluentValidation/DefaultValidatorExtensions.cs(46,23): error CS0246: The type or namespace name \u0027RuleComponentForNullableStruct\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(61,23): error CS0246: The type or namespace name \u0027RuleComponentForNullableStruct\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "fuse": [
+        "src/FluentValidation/DefaultValidatorExtensions.cs(46,23): error CS0246: The type or namespace name \u0027RuleComponentForNullableStruct\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(61,23): error CS0246: The type or namespace name \u0027RuleComponentForNullableStruct\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "fuseCount": 2,
+      "fuseExit": 1,
+      "fuseMilliseconds": 500.7569,
+      "buildSeconds": 3.8490794,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 754,
+      "causeBytes": 0,
+      "filesChecked": 9,
+      "documentsBound": 0,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 2,
+      "totalErrors": 2,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 16,
+      "edits": [
+        {
+          "path": "src/FluentValidation/Resources/Languages/SlovenianLanguage.cs",
+          "kind": "change-return-type",
+          "description": "changed the return type of SlovenianLanguage.GetTranslation from string to object",
+          "newText": null
+        },
+        {
+          "path": "src/FluentValidation.Tests.Benchmarks/Models.cs",
+          "kind": "delete-file",
+          "description": "deleted the file",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/FluentValidation/Resources/LanguageManager.cs(86,33): error CS0029: Cannot implicitly convert type \u0027object\u0027 to \u0027string\u0027"
+      ],
+      "fuse": [
+        "src/FluentValidation.Tests.Benchmarks/DataSet.cs(31,48): error CS0246: The type or namespace name \u0027NestedModel\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests.Benchmarks/DataSet.cs(32,33): error CS1593: Delegate \u0027Func\u003CFaker, NestedModel, ?\u003E\u0027 does not take 1 arguments",
+        "src/FluentValidation.Tests.Benchmarks/DataSet.cs(39,42): error CS0246: The type or namespace name \u0027FullModel\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests.Benchmarks/DataSet.cs(40,31): error CS1593: Delegate \u0027Func\u003CFaker, FullModel, ?\u003E\u0027 does not take 1 arguments",
+        "src/FluentValidation.Tests.Benchmarks/DataSet.cs(60,46): error CS0246: The type or namespace name \u0027NestedModel\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests.Benchmarks/DataSet.cs(61,33): error CS1593: Delegate \u0027Func\u003CFaker, NestedModel, ?\u003E\u0027 does not take 1 arguments",
+        "src/FluentValidation.Tests.Benchmarks/DataSet.cs(68,40): error CS0246: The type or namespace name \u0027FullModel\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests.Benchmarks/DataSet.cs(69,31): error CS1593: Delegate \u0027Func\u003CFaker, FullModel, ?\u003E\u0027 does not take 1 arguments",
+        "src/FluentValidation.Tests.Benchmarks/DataSet.cs(89,49): error CS0246: The type or namespace name \u0027NestedModel\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests.Benchmarks/DataSet.cs(90,33): error CS1593: Delegate \u0027Func\u003CFaker, NestedModel, ?\u003E\u0027 does not take 1 arguments",
+        "src/FluentValidation.Tests.Benchmarks/DataSet.cs(97,42): error CS0246: The type or namespace name \u0027FullModel\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests.Benchmarks/DataSet.cs(98,31): error CS1593: Delegate \u0027Func\u003CFaker, FullModel, ?\u003E\u0027 does not take 1 arguments",
+        "src/FluentValidation.Tests.Benchmarks/DataSet.cs(129,52): error CS0246: The type or namespace name \u0027FullModel\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests.Benchmarks/DataSet.cs(138,31): error CS0246: The type or namespace name \u0027FullModel\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests.Benchmarks/DataSet.cs(140,31): error CS0246: The type or namespace name \u0027FullModel\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests.Benchmarks/DataSet.cs(142,31): error CS0246: The type or namespace name \u0027FullModel\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests.Benchmarks/DataSet.cs(144,59): error CS0246: The type or namespace name \u0027FullModel\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests.Benchmarks/DataSet.cs(146,23): error CS0246: The type or namespace name \u0027FullModel\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests.Benchmarks/DataSet.cs(148,23): error CS0246: The type or namespace name \u0027FullModel\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests.Benchmarks/DataSet.cs(150,23): error CS0246: The type or namespace name \u0027FullModel\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests.Benchmarks/InitializationBenchmark.cs(28,15): error CS0246: The type or namespace name \u0027FullModelValidator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests.Benchmarks/InitializationBenchmark.cs(34,24): error CS0246: The type or namespace name \u0027FullModelValidator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests.Benchmarks/ValidationBenchmark.cs(27,11): error CS0246: The type or namespace name \u0027FullModelValidator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests.Benchmarks/ValidationBenchmark.cs(28,11): error CS0246: The type or namespace name \u0027FullModelValidator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests.Benchmarks/ValidationBenchmark.cs(30,53): error CS0246: The type or namespace name \u0027FullModel\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests.Benchmarks/ValidationBenchmark.cs(37,21): error CS0246: The type or namespace name \u0027FullModelValidator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests.Benchmarks/ValidationBenchmark.cs(38,29): error CS0246: The type or namespace name \u0027FullModelValidator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/Resources/LanguageManager.cs(86,33): error CS0029: Cannot implicitly convert type \u0027object\u0027 to \u0027string\u0027"
+      ],
+      "fuseCount": 28,
+      "fuseExit": 1,
+      "fuseMilliseconds": 522.5144,
+      "buildSeconds": 3.7567701,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [
+        "src/FluentValidation.Tests.Benchmarks/DataSet.cs(31,48): error CS0246: The type or namespace name \u0027NestedModel\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests.Benchmarks/DataSet.cs(32,33): error CS1593: Delegate \u0027Func\u003CFaker, NestedModel, ?\u003E\u0027 does not take 1 arguments",
+        "src/FluentValidation.Tests.Benchmarks/DataSet.cs(39,42): error CS0246: The type or namespace name \u0027FullModel\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests.Benchmarks/DataSet.cs(40,31): error CS1593: Delegate \u0027Func\u003CFaker, FullModel, ?\u003E\u0027 does not take 1 arguments",
+        "src/FluentValidation.Tests.Benchmarks/DataSet.cs(60,46): error CS0246: The type or namespace name \u0027NestedModel\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests.Benchmarks/DataSet.cs(61,33): error CS1593: Delegate \u0027Func\u003CFaker, NestedModel, ?\u003E\u0027 does not take 1 arguments",
+        "src/FluentValidation.Tests.Benchmarks/DataSet.cs(68,40): error CS0246: The type or namespace name \u0027FullModel\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests.Benchmarks/DataSet.cs(69,31): error CS1593: Delegate \u0027Func\u003CFaker, FullModel, ?\u003E\u0027 does not take 1 arguments",
+        "src/FluentValidation.Tests.Benchmarks/DataSet.cs(89,49): error CS0246: The type or namespace name \u0027NestedModel\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests.Benchmarks/DataSet.cs(90,33): error CS1593: Delegate \u0027Func\u003CFaker, NestedModel, ?\u003E\u0027 does not take 1 arguments",
+        "src/FluentValidation.Tests.Benchmarks/DataSet.cs(97,42): error CS0246: The type or namespace name \u0027FullModel\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests.Benchmarks/DataSet.cs(98,31): error CS1593: Delegate \u0027Func\u003CFaker, FullModel, ?\u003E\u0027 does not take 1 arguments",
+        "src/FluentValidation.Tests.Benchmarks/DataSet.cs(129,52): error CS0246: The type or namespace name \u0027FullModel\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests.Benchmarks/DataSet.cs(138,31): error CS0246: The type or namespace name \u0027FullModel\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests.Benchmarks/DataSet.cs(140,31): error CS0246: The type or namespace name \u0027FullModel\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests.Benchmarks/DataSet.cs(142,31): error CS0246: The type or namespace name \u0027FullModel\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests.Benchmarks/DataSet.cs(144,59): error CS0246: The type or namespace name \u0027FullModel\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests.Benchmarks/DataSet.cs(146,23): error CS0246: The type or namespace name \u0027FullModel\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests.Benchmarks/DataSet.cs(148,23): error CS0246: The type or namespace name \u0027FullModel\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests.Benchmarks/DataSet.cs(150,23): error CS0246: The type or namespace name \u0027FullModel\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests.Benchmarks/InitializationBenchmark.cs(28,15): error CS0246: The type or namespace name \u0027FullModelValidator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests.Benchmarks/InitializationBenchmark.cs(34,24): error CS0246: The type or namespace name \u0027FullModelValidator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests.Benchmarks/ValidationBenchmark.cs(27,11): error CS0246: The type or namespace name \u0027FullModelValidator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests.Benchmarks/ValidationBenchmark.cs(28,11): error CS0246: The type or namespace name \u0027FullModelValidator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests.Benchmarks/ValidationBenchmark.cs(30,53): error CS0246: The type or namespace name \u0027FullModel\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests.Benchmarks/ValidationBenchmark.cs(37,21): error CS0246: The type or namespace name \u0027FullModelValidator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests.Benchmarks/ValidationBenchmark.cs(38,29): error CS0246: The type or namespace name \u0027FullModelValidator\u0027 could not be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 1,
+      "outputBytes": 1847,
+      "causeBytes": 58,
+      "filesChecked": 6,
+      "documentsBound": 1,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 7,
+      "totalErrors": 28,
+      "resultsFileErrors": 28
+    },
+    {
+      "index": 17,
+      "edits": [
+        {
+          "path": "src/FluentValidation/Validators/NotEmptyValidator.cs",
+          "kind": "delete-file",
+          "description": "deleted the file",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/FluentValidation/DefaultValidatorExtensions.cs(114,35): error CS0246: The type or namespace name \u0027NotEmptyValidator\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "fuse": [
+        "src/FluentValidation.Tests/DefaultValidatorExtensionTester.cs(46,19): error CS0246: The type or namespace name \u0027NotEmptyValidator\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/DefaultValidatorExtensions.cs(114,35): error CS0246: The type or namespace name \u0027NotEmptyValidator\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "fuseCount": 2,
+      "fuseExit": 1,
+      "fuseMilliseconds": 1433.0976,
+      "buildSeconds": 3.9169057,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [
+        "src/FluentValidation.Tests/DefaultValidatorExtensionTester.cs(46,19): error CS0246: The type or namespace name \u0027NotEmptyValidator\u003C,\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 746,
+      "causeBytes": 0,
+      "filesChecked": 87,
+      "documentsBound": 0,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 2,
+      "totalErrors": 2,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 18,
+      "edits": [
+        {
+          "path": "src/FluentValidation/Resources/Languages/RussianLanguage.cs",
+          "kind": "delete-file",
+          "description": "deleted the file",
+          "newText": null
+        },
+        {
+          "path": "src/FluentValidation.DependencyInjectionExtensions/ServiceCollectionExtensions.cs",
+          "kind": "delete-file",
+          "description": "deleted the file",
+          "newText": null
+        },
+        {
+          "path": "src/FluentValidation.Tests.Benchmarks/ValidationBenchmark.cs",
+          "kind": "change-parameters",
+          "description": "added an int parameter to ValidationBenchmark.GlobalSetup",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/FluentValidation/Resources/LanguageManager.cs(84,4): error CS0103: The name \u0027RussianLanguage\u0027 does not exist in the current context",
+        "src/FluentValidation/Resources/LanguageManager.cs(84,31): error CS0103: The name \u0027RussianLanguage\u0027 does not exist in the current context"
+      ],
+      "fuse": [
+        "src/FluentValidation.Tests/DependencyInjectionExtensions/ServiceCollectionExtensionsTests.cs(29,42): error CS1061: \u0027ServiceCollection\u0027 does not contain a definition for \u0027AddValidatorsFromAssemblyContaining\u0027 and no accessible extension method \u0027AddValidatorsFromAssemblyContaining\u0027 accepting a first argument of type \u0027ServiceCollection\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/DependencyInjectionExtensions/ServiceCollectionExtensionsTests.cs(37,42): error CS1061: \u0027ServiceCollection\u0027 does not contain a definition for \u0027AddValidatorsFromAssemblyContaining\u0027 and no accessible extension method \u0027AddValidatorsFromAssemblyContaining\u0027 accepting a first argument of type \u0027ServiceCollection\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/DependencyInjectionExtensions/ServiceCollectionExtensionsTests.cs(46,42): error CS1061: \u0027ServiceCollection\u0027 does not contain a definition for \u0027AddValidatorsFromAssemblyContaining\u0027 and no accessible extension method \u0027AddValidatorsFromAssemblyContaining\u0027 accepting a first argument of type \u0027ServiceCollection\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/DependencyInjectionExtensions/ServiceCollectionExtensionsTests.cs(58,42): error CS1061: \u0027ServiceCollection\u0027 does not contain a definition for \u0027AddValidatorsFromAssemblyContaining\u0027 and no accessible extension method \u0027AddValidatorsFromAssemblyContaining\u0027 accepting a first argument of type \u0027ServiceCollection\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation/Resources/LanguageManager.cs(84,4): error CS0103: The name \u0027RussianLanguage\u0027 does not exist in the current context",
+        "src/FluentValidation/Resources/LanguageManager.cs(84,31): error CS0103: The name \u0027RussianLanguage\u0027 does not exist in the current context"
+      ],
+      "fuseCount": 6,
+      "fuseExit": 1,
+      "fuseMilliseconds": 260.9692,
+      "buildSeconds": 3.6811797,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [
+        "src/FluentValidation.Tests/DependencyInjectionExtensions/ServiceCollectionExtensionsTests.cs(29,42): error CS1061: \u0027ServiceCollection\u0027 does not contain a definition for \u0027AddValidatorsFromAssemblyContaining\u0027 and no accessible extension method \u0027AddValidatorsFromAssemblyContaining\u0027 accepting a first argument of type \u0027ServiceCollection\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/DependencyInjectionExtensions/ServiceCollectionExtensionsTests.cs(37,42): error CS1061: \u0027ServiceCollection\u0027 does not contain a definition for \u0027AddValidatorsFromAssemblyContaining\u0027 and no accessible extension method \u0027AddValidatorsFromAssemblyContaining\u0027 accepting a first argument of type \u0027ServiceCollection\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/DependencyInjectionExtensions/ServiceCollectionExtensionsTests.cs(46,42): error CS1061: \u0027ServiceCollection\u0027 does not contain a definition for \u0027AddValidatorsFromAssemblyContaining\u0027 and no accessible extension method \u0027AddValidatorsFromAssemblyContaining\u0027 accepting a first argument of type \u0027ServiceCollection\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/FluentValidation.Tests/DependencyInjectionExtensions/ServiceCollectionExtensionsTests.cs(58,42): error CS1061: \u0027ServiceCollection\u0027 does not contain a definition for \u0027AddValidatorsFromAssemblyContaining\u0027 and no accessible extension method \u0027AddValidatorsFromAssemblyContaining\u0027 accepting a first argument of type \u0027ServiceCollection\u0027 could be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 2547,
+      "causeBytes": 0,
+      "filesChecked": 5,
+      "documentsBound": 1,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 6,
+      "totalErrors": 6,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 19,
+      "edits": [
+        {
+          "path": "src/FluentValidation/Resources/Languages/PolishLanguage.cs",
+          "kind": "duplicate-signature",
+          "description": "duplicated the signature of PolishLanguage.GetTranslation",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/FluentValidation/Resources/Languages/PolishLanguage.cs(61,22): error CS0111: Type \u0027PolishLanguage\u0027 already defines a member called \u0027GetTranslation\u0027 with the same parameter types"
+      ],
+      "fuse": [
+        "src/FluentValidation/Resources/LanguageManager.cs(79,45): error CS0121: The call is ambiguous between the following methods or properties: \u0027FluentValidation.Resources.PolishLanguage.GetTranslation(string) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/Languages/PolishLanguage.cs(28)]\u0027 and \u0027FluentValidation.Resources.PolishLanguage.GetTranslation(string) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/Languages/PolishLanguage.cs(61)]\u0027",
+        "src/FluentValidation/Resources/Languages/PolishLanguage.cs(61,22): error CS0111: Type \u0027PolishLanguage\u0027 already defines a member called \u0027GetTranslation\u0027 with the same parameter types"
+      ],
+      "fuseCount": 2,
+      "fuseExit": 1,
+      "fuseMilliseconds": 169.2604,
+      "buildSeconds": 3.1828661,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [
+        "src/FluentValidation/Resources/LanguageManager.cs(79,45): error CS0121: The call is ambiguous between the following methods or properties: \u0027FluentValidation.Resources.PolishLanguage.GetTranslation(string) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/Languages/PolishLanguage.cs(28)]\u0027 and \u0027FluentValidation.Resources.PolishLanguage.GetTranslation(string) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/Languages/PolishLanguage.cs(61)]\u0027"
+      ],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 1,
+      "outputBytes": 948,
+      "causeBytes": 58,
+      "filesChecked": 2,
+      "documentsBound": 2,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 2,
+      "totalErrors": 2,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 20,
+      "edits": [
+        {
+          "path": "src/FluentValidation/Resources/Languages/ChineseSimplifiedLanguage.cs",
+          "kind": "delete-file",
+          "description": "deleted the file",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/FluentValidation/Resources/LanguageManager.cs(51,4): error CS0103: The name \u0027ChineseSimplifiedLanguage\u0027 does not exist in the current context",
+        "src/FluentValidation/Resources/LanguageManager.cs(51,41): error CS0103: The name \u0027ChineseSimplifiedLanguage\u0027 does not exist in the current context"
+      ],
+      "fuse": [
+        "src/FluentValidation/Resources/LanguageManager.cs(51,4): error CS0103: The name \u0027ChineseSimplifiedLanguage\u0027 does not exist in the current context",
+        "src/FluentValidation/Resources/LanguageManager.cs(51,41): error CS0103: The name \u0027ChineseSimplifiedLanguage\u0027 does not exist in the current context"
+      ],
+      "fuseCount": 2,
+      "fuseExit": 1,
+      "fuseMilliseconds": 156.4351,
+      "buildSeconds": 3.2886833,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 538,
+      "causeBytes": 0,
+      "filesChecked": 2,
+      "documentsBound": 0,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 2,
+      "totalErrors": 2,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 21,
+      "edits": [
+        {
+          "path": "src/FluentValidation/Validators/PolymorphicValidator.cs",
+          "kind": "remove-member",
+          "description": "removed PolymorphicValidator.Add",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/FluentValidation.Tests/InheritanceValidatorTest.cs(181,31): error CS1660: Cannot convert lambda expression to type \u0027IValidator\u003CInheritanceValidatorTest.FooImpl1\u003E\u0027 because it is not a delegate type",
+        "src/FluentValidation.Tests/InheritanceValidatorTest.cs(185,31): error CS1660: Cannot convert lambda expression to type \u0027IValidator\u003CInheritanceValidatorTest.FooImpl2\u003E\u0027 because it is not a delegate type",
+        "src/FluentValidation.Tests/InheritanceValidatorTest.cs(211,31): error CS1660: Cannot convert lambda expression to type \u0027IValidator\u003CInheritanceValidatorTest.FooImpl1\u003E\u0027 because it is not a delegate type",
+        "src/FluentValidation.Tests/InheritanceValidatorTest.cs(215,31): error CS1660: Cannot convert lambda expression to type \u0027IValidator\u003CInheritanceValidatorTest.FooImpl2\u003E\u0027 because it is not a delegate type"
+      ],
+      "fuse": [
+        "src/FluentValidation.Tests/InheritanceValidatorTest.cs(181,31): error CS1660: Cannot convert lambda expression to type \u0027IValidator\u003CInheritanceValidatorTest.FooImpl1\u003E\u0027 because it is not a delegate type",
+        "src/FluentValidation.Tests/InheritanceValidatorTest.cs(185,31): error CS1660: Cannot convert lambda expression to type \u0027IValidator\u003CInheritanceValidatorTest.FooImpl2\u003E\u0027 because it is not a delegate type",
+        "src/FluentValidation.Tests/InheritanceValidatorTest.cs(211,31): error CS1660: Cannot convert lambda expression to type \u0027IValidator\u003CInheritanceValidatorTest.FooImpl1\u003E\u0027 because it is not a delegate type",
+        "src/FluentValidation.Tests/InheritanceValidatorTest.cs(215,31): error CS1660: Cannot convert lambda expression to type \u0027IValidator\u003CInheritanceValidatorTest.FooImpl2\u003E\u0027 because it is not a delegate type"
+      ],
+      "fuseCount": 4,
+      "fuseExit": 1,
+      "fuseMilliseconds": 387.6143,
+      "buildSeconds": 5.2850192,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 1181,
+      "causeBytes": 0,
+      "filesChecked": 3,
+      "documentsBound": 1,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 4,
+      "totalErrors": 4,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 22,
+      "edits": [
+        {
+          "path": "src/FluentValidation/Resources/LanguageManager.cs",
+          "kind": "duplicate-signature",
+          "description": "duplicated the signature of LanguageManager.AddTranslation",
+          "newText": null
+        },
+        {
+          "path": "src/FluentValidation.Tests.Benchmarks/AccessorCacheBenchmark.cs",
+          "kind": "change-return-type",
+          "description": "changed the return type of AccessorCacheBenchmark.GetCachedAccessorWithCachePrefix from Func\u003CTestModel, int\u003E to object",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/FluentValidation/Resources/LanguageManager.cs(169,13): error CS0111: Type \u0027LanguageManager\u0027 already defines a member called \u0027AddTranslation\u0027 with the same parameter types"
+      ],
+      "fuse": [
+        "src/FluentValidation.Tests/LanguageManagerTests.cs(123,5): error CS0121: The call is ambiguous between the following methods or properties: \u0027FluentValidation.Resources.LanguageManager.AddTranslation(string, string, string) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/LanguageManager.cs(161)]\u0027 and \u0027FluentValidation.Resources.LanguageManager.AddTranslation(string, string, string) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/LanguageManager.cs(169)]\u0027",
+        "src/FluentValidation.Tests/LanguageManagerTests.cs(173,11): error CS0121: The call is ambiguous between the following methods or properties: \u0027FluentValidation.Resources.LanguageManager.AddTranslation(string, string, string) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/LanguageManager.cs(161)]\u0027 and \u0027FluentValidation.Resources.LanguageManager.AddTranslation(string, string, string) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/LanguageManager.cs(169)]\u0027",
+        "src/FluentValidation.Tests/LanguageManagerTests.cs(305,4): error CS0121: The call is ambiguous between the following methods or properties: \u0027FluentValidation.Resources.LanguageManager.AddTranslation(string, string, string) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/LanguageManager.cs(161)]\u0027 and \u0027FluentValidation.Resources.LanguageManager.AddTranslation(string, string, string) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/LanguageManager.cs(169)]\u0027",
+        "src/FluentValidation.Tests/LanguageManagerTests.cs(306,4): error CS0121: The call is ambiguous between the following methods or properties: \u0027FluentValidation.Resources.LanguageManager.AddTranslation(string, string, string) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/LanguageManager.cs(161)]\u0027 and \u0027FluentValidation.Resources.LanguageManager.AddTranslation(string, string, string) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/LanguageManager.cs(169)]\u0027",
+        "src/FluentValidation/Resources/LanguageManager.cs(169,13): error CS0111: Type \u0027LanguageManager\u0027 already defines a member called \u0027AddTranslation\u0027 with the same parameter types"
+      ],
+      "fuseCount": 5,
+      "fuseExit": 1,
+      "fuseMilliseconds": 323.5363,
+      "buildSeconds": 2.6340809,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [
+        "src/FluentValidation.Tests/LanguageManagerTests.cs(123,5): error CS0121: The call is ambiguous between the following methods or properties: \u0027FluentValidation.Resources.LanguageManager.AddTranslation(string, string, string) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/LanguageManager.cs(161)]\u0027 and \u0027FluentValidation.Resources.LanguageManager.AddTranslation(string, string, string) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/LanguageManager.cs(169)]\u0027",
+        "src/FluentValidation.Tests/LanguageManagerTests.cs(173,11): error CS0121: The call is ambiguous between the following methods or properties: \u0027FluentValidation.Resources.LanguageManager.AddTranslation(string, string, string) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/LanguageManager.cs(161)]\u0027 and \u0027FluentValidation.Resources.LanguageManager.AddTranslation(string, string, string) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/LanguageManager.cs(169)]\u0027",
+        "src/FluentValidation.Tests/LanguageManagerTests.cs(305,4): error CS0121: The call is ambiguous between the following methods or properties: \u0027FluentValidation.Resources.LanguageManager.AddTranslation(string, string, string) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/LanguageManager.cs(161)]\u0027 and \u0027FluentValidation.Resources.LanguageManager.AddTranslation(string, string, string) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/LanguageManager.cs(169)]\u0027",
+        "src/FluentValidation.Tests/LanguageManagerTests.cs(306,4): error CS0121: The call is ambiguous between the following methods or properties: \u0027FluentValidation.Resources.LanguageManager.AddTranslation(string, string, string) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/LanguageManager.cs(161)]\u0027 and \u0027FluentValidation.Resources.LanguageManager.AddTranslation(string, string, string) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/LanguageManager.cs(169)]\u0027"
+      ],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 2687,
+      "causeBytes": 0,
+      "filesChecked": 3,
+      "documentsBound": 2,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 5,
+      "totalErrors": 5,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 23,
+      "edits": [
+        {
+          "path": "src/FluentValidation/Internal/MemberNameValidatorSelector.cs",
+          "kind": "duplicate-signature",
+          "description": "duplicated the signature of MemberNameValidatorSelector.CanExecute",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/FluentValidation/Internal/MemberNameValidatorSelector.cs(139,13): error CS0111: Type \u0027MemberNameValidatorSelector\u0027 already defines a member called \u0027CanExecute\u0027 with the same parameter types"
+      ],
+      "fuse": [
+        "src/FluentValidation/Internal/MemberNameValidatorSelector.cs(139,13): error CS0111: Type \u0027MemberNameValidatorSelector\u0027 already defines a member called \u0027CanExecute\u0027 with the same parameter types"
+      ],
+      "fuseCount": 1,
+      "fuseExit": 1,
+      "fuseMilliseconds": 192.7344,
+      "buildSeconds": 2.3259788,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 376,
+      "causeBytes": 0,
+      "filesChecked": 4,
+      "documentsBound": 1,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 1,
+      "totalErrors": 1,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 24,
+      "edits": [
+        {
+          "path": "src/FluentValidation/Resources/LanguageManager.cs",
+          "kind": "duplicate-signature",
+          "description": "duplicated the signature of LanguageManager.GetString",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/FluentValidation/Resources/LanguageManager.cs(161,23): error CS0111: Type \u0027LanguageManager\u0027 already defines a member called \u0027GetString\u0027 with the same parameter types"
+      ],
+      "fuse": [
+        "src/FluentValidation.Tests/LanguageManagerTests.cs(126,16): error CS0121: The call is ambiguous between the following methods or properties: \u0027FluentValidation.Resources.LanguageManager.GetString(string, System.Globalization.CultureInfo) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/LanguageManager.cs(130)]\u0027 and \u0027FluentValidation.Resources.LanguageManager.GetString(string, System.Globalization.CultureInfo) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/LanguageManager.cs(161)]\u0027",
+        "src/FluentValidation.Tests/LanguageManagerTests.cs(164,21): error CS0121: The call is ambiguous between the following methods or properties: \u0027FluentValidation.Resources.LanguageManager.GetString(string, System.Globalization.CultureInfo) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/LanguageManager.cs(130)]\u0027 and \u0027FluentValidation.Resources.LanguageManager.GetString(string, System.Globalization.CultureInfo) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/LanguageManager.cs(161)]\u0027",
+        "src/FluentValidation.Tests/LanguageManagerTests.cs(174,21): error CS0121: The call is ambiguous between the following methods or properties: \u0027FluentValidation.Resources.LanguageManager.GetString(string, System.Globalization.CultureInfo) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/LanguageManager.cs(130)]\u0027 and \u0027FluentValidation.Resources.LanguageManager.GetString(string, System.Globalization.CultureInfo) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/LanguageManager.cs(161)]\u0027",
+        "src/FluentValidation.Tests/LanguageManagerTests.cs(180,17): error CS0121: The call is ambiguous between the following methods or properties: \u0027FluentValidation.Resources.LanguageManager.GetString(string, System.Globalization.CultureInfo) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/LanguageManager.cs(130)]\u0027 and \u0027FluentValidation.Resources.LanguageManager.GetString(string, System.Globalization.CultureInfo) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/LanguageManager.cs(161)]\u0027",
+        "src/FluentValidation/Resources/LanguageManager.cs(161,23): error CS0111: Type \u0027LanguageManager\u0027 already defines a member called \u0027GetString\u0027 with the same parameter types"
+      ],
+      "fuseCount": 5,
+      "fuseExit": 1,
+      "fuseMilliseconds": 366.7066,
+      "buildSeconds": 2.3242286,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [
+        "src/FluentValidation.Tests/LanguageManagerTests.cs(126,16): error CS0121: The call is ambiguous between the following methods or properties: \u0027FluentValidation.Resources.LanguageManager.GetString(string, System.Globalization.CultureInfo) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/LanguageManager.cs(130)]\u0027 and \u0027FluentValidation.Resources.LanguageManager.GetString(string, System.Globalization.CultureInfo) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/LanguageManager.cs(161)]\u0027",
+        "src/FluentValidation.Tests/LanguageManagerTests.cs(164,21): error CS0121: The call is ambiguous between the following methods or properties: \u0027FluentValidation.Resources.LanguageManager.GetString(string, System.Globalization.CultureInfo) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/LanguageManager.cs(130)]\u0027 and \u0027FluentValidation.Resources.LanguageManager.GetString(string, System.Globalization.CultureInfo) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/LanguageManager.cs(161)]\u0027",
+        "src/FluentValidation.Tests/LanguageManagerTests.cs(174,21): error CS0121: The call is ambiguous between the following methods or properties: \u0027FluentValidation.Resources.LanguageManager.GetString(string, System.Globalization.CultureInfo) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/LanguageManager.cs(130)]\u0027 and \u0027FluentValidation.Resources.LanguageManager.GetString(string, System.Globalization.CultureInfo) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/LanguageManager.cs(161)]\u0027",
+        "src/FluentValidation.Tests/LanguageManagerTests.cs(180,17): error CS0121: The call is ambiguous between the following methods or properties: \u0027FluentValidation.Resources.LanguageManager.GetString(string, System.Globalization.CultureInfo) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/LanguageManager.cs(130)]\u0027 and \u0027FluentValidation.Resources.LanguageManager.GetString(string, System.Globalization.CultureInfo) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/LanguageManager.cs(161)]\u0027"
+      ],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 2754,
+      "causeBytes": 0,
+      "filesChecked": 4,
+      "documentsBound": 1,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 5,
+      "totalErrors": 5,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 25,
+      "edits": [
+        {
+          "path": "src/FluentValidation/AssemblyScanner.cs",
+          "kind": "make-private",
+          "description": "made AssemblyScanner.FindValidatorsInAssemblyContaining private",
+          "newText": null
+        }
+      ],
+      "truth": [],
+      "fuse": [],
+      "fuseCount": 0,
+      "fuseExit": 0,
+      "fuseMilliseconds": 123.77,
+      "buildSeconds": 5.0207721,
+      "verdict": "agree-clean",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 169,
+      "causeBytes": 0,
+      "filesChecked": 1,
+      "documentsBound": 1,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 0,
+      "totalErrors": 0,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 26,
+      "edits": [
+        {
+          "path": "src/FluentValidation/Resources/Languages/TajikLanguage.cs",
+          "kind": "duplicate-signature",
+          "description": "duplicated the signature of TajikLanguage.GetTranslation",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/FluentValidation/Resources/Languages/TajikLanguage.cs(61,22): error CS0111: Type \u0027TajikLanguage\u0027 already defines a member called \u0027GetTranslation\u0027 with the same parameter types"
+      ],
+      "fuse": [
+        "src/FluentValidation/Resources/LanguageManager.cs(99,43): error CS0121: The call is ambiguous between the following methods or properties: \u0027FluentValidation.Resources.TajikLanguage.GetTranslation(string) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/Languages/TajikLanguage.cs(28)]\u0027 and \u0027FluentValidation.Resources.TajikLanguage.GetTranslation(string) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/Languages/TajikLanguage.cs(61)]\u0027",
+        "src/FluentValidation/Resources/Languages/TajikLanguage.cs(61,22): error CS0111: Type \u0027TajikLanguage\u0027 already defines a member called \u0027GetTranslation\u0027 with the same parameter types"
+      ],
+      "fuseCount": 2,
+      "fuseExit": 1,
+      "fuseMilliseconds": 169.2808,
+      "buildSeconds": 2.2206695,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [
+        "src/FluentValidation/Resources/LanguageManager.cs(99,43): error CS0121: The call is ambiguous between the following methods or properties: \u0027FluentValidation.Resources.TajikLanguage.GetTranslation(string) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/Languages/TajikLanguage.cs(28)]\u0027 and \u0027FluentValidation.Resources.TajikLanguage.GetTranslation(string) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/Languages/TajikLanguage.cs(61)]\u0027"
+      ],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 1,
+      "outputBytes": 942,
+      "causeBytes": 58,
+      "filesChecked": 2,
+      "documentsBound": 2,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 2,
+      "totalErrors": 2,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 27,
+      "edits": [
+        {
+          "path": "src/FluentValidation/Resources/Languages/PortugueseLanguage.cs",
+          "kind": "change-parameters",
+          "description": "added an int parameter to PortugueseLanguage.GetTranslation",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/FluentValidation/Resources/LanguageManager.cs(80,53): error CS7036: There is no argument given that corresponds to the required parameter \u0027fuseExtra\u0027 of \u0027PortugueseLanguage.GetTranslation(string, int)\u0027"
+      ],
+      "fuse": [
+        "src/FluentValidation/Resources/LanguageManager.cs(80,53): error CS7036: There is no argument given that corresponds to the required parameter \u0027fuseExtra\u0027 of \u0027PortugueseLanguage.GetTranslation(string, int)\u0027"
+      ],
+      "fuseCount": 1,
+      "fuseExit": 1,
+      "fuseMilliseconds": 145.697,
+      "buildSeconds": 2.3446352,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 1,
+      "outputBytes": 447,
+      "causeBytes": 58,
+      "filesChecked": 2,
+      "documentsBound": 1,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 1,
+      "totalErrors": 1,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 28,
+      "edits": [
+        {
+          "path": "src/FluentValidation/Resources/Languages/SerbianLatinLanguage.cs",
+          "kind": "duplicate-signature",
+          "description": "duplicated the signature of SerbianLatinLanguage.GetTranslation",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/FluentValidation/Resources/Languages/SerbianLatinLanguage.cs(61,22): error CS0111: Type \u0027SerbianLatinLanguage\u0027 already defines a member called \u0027GetTranslation\u0027 with the same parameter types"
+      ],
+      "fuse": [
+        "src/FluentValidation/Resources/LanguageManager.cs(89,57): error CS0121: The call is ambiguous between the following methods or properties: \u0027FluentValidation.Resources.SerbianLatinLanguage.GetTranslation(string) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/Languages/SerbianLatinLanguage.cs(28)]\u0027 and \u0027FluentValidation.Resources.SerbianLatinLanguage.GetTranslation(string) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/Languages/SerbianLatinLanguage.cs(61)]\u0027",
+        "src/FluentValidation/Resources/Languages/SerbianLatinLanguage.cs(61,22): error CS0111: Type \u0027SerbianLatinLanguage\u0027 already defines a member called \u0027GetTranslation\u0027 with the same parameter types"
+      ],
+      "fuseCount": 2,
+      "fuseExit": 1,
+      "fuseMilliseconds": 159.1687,
+      "buildSeconds": 2.2803462,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [
+        "src/FluentValidation/Resources/LanguageManager.cs(89,57): error CS0121: The call is ambiguous between the following methods or properties: \u0027FluentValidation.Resources.SerbianLatinLanguage.GetTranslation(string) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/Languages/SerbianLatinLanguage.cs(28)]\u0027 and \u0027FluentValidation.Resources.SerbianLatinLanguage.GetTranslation(string) [/home/arian/.local/share/fuse/evals/repos/FluentValidation/src/FluentValidation/Resources/Languages/SerbianLatinLanguage.cs(61)]\u0027"
+      ],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 1,
+      "outputBytes": 984,
+      "causeBytes": 58,
+      "filesChecked": 2,
+      "documentsBound": 2,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 2,
+      "totalErrors": 2,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 29,
+      "edits": [
+        {
+          "path": "src/FluentValidation/Resources/Languages/PolishLanguage.cs",
+          "kind": "remove-member",
+          "description": "removed PolishLanguage.GetTranslation",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/FluentValidation/Resources/LanguageManager.cs(79,45): error CS0117: \u0027PolishLanguage\u0027 does not contain a definition for \u0027GetTranslation\u0027"
+      ],
+      "fuse": [
+        "src/FluentValidation/Resources/LanguageManager.cs(79,45): error CS0117: \u0027PolishLanguage\u0027 does not contain a definition for \u0027GetTranslation\u0027"
+      ],
+      "fuseCount": 1,
+      "fuseExit": 1,
+      "fuseMilliseconds": 173.7595,
+      "buildSeconds": 2.7380153,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 1,
+      "outputBytes": 381,
+      "causeBytes": 58,
+      "filesChecked": 2,
+      "documentsBound": 1,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 1,
+      "totalErrors": 1,
+      "resultsFileErrors": null
+    }
+  ]
+}

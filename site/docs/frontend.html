@@ -20,12 +20,12 @@
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="The Fuse icon and name above the text: Faster full-stack build and test loop for AI coding agents. Checks .NET edits 2.9x to 25.6x faster than dotnet build, plus TypeScript, Svelte and API contracts. dotnet tool install -g Fuse.">
+<meta property="og:image:alt" content="The Fuse icon and name above the text: Warm workspace, verification and swarm engine for AI coding agents. Checks .NET edits 7.1x to 16.2x faster than dotnet build, plus TypeScript, Svelte, code intelligence and swarms. dotnet tool install -g Fuse.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="TypeScript, Svelte and Frontend Checks">
 <meta name="twitter:description" content="Check TypeScript, Svelte 5 and SvelteKit edits with Fuse: only the errors an edit introduced against HEAD, warm ESLint and Vitest runs, frontend outlines and references, and cross-stack contracts between ASP.NET Core endpoints and generated TypeScript clients.">
 <meta name="twitter:image" content="https://fuse.codes/assets/og.png">
-<meta name="twitter:image:alt" content="The Fuse icon and name above the text: Faster full-stack build and test loop for AI coding agents. Checks .NET edits 2.9x to 25.6x faster than dotnet build, plus TypeScript, Svelte and API contracts. dotnet tool install -g Fuse.">
+<meta name="twitter:image:alt" content="The Fuse icon and name above the text: Warm workspace, verification and swarm engine for AI coding agents. Checks .NET edits 7.1x to 16.2x faster than dotnet build, plus TypeScript, Svelte, code intelligence and swarms. dotnet tool install -g Fuse.">
 <link rel="icon" href="../assets/favicon.png" type="image/png" sizes="48x48">
 <link rel="icon" href="../assets/fuse-icon.svg" type="image/svg+xml" sizes="any">
 <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
@@ -45,7 +45,7 @@
       "url": "https://fuse.codes/docs/frontend",
       "mainEntityOfPage": "https://fuse.codes/docs/frontend",
       "inLanguage": "en",
-      "dateModified": "2026-12-15",
+      "dateModified": "2026-12-23",
       "image": "https://fuse.codes/assets/og.png",
       "isPartOf": {
         "@type": "WebSite",
@@ -161,7 +161,7 @@
     <p>When Fuse cannot be sure which tests an edit affects, for example when a path alias or a workspace link does not resolve, it falls back to <code>vitest run --related</code> for that run instead of answering from a guess. A browser-mode Vitest project, or one that drives Playwright, runs through an explicit command-line stage, because those tests need a browser the warm instance does not own. <a href="limits#test-runs-without-msbuild">Limits</a> lists the test cases that still need a full run.</p>
 
     <h2 id="navigation">Outlines and references <a class="anchor" href="#navigation" aria-label="Link to this section">#</a></h2>
-    <p><code>fuse outline</code> and <code>fuse refs</code> cover frontend sources beside C#: outline a <code>.ts</code>, <code>.tsx</code>, <code>.svelte</code> or <code>.svelte.ts</code> file to read its imports, exports and declarations without the bodies, and find the references of a symbol at a position. <a href="commands#fuse-outline">Commands</a> lists the forms. The same warm worker answers, so an outline after a check reuses the language service the check already loaded.</p>
+    <p><code>fuse outline</code> and <code>fuse refs</code> cover frontend sources beside C#: outline a <code>.ts</code>, <code>.tsx</code>, <code>.svelte</code> or <code>.svelte.ts</code> file to read its imports, exports and declarations without the bodies, and find the references of a symbol at a position. For fast syntax-only discovery across TypeScript/Svelte exports, components, and SvelteKit routes alongside C#, YAML specs, Markdown docs, and SQL migrations, use <code>fuse find --frontend</code> or <code>fuse find --all</code> (<a href="code-intelligence">Code intelligence and refactoring</a>). The same warm worker answers semantic frontend navigation, so an outline after a check reuses the language service the check already loaded.</p>
 
     <h2 id="contracts">Cross-stack contracts <a class="anchor" href="#contracts" aria-label="Link to this section">#</a></h2>
     <p>A contract is the agreement between a backend endpoint and its frontend callers: the endpoint and its data types, the committed OpenAPI document when one exists, and the generated client that calls it. Fuse indexes all three and links them, so a change on one side names the code on the other side that it can break.</p>
@@ -180,7 +180,7 @@
 
     <nav class="pager" aria-label="Previous and next page">
       <a href="harnesses"><span>Previous</span>Connect your agent</a>
-      <a class="next-page" href="parallel-agents"><span>Next</span>Subagents and parallel agents</a>
+      <a class="next-page" href="code-intelligence"><span>Next</span>Code intelligence and refactoring</a>
     </nav>
     </main>
 

@@ -20,12 +20,12 @@
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="The Fuse icon and name above the text: Faster full-stack build and test loop for AI coding agents. Checks .NET edits 2.9x to 25.6x faster than dotnet build, plus TypeScript, Svelte and API contracts. dotnet tool install -g Fuse.">
+<meta property="og:image:alt" content="The Fuse icon and name above the text: Warm workspace, verification and swarm engine for AI coding agents. Checks .NET edits 7.1x to 16.2x faster than dotnet build, plus TypeScript, Svelte, code intelligence and swarms. dotnet tool install -g Fuse.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Fuse Changelog and Upgrade Steps">
 <meta name="twitter:description" content="What changed in each Fuse release, newest first, with the upgrade steps for each version, the required actions, and the table of supported versions.">
 <meta name="twitter:image" content="https://fuse.codes/assets/og.png">
-<meta name="twitter:image:alt" content="The Fuse icon and name above the text: Faster full-stack build and test loop for AI coding agents. Checks .NET edits 2.9x to 25.6x faster than dotnet build, plus TypeScript, Svelte and API contracts. dotnet tool install -g Fuse.">
+<meta name="twitter:image:alt" content="The Fuse icon and name above the text: Warm workspace, verification and swarm engine for AI coding agents. Checks .NET edits 7.1x to 16.2x faster than dotnet build, plus TypeScript, Svelte, code intelligence and swarms. dotnet tool install -g Fuse.">
 <link rel="icon" href="../assets/favicon.png" type="image/png" sizes="48x48">
 <link rel="icon" href="../assets/fuse-icon.svg" type="image/svg+xml" sizes="any">
 <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
@@ -45,7 +45,7 @@
       "url": "https://fuse.codes/docs/changelog",
       "mainEntityOfPage": "https://fuse.codes/docs/changelog",
       "inLanguage": "en",
-      "dateModified": "2026-12-15",
+      "dateModified": "2026-12-24",
       "image": "https://fuse.codes/assets/og.png",
       "isPartOf": {
         "@type": "WebSite",
@@ -122,6 +122,7 @@
       <p>On this page</p>
       <ol>
         <li><a href="#supported-versions">Supported versions</a></li>
+        <li><a href="#v8-1-0">8.1.0</a></li>
         <li><a href="#v8-0-0">8.0.0</a></li>
         <li><a href="#v7-3-0">7.3.0</a></li>
         <li><a href="#v7-2-0">7.2.0</a></li>
@@ -150,8 +151,9 @@
     <table>
       <thead><tr><th scope="col">Version</th><th scope="col">Status</th></tr></thead>
       <tbody>
-        <tr><th scope="row">8.0.x</th><td>Supported. This is the latest release.</td></tr>
-        <tr><th scope="row">7.3.x</th><td>No longer fixed. Upgrade to 8.0.0 by following the <a href="#upgrading-to-8-0-0">steps below</a>.</td></tr>
+        <tr><th scope="row">8.1.x</th><td>Supported. This is the latest release.</td></tr>
+        <tr><th scope="row">8.0.x</th><td>No longer fixed. Upgrade to 8.1.0 by following the <a href="#upgrading-to-8-1-0">steps below</a>.</td></tr>
+        <tr><th scope="row">7.3.x</th><td>No longer fixed. Upgrade to 8.1.0 by following the <a href="#upgrading-to-8-0-0">steps for 8.0.0</a> and <a href="#upgrading-to-8-1-0">8.1.0</a>.</td></tr>
         <tr><th scope="row">7.2.x</th><td>No longer fixed. Upgrade to 7.3.0 by following the <a href="#upgrading-to-7-3-0">steps below</a>.</td></tr>
         <tr><th scope="row">7.1.x</th><td>No longer fixed. Upgrade to 7.3.0 by following the <a href="#upgrading-to-7-2-0">steps for 7.2.0</a> and <a href="#upgrading-to-7-3-0">7.3.0</a>.</td></tr>
         <tr><th scope="row">7.0.x</th><td>No longer fixed. Upgrade to 7.3.0 by following the <a href="#upgrading-to-7-1-0">steps for 7.1.0</a>, <a href="#upgrading-to-7-2-0">7.2.0</a> and <a href="#upgrading-to-7-3-0">7.3.0</a>.</td></tr>
@@ -170,6 +172,52 @@
     </div>
     <p>To upgrade the tool itself to the latest release:</p>
     <pre data-label="Shell"><code>dotnet tool update -g Fuse</code></pre>
+
+    <h2 id="v8-1-0">8.1.0 <a class="anchor" href="#v8-1-0" aria-label="Link to this section">#</a></h2>
+    <p class="intro">Released 2026-12-24. Compared with 8.0.0, this release turns Fuse into a full code-intelligence, verification and swarm-orchestration engine: it adds syntax-indexed symbol and non-C# asset search (<code>fuse find</code>), multi-hop semantic call and dependency paths (<code>fuse path</code>), transitive callers (<code>fuse refs --callers --depth</code>), symbol-level and cross-asset impact (<code>fuse impact --symbol</code>), a continuous DAG swarm runner (<code>fuse swarm run</code>), finer plan slicing (<code>--granularity</code>), and engine and worktree hardening for high-concurrency workstations.</p>
+
+    <h3 id="upgrading-to-8-1-0">Upgrading to 8.1.0 <a class="anchor" href="#upgrading-to-8-1-0" aria-label="Link to this section">#</a></h3>
+    <ul>
+      <li><b>No upgrade steps are required.</b> Update with <code>dotnet tool update -g Fuse</code>. An 8.0.0 engine drains its queued and running requests and restarts as 8.1.0 on the next request.</li>
+      <li><b>Agent instructions (recommended).</b> Run <code>fuse init --instructions</code> again to refresh the Fuse section in <code>AGENTS.md</code>, <code>CLAUDE.md</code> or <code>GEMINI.md</code> with <code>fuse find</code> (including <code>--all</code>, <code>--docs</code>, <code>--specs</code>, <code>--sql</code> and <code>--frontend</code>), <code>fuse refs --callers --depth</code>, <code>fuse path</code>, <code>fuse graph</code> and <code>fuse impact --symbol</code>.</li>
+      <li><b>Scripts parsing <code>fuse check --json</code>.</b> The final summary line is now a JSON object (with error counts, files checked, load and bind times, unfinished analyzers and changed non-C# files) rather than a plain text line.</li>
+    </ul>
+
+    <h3>Added</h3>
+    <ul>
+      <li><code>fuse find [&lt;query&gt;] [--types] [--derived &lt;baseType&gt;] [--project &lt;name&gt;] [--all | --assets &lt;kind&gt; | --docs | --specs | --sql | --frontend] [--max &lt;n&gt;] [--json]</code> searches declared C# symbols from the syntax index without compiling, and with <code>--all</code> or asset filters searches OpenAPI/YAML specs, Markdown docs, SQL migrations, and TypeScript/Svelte exports from a lazy incremental <code>WorkspaceAssetIndex</code>. See <a href="code-intelligence">Code intelligence and refactoring</a> and <a href="commands#fuse-find">Commands</a>.</li>
+      <li><code>fuse path &lt;from-symbol&gt; &lt;to-symbol&gt; [--max-depth &lt;n&gt;] [--max-paths &lt;n&gt;] [--kinds &lt;list&gt;] [--json]</code> traces shortest multi-hop semantic call and dependency paths across project and interface boundaries (up to 16 hops and 25 paths), backed by a per-document-hash cached <code>SymbolEdgeIndex</code> with syntax-only fallback for unloaded projects. See <a href="code-intelligence">Code intelligence and refactoring</a> and <a href="commands#fuse-path">Commands</a>.</li>
+      <li><code>fuse refs</code> adds <code>--callers</code>, <code>--depth &lt;n&gt;</code> (1 to 8 hops for transitive callers across interfaces), and <code>--kind &lt;kind&gt;</code> filtering. <code>fuse impact</code> adds <code>--symbol &lt;qualified-name&gt;</code> for symbol-level reach and advisory <code>text-ref</code> mentions across indexed non-C# docs, specs, SQL and frontend files. See <a href="commands#fuse-refs">Commands</a>.</li>
+      <li><code>fuse swarm run &lt;planId&gt; --runner &lt;spec&gt;</code> runs a continuous work-stealing DAG swarm: it claims every ready slice the plan allows, runs one worker per claim in the slice's worktree through a preset (<code>agentastic</code>, <code>muse</code>, <code>opencode</code>) or <code>cmd:&lt;executable&gt;</code> runner, falls back to the next runner on a quota or authentication failure, and verifies each slice as its worker exits. It retries a blamed slice with its diagnostics until <code>--rework</code> is spent, escalates it with its errors and worker log, runs an optional <code>--post-hook</code> with bounded concurrency in the worktree, and with <code>--land</code> and <code>--apply</code> lands each verified slice as soon as it passes. A stall watchdog (<code>--stall-seconds</code>) and hard timeout (<code>--timeout-seconds</code>) bound every attempt. See <a href="planning#run">Planning and landing swarms</a>.</li>
+      <li><code>fuse plan compile --granularity file|project|folder</code> controls how slices group files, and <code>--include-generated</code> keeps generated files in scope, where the default now skips them.</li>
+      <li><code>fuse swarm verify</code> and <code>fuse swarm land</code> accept <code>--no-tests</code> to verify with the compile and analyzer gates only, skipping the shadow tests.</li>
+      <li>MCP <code>fuse_inspect</code> adds <code>find</code>, <code>path</code>, <code>graph</code> and <code>impact</code> modes alongside <code>outline</code>, <code>refs</code> (with <code>callers</code> and <code>depth</code>), <code>brief</code> and <code>partition</code>. See <a href="commands#fuse-mcp">Commands</a>.</li>
+    </ul>
+
+    <h3>Changed</h3>
+    <ul>
+      <li>One engine per repository: the engine and its launcher hold persistent lock files that no closing client unlinks, so concurrent clients cannot start duplicate engines.</li>
+      <li><code>fuse check --json</code> ends in a JSON summary object with the error counts, files checked, load and bind times, unfinished analyzers and changed non-C# files, instead of a plain text line.</li>
+      <li>Editing a <code>.sln</code> or <code>.slnx</code> is a project change, so the graph re-evaluates after a solution edit.</li>
+      <li>Engine memory limits scale from physical RAM and workspace size, and the single-engine ceiling rises to 32 GB on large workstations (scaling down dynamically when multiple engines run concurrently). Background checks coalesce a sustained burst of edits into one run, and per-file analyzers skip generated sources while compiler errors there still report. See <a href="limits">Limits</a>.</li>
+      <li>Project- and folder-granularity <code>fuse plan compile</code> and <code>fuse plan next</code> claims no longer block on full Roslyn preload when computing optional briefs, speeding up swarm slot provisioning.</li>
+      <li><code>fuse init --instructions</code> and swarm worker prompts now name <code>fuse find</code> (with <code>--all</code> and asset filters), <code>fuse refs --callers --depth</code>, <code>fuse path</code>, <code>fuse graph</code> and <code>fuse impact --symbol</code>.</li>
+    </ul>
+
+    <h3>Fixed</h3>
+    <ul>
+      <li>Worktree slot provisioning now links gitignored local NuGet feeds and retries an unlocked restore when a lockfile drifts.</li>
+      <li>Draining active swarm workers on an early halt catches <code>OperationCanceledException</code> cleanly instead of aborting the swarm summary.</li>
+      <li>Single-targeted <code>netstandard2.0</code> projects now keep their target framework in the compilation blueprint and preserve already-loaded projects on MSBuild fallback, preventing coverage-recovery restart loops when an unrecoverable project is encountered.</li>
+      <li>Test selection now walks the containing type when an edited member overrides or implements a member declared outside the reached projects, ensuring polymorphic callers in upstream libraries select every affected test.</li>
+      <li><code>fuse status</code> now reads directly from the newest pinned generation when the scheduler holds a writer gate instead of contending on the writer lock under high concurrency.</li>
+    </ul>
+
+    <h3>Documentation</h3>
+    <ul>
+      <li><a href="code-intelligence">Code intelligence and refactoring</a> is a new guide covering <code>fuse find</code>, <code>fuse outline</code>, <code>fuse refs</code>, <code>fuse path</code>, <code>fuse impact</code>, <code>fuse refactor</code> and <code>fuse fix</code>.</li>
+      <li>The landing page, <a href="benchmarks">Benchmarks</a> and <code>site/assets/benefits.svg</code> are refreshed for 8.1.0 with controlled workstation measurements across all 12 eval suites. <a href="architecture">Architecture</a> adds Decisions D37 to D39.</li>
+    </ul>
 
     <h2 id="v8-0-0">8.0.0 <a class="anchor" href="#v8-0-0" aria-label="Link to this section">#</a></h2>
     <p class="intro">Released 2026-12-15. Compared with 7.3.0, this release checks TypeScript and Svelte code beside C#, links .NET backends to their frontend callers through cross-stack contracts, and runs multi-agent plans end to end inside Fuse: a compiled plan of conflict-free slices, a managed worktree pool, in-memory wave verification, and a preview-first landing gate. The MCP server grows from 5 tools to 12, split into read-only and mutating tools, and the scale limits rise to 256 workers and 512 live sessions from one shared definition.</p>
@@ -447,7 +495,8 @@
 
     <h3>Documentation</h3>
     <ul>
-      <li><a href="parallel-agents">Subagents and parallel agents</a>, <a href="commands">Commands</a>, <a href="how-it-works">How Fuse works</a>, <a href="limits">Limits</a>, <a href="messages">Messages and fixes</a>, <a href="evals">Evals</a> and <a href="architecture">Architecture</a> describe the new behavior.</li>
+      <li><a href="code-intelligence">Code intelligence and refactoring</a></li>
+        <li><a href="parallel-agents">Subagents and parallel agents</a>, <a href="commands">Commands</a>, <a href="how-it-works">How Fuse works</a>, <a href="limits">Limits</a>, <a href="messages">Messages and fixes</a>, <a href="evals">Evals</a> and <a href="architecture">Architecture</a> describe the new behavior.</li>
     </ul>
 
     <h2 id="v5-7-0">5.7.0 <a class="anchor" href="#v5-7-0" aria-label="Link to this section">#</a></h2>

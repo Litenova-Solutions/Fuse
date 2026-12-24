@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 using Fuse.Check.Model;
 using Fuse.Protocol.Analysis;
 using Fuse.Protocol.Check;
+using Fuse.Protocol.Graph;
 using Fuse.Protocol.Navigation;
 using Fuse.Protocol.Refactor;
 using Fuse.Protocol.Requests;
@@ -32,6 +33,8 @@ namespace Fuse.Protocol.Transport;
 [JsonSerializable(typeof(ImpactReport))]
 [JsonSerializable(typeof(ImpactReport.CrossStackEdgeEntry), TypeInfoPropertyName = "ImpactCrossStackEdgeEntry")]
 [JsonSerializable(typeof(ImpactReport.CrossStackEdgeEntry[]), TypeInfoPropertyName = "ImpactCrossStackEdgeEntryArray")]
+[JsonSerializable(typeof(ImpactReport.AssetReferenceEntry), TypeInfoPropertyName = "ImpactAssetReferenceEntry")]
+[JsonSerializable(typeof(ImpactReport.AssetReferenceEntry[]), TypeInfoPropertyName = "ImpactAssetReferenceEntryArray")]
 [JsonSerializable(typeof(WatchEvent))]
 [JsonSerializable(typeof(WatchEvent.CheckUpdated))]
 [JsonSerializable(typeof(WatchEvent.SessionUpdated))]
@@ -59,6 +62,16 @@ namespace Fuse.Protocol.Transport;
 [JsonSerializable(typeof(SymbolRefsRequest))]
 [JsonSerializable(typeof(SymbolRefsReport))]
 [JsonSerializable(typeof(ReportedSymbolLocation))]
+[JsonSerializable(typeof(FindRequest))]
+[JsonSerializable(typeof(FindReport))]
+[JsonSerializable(typeof(FindReport.FindMatch), TypeInfoPropertyName = "FindReportMatch")]
+[JsonSerializable(typeof(FindReport.FindMatch[]), TypeInfoPropertyName = "FindReportMatchArray")]
+[JsonSerializable(typeof(SymbolPathRequest))]
+[JsonSerializable(typeof(SymbolPathReport))]
+[JsonSerializable(typeof(SymbolPathReport.PathEntry), TypeInfoPropertyName = "SymbolPathEntry")]
+[JsonSerializable(typeof(SymbolPathReport.PathEntry[]), TypeInfoPropertyName = "SymbolPathEntryArray")]
+[JsonSerializable(typeof(SymbolPathReport.PathStep), TypeInfoPropertyName = "SymbolPathStep")]
+[JsonSerializable(typeof(SymbolPathReport.PathStep[]), TypeInfoPropertyName = "SymbolPathStepArray")]
 [JsonSerializable(typeof(RefactorPlanRequest))]
 [JsonSerializable(typeof(RefactorOpSpec))]
 [JsonSerializable(typeof(RefactorOpSpec.Rename))]

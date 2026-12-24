@@ -62,6 +62,8 @@ internal static class ResponseMapper
         WholeProjects = [.. result.WholeProjectCauses.Select(c => new ReportedWholeProject(c.Project, [.. c.ChangedFiles], [.. c.Causes]))],
         QueueMs = PhaseMs(phases, Phase.Gate),
         SyncMs = PhaseMs(phases, Phase.Sync),
+        LoadMs = PhaseMs(phases, Phase.Load) + PhaseMs(phases, Phase.LoadDependents),
+        BindMs = PhaseMs(phases, Phase.BindTargets) + PhaseMs(phases, Phase.BindCandidates),
         AnalyzerMs = PhaseMs(phases, Phase.BindAnalyzers),
     };
 

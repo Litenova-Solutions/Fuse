@@ -1,0 +1,189 @@
+{
+  "suite": "refactor",
+  "repo": "NodaTime",
+  "commit": "fcd80e11216ba403ccce0abbcedc41ba37bb352e",
+  "fuseBuild": "8.1.0/4936942777cd431584d9e8d3634ebe77",
+  "dotnetSdk": "10.0.405",
+  "outline": {
+    "directory": "src/NodaTime",
+    "fileCount": 182,
+    "rawSourceBytes": 1780492,
+    "skeleton": {
+      "wallLatency": {
+        "p50": 44.8,
+        "p95": 55.2,
+        "max": 55.2,
+        "n": 5,
+        "p99": 55.2
+      },
+      "engineLatency": {
+        "p50": 3,
+        "p95": 4,
+        "max": 4,
+        "n": 5,
+        "p99": 4
+      },
+      "reportFileCount": 182,
+      "reportTypeCount": 270,
+      "outputBytes": 442867,
+      "compressionRatio": 4.02
+    },
+    "types": {
+      "wallLatency": {
+        "p50": 28.7,
+        "p95": 40.4,
+        "max": 40.4,
+        "n": 5,
+        "p99": 40.4
+      },
+      "engineLatency": {
+        "p50": 2,
+        "p95": 13,
+        "max": 13,
+        "n": 5,
+        "p99": 13
+      },
+      "reportFileCount": 182,
+      "reportTypeCount": 270,
+      "outputBytes": 35476,
+      "compressionRatio": 50.19
+    }
+  },
+  "refs": {
+    "symbol": "NodaTime.IClock",
+    "kind": "interface",
+    "declaringFile": "src/NodaTime/IClock.cs",
+    "wallLatency": {
+      "p50": 24.3,
+      "p95": 24.9,
+      "max": 24.9,
+      "n": 5,
+      "p99": 24.9
+    },
+    "engineLatency": {
+      "p50": 643,
+      "p95": 643,
+      "max": 643,
+      "n": 5,
+      "p99": 643
+    },
+    "definitions": 1,
+    "implementations": 3,
+    "references": 70,
+    "totalReferenceCount": 70
+  },
+  "rename": {
+    "symbol": "NodaTime.IClock",
+    "newName": "IClockEvalRenamed",
+    "preview": {
+      "previewLatency": {
+        "p50": 4377.1,
+        "p95": 7542,
+        "max": 7542,
+        "n": 3,
+        "p99": 7542
+      },
+      "previewEngineLatency": {
+        "p50": 4348,
+        "p95": 7506,
+        "max": 7506,
+        "n": 3,
+        "p99": 7506
+      },
+      "previewClean": true,
+      "previewEdits": 6,
+      "previewMoves": 1,
+      "previewDeletes": 0,
+      "introducedErrors": 0,
+      "otherFileMentions": 2,
+      "conflictKinds": []
+    },
+    "applyExitCode": 0,
+    "buildExitCode": 0,
+    "buildErrors": []
+  },
+  "move": {
+    "source": "src/NodaTime/Annotations/FxCopAttributes.cs",
+    "destination": "src/NodaTime/EvalMove/FxCopAttributes.cs",
+    "preview": {
+      "previewLatency": {
+        "p50": 747.1,
+        "p95": 776.9,
+        "max": 776.9,
+        "n": 3,
+        "p99": 776.9
+      },
+      "previewEngineLatency": {
+        "p50": 710,
+        "p95": 741,
+        "max": 741,
+        "n": 3,
+        "p99": 741
+      },
+      "previewClean": true,
+      "previewEdits": 14,
+      "previewMoves": 1,
+      "previewDeletes": 0,
+      "introducedErrors": 0,
+      "otherFileMentions": 1,
+      "conflictKinds": []
+    },
+    "applyExitCode": 0,
+    "buildExitCode": 0,
+    "buildErrors": []
+  },
+  "treeCleanAfter": true,
+  "find": {
+    "query": "IClock",
+    "cSharpWallLatency": {
+      "p50": 112.6,
+      "p95": 127.8,
+      "max": 127.8,
+      "n": 5,
+      "p99": 127.8
+    },
+    "cSharpEngineLatency": {
+      "p50": 87,
+      "p95": 103,
+      "max": 103,
+      "n": 5,
+      "p99": 103
+    },
+    "cSharpTotalCount": 1,
+    "allAssetsWallLatency": {
+      "p50": 114.7,
+      "p95": 163.5,
+      "max": 163.5,
+      "n": 5,
+      "p99": 163.5
+    },
+    "allAssetsEngineLatency": {
+      "p50": 88,
+      "p95": 137,
+      "max": 137,
+      "n": 5,
+      "p99": 137
+    },
+    "allAssetsTotalCount": 2
+  },
+  "path": {
+    "fromSymbol": "NodaTime.NzdPrinter.Program.Main",
+    "toSymbol": "NodaTime.NzdPrinter.Program.ReadStringPool",
+    "wallLatency": {
+      "p50": 46.8,
+      "p95": 63.8,
+      "max": 63.8,
+      "n": 3,
+      "p99": 63.8
+    },
+    "engineLatency": {
+      "p50": 16,
+      "p95": 38,
+      "max": 38,
+      "n": 3,
+      "p99": 38
+    },
+    "pathCount": 1,
+    "shortestHops": 1
+  }
+}

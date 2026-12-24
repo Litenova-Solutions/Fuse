@@ -165,12 +165,16 @@ internal sealed class ChangeReach
                     continue;
                 }
 
+                var isGenerated = path.Absolute.EndsWith(".generated.cs", StringComparison.OrdinalIgnoreCase);
+                var hasIvt = isGenerated && await HasInternalsVisibleToAsync(version, cancellationToken).ConfigureAwait(false);
                 foreach (var change in changes.Changes)
                 {
                     var cause = CauseOf(change);
                     if (!seen.Add((change.Key, cause)))
                         continue;
                     causeFiles.TryAdd(cause, path);
+                    if (isGenerated && !HasCrossFileVisibility(change, version, hasIvt))
+                        continue;
                     if (!await AddRoutesAsync(routes, change, cause, version, cancellationToken).ConfigureAwait(false))
                     {
                         broadCauses.Add((path, cause));
@@ -203,6 +207,55 @@ internal sealed class ChangeReach
         }
         var causes = await CausesAsync(routes, projects, generation, cancellationToken).ConfigureAwait(false);
         return new Reach.Precise(causes.ToDictionary(c => c.Key, c => c.Value[0]), causes, causeFiles);
+    }
+
+    /// <summary>True when a declaration change on a generated file can be seen by another file or project.</summary>
+    private static bool HasCrossFileVisibility(DeclarationChange change, FileVersion version, bool hasInternalsVisibleTo)
+    {
+        if (change.Key is DeclarationKey.GlobalUsing or DeclarationKey.AssemblyAttribute or DeclarationKey.Using or DeclarationKey.NamedType)
+            return true;
+
+        var beforeNode = version.Before.Find(change.Key)?.Node;
+        var afterNode = version.After.Find(change.Key)?.Node;
+        // If either version is public or protected, downstream callers can observe the change.
+        if (IsExternallyAccessible(beforeNode) || IsExternallyAccessible(afterNode))
+            return true;
+
+        // Private members in a single non-partial generated file cannot be seen outside the file.
+        if (!IsInternalAccessible(beforeNode) && !IsInternalAccessible(afterNode))
+            return false;
+
+        // Internal members propagate when the project exposes InternalsVisibleTo; otherwise same-project files
+        // still stay covered by target/cone checks, while skipping cross-project fan-out on comments/internals.
+        return hasInternalsVisibleTo;
+    }
+
+    private static bool IsExternallyAccessible(SyntaxNode? node)
+    {
+        if (node is not MemberDeclarationSyntax member)
+            return false;
+        return member.Modifiers.Any(m => m.IsKind(SyntaxKind.PublicKeyword) || m.IsKind(SyntaxKind.ProtectedKeyword));
+    }
+
+    private static bool IsInternalAccessible(SyntaxNode? node)
+    {
+        if (node is not MemberDeclarationSyntax member)
+            return false;
+        return member.Modifiers.Any(m => m.IsKind(SyntaxKind.InternalKeyword));
+    }
+
+    private static async Task<bool> HasInternalsVisibleToAsync(FileVersion version, CancellationToken cancellationToken)
+    {
+        var compilation = await version.CompilationAsync(cancellationToken).ConfigureAwait(false);
+        if (compilation is null)
+            return true;
+        foreach (var attribute in compilation.Assembly.GetAttributes())
+        {
+            if (attribute.AttributeClass?.Name is "InternalsVisibleToAttribute" or "InternalsVisibleTo")
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -561,6 +614,12 @@ internal sealed class ChangeReach
             _model ??= await _baseline.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false);
             return _model?.GetDeclaredSymbol(node, cancellationToken);
         }
+
+        /// <summary>The baseline compilation owning this document, or null when HEAD's version has none.</summary>
+        public Task<Compilation?> CompilationAsync(CancellationToken cancellationToken) =>
+            _baseline is null
+                ? Task.FromResult<Compilation?>(null)
+                : _baseline.Project.GetCompilationAsync(cancellationToken);
     }
 
     /// <summary>One way a declaration change reaches other files, with the cause an error in such a file names.</summary>

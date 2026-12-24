@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Fuse.Protocol.Graph;
 using Fuse.Protocol.Navigation;
 using Fuse.Protocol.Refactor;
 using Microsoft.CodeAnalysis;
@@ -51,7 +52,9 @@ internal static class NavigationRefactorSuite
         try
         {
             var outline = await MeasureOutlineAsync(repo, outlineTarget);
+            var find = await MeasureFindAsync(repo, symbol);
             var refs = await MeasureRefsAsync(repo, symbol);
+            var path = await MeasurePathAsync(repo, solution);
             var rename = await MeasureRenameAsync(repo, symbol);
             await repo.ResetAsync();
             var move = await MeasureMoveAsync(repo, outlineTarget);
@@ -65,7 +68,9 @@ internal static class NavigationRefactorSuite
                 refs,
                 rename,
                 move,
-                true);
+                true,
+                find,
+                path);
         }
         finally
         {
@@ -76,7 +81,9 @@ internal static class NavigationRefactorSuite
         Console.WriteLine(
             $"[refactor] outline skeleton P50 {result.Outline.Skeleton.WallLatency.P50:0} ms ({result.Outline.Skeleton.CompressionRatio:0.0}x), " +
             $"types P50 {result.Outline.Types.WallLatency.P50:0} ms ({result.Outline.Types.CompressionRatio:0.0}x); " +
+            $"find P50 {result.Find?.CSharpWallLatency.P50:0} ms / --all P50 {result.Find?.AllAssetsWallLatency.P50:0} ms; " +
             $"refs P50 {result.Refs.WallLatency.P50:0} ms ({result.Refs.References} references, {result.Refs.Implementations} implementations); " +
+            $"path P50 {result.Path?.WallLatency.P50:0} ms ({result.Path?.PathCount ?? 0} path(s)); " +
             $"rename preview P50 {result.Rename.Preview.PreviewLatency.P50:0} ms clean {result.Rename.Preview.PreviewClean} build {FormatExit(result.Rename.BuildExitCode)}; " +
             $"move preview P50 {result.Move.Preview.PreviewLatency.P50:0} ms clean {result.Move.Preview.PreviewClean} build {FormatExit(result.Move.BuildExitCode)}");
         return result;
@@ -286,6 +293,126 @@ internal static class NavigationRefactorSuite
             report.TotalReferenceCount);
     }
 
+    /// <summary>Measures warm <c>fuse find</c> (C# only) and <c>fuse find --all</c> (C# plus non-C# assets).</summary>
+    private static async Task<NavigationRefactorResult.FindMeasure> MeasureFindAsync(EvalRepo repo, RefsSymbol symbol)
+    {
+        var query = symbol.ShortName;
+        await repo.FuseTimedAsync("find", query, "--json");
+        var csWall = new List<double>();
+        var csEngine = new List<double>();
+        FindReport? csReport = null;
+        for (var i = 0; i < RefsRounds; i++)
+        {
+            var run = await repo.FuseTimedAsync("find", query, "--json");
+            if (run.ExitCode != 0)
+                throw new InvalidOperationException($"fuse find failed on {query}: {run.Output}");
+            csReport = Parse<FindReport>(run.Output);
+            csWall.Add(run.Milliseconds);
+            csEngine.Add(csReport.ElapsedMs);
+        }
+
+        await repo.FuseTimedAsync("find", query, "--all", "--json");
+        var allWall = new List<double>();
+        var allEngine = new List<double>();
+        FindReport? allReport = null;
+        for (var i = 0; i < RefsRounds; i++)
+        {
+            var run = await repo.FuseTimedAsync("find", query, "--all", "--json");
+            if (run.ExitCode != 0)
+                throw new InvalidOperationException($"fuse find --all failed on {query}: {run.Output}");
+            allReport = Parse<FindReport>(run.Output);
+            allWall.Add(run.Milliseconds);
+            allEngine.Add(allReport.ElapsedMs);
+        }
+
+        Console.WriteLine($"[refactor] find {query}: C# P50 {LatencyStats.Of(csWall).P50:0} ms ({csReport?.TotalCount ?? 0} hits), --all P50 {LatencyStats.Of(allWall).P50:0} ms ({allReport?.TotalCount ?? 0} hits)");
+        return new NavigationRefactorResult.FindMeasure(
+            query,
+            LatencyStats.Of(csWall),
+            LatencyStats.Of(csEngine),
+            csReport?.TotalCount ?? 0,
+            LatencyStats.Of(allWall),
+            LatencyStats.Of(allEngine),
+            allReport?.TotalCount ?? 0);
+    }
+
+    /// <summary>Measures warm <c>fuse path</c> between two symbols connected in the solution's call/dependency graph.</summary>
+    private static async Task<NavigationRefactorResult.PathMeasure?> MeasurePathAsync(EvalRepo repo, SolutionInfo solution)
+    {
+        var pair = PickConnectedMethodPair(solution);
+        if (pair is null)
+            return null;
+        var (fromSymbol, toSymbol) = pair.Value;
+        var warm = await repo.FuseTimedAsync("path", fromSymbol, toSymbol, "--json");
+        if (warm.ExitCode != 0)
+            return null;
+
+        var wall = new List<double>();
+        var engine = new List<double>();
+        SymbolPathReport? report = null;
+        for (var i = 0; i < RefactorRounds; i++)
+        {
+            var run = await repo.FuseTimedAsync("path", fromSymbol, toSymbol, "--json");
+            if (run.ExitCode != 0)
+                break;
+            report = Parse<SymbolPathReport>(run.Output);
+            wall.Add(run.Milliseconds);
+            engine.Add(report.ElapsedMs);
+        }
+
+        if (report is null || wall.Count == 0)
+            return null;
+        Console.WriteLine($"[refactor] path {fromSymbol} -> {toSymbol}: P50 {LatencyStats.Of(wall).P50:0} ms, {report.Paths.Length} path(s), shortest {report.Paths.FirstOrDefault()?.HopCount ?? 0} hop(s)");
+        return new NavigationRefactorResult.PathMeasure(
+            fromSymbol,
+            toSymbol,
+            LatencyStats.Of(wall),
+            LatencyStats.Of(engine),
+            report.Paths.Length,
+            report.Paths.FirstOrDefault()?.HopCount ?? 0);
+    }
+
+    /// <summary>Finds two declared methods in the same type where one invokes the other, giving a deterministic path target.</summary>
+    private static (string From, string To)? PickConnectedMethodPair(SolutionInfo solution)
+    {
+        foreach (var file in solution.CodeSources().OrderBy(f => f, StringComparer.Ordinal))
+        {
+            var root = CSharpSyntaxTree.ParseText(File.ReadAllText(file)).GetRoot();
+            var ns = root.DescendantNodes().OfType<BaseNamespaceDeclarationSyntax>().FirstOrDefault()?.Name.ToString();
+            foreach (var type in root.DescendantNodes().OfType<ClassDeclarationSyntax>())
+            {
+                if (type.Parent is not (BaseNamespaceDeclarationSyntax or CompilationUnitSyntax))
+                    continue;
+                if (type.TypeParameterList is not null)
+                    continue;
+                var typeName = ns is null ? type.Identifier.Text : $"{ns}.{type.Identifier.Text}";
+                var methods = type.Members.OfType<MethodDeclarationSyntax>()
+                    .Where(m => m.TypeParameterList is null && m.Body is not null)
+                    .GroupBy(m => m.Identifier.Text, StringComparer.Ordinal)
+                    .Where(g => g.Count() == 1)
+                    .Select(g => g.First())
+                    .ToList();
+                var methodNames = methods.Select(m => m.Identifier.Text).ToHashSet(StringComparer.Ordinal);
+                foreach (var caller in methods)
+                {
+                    foreach (var inv in caller.Body!.DescendantNodes().OfType<InvocationExpressionSyntax>())
+                    {
+                        var callee = inv.Expression switch
+                        {
+                            IdentifierNameSyntax id => id.Identifier.Text,
+                            MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax } ma => ma.Name.Identifier.Text,
+                            _ => null,
+                        };
+                        if (callee is not null && !string.Equals(callee, caller.Identifier.Text, StringComparison.Ordinal) && methodNames.Contains(callee))
+                            return ($"{typeName}.{caller.Identifier.Text}", $"{typeName}.{callee}");
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>
     ///     Measures the rename preview, then applies it and confirms <c>dotnet build</c> exits 0 when the
     ///     ForkChecker verdict the plan carries is clean: <c>IsClean</c> with no conflicts and no
@@ -467,8 +594,28 @@ internal sealed record NavigationRefactorResult(
     NavigationRefactorResult.RefsMeasure Refs,
     NavigationRefactorResult.RenameMeasure Rename,
     NavigationRefactorResult.MoveMeasure Move,
-    bool TreeCleanAfter)
+    bool TreeCleanAfter,
+    NavigationRefactorResult.FindMeasure? Find = null,
+    NavigationRefactorResult.PathMeasure? Path = null)
 {
+    /// <summary>Warm <c>fuse find</c> (C# only) and <c>fuse find --all</c> (C# plus non-C# assets) latency and hit counts.</summary>
+    internal sealed record FindMeasure(
+        string Query,
+        LatencyStats CSharpWallLatency,
+        LatencyStats CSharpEngineLatency,
+        int CSharpTotalCount,
+        LatencyStats AllAssetsWallLatency,
+        LatencyStats AllAssetsEngineLatency,
+        int AllAssetsTotalCount);
+
+    /// <summary>Warm <c>fuse path</c> latency and resolved path counts.</summary>
+    internal sealed record PathMeasure(
+        string FromSymbol,
+        string ToSymbol,
+        LatencyStats WallLatency,
+        LatencyStats EngineLatency,
+        int PathCount,
+        int ShortestHops);
     /// <summary>The outline measurements over one project directory.</summary>
     /// <param name="Directory">The repository-relative directory outlined, with forward slashes.</param>
     /// <param name="FileCount">How many code sources the directory holds.</param>

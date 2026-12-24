@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Xml.Linq;
 using Fuse.Client;
 using Fuse.Dotnet.Processes;
 using Fuse.Identity;
@@ -172,8 +173,16 @@ internal sealed class WorktreePool
     /// <param name="slotName">The slot name, such as <c>slot-1</c>.</param>
     /// <param name="integrationOid">The integration commit the worktree must sit at.</param>
     /// <param name="cancellationToken">Cancels the git and restore processes.</param>
+    /// <param name="skipFrontend">When true, skips frontend package installation for backend-only slices.</param>
+    /// <param name="sliceFiles">Optional repo-relative files owned by the slice; when they resolve to enclosing project files, only those projects are restored.</param>
     /// <returns>The prepared slot, or the refusal when it could not be prepared.</returns>
-    public async Task<Provision> EnsureSlotAsync(string planId, string slotName, string integrationOid, CancellationToken cancellationToken)
+    public async Task<Provision> EnsureSlotAsync(
+        string planId,
+        string slotName,
+        string integrationOid,
+        CancellationToken cancellationToken,
+        bool skipFrontend = false,
+        IReadOnlyList<string>? sliceFiles = null)
     {
         if (!IsValidPlanId(planId))
             return new Provision($"plan id '{planId}' is not valid", null, false, false);
@@ -182,7 +191,7 @@ internal sealed class WorktreePool
         if (!IsObjectId(integrationOid))
             return new Provision($"integration commit '{integrationOid}' is not a commit id", null, false, false);
         var path = SlotPath(planId, slotName);
-        var (error, created, restored) = await EnsureWorktreeAsync(path, integrationOid, slotName, cancellationToken).ConfigureAwait(false);
+        var (error, created, restored) = await EnsureWorktreeAsync(path, integrationOid, slotName, skipFrontend, sliceFiles, cancellationToken).ConfigureAwait(false);
         if (error is not null)
             return new Provision(error, null, created, false);
         return new Provision(null, new WorktreeSlot(slotName, path, Registered: true, Exists: Directory.Exists(path)), created, restored);
@@ -203,7 +212,7 @@ internal sealed class WorktreePool
         if (!IsObjectId(integrationOid))
             return new Provision($"integration commit '{integrationOid}' is not a commit id", null, false, false);
         var path = IntegrationPath(planId);
-        var (error, created, restored) = await EnsureWorktreeAsync(path, integrationOid, IntegrationSlotName, cancellationToken).ConfigureAwait(false);
+        var (error, created, restored) = await EnsureWorktreeAsync(path, integrationOid, IntegrationSlotName, skipFrontend: false, sliceFiles: null, cancellationToken).ConfigureAwait(false);
         if (error is not null)
             return new Provision(error, null, created, false);
         return new Provision(null, new WorktreeSlot(IntegrationSlotName, path, Registered: true, Exists: Directory.Exists(path)), created, restored);
@@ -382,10 +391,17 @@ internal sealed class WorktreePool
     /// <param name="worktreePath">The worktree directory to prepare.</param>
     /// <param name="integrationOid">The integration commit the worktree must sit at.</param>
     /// <param name="stateName">The slot name whose restore-state file records the restored keys.</param>
+    /// <param name="skipFrontend">When true, skips frontend package installation.</param>
+    /// <param name="sliceFiles">Optional slice-owned relative files used to scope .NET restore targets.</param>
     /// <param name="cancellationToken">Cancels the git and restore processes.</param>
     /// <returns>The failure, whether the worktree was created, and whether it was restored.</returns>
     private async Task<(string? Error, bool Created, bool Restored)> EnsureWorktreeAsync(
-        string worktreePath, string integrationOid, string stateName, CancellationToken cancellationToken)
+        string worktreePath,
+        string integrationOid,
+        string stateName,
+        bool skipFrontend,
+        IReadOnlyList<string>? sliceFiles,
+        CancellationToken cancellationToken)
     {
         worktreePath = RepoRoot.Canonicalize(Path.GetFullPath(worktreePath));
         var poolRoot = Path.GetDirectoryName(worktreePath) ?? PoolBaseDirectory;
@@ -425,7 +441,8 @@ internal sealed class WorktreePool
                 return ($"git clean -fd failed in {worktreePath} ({FirstLine(clean.Output)})", false, false);
         }
 
-        var (restoreError, restored) = await RestoreIfNeededAsync(poolRoot, stateName, worktreePath, force: created, cancellationToken).ConfigureAwait(false);
+        var (restoreError, restored) = await RestoreIfNeededAsync(
+            poolRoot, stateName, worktreePath, force: created, skipFrontend, sliceFiles, cancellationToken).ConfigureAwait(false);
         if (restoreError is not null)
             return (restoreError, created, false);
         return (null, created, restored);
@@ -493,45 +510,64 @@ internal sealed class WorktreePool
     /// <param name="stateName">The slot name.</param>
     /// <param name="slotPath">The worktree directory.</param>
     /// <param name="force">True on first creation, when a leftover state file must not suppress the restore.</param>
+    /// <param name="skipFrontend">When true, skips frontend package installation and keeps the stored frontend key.</param>
+    /// <param name="sliceFiles">Optional slice-owned relative files used to scope .NET restore targets.</param>
     /// <param name="cancellationToken">Cancels the restore processes.</param>
     /// <returns>The failure, and whether a restore or install actually ran.</returns>
     private async Task<(string? Error, bool Restored)> RestoreIfNeededAsync(
-        string poolRoot, string stateName, string slotPath, bool force, CancellationToken cancellationToken)
+        string poolRoot,
+        string stateName,
+        string slotPath,
+        bool force,
+        bool skipFrontend,
+        IReadOnlyList<string>? sliceFiles,
+        CancellationToken cancellationToken)
     {
         if (!Directory.Exists(slotPath))
             return (null, false);
         var keys = ComputeRestoreKeys(slotPath);
+        var targets = RestoreTargetsOf(slotPath, sliceFiles);
+        var effectiveDotnetKey = targets.Count > 0 && sliceFiles is { Count: > 0 }
+            ? keys.DotnetKey + "|" + string.Join(";", targets.Select(t => Path.GetRelativePath(slotPath, t).Replace('\\', '/')))
+            : keys.DotnetKey;
         var statePath = RestoreStatePath(poolRoot, stateName);
         var stored = ReadRestoreState(statePath);
         var restored = false;
-        if ((force || !string.Equals(stored.DotnetKey, keys.DotnetKey, StringComparison.Ordinal)) && keys.DotnetFileCount > 0)
+        if ((force || !string.Equals(stored.DotnetKey, effectiveDotnetKey, StringComparison.Ordinal)) && keys.DotnetFileCount > 0)
         {
-            if (await RestoreDotnetAsync(slotPath, cancellationToken).ConfigureAwait(false) is { } dotnetError)
+            if (await RestoreDotnetAsync(slotPath, targets, cancellationToken).ConfigureAwait(false) is { } dotnetError)
                 return (dotnetError, false);
             restored = true;
         }
 
-        if ((force || !string.Equals(stored.FrontendKey, keys.FrontendKey, StringComparison.Ordinal)) && keys.FrontendFileCount > 0)
+        var recordedFrontendKey = stored.FrontendKey ?? "";
+        if (!skipFrontend)
         {
-            if (await RestoreFrontendAsync(slotPath, cancellationToken).ConfigureAwait(false) is { } frontendError)
-                return (frontendError, false);
-            restored = true;
+            if ((force || !string.Equals(stored.FrontendKey, keys.FrontendKey, StringComparison.Ordinal)) && keys.FrontendFileCount > 0)
+            {
+                if (await RestoreFrontendAsync(slotPath, cancellationToken).ConfigureAwait(false) is { } frontendError)
+                    return (frontendError, false);
+                restored = true;
+            }
+
+            recordedFrontendKey = keys.FrontendKey;
         }
 
-        WriteRestoreState(statePath, keys.DotnetKey, keys.FrontendKey);
+        WriteRestoreState(statePath, effectiveDotnetKey, recordedFrontendKey);
         return (null, restored);
     }
 
     /// <summary>
-    ///     Restores the slot's .NET projects: the solution when the slot root holds one, else every project file, with
-    ///     <c>--locked-mode</c> when any project lockfile is present.
+    ///     Restores the slot's .NET projects: the slice's enclosing project(s) when scoped, else the solution at the
+    ///     slot root when one exists, else every project file, with <c>--locked-mode</c> when any project lockfile is present.
     /// </summary>
     /// <param name="slotPath">The worktree directory.</param>
+    /// <param name="targets">The resolved project or solution targets to restore.</param>
     /// <param name="cancellationToken">Cancels the restore processes.</param>
     /// <returns>The failure, or null when restored (or nothing needed restoring).</returns>
-    private async Task<string?> RestoreDotnetAsync(string slotPath, CancellationToken cancellationToken)
+    private async Task<string?> RestoreDotnetAsync(string slotPath, List<string> targets, CancellationToken cancellationToken)
     {
-        var targets = RestoreTargetsOf(slotPath);
+        LinkLocalNuGetFeeds(slotPath);
         if (targets.Count == 0)
             return null;
         var locked = EnumerateInputFiles(slotPath, name => name.Equals("packages.lock.json", StringComparison.OrdinalIgnoreCase)).Count > 0;
@@ -541,18 +577,132 @@ internal sealed class WorktreePool
             if (locked)
                 arguments.Add("--locked-mode");
             var result = await RunProcessAsync("dotnet", arguments, slotPath, scrubNodeVariables: false, RestoreTimeout, cancellationToken).ConfigureAwait(false);
+            if (result.ExitCode != 0 && locked)
+            {
+                result = await RunProcessAsync("dotnet", ["restore", target], slotPath, scrubNodeVariables: false, RestoreTimeout, cancellationToken).ConfigureAwait(false);
+            }
+
             if (result.ExitCode != 0)
-                return $"dotnet restore for {Path.GetRelativePath(slotPath, target)} failed in {slotPath} ({FirstLine(result.Output)}); the slot is not restored and the next claim runs it again";
+                return $"dotnet restore for {Path.GetRelativePath(slotPath, target)} failed in {slotPath} ({FirstErrorOrLine(result.Output)}); the slot is not restored and the next claim runs it again";
         }
 
         return null;
     }
 
-    /// <summary>The solution at the slot root when there is one, else every project file outside output folders, bounded.</summary>
+    /// <summary>
+    ///     Links any relative local NuGet feed folders named in the worktree's <c>nuget.config</c> that exist in the main
+    ///     repository (such as gitignored local feeds) but are absent from the worktree checkout.
+    /// </summary>
     /// <param name="slotPath">The worktree directory.</param>
-    /// <returns>The restore targets in a deterministic order.</returns>
-    private static List<string> RestoreTargetsOf(string slotPath)
+    private void LinkLocalNuGetFeeds(string slotPath)
     {
+        foreach (var fileName in new[] { "nuget.config", "NuGet.Config", "NuGet.config" })
+        {
+            var configPath = Path.Combine(slotPath, fileName);
+            if (!File.Exists(configPath))
+                continue;
+            try
+            {
+                var doc = XDocument.Load(configPath);
+                var sources = doc.Root?.Element("packageSources")?.Elements("add");
+                if (sources is null)
+                    continue;
+                foreach (var source in sources)
+                {
+                    var raw = source.Attribute("value")?.Value?.Trim();
+                    if (string.IsNullOrEmpty(raw)
+                        || raw.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                        || raw.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+                        || Path.IsPathRooted(raw))
+                        continue;
+                    var normalized = raw.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar);
+                    var mainFeed = Path.GetFullPath(Path.Combine(_root.Path, normalized));
+                    var slotFeed = Path.GetFullPath(Path.Combine(slotPath, normalized));
+                    if (!slotFeed.StartsWith(slotPath, _root.PathComparison)
+                        || Directory.Exists(slotFeed)
+                        || File.Exists(slotFeed)
+                        || !Directory.Exists(mainFeed))
+                        continue;
+                    if (Path.GetDirectoryName(slotFeed) is { Length: > 0 } parent)
+                        Directory.CreateDirectory(parent);
+                    Directory.CreateSymbolicLink(slotFeed, mainFeed);
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Xml.XmlException)
+            {
+                // Ignore malformed config or symlink failures; dotnet restore reports any missing source cleanly.
+            }
+        }
+    }
+
+    /// <summary>The first error line from <paramref name="output"/> when one exists, else its first non-empty line.</summary>
+    /// <param name="output">Combined process output.</param>
+    /// <returns>One concise diagnostic line.</returns>
+    private static string FirstErrorOrLine(string output)
+    {
+        foreach (var raw in output.Split('\n'))
+        {
+            var line = raw.Trim();
+            if (line.Contains("error ", StringComparison.OrdinalIgnoreCase))
+                return line;
+        }
+
+        return FirstLine(output);
+    }
+
+    /// <summary>
+    ///     The restore targets for a slot: when <paramref name="sliceFiles"/> resolves to enclosing project files inside
+    ///     <paramref name="slotPath"/>, returns those distinct project files so a single-module slice does not restore an
+    ///     entire 100+ project solution; otherwise returns the solution at the slot root or every project file, bounded.
+    /// </summary>
+    /// <param name="slotPath">The worktree directory.</param>
+    /// <param name="sliceFiles">Optional slice-owned relative file paths.</param>
+    /// <returns>The restore targets in a deterministic order.</returns>
+    private static List<string> RestoreTargetsOf(string slotPath, IReadOnlyList<string>? sliceFiles)
+    {
+        if (sliceFiles is { Count: > 0 })
+        {
+            var slotFull = Path.GetFullPath(slotPath);
+            var scoped = new SortedSet<string>(StringComparer.Ordinal);
+            foreach (var raw in sliceFiles)
+            {
+                var candidate = Path.IsPathRooted(raw) ? Path.GetFullPath(raw) : Path.GetFullPath(Path.Combine(slotFull, raw));
+                if (!candidate.StartsWith(slotFull, StringComparison.Ordinal))
+                    continue;
+                if (IsProjectFileName(Path.GetFileName(candidate)) && File.Exists(candidate))
+                {
+                    scoped.Add(candidate);
+                    continue;
+                }
+
+                for (var dir = Path.GetDirectoryName(candidate);
+                     dir is not null && dir.StartsWith(slotFull, StringComparison.Ordinal);
+                     dir = Path.GetDirectoryName(dir))
+                {
+                    if (Directory.Exists(dir))
+                    {
+                        var found = false;
+                        foreach (var proj in Directory.EnumerateFiles(dir, "*.*proj", SearchOption.TopDirectoryOnly))
+                        {
+                            if (!IsProjectFileName(Path.GetFileName(proj)))
+                                continue;
+                            scoped.Add(Path.GetFullPath(proj));
+                            found = true;
+                        }
+
+                        if (found)
+                            break;
+                    }
+
+                    if (string.Equals(dir, slotFull, StringComparison.Ordinal))
+                        break;
+                }
+            }
+
+            if (scoped.Count > 0)
+                return [.. scoped.Take(PlanLimits.MaxWorkers)];
+        }
+
         foreach (var pattern in new[] { "*.slnx", "*.sln" })
         {
             var solutions = Directory.EnumerateFiles(slotPath, pattern, SearchOption.TopDirectoryOnly)

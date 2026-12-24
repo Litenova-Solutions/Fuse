@@ -1,0 +1,189 @@
+{
+  "suite": "refactor",
+  "repo": "fixture",
+  "commit": "e33db80d2a7d35ab330436df81eb49444ec78ee8",
+  "fuseBuild": "8.1.0/8dc610725a5f4291ba96131a488b8b1e",
+  "dotnetSdk": "10.0.116",
+  "outline": {
+    "directory": "src/Core",
+    "fileCount": 4,
+    "rawSourceBytes": 1900,
+    "skeleton": {
+      "wallLatency": {
+        "p50": 43,
+        "p95": 45.8,
+        "max": 45.8,
+        "n": 5,
+        "p99": 45.8
+      },
+      "engineLatency": {
+        "p50": 0,
+        "p95": 2,
+        "max": 2,
+        "n": 5,
+        "p99": 2
+      },
+      "reportFileCount": 4,
+      "reportTypeCount": 5,
+      "outputBytes": 969,
+      "compressionRatio": 1.96
+    },
+    "types": {
+      "wallLatency": {
+        "p50": 41.6,
+        "p95": 44.6,
+        "max": 44.6,
+        "n": 5,
+        "p99": 44.6
+      },
+      "engineLatency": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 5,
+        "p99": 0
+      },
+      "reportFileCount": 4,
+      "reportTypeCount": 5,
+      "outputBytes": 271,
+      "compressionRatio": 7.01
+    }
+  },
+  "refs": {
+    "symbol": "Core.IClock",
+    "kind": "interface",
+    "declaringFile": "src/Core/Clock.cs",
+    "wallLatency": {
+      "p50": 35.3,
+      "p95": 38.6,
+      "max": 38.6,
+      "n": 5,
+      "p99": 38.6
+    },
+    "engineLatency": {
+      "p50": 517,
+      "p95": 517,
+      "max": 517,
+      "n": 5,
+      "p99": 517
+    },
+    "definitions": 1,
+    "implementations": 1,
+    "references": 2,
+    "totalReferenceCount": 2
+  },
+  "rename": {
+    "symbol": "Core.IClock",
+    "newName": "IClockEvalRenamed",
+    "preview": {
+      "previewLatency": {
+        "p50": 128.8,
+        "p95": 134.1,
+        "max": 134.1,
+        "n": 3,
+        "p99": 134.1
+      },
+      "previewEngineLatency": {
+        "p50": 93,
+        "p95": 97,
+        "max": 97,
+        "n": 3,
+        "p99": 97
+      },
+      "previewClean": true,
+      "previewEdits": 2,
+      "previewMoves": 0,
+      "previewDeletes": 0,
+      "introducedErrors": 0,
+      "otherFileMentions": 0,
+      "conflictKinds": []
+    },
+    "applyExitCode": 0,
+    "buildExitCode": 0,
+    "buildErrors": []
+  },
+  "move": {
+    "source": "src/Core/Geometry.cs",
+    "destination": "src/Core/EvalMove/Geometry.cs",
+    "preview": {
+      "previewLatency": {
+        "p50": 216.3,
+        "p95": 294.9,
+        "max": 294.9,
+        "n": 3,
+        "p99": 294.9
+      },
+      "previewEngineLatency": {
+        "p50": 177,
+        "p95": 254,
+        "max": 254,
+        "n": 3,
+        "p99": 254
+      },
+      "previewClean": true,
+      "previewEdits": 3,
+      "previewMoves": 1,
+      "previewDeletes": 0,
+      "introducedErrors": 0,
+      "otherFileMentions": 3,
+      "conflictKinds": []
+    },
+    "applyExitCode": 0,
+    "buildExitCode": 0,
+    "buildErrors": []
+  },
+  "treeCleanAfter": true,
+  "find": {
+    "query": "IClock",
+    "cSharpWallLatency": {
+      "p50": 45.9,
+      "p95": 58,
+      "max": 58,
+      "n": 5,
+      "p99": 58
+    },
+    "cSharpEngineLatency": {
+      "p50": 5,
+      "p95": 8,
+      "max": 8,
+      "n": 5,
+      "p99": 8
+    },
+    "cSharpTotalCount": 1,
+    "allAssetsWallLatency": {
+      "p50": 53.8,
+      "p95": 61.9,
+      "max": 61.9,
+      "n": 5,
+      "p99": 61.9
+    },
+    "allAssetsEngineLatency": {
+      "p50": 14,
+      "p95": 21,
+      "max": 21,
+      "n": 5,
+      "p99": 21
+    },
+    "allAssetsTotalCount": 1
+  },
+  "path": {
+    "fromSymbol": "Services.OrderService.Discounted",
+    "toSymbol": "Services.OrderService.Total",
+    "wallLatency": {
+      "p50": 39.3,
+      "p95": 47.5,
+      "max": 47.5,
+      "n": 3,
+      "p99": 47.5
+    },
+    "engineLatency": {
+      "p50": 1,
+      "p95": 1,
+      "max": 1,
+      "n": 3,
+      "p99": 1
+    },
+    "pathCount": 1,
+    "shortestHops": 1
+  }
+}

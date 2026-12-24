@@ -10,7 +10,7 @@ using Fuse.Protocol.Transport;
 namespace Fuse.Operations.Swarm;
 
 /// <summary>
-///     <c>fuse swarm land &lt;planId&gt; [--apply] [--json]</c>: lands the verified slices that still pass the
+///     <c>fuse swarm land &lt;planId&gt; [--apply] [--no-tests] [--json]</c>: lands the verified slices that still pass the
 ///     strict green rule on the integration ref. The landed slices' files are materialized into the integration
 ///     worktree uncommitted (bytes and modes copied from the slots, so binary assets survive), then re-verified
 ///     against the pre-land integration commit as one judge candidate over the uncommitted tree: an empty or
@@ -104,11 +104,11 @@ internal static class SwarmLandOperation
         if (loadRefusal is not null)
             return new OperationResult(Outcome.Unanswered, loadRefusal);
 
-        var (report, judgeRefusal) = await SwarmVerifyOperation.SendJudgeAsync(root, candidates!, bisect: true, runTests: true, Transport, cancellationToken).ConfigureAwait(false);
+        var (report, judgeRefusal) = await SwarmVerifyOperation.SendJudgeAsync(root, candidates!, bisect: true, runTests: !args.NoTests, Transport, cancellationToken).ConfigureAwait(false);
         if (judgeRefusal is not null)
             return judgeRefusal;
 
-        var outcomes = SwarmVerifyOperation.SliceOutcomes(report!, selected, touchedBySlice!, status.Slices);
+        var outcomes = SwarmVerifyOperation.SliceOutcomes(report!, selected, touchedBySlice!, status.Slices, args.NoTests);
         var landedOutcomes = outcomes.Where(outcome => outcome.Passed).ToArray();
         if (landedOutcomes.Length == 0)
         {
@@ -191,7 +191,7 @@ internal static class SwarmLandOperation
             return new OperationResult(Outcome.Unanswered, materializeRefusal);
         }
 
-        var (reverifyReport, reverifyRefusal) = await ReverifyAsync(root, integrationPath, cancellationToken).ConfigureAwait(false);
+        var (reverifyReport, reverifyRefusal) = await ReverifyAsync(root, integrationPath, args.NoTests, cancellationToken).ConfigureAwait(false);
         if (reverifyRefusal is not null)
         {
             await RollbackIntegrationAsync(integrationPath, preLandOid, landedPaths, cancellationToken).ConfigureAwait(false);
@@ -199,12 +199,12 @@ internal static class SwarmLandOperation
         }
 
         var reverify = reverifyReport!;
-        if (!SwarmVerifyOperation.GreenRuleOf(reverify).Passed)
+        if (!SwarmVerifyOperation.GreenRuleOf(reverify, args.NoTests).Passed)
         {
             await RollbackIntegrationAsync(integrationPath, preLandOid, landedPaths, cancellationToken).ConfigureAwait(false);
             return args.Json
                 ? new OperationResult(Outcome.ProblemsFound, JsonSerializer.Serialize(reverify, ProtocolJson.Default.JudgeReport))
-                : RenderReverifyFailed(args.PlanId, preLandOid, reverify);
+                : RenderReverifyFailed(args.PlanId, preLandOid, reverify, args.NoTests);
         }
 
         MainOriginal[] originals = [];
@@ -393,11 +393,13 @@ internal static class SwarmLandOperation
     /// </summary>
     /// <param name="root">The repository whose engine answers.</param>
     /// <param name="integrationPath">The integration worktree holding the uncommitted materialization.</param>
+    /// <param name="noTests">True to re-verify with the compile and analyzer gates only, skipping the shadow tests.</param>
     /// <param name="cancellationToken">Cancels the git reads and the wait for the answer.</param>
     /// <returns>The re-verification report, or the refusal to print.</returns>
     private static async Task<(JudgeReport? Report, string? Refusal)> ReverifyAsync(
         RepoRoot root,
         string integrationPath,
+        bool noTests,
         CancellationToken cancellationToken)
     {
         var (loaded, refusal) = await CandidateDiffLoader.LoadCandidateAsync(integrationPath, integrationPath, cancellationToken).ConfigureAwait(false);
@@ -413,7 +415,7 @@ internal static class SwarmLandOperation
         }
 
         var candidate = new JudgeRequest.Candidate("integration", loaded.Diff, integrationPath);
-        var (report, judgeRefusal) = await SwarmVerifyOperation.SendJudgeAsync(root, [candidate], bisect: false, runTests: true, Transport, cancellationToken).ConfigureAwait(false);
+        var (report, judgeRefusal) = await SwarmVerifyOperation.SendJudgeAsync(root, [candidate], bisect: false, runTests: !noTests, Transport, cancellationToken).ConfigureAwait(false);
         return judgeRefusal is not null ? (null, judgeRefusal.Text) : (report, null);
     }
 
@@ -693,12 +695,13 @@ internal static class SwarmLandOperation
     /// <param name="planId">Plan identifier.</param>
     /// <param name="preLandOid">The integration commit the worktree was rolled back to.</param>
     /// <param name="report">The re-verification judge report.</param>
+    /// <param name="skipTests">True when <c>--no-tests</c> skipped the shadow tests, so the tests clause holds without a test outcome.</param>
     /// <returns>Problems found naming the rollback anchor.</returns>
-    private static OperationResult RenderReverifyFailed(string planId, string preLandOid, JudgeReport report)
+    private static OperationResult RenderReverifyFailed(string planId, string preLandOid, JudgeReport report, bool skipTests)
     {
         var text = new StringBuilder();
         text.Append($"fuse swarm land {planId}: the materialized integration tree failed re-verification ({report.Summary}); rolled back to {preLandOid}");
-        foreach (var reason in SwarmVerifyOperation.GateReasons(report, SwarmVerifyOperation.GreenRuleOf(report)))
+        foreach (var reason in SwarmVerifyOperation.GateReasons(report, SwarmVerifyOperation.GreenRuleOf(report, skipTests)))
             text.Append($"\n  gate: {reason}");
         foreach (var verdict in report.Verdicts)
         {

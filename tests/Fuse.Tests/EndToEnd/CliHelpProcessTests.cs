@@ -29,6 +29,18 @@ public class CliHelpProcessTests
     }
 
     [Fact]
+    public async Task Swarm_run_help_prints_the_swarm_usage_and_runs_nothing()
+    {
+        using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string> { ["a.txt"] = "x" });
+
+        var result = await FuseProcess.RunAsync(repo.Path, null, "swarm", "run", "--help");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("fuse swarm run <planId> --runner <spec>", result.Stdout, StringComparison.Ordinal);
+        Assert.Equal("", result.Stderr);
+    }
+
+    [Fact]
     public async Task Short_help_and_help_after_a_file_print_help_too()
     {
         using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string> { ["a.txt"] = "x" });
@@ -260,7 +272,9 @@ public class CliHelpProcessTests
             using var first = JsonDocument.Parse(lines[0]);
             Assert.True(first.RootElement.TryGetProperty("file", out _));
             Assert.True(first.RootElement.TryGetProperty("cause", out _));
-            Assert.Contains("error(s) introduced", lines[^1], StringComparison.Ordinal);
+            using var summary = JsonDocument.Parse(lines[^1]);
+            Assert.False(summary.RootElement.GetProperty("ok").GetBoolean());
+            Assert.Equal(2, summary.RootElement.GetProperty("errorCount").GetInt32());
         }
         finally
         {

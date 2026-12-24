@@ -139,18 +139,36 @@ internal static class BlueprintEvaluator
     }
 
     /// <summary>
-    ///     Returns a restored worktree's <see cref="CompilationBlueprint"/> when <paramref name="root"/> is an
-    ///     unrestored secondary worktree with identical project/props/targets/lock inputs covering
-    ///     <paramref name="projects"/>, or null otherwise.
+    ///     Returns a <see cref="CompilationBlueprint"/> covering <paramref name="projects"/> and their closures when
+    ///     its compiler inputs still match this worktree's: the blueprint stored under the exact whole-graph key when
+    ///     every project file of the repository is unchanged, otherwise the newest shared blueprint that still covers
+    ///     and validates the closure alone. Null when neither serves the closure, so an entry a project file edit made
+    ///     stale is never served.
     /// </summary>
     public static CompilationBlueprint? TryFindReusableBlueprint(RepoRoot root, RepoGraph graph, IReadOnlyCollection<ProjectNode> projects)
     {
-        var blueprint = CompilationBlueprint.TryLoad(root, graph);
-        if (blueprint is null)
-            return null;
+        if (CompilationBlueprint.TryLoad(root, graph) is not { } exact)
+            return TryFindPartialReusableBlueprint(root, graph, projects);
         var closure = ExpandClosure(graph, projects);
         var inputs = CompilationBlueprint.ComputeInputs(root, graph);
-        return inputs is not null && EntriesValidate(root, graph, blueprint, closure, inputs.Value.InputHashes) ? blueprint : null;
+        return inputs is not null && EntriesValidate(root, graph, exact, closure, inputs.Value.InputHashes) ? exact : null;
+    }
+
+    /// <summary>
+    ///     Returns the newest shared blueprint under <paramref name="root"/>'s state directory when its entries cover
+    ///     <paramref name="projects"/> and their closures and still validate, whatever whole-graph key it was stored
+    ///     under, or null. Only the closure's entries decide: a project file edited outside it, or an unrelated
+    ///     project not restored in this worktree, changes no compiler input of the closure and so does not stop the
+    ///     salvage.
+    /// </summary>
+    public static CompilationBlueprint? TryFindPartialReusableBlueprint(RepoRoot root, RepoGraph graph, IReadOnlyCollection<ProjectNode> projects)
+    {
+        if (CompilationBlueprint.TryReadLatest(root.SharedStateDirectory) is not { } latest)
+            return null;
+        var closure = ExpandClosure(graph, projects);
+        if (CompilationBlueprint.ComputeInputs(root, graph) is not var (_, inputHashes))
+            return null;
+        return EntriesValidate(root, graph, latest, closure, inputHashes) ? latest : null;
     }
 
     /// <summary>
@@ -588,6 +606,8 @@ internal static class BlueprintEvaluator
             tfm = buildTfm;
         else
             tfm = InferTargetFrameworkFromName(project.Name);
+        if (string.IsNullOrWhiteSpace(tfm) && node?.TargetFrameworks is [var singleTfm])
+            tfm = singleTfm;
 
         string? cryptoPublicKey = null;
         if (csharpOptions is not null && !csharpOptions.CryptoPublicKey.IsDefault)
@@ -671,13 +691,41 @@ internal static class BlueprintEvaluator
     ///     merge stores its blueprint under the current key while keeping the entries it did not capture,
     ///     so an entry one project file edit made stale can sit under a key that matches, and serving it
     ///     would answer from the pre-edit project. A closure member with no restore output of its own is
-    ///     the zero-restore secondary worktree case, whose entry hash names the missing assets; there
-    ///     coverage, which judges the assets through the stored source root, decides.
+    ///     the zero-restore worktree case, whose entry hash names the missing assets; there coverage, which
+    ///     judges the assets through the stored source root, decides them, and the project files and imports
+    ///     the worktree itself evaluated are compared with the stored input hashes instead.
     /// </summary>
     private static bool EntriesValidate(RepoRoot root, RepoGraph graph, CompilationBlueprint blueprint, List<ProjectNode> closure, IReadOnlyDictionary<string, string>? inputs) =>
         blueprint.Covers(root, closure, allowZeroRestore: true, expectedVariants: ExpectedVariants(closure))
         && (closure.Any(p => !File.Exists(p.AssetsFile.Absolute))
-            || MissingOrStaleProjects(root, graph, blueprint, closure, inputs).Count == 0);
+            ? UnrestoredClosureInputsMatch(blueprint, closure, inputs)
+            : MissingOrStaleProjects(root, graph, blueprint, closure, inputs).Count == 0);
+
+    /// <summary>
+    ///     True when every project file, import and analyzer configuration file <paramref name="closure"/> evaluates
+    ///     still hashes to what <paramref name="blueprint"/> stored for it. It decides a closure that holds an
+    ///     unrestored project, whose entry hashes taken here would name its missing restore output: the restore
+    ///     outputs the load serves come from the blueprint's source root, which
+    ///     <see cref="CompilationBlueprint.Covers"/> already validated, so only the evaluated inputs are compared.
+    /// </summary>
+    private static bool UnrestoredClosureInputsMatch(CompilationBlueprint blueprint, List<ProjectNode> closure, IReadOnlyDictionary<string, string>? inputs)
+    {
+        if (inputs is null)
+            return false;
+        foreach (var node in closure)
+        {
+            foreach (var input in node.EvaluationInputs.Concat(node.AnalyzerConfigFiles))
+            {
+                var current = inputs.TryGetValue(input.Relative, out var known)
+                    ? known
+                    : File.Exists(input.Absolute) ? BlueprintFiles.HashFile(input.Absolute) : "missing";
+                if (!blueprint.InputHashes.TryGetValue(input.Relative, out var stored) || !string.Equals(stored, current, StringComparison.Ordinal))
+                    return false;
+            }
+        }
+
+        return true;
+    }
 
     /// <summary>
     ///     The projects of <paramref name="closure"/> whose per-project blueprint entry in <paramref name="cached"/>

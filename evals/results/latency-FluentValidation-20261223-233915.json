@@ -1,0 +1,697 @@
+{
+  "suite": "latency",
+  "repo": "FluentValidation",
+  "commit": "fa3c160b17796ff67d6aa5ae6c4b05b471f1a791",
+  "fuseBuild": "8.1.0/8dc610725a5f4291ba96131a488b8b1e",
+  "target": "src/FluentValidation/AbstractValidator.cs",
+  "method": "RuleFor",
+  "referencingFilesInOtherProjects": 56,
+  "coldCleanMs": 919.138,
+  "coldBodyEditMs": 5062.4827,
+  "bodyEdit": {
+    "p50": 252,
+    "p95": 301.1,
+    "max": 301.1,
+    "n": 15,
+    "p99": 301.1
+  },
+  "signatureEdit": {
+    "p50": 2096.4,
+    "p95": 5865.7,
+    "max": 5865.7,
+    "n": 10,
+    "p99": 5865.7
+  },
+  "signatureEditSample": "fuse: 883 error(s) introduced in 55 file(s), first 2 shown (FluentValidation.Tests.Benchmarks, FluentValidation.Tests) in 5.8 s; FluentValidation declarations changed, 3 dependent project(s) checked; tree ed8690a63d4a over 1 changed file(s); all 883 in /home/arian/.local/share/fuse/repos/661f83ffeabccc9f/last-check-results.txt",
+  "warmUnchanged": {
+    "p50": 23.6,
+    "p95": 30.9,
+    "max": 30.9,
+    "n": 10,
+    "p99": 30.9
+  },
+  "part": "all",
+  "testRound": {
+    "p50": 5293.8,
+    "p95": 5788.2,
+    "max": 5788.2,
+    "n": 5,
+    "p99": 5788.2
+  },
+  "bodyEditPhases": {
+    "phases": {
+      "bindAnalyzers": {
+        "p50": 59,
+        "p95": 82,
+        "max": 82,
+        "n": 15,
+        "p99": 82
+      },
+      "bindCompiler": {
+        "p50": 47,
+        "p95": 75,
+        "max": 75,
+        "n": 15,
+        "p99": 75
+      },
+      "bindFrameworks": {
+        "p50": 1,
+        "p95": 1,
+        "max": 1,
+        "n": 15,
+        "p99": 1
+      },
+      "bindTargets": {
+        "p50": 211.5,
+        "p95": 260.7,
+        "max": 260.7,
+        "n": 15,
+        "p99": 260.7
+      },
+      "bindUpdate": {
+        "p50": 102,
+        "p95": 124,
+        "max": 124,
+        "n": 15,
+        "p99": 124
+      },
+      "gate": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 15,
+        "p99": 0
+      },
+      "load": {
+        "p50": 0.1,
+        "p95": 0.1,
+        "max": 0.1,
+        "n": 15,
+        "p99": 0.1
+      },
+      "surfaceDiff": {
+        "p50": 2.4,
+        "p95": 2.9,
+        "max": 2.9,
+        "n": 15,
+        "p99": 2.9
+      },
+      "sync": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 15,
+        "p99": 0
+      },
+      "total": {
+        "p50": 226,
+        "p95": 270,
+        "max": 270,
+        "n": 15,
+        "p99": 270
+      }
+    },
+    "outsideEngine": {
+      "p50": 26.5,
+      "p95": 35.1,
+      "max": 35.1,
+      "n": 15,
+      "p99": 35.1
+    },
+    "n": 15
+  },
+  "signatureEditPhases": {
+    "phases": {
+      "bindAnalyzers": {
+        "p50": 16,
+        "p95": 30,
+        "max": 30,
+        "n": 10,
+        "p99": 30
+      },
+      "bindCandidates": {
+        "p50": 1904.5,
+        "p95": 4319.7,
+        "max": 4319.7,
+        "n": 10,
+        "p99": 4319.7
+      },
+      "bindCompiler": {
+        "p50": 12,
+        "p95": 22,
+        "max": 22,
+        "n": 10,
+        "p99": 22
+      },
+      "bindFrameworks": {
+        "p50": 1,
+        "p95": 1,
+        "max": 1,
+        "n": 10,
+        "p99": 1
+      },
+      "bindTargets": {
+        "p50": 55.1,
+        "p95": 76,
+        "max": 76,
+        "n": 10,
+        "p99": 76
+      },
+      "bindUpdate": {
+        "p50": 25,
+        "p95": 35,
+        "max": 35,
+        "n": 10,
+        "p99": 35
+      },
+      "gate": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 10,
+        "p99": 0
+      },
+      "load": {
+        "p50": 0,
+        "p95": 0.1,
+        "max": 0.1,
+        "n": 10,
+        "p99": 0.1
+      },
+      "loadDependents": {
+        "p50": 0,
+        "p95": 0.1,
+        "max": 0.1,
+        "n": 10,
+        "p99": 0.1
+      },
+      "referenceSearch": {
+        "p50": 6.1,
+        "p95": 1341.3,
+        "max": 1341.3,
+        "n": 10,
+        "p99": 1341.3
+      },
+      "surfaceDiff": {
+        "p50": 0.5,
+        "p95": 1.9,
+        "max": 1.9,
+        "n": 10,
+        "p99": 1.9
+      },
+      "sync": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 10,
+        "p99": 0
+      },
+      "total": {
+        "p50": 2066,
+        "p95": 5834,
+        "max": 5834,
+        "n": 10,
+        "p99": 5834
+      }
+    },
+    "outsideEngine": {
+      "p50": 28.8,
+      "p95": 31.7,
+      "max": 31.7,
+      "n": 10,
+      "p99": 31.7
+    },
+    "n": 10
+  },
+  "warmUnchangedPhases": {
+    "phases": {
+      "gate": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 10,
+        "p99": 0
+      },
+      "total": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 10,
+        "p99": 0
+      }
+    },
+    "outsideEngine": {
+      "p50": 23.6,
+      "p95": 30.9,
+      "max": 30.9,
+      "n": 10,
+      "p99": 30.9
+    },
+    "n": 10
+  },
+  "testRoundPhases": {
+    "phases": {
+      "emit": {
+        "p50": 183.6,
+        "p95": 320.7,
+        "max": 320.7,
+        "n": 5,
+        "p99": 320.7
+      },
+      "gate": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 5,
+        "p99": 0
+      },
+      "mirror": {
+        "p50": 85.2,
+        "p95": 236.8,
+        "max": 236.8,
+        "n": 5,
+        "p99": 236.8
+      },
+      "selection": {
+        "p50": 63.1,
+        "p95": 72.4,
+        "max": 72.4,
+        "n": 5,
+        "p99": 72.4
+      },
+      "sync": {
+        "p50": 5.4,
+        "p95": 5.9,
+        "max": 5.9,
+        "n": 5,
+        "p99": 5.9
+      },
+      "total": {
+        "p50": 343,
+        "p95": 504,
+        "max": 504,
+        "n": 5,
+        "p99": 504
+      }
+    },
+    "outsideEngine": {
+      "p50": 4846.4,
+      "p95": 5445.2,
+      "max": 5445.2,
+      "n": 5,
+      "p99": 5445.2
+    },
+    "n": 5
+  },
+  "noCodeChange": {
+    "edits": [
+      {
+        "kind": "comment",
+        "checkMs": 250.0817,
+        "filesChecked": 1,
+        "checkErrors": 0,
+        "testMs": 288.7916,
+        "testsSelected": 0,
+        "testsRun": 0,
+        "noCodeChange": true,
+        "note": null
+      },
+      {
+        "kind": "local-rename",
+        "checkMs": 274.5107,
+        "filesChecked": 1,
+        "checkErrors": 0,
+        "testMs": 9454.4564,
+        "testsSelected": 838,
+        "testsRun": 2661,
+        "noCodeChange": false,
+        "note": null
+      },
+      {
+        "kind": "reformat",
+        "checkMs": null,
+        "filesChecked": null,
+        "checkErrors": null,
+        "testMs": null,
+        "testsSelected": null,
+        "testsRun": null,
+        "noCodeChange": null,
+        "note": "the target method has no indented line"
+      },
+      {
+        "kind": "using-sort",
+        "checkMs": 88.5042,
+        "filesChecked": 1,
+        "checkErrors": 0,
+        "testMs": 34.3124,
+        "testsSelected": 0,
+        "testsRun": 0,
+        "noCodeChange": true,
+        "note": null
+      },
+      {
+        "kind": "whitespace",
+        "checkMs": 92.3343,
+        "filesChecked": 1,
+        "checkErrors": 0,
+        "testMs": 34.487,
+        "testsSelected": 0,
+        "testsRun": 0,
+        "noCodeChange": true,
+        "note": null
+      }
+    ],
+    "check": {
+      "p50": 92.3,
+      "p95": 274.5,
+      "max": 274.5,
+      "n": 4,
+      "p99": 274.5
+    },
+    "testRound": {
+      "p50": 34.5,
+      "p95": 9454.5,
+      "max": 9454.5,
+      "n": 4,
+      "p99": 9454.5
+    },
+    "checkPhases": {
+      "phases": {
+        "bindAnalyzers": {
+          "p50": 26,
+          "p95": 92,
+          "max": 92,
+          "n": 4,
+          "p99": 92
+        },
+        "bindCompiler": {
+          "p50": 14,
+          "p95": 52,
+          "max": 52,
+          "n": 4,
+          "p99": 52
+        },
+        "bindFrameworks": {
+          "p50": 1,
+          "p95": 1,
+          "max": 1,
+          "n": 4,
+          "p99": 1
+        },
+        "bindTargets": {
+          "p50": 62.4,
+          "p95": 243.1,
+          "max": 243.1,
+          "n": 4,
+          "p99": 243.1
+        },
+        "bindUpdate": {
+          "p50": 26,
+          "p95": 107,
+          "max": 107,
+          "n": 4,
+          "p99": 107
+        },
+        "gate": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 4,
+          "p99": 0
+        },
+        "load": {
+          "p50": 0.1,
+          "p95": 0.1,
+          "max": 0.1,
+          "n": 4,
+          "p99": 0.1
+        },
+        "surfaceDiff": {
+          "p50": 1.4,
+          "p95": 3.2,
+          "max": 3.2,
+          "n": 4,
+          "p99": 3.2
+        },
+        "sync": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 4,
+          "p99": 0
+        },
+        "total": {
+          "p50": 66,
+          "p95": 248,
+          "max": 248,
+          "n": 4,
+          "p99": 248
+        }
+      },
+      "outsideEngine": {
+        "p50": 26.3,
+        "p95": 27.5,
+        "max": 27.5,
+        "n": 4,
+        "p99": 27.5
+      },
+      "n": 4
+    },
+    "testRoundPhases": {
+      "phases": {
+        "emit": {
+          "p50": 3448,
+          "p95": 3448,
+          "max": 3448,
+          "n": 1,
+          "p99": 3448
+        },
+        "gate": {
+          "p50": 0,
+          "p95": 0.1,
+          "max": 0.1,
+          "n": 4,
+          "p99": 0.1
+        },
+        "mirror": {
+          "p50": 950.4,
+          "p95": 950.4,
+          "max": 950.4,
+          "n": 1,
+          "p99": 950.4
+        },
+        "selection": {
+          "p50": 3.5,
+          "p95": 219.4,
+          "max": 219.4,
+          "n": 4,
+          "p99": 219.4
+        },
+        "sync": {
+          "p50": 4.9,
+          "p95": 8.6,
+          "max": 8.6,
+          "n": 4,
+          "p99": 8.6
+        },
+        "total": {
+          "p50": 9,
+          "p95": 4639,
+          "max": 4639,
+          "n": 4,
+          "p99": 4639
+        }
+      },
+      "outsideEngine": {
+        "p50": 26.5,
+        "p95": 4815.5,
+        "max": 4815.5,
+        "n": 4,
+        "p99": 4815.5
+      },
+      "n": 4
+    }
+  },
+  "multiAgent": {
+    "writers": {
+      "clients": 3,
+      "editsPerClient": 10,
+      "wallMs": 10837.8663,
+      "checks": 30,
+      "unanswered": 0,
+      "notRun": 0,
+      "gate": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 30,
+        "p99": 0
+      },
+      "gateByHolder": {
+        "CheckFiles": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 19,
+          "p99": 0
+        }
+      },
+      "engineTotal": {
+        "p50": 56,
+        "p95": 154,
+        "max": 478,
+        "n": 30,
+        "p99": 478
+      },
+      "singleClientTotalP50": 226
+    },
+    "builds": {
+      "clients": 3,
+      "rounds": 5,
+      "wallMs": 3638.2482,
+      "each": {
+        "p50": 256.3,
+        "p95": 1846.9,
+        "max": 1846.9,
+        "n": 15,
+        "p99": 1846.9
+      },
+      "collisions": 0,
+      "collisionSamples": []
+    },
+    "rounds": [
+      {
+        "index": 1,
+        "project": "FluentValidation.csproj",
+        "edit": "src/FluentValidation/AbstractValidator.cs",
+        "ms": 5252.0276,
+        "testProjects": [
+          "FluentValidation.Tests"
+        ],
+        "failingTests": 0
+      },
+      {
+        "index": 2,
+        "project": "FluentValidation.csproj",
+        "edit": "src/FluentValidation/AbstractValidator.cs",
+        "ms": 165.9498,
+        "testProjects": [
+          "FluentValidation.Tests"
+        ],
+        "failingTests": 0
+      },
+      {
+        "index": 3,
+        "project": "FluentValidation.csproj",
+        "edit": "src/FluentValidation/AbstractValidator.cs",
+        "ms": 5065.1048,
+        "testProjects": [
+          "FluentValidation.Tests"
+        ],
+        "failingTests": 0
+      }
+    ],
+    "attribution": {
+      "renamedIn": "src/FluentValidation/AssemblyScanner.cs",
+      "method": "FindValidatorsInAssembly",
+      "brokenIn": "src/FluentValidation.DependencyInjectionExtensions/ServiceCollectionExtensions.cs",
+      "ownWithoutSessions": 6,
+      "otherWithoutSessions": 2,
+      "ownWithSessions": 6,
+      "otherWithSessions": 0,
+      "leftToOtherSessions": 2,
+      "msWithoutSessions": 122.4441,
+      "msWithSessions": 135.0244
+    },
+    "stops": {
+      "changedFiles": 3,
+      "firstMs": 37.5393,
+      "repeat": {
+        "p50": 38.7,
+        "p95": 102,
+        "max": 102,
+        "n": 5,
+        "p99": 102
+      },
+      "mostReused": 2
+    },
+    "tests": {
+      "edit": "src/FluentValidation.Tests.Benchmarks/AccessorCacheBenchmark.cs",
+      "aloneMs": 31.5926,
+      "pairWallMs": 233.1401,
+      "pairEach": {
+        "p50": 54.5,
+        "p95": 232.6,
+        "max": 232.6,
+        "n": 2,
+        "p99": 232.6
+      },
+      "notPassed": 0
+    },
+    "stopsUnchangedRepeat": [
+      {
+        "ms": 23.4744,
+        "documentsBound": 0
+      },
+      {
+        "ms": 24.5541,
+        "documentsBound": 0
+      },
+      {
+        "ms": 23.3106,
+        "documentsBound": 0
+      }
+    ],
+    "scopeOnly": [
+      {
+        "form": "directory",
+        "arg": "src/FluentValidation.Tests",
+        "projectsPlanned": 0,
+        "testsSelected": null,
+        "mode": "none",
+        "ms": 32.8858
+      },
+      {
+        "form": "project",
+        "arg": "src/FluentValidation.Tests/FluentValidation.Tests.csproj",
+        "projectsPlanned": 0,
+        "testsSelected": null,
+        "mode": "none",
+        "ms": 33.708
+      },
+      {
+        "form": "build-only",
+        "arg": "--no-build",
+        "projectsPlanned": 0,
+        "testsSelected": 0,
+        "mode": "none",
+        "ms": 30.6978
+      }
+    ],
+    "plainRun": {
+      "form": "plain",
+      "arg": "",
+      "projectsPlanned": 0,
+      "testsSelected": 0,
+      "mode": "none",
+      "ms": 34.7756
+    },
+    "wholeRun": {
+      "form": "all",
+      "arg": "--all",
+      "projectsPlanned": 1,
+      "testsSelected": 2664,
+      "mode": "msbuild",
+      "ms": 6253.1737
+    },
+    "scopeRefusal": {
+      "arg": "src/FluentValidation",
+      "refused": true,
+      "exitCode": 2
+    }
+  },
+  "engineWorkingSetMb": 1053.3,
+  "enginePeakWorkingSetMb": 1053.3,
+  "engineIdleWorkingSetMb": 575.4,
+  "treeCleanAfter": true
+}

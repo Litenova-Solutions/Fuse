@@ -16,6 +16,9 @@ internal sealed class BackgroundCheck : IDisposable
     /// <summary>How long schedules gather before a run starts, so a burst of edits is one re-check per session.</summary>
     private static readonly TimeSpan DefaultDebounce = TimeSpan.FromMilliseconds(500);
 
+    /// <summary>Longest sliding window to coalesce sustained bursts (such as a multi-hundred-file sync) into one run.</summary>
+    private static readonly TimeSpan MaxBurstCoalesce = TimeSpan.FromMilliseconds(2500);
+
     /// <summary>The most sessions a run remembers it checked, sourced from <see cref="PlanLimits.MaxBackgroundQueueEntries"/>; past it the session used longest ago is forgotten and a later run checks it again.</summary>
     internal const int MaxCheckedSessions = PlanLimits.MaxBackgroundQueueEntries;
 
@@ -34,6 +37,7 @@ internal sealed class BackgroundCheck : IDisposable
     private long _pending = -1;
     private long _running = -1;
     private DateTimeOffset _scheduledAt;
+    private DateTimeOffset _firstPendingAt;
     private CancellationToken _shutdown;
     private CancellationTokenSource? _runSource;
     private Task? _runner;
@@ -94,7 +98,10 @@ internal sealed class BackgroundCheck : IDisposable
                 return;
             if (generation > _pending)
                 _pending = generation;
-            _scheduledAt = _timeProvider.GetUtcNow();
+            var now = _timeProvider.GetUtcNow();
+            if (_firstPendingAt == default)
+                _firstPendingAt = now;
+            _scheduledAt = now;
             if (generation > _running && _runSource is not null)
                 cancel = _runSource;
             if (_runner is null || _runner.IsCompleted)
@@ -160,7 +167,10 @@ internal sealed class BackgroundCheck : IDisposable
                 }
             }
 
-            if (_timeProvider.GetUtcNow() - _scheduledAt < _debounce)
+            var now = _timeProvider.GetUtcNow();
+            var sinceLast = now - _scheduledAt;
+            var sinceFirst = _firstPendingAt == default ? TimeSpan.Zero : now - _firstPendingAt;
+            if (sinceLast < _debounce && sinceFirst < MaxBurstCoalesce)
             {
                 try
                 {
@@ -184,6 +194,7 @@ internal sealed class BackgroundCheck : IDisposable
 
                 generation = _pending;
                 _pending = -1;
+                _firstPendingAt = default;
                 _running = generation;
                 _runSource = CancellationTokenSource.CreateLinkedTokenSource(_shutdown);
                 source = _runSource;

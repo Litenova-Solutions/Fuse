@@ -55,8 +55,8 @@ public class McpCommandTests
     }
 
     [Theory]
-    [InlineData("""{}""", "fuse: mode takes \"outline\", \"refs\", \"brief\" or \"partition\"; give one to choose what fuse_inspect reads")]
-    [InlineData("""{"mode":"watch"}""", "fuse: mode takes \"outline\", \"refs\", \"brief\" or \"partition\", not \"watch\"")]
+    [InlineData("""{}""", "fuse: mode takes \"outline\", \"find\", \"refs\", \"path\", \"graph\", \"impact\", \"brief\" or \"partition\"; give one to choose what fuse_inspect reads")]
+    [InlineData("""{"mode":"watch"}""", "fuse: mode takes \"outline\", \"find\", \"refs\", \"path\", \"graph\", \"impact\", \"brief\" or \"partition\", not \"watch\"")]
     public async Task An_inspect_call_without_a_known_mode_is_an_error(string arguments, string text)
     {
         using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string> { ["Lib/Lib.csproj"] = "<Project />" });

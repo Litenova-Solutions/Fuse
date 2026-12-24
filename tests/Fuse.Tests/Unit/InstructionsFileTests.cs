@@ -116,6 +116,12 @@ public class InstructionsFileTests
     {
         Assert.Contains("Navigate and refactor", InstructionsFile.Section, StringComparison.Ordinal);
         Assert.Contains("fuse outline", InstructionsFile.Section, StringComparison.Ordinal);
+        Assert.Contains("fuse find <query> [--types] [--derived <base>]", InstructionsFile.Section, StringComparison.Ordinal);
+        Assert.Contains("fuse graph", InstructionsFile.Section, StringComparison.Ordinal);
+        Assert.Contains("fuse impact <paths...>", InstructionsFile.Section, StringComparison.Ordinal);
+        Assert.Contains("`--callers`", InstructionsFile.Section, StringComparison.Ordinal);
+        Assert.Contains("`--kind <kind>`", InstructionsFile.Section, StringComparison.Ordinal);
+        Assert.Contains("before you fall back to a raw text grep", InstructionsFile.Section, StringComparison.Ordinal);
         Assert.Contains("fuse refs", InstructionsFile.Section, StringComparison.Ordinal);
         Assert.Contains("fuse refactor", InstructionsFile.Section, StringComparison.Ordinal);
         Assert.Contains("rename", InstructionsFile.Section, StringComparison.Ordinal);

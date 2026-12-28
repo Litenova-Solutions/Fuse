@@ -1,0 +1,11 @@
+[package]
+name = "zed-fuse"
+version = "9.0.0"
+edition = "2021"
+license = "Apache-2.0"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+zed_extension_api = "0.7.0"

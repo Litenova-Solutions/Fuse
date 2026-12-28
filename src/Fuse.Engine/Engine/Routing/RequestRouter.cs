@@ -53,6 +53,7 @@ internal sealed class RequestRouter : IDisposable
     private readonly WorkspaceAssetIndex _assetIndex;
     private readonly RefactorRoute _refactorRoute;
     private readonly PlanRoute _planRoute;
+    private readonly LspRoute _lspRoute;
     private readonly VirtualBuildRunner _virtualBuild;
     private readonly CoalescedBuildCoordinator _coalescedBuild;
     private readonly IFrontendBackend _frontend;
@@ -115,6 +116,7 @@ internal sealed class RequestRouter : IDisposable
         _navigationRoute = new NavigationRoute(_workspace, checker.TokenIndex, () => scheduler.InnerParallelism, _frontend, _edgeIndex, _assetIndex);
         _refactorRoute = new RefactorRoute(_workspace, root, _sessions, guards, checker.TokenIndex, checker.Introduced, () => scheduler.InnerParallelism, _frontend);
         _planRoute = new PlanRoute(_root, _workspace, _frontend, log.Write);
+        _lspRoute = new LspRoute(_workspace, checker.Introduced, checker.TokenIndex, _assetIndex, _frontend);
         _virtualBuild = new VirtualBuildRunner(_workspace, () => scheduler.InnerParallelism);
         _coalescedBuild = new CoalescedBuildCoordinator(root, log: log.Write);
         _watchHub = watchHub;
@@ -377,6 +379,8 @@ internal sealed class RequestRouter : IDisposable
                 return await _refactorRoute.PlanAsync(plan, phases, cancellationToken).ConfigureAwait(false);
             if (request is EngineRequest.PlanAutoFix autoFix)
                 return await _refactorRoute.PlanAutoFixAsync(autoFix, phases, cancellationToken).ConfigureAwait(false);
+            if (LspRoute.IsLspRequest(request))
+                return await _lspRoute.HandleAsync(request, cancellationToken).ConfigureAwait(false);
             if (request is EngineRequest.VerifyBuild verify)
             {
                 bool upstreamUnchanged = false;

@@ -69,6 +69,7 @@ internal static class CommandUsage
                                     stream check answers and guard violations as the engine produces them
           fuse stop [--all]         stop this repository's engine (--all: every engine); the next command starts one
           fuse mcp                  stdio MCP server (12 tools: 6 read-only, 6 read-write)
+          fuse lsp [--stdio]        stdio LSP 3.17 language server backed by the shared warm Fuse.Engine daemon
           fuse hook <harness> <event>   the command registered hooks run
         """;
 
@@ -345,6 +346,14 @@ internal static class CommandUsage
         fuse mcp
           stdio MCP server (12 tools: fuse_check, fuse_inspect, fuse_refactor_preview, fuse_status, fuse_judge,
           fuse_plan, fuse_test, fuse_build, fuse_refactor_apply, fuse_session, fuse_gate, fuse_swarm) for MCP hosts.
+        """;
+
+    internal const string Lsp = """
+        fuse lsp [--stdio]
+          stdio LSP 3.17 language server for Zed and other editors, sharing the repository's warm Fuse.Engine daemon.
+          Supports semantic tokens, inlay hints, Code Lens, hover, definition (including ILSpy metadata-as-source
+          decompilation), declaration, typeDefinition, implementation, cross-stack references, document/workspace
+          symbols, call hierarchy, diagnostics with [introduced] HEAD-delta tags, rename, and code actions.
         """;
 
     internal const string Engine = """

@@ -68,10 +68,23 @@ internal sealed class IdeDocumentLoader
                 var seen = new HashSet<RepoPath>();
                 foreach (var owner in owners)
                 {
-                    foreach (var node in generation.Graph.DependentsOf(owner))
+                    if (seen.Add(owner.Path) && !_workspace.IsLoaded(owner))
+                        toLoad.Add(owner);
+                }
+
+                // On small/medium repositories (<= 16 projects), synchronously load unloaded dependents so
+                // cross-project implementations and references are immediately complete. On huge monorepos
+                // (for example 80+ projects), avoid stalling interactive clicks on cold MSBuild loads and
+                // query the owning project plus every already-loaded project in the warm solution.
+                if (generation.Graph.Projects.Count <= 16)
+                {
+                    foreach (var owner in owners)
                     {
-                        if (seen.Add(node.Path) && !_workspace.IsLoaded(node))
-                            toLoad.Add(node);
+                        foreach (var node in generation.Graph.DependentsOf(owner))
+                        {
+                            if (seen.Add(node.Path) && !_workspace.IsLoaded(node))
+                                toLoad.Add(node);
+                        }
                     }
                 }
             }

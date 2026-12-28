@@ -6,7 +6,7 @@
 [![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)](https://dotnet.microsoft.com/download/dotnet/10.0)
 [![License](https://img.shields.io/github/license/Litenova-Solutions/Fuse)](https://github.com/Litenova-Solutions/Fuse/blob/main/LICENSE)
 
-Fuse is a warm workspace, verification, code-intelligence and swarm engine for AI coding agents across .NET, TypeScript and Svelte repositories.
+Fuse is a warm workspace, verification, code-intelligence, review-first IDE language server, and swarm engine for .NET, TypeScript and Svelte repositories.
 
 AI agents verify their work by running full builds, type-checks, linters and test suites dozens of times in one task. Each run cold-starts from disk and floods context with pre-existing warnings and passing tests. When parallel subagents work at once, concurrent builds fight over locked files, exhaust host memory and drift across backend-to-frontend API contracts.
 
@@ -36,6 +36,7 @@ Run `fuse init` once. After that, the harness your agent runs in (Claude Code, C
 
 - **Fast symbol and workspace asset search.** `fuse find` searches declared C# symbols from the syntax index without compiling, and `fuse find --all` (or `--assets`, `--docs`, `--specs`, `--sql`, `--frontend`) searches OpenAPI/YAML specs, Markdown headings, SQL migrations and TypeScript/Svelte exports together.
 - **Outlines, transitive callers and multi-hop paths.** `fuse outline` reads C#, TypeScript and Svelte declarations without method bodies (17.1x to 54.0x smaller with `--types`), `fuse refs --callers --depth` expands transitive callers, and `fuse path` traces shortest multi-hop dependency paths across projects and interfaces.
+- **Review-first IDE language server (`fuse lsp`).** Connect Zed (via `extensions/zed-fuse`) or any LSP 3.17 editor directly to Fuse's shared warm engine instead of running a separate Roslyn language server. Supports semantic tokens, inlay hints, Code Lens (implementations, references, frontend callers), hover cards, definition (with ILSpy metadata-as-source decompilation for NuGet and .NET BCL types), declaration, typeDefinition, implementation, cross-stack references, document/workspace symbols, call hierarchy, diagnostics tagged with `[introduced]` since `HEAD`, and non-mutating rename and quick-fix workspace edits.
 - **Verified refactorings and auto-fixes.** `fuse refactor` and `fuse fix` preview renames, moves, namespace alignments, Roslyn fixes and ESLint fixes in memory, writing files only after verification succeeds and `--apply` is passed.
 
 ### Parallel Agents and Swarms
@@ -63,6 +64,7 @@ Run `fuse init` once. After that, the harness your agent runs in (Claude Code, C
 | OpenCode | Plugin |
 | Muse Code | Plugin bundle, installed and approved once |
 | VS Code agent mode and MCP hosts | 12-tool MCP server (6 read-only, 6 mutating) |
+| Zed and LSP 3.17 editors | `fuse lsp` language server (`extensions/zed-fuse` for Zed) |
 
 `fuse init` detects each harness from its folder or configuration file in the repository root. When it finds none, it sets up Claude Code. [Connect your agent](https://fuse.codes/docs/harnesses) lists what it writes for each harness.
 
@@ -154,6 +156,7 @@ fuse: 2 error(s) introduced in 2 file(s) (App, Lib.Tests) in <seconds> s; Lib de
 | `fuse status` / `fuse slim` / `fuse stop [--all]` | Reports engine memory, files and sessions; sheds transient caches; or stops running engines |
 | `fuse batch` | Processes concurrent NDJSON engine requests over one persistent pipe in input order |
 | `fuse mcp` | Serves 6 read-only tools (`fuse_check`, `fuse_inspect`, `fuse_refactor_preview`, `fuse_status`, `fuse_judge`, `fuse_plan`) and 6 mutating tools (`fuse_test`, `fuse_build`, `fuse_refactor_apply`, `fuse_session`, `fuse_gate`, `fuse_swarm`) over stdio |
+| `fuse lsp [--stdio]` | Runs the LSP 3.17 stdio language server backed by the repository's shared warm `Fuse.Engine` daemon |
 
 [Commands](https://fuse.codes/docs/commands) documents every option, JSON payload and exit code.
 

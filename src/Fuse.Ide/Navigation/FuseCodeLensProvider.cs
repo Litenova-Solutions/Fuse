@@ -44,7 +44,11 @@ internal sealed class FuseCodeLensProvider
         if (syntaxRoot is null || model is null)
             return [];
 
-        var scopeProjectIds = solution.Projects.Select(p => p.Id).ToHashSet();
+        var owningProjectId = document.Project.Id;
+        var scopeProjectIds = solution.Projects
+            .Where(p => p.Id == owningProjectId || p.ProjectReferences.Any(pr => pr.ProjectId == owningProjectId))
+            .Select(p => p.Id)
+            .ToHashSet();
         var declarations = syntaxRoot.DescendantNodes()
             .Where(static node => node is TypeDeclarationSyntax or EnumDeclarationSyntax or MethodDeclarationSyntax)
             .Take(MaxDeclarationsPerFile)

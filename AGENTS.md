@@ -1,26 +1,32 @@
 # Fuse: contributor and agent guide
 
-Fuse is one .NET tool (`fuse`) that keeps a warm Roslyn compilation of a repository and gives coding agents the errors their edits introduced, affected-test runs, and compact build output, through agent hooks and a twelve-tool MCP server. [README.md](README.md) describes the product, [site/docs/index.html](site/docs/index.html) indexes the documentation, and [site/docs/how-it-works.html](site/docs/how-it-works.html) describes how it works.
+Fuse is a .NET tool (`fuse`) that keeps a warm Roslyn, frontend, and contract compilation engine per repository and gives both AI coding agents and editors (via `fuse lsp`) introduced compiler errors, affected-test runs, code intelligence, and IDE language-server features. [README.md](README.md) describes the product, [site/docs/index.html](site/docs/index.html) indexes the documentation, and [site/docs/how-it-works.html](site/docs/how-it-works.html) describes how it works.
 
 ## Layout
 
-- `src/Fuse`: the only product project, packed as the `Fuse` dotnet tool. Its namespaces are layers; [site/docs/architecture.html](site/docs/architecture.html) says which may use which, in what order to read them, and what its words mean. From the top:
-  - `Program.cs` and `Cli/`: `Program` starts the engine or hands the command line to `Cli/`, which parses each command and picks a surface.
-  - `Hooks/`, `Mcp/`, `Harnesses/`: `fuse hook`, `fuse mcp`, and `fuse init` with one class per harness in `Harnesses/Adapters/`.
-  - `Operations/`: the check, test, build, session, judge, inspection, navigation (`Navigation/SymbolPaths/`), swarm (`Swarm/Runner/`) and control operations shared by every surface, one folder per command, and their output.
-  - `Client/`: finds, starts and calls the engine (`IEngineTransport`).
-  - `Protocol/`: the pipe's request and response records (`Check/`, `Testing/`, `Analysis/`, `Navigation/`, `Graph/`, `Swarm/`, `Refactor/`).
-  - `Engine/`: the engine process: pipe server, request routing, scheduling, background work, mapping results to `Protocol`.
-  - `Check/`, `Testing/`, `Judge/`, `Inspection/`, `Navigation/`, `Refactor/`: the check algorithm, test selection, candidate judging, graph and impact reports, syntax-only outlining and reference lookup, and verified refactoring and auto-fix plans, in stage folders, with a `Model/` folder read first where there is one.
-  - `Languages/`: the multi-language frontend seam (`IFrontendBackend`, `Model/`, `Frontend/`).
-  - `Contracts/`: cross-stack ASP.NET Core, OpenAPI, and generated TypeScript client contract indexing (`Model/`).
-  - `Planning/`: multi-agent wave partitioning, glob overlap proof, pattern compression, and persistent plan ledger (`Model/`).
-  - `Changes/`: which declarations differ between HEAD and the working tree.
-  - `Workspace/`: the current and baseline Roslyn solutions, plus `Indexing/` (`SyntaxTokenIndex`, `SymbolEdgeIndex`, `SymbolPathFinder`) and `Indexing/Assets/` (`WorkspaceAssetIndex`).
-  - `Repo/`, `Graph/`, `Dotnet/`: git and the working tree, MSBuild evaluation, child processes (`IProcessRunner`) and their output parsers.
-  - `Identity/`, `Paths/`, `Failures/`, `Telemetry/`: `SessionId` and the other validated values, `RepoRoot`, `RepoPath` and `FuseIgnore`, `FuseException` and `ErrorCode`, `PhaseTimes` and `EngineLog`.
-  - Every folder holds ten files or fewer, one type per file; a namespace follows the dependency row of the longest layer root that encloses it.
-- `tests/Fuse.Tests`: unit, engine and process tests over generated fixture repositories, and `Architecture/NamespaceDependencyTests`, which fails the build when a namespace uses one it may not.
+- `src/`: modular capability project pairs enforcing compile-time NativeAOT client isolation from the Roslyn/MSBuild engine daemon. [site/docs/architecture.html](site/docs/architecture.html) lists every layer row and dependency rule enforced by `NamespaceDependencyTests`:
+  - **Client and foundation (AOT-compatible, zero Roslyn/MSBuild):**
+    - `src/Fuse/`: the packed `Fuse` dotnet tool (`fuse`, NativeAOT client): `Program.cs`, `Cli/`, `Hooks/`, `Mcp/`, `Lsp/` (LSP 3.17 stdio bridge), `Harnesses/`, and `Operations/`.
+    - `src/Fuse.Primitives/`: `Identity/`, `Paths/`, `Failures/`, `Telemetry/`, and `Diagnostics/` (`CompilerError`, `DiagnosticRelatedLocation`, `RepairPacket`).
+    - `src/Fuse.Protocol/`: pipe wire request/response records (including `Lsp/`), `EngineVersion`, and `ProtocolJson` source-generated serialization.
+    - `src/Fuse.Repository.Abstractions/` + `src/Fuse.Repository/`: git tracking, working tree probes, and child process runner (`IProcessRunner`).
+    - `src/Fuse.Transport.Abstractions/` + `src/Fuse.Transport/`: named-pipe client, connection pool, launcher (`fuse-engine.dll`), and retry policy (`IEngineTransport`).
+  - **Engine capabilities (`Fuse.<Capability>.Abstractions` + `Fuse.<Capability>`):**
+    - `Fuse.Workspace*`: MSBuild project graph, immutable workspace generations, compilation blueprints, and per-client `IOpenDocumentOverlay`.
+    - `Fuse.Indexing*`: `SyntaxTokenIndex`, `SymbolEdgeIndex` (`ISymbolEdgeGraph`), `SymbolPathFinder`, and `WorkspaceAssetIndex`.
+    - `Fuse.Frontend*`: multi-language frontend seam (`IFrontendBackend`) and warm Node.js TypeScript/Svelte/ESLint/Vitest sidecar pool.
+    - `Fuse.Contracts*`: ASP.NET Core endpoint extraction, OpenAPI diffs, generated TypeScript client indexing, and `IContractGraph` cross-stack lookups.
+    - `Fuse.Diagnostics*`: staged `Checker`, HEAD-delta baseline (`IntroducedErrors`), and repair enrichment.
+    - `Fuse.Navigation*`: `SymbolInspector`, `SymbolNavigator` (`ResolveDefinitionAsync`, `ResolveTypeDefinitionAsync`, `FindCallHierarchyAsync`), `IlSpySymbolDecompiler` (`ICSharpCode.Decompiler`), and `SyntaxOutliner`.
+    - `Fuse.Testing*`: test impact selection, declaration body equivalence, shadow-copy emitter, and slice test cache.
+    - `Fuse.Swarm*`: `CandidateJudge`, AST 3-way merger, delta bisector, `WavePartitioner`, `PlanCompiler`, `PlanLedgerStore`, and `ContextBriefBuilder`.
+    - `Fuse.Refactoring*`: verified in-memory `CodeRefactorer` and `AutoFixPlanner` (`IQuickFixPlanner`) returning immutable `WorkspaceEditPlan`.
+    - `Fuse.Ide*`: review-first IDE intelligence engine (`FuseIdeIntelligenceService`) powering semantic tokens, inlay hints, Code Lens, hover, navigation, `[introduced]` diagnostics, and non-mutating rename/code-action workspace edits.
+    - `src/Fuse.Engine/`: shared-framework daemon host (`fuse-engine.dll`, `UseAppHost=false`) published beside the native `fuse` client, with 3-lane priority scheduling (`Interactive` > `Agent` > `Background`) and per-capability request routes (`LspRoute`, `CheckRoute`, `NavigationRoute`, `PlanRoute`, etc.).
+  - Every folder under `src/` holds ten `.cs` files or fewer, one top-level type per file; every namespace follows the dependency row of the longest layer root that encloses it.
+- `smoke/Fuse.Smoke.Aot`: NativeAOT smoke project proving zero trim or AOT warnings across the client and foundation assemblies.
+- `extensions/zed-fuse`: Rust/Wasm Zed editor extension registering `fuse lsp` for C#, TypeScript, and Svelte.
+- `tests/Fuse.Tests`: unit, engine, IDE/LSP, and process tests over generated fixture repositories, plus `Architecture/NamespaceDependencyTests` and `PathComparisonTests`.
 - `evals/Fuse.Evals`: the correctness, selection and latency evals, and the chart renderer; results in `evals/results`.
 - `site/`: the website at fuse.codes, static HTML deployed from `main` with no build step. Cloudflare Workers serves it as static assets, configured by `wrangler.jsonc` at the repository root.
   - `index.html` and `404.html`: the home page and the not-found page.

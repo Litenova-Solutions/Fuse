@@ -20,6 +20,7 @@ internal sealed class Preloader
     private readonly RepoWorkspace _workspace;
     private readonly RequestGate _gate;
     private readonly Action<string> _log;
+    private readonly Func<bool> _hasForegroundWork;
 
     /// <summary>Makes starting a load one step, so two requests that finish together cannot both start one.</summary>
     private readonly Lock _scheduling = new();
@@ -35,11 +36,12 @@ internal sealed class Preloader
     /// <param name="workspace">The workspace the projects load into.</param>
     /// <param name="gate">The gate it holds only while the next project is chosen, never during a load; requests take a reader from the scheduler and never wait on it.</param>
     /// <param name="log">Where a load that was skipped or failed is written.</param>
-    public Preloader(RepoWorkspace workspace, RequestGate gate, Action<string> log)
+    public Preloader(RepoWorkspace workspace, RequestGate gate, Action<string> log, Func<bool>? hasForegroundWork = null)
     {
         _workspace = workspace;
         _gate = gate;
         _log = log;
+        _hasForegroundWork = hasForegroundWork ?? (() => false);
     }
 
     /// <summary>True while a background load runs.</summary>
@@ -148,6 +150,8 @@ internal sealed class Preloader
 
             foreach (var project in pending)
             {
+                while (!shutdown.IsCancellationRequested && _hasForegroundWork())
+                    await Task.Delay(50, shutdown).ConfigureAwait(false);
                 if (shutdown.IsCancellationRequested)
                     return;
                 if (_workspace.IsLoaded(project))

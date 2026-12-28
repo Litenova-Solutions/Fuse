@@ -103,7 +103,9 @@ internal sealed class FuseHoverProvider
             metaParts.Add("Assembly: `" + assembly.Name + "`");
         }
 
-        if (sourceLocation is not null && symbol is INamedTypeSymbol or IMethodSymbol or IPropertySymbol or IEventSymbol)
+        if (sourceLocation is not null
+            && symbol is INamedTypeSymbol or IMethodSymbol or IPropertySymbol or IEventSymbol
+            && solution.Projects.Count() <= 16)
         {
             var scopeIds = solution.Projects.Select(p => p.Id).ToHashSet();
             var (_, totalRefs) = await WorkingReferenceFinder.FindReferencesCappedAsync(

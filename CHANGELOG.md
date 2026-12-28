@@ -4,6 +4,36 @@ This file lists the changes in each release. The release workflow publishes each
 
 The [changelog page](https://fuse.codes/docs/changelog) explains each release with its upgrade steps and says which versions are supported. Each release groups its changes as Added, Changed, Removed, Fixed, Security and Documentation, listing only the groups it has. Versions before 5.0.0 are deprecated.
 
+## 9.0.0
+
+Released 2026-12-28. Compared with 8.1.0, this release splits Fuse from a single-project monolith into a modular capability architecture with compile-time NativeAOT client isolation from the shared-framework `Fuse.Engine` daemon (`fuse-engine.dll`), and introduces a native review-first LSP 3.17 language server (`fuse lsp`, `Fuse.Ide`, and `extensions/zed-fuse`) so Zed and other editors share Fuse's warm Roslyn, frontend, and contract engine instead of running a separate language server. Update with `dotnet tool update -g Fuse`; an 8.1.0 engine restarts as 9.0.0 on the next request.
+
+### Added
+
+- `fuse lsp [--stdio]`: NativeAOT Content-Length framed JSON-RPC 2.0 / LSP 3.17 stdio bridge backed by the repository's shared warm `Fuse.Engine` daemon over named pipes, with zero reflection or Roslyn dependencies in the client binary.
+- `Fuse.Ide.Abstractions` and `Fuse.Ide`: review-first IDE intelligence engine implementing:
+  - `textDocument/semanticTokens/full` and `/range` via Roslyn `Classifier` (`LspSemanticTokenLegend` with 20 token types and 5 modifiers).
+  - `textDocument/inlayHint` for inferred `var` types, `foreach` element types, implicit lambda parameter types, and non-obvious argument parameter names.
+  - `textDocument/codeLens` reporting implementation counts, semantic reference counts, and cross-stack frontend caller counts via `IContractGraph`.
+  - `textDocument/hover` Markdown cards with full C# signatures, parsed XML documentation, owning project or assembly, reference and implementation counts, and cross-stack frontend consumer links.
+  - `textDocument/definition`, `textDocument/declaration` (aliased to definition), `textDocument/typeDefinition`, `textDocument/implementation`, `textDocument/references` (including cross-stack TypeScript/Svelte links), `textDocument/documentSymbol`, `workspace/symbol` (C# declarations plus indexed non-C# assets), and `textDocument/prepareCallHierarchy` / `callHierarchy/incomingCalls` / `callHierarchy/outgoingCalls`.
+  - Metadata-as-source decompilation (`IlSpySymbolDecompiler`, backed by `ICSharpCode.Decompiler` 11.3.0.10298) caching decompiled read-only `.cs` files under Fuse's local state directory (`metadata-as-source/`) for NuGet and .NET BCL types (including type-forwarded BCL types such as `System.DateOnly`).
+  - `textDocument/publishDiagnostics` combining Roslyn compiler and project analyzer diagnostics with `[introduced]` prefixes for errors introduced relative to `HEAD`, backed by per-client `IOpenDocumentOverlay` unsaved buffers strictly isolated from disk-backed agent sessions.
+  - `textDocument/prepareRename`, `textDocument/rename`, and `textDocument/codeAction` returning LSP `WorkspaceEdit` payloads strictly in memory without mutating disk.
+- `extensions/zed-fuse/`: Rust/Wasm Zed editor extension crate registering `fuse lsp` for C#, TypeScript, and Svelte.
+- `smoke/Fuse.Smoke.Aot/`: NativeAOT smoke project proving zero trim or AOT warnings across the client foundation assemblies (`Fuse.Primitives`, `Fuse.Protocol`, `Fuse.Repository`, and `Fuse.Transport`).
+
+### Changed
+
+- Compile-time NativeAOT client and engine separation: `src/Fuse/Fuse.csproj` (`fuse`) is now a pure NativeAOT CLI client with zero references to `Microsoft.CodeAnalysis.*`, `Microsoft.Build.*`, or `ICSharpCode.Decompiler` and zero `IL2104`/`IL3053` AOT suppressions; `src/Fuse.Engine/Fuse.Engine.csproj` (`fuse-engine.dll`, `UseAppHost=false`) is published beside the native client and launched by `EngineLauncher` via `EngineVersion.ManagedAssembly`.
+- Modular capability-paired solution architecture (31 projects in `Fuse.slnx`): extracted `Fuse.Primitives`, `Fuse.Protocol`, `Fuse.Repository(.Abstractions)`, `Fuse.Transport(.Abstractions)`, `Fuse.Workspace(.Abstractions)`, `Fuse.Indexing(.Abstractions)`, `Fuse.Frontend(.Abstractions)`, `Fuse.Contracts(.Abstractions)`, `Fuse.Diagnostics(.Abstractions)`, `Fuse.Navigation(.Abstractions)`, `Fuse.Testing(.Abstractions)`, `Fuse.Swarm(.Abstractions)`, `Fuse.Refactoring(.Abstractions)`, `Fuse.Ide(.Abstractions)`, `Fuse.Engine`, and `Fuse`.
+- Decomposed large engine types (`RepoGraph`, `RepoWorkspace`, `BlueprintEvaluator`, `SymbolEdgeIndex`, `AspNetEndpointExtractor`, `OpenApiArtifactDiff`, `SyntaxOutliner`, `Checker`, `MoveTransform`, `AutoFixPlanner`, `ShadowEmitter`, `BodyEquivalence`, `EngineServer`, `CoalescedBuildCoordinator`, `NavigationRoute`, and `PlanRoute`) into single-responsibility instantiated collaborators while enforcing the 10-file folder cap across all of `src/`.
+- Upgraded `Scheduler` to a 3-lane priority model (`Interactive` > `Agent` > `Background`) so interactive IDE/LSP requests execute ahead of agent commands and background warming on pinned workspace generations.
+
+### Documentation
+
+- Updated `AGENTS.md`, `README.md`, `CHANGELOG.md`, and [Architecture](https://fuse.codes/docs/architecture) (adding Decisions D40 to D42 and synchronizing the modular project layout and namespace dependency table with `NamespaceDependencyTests`).
+
 ## 8.1.0
 
 Released 2026-12-24. Compared with 8.0.0, this release turns Fuse into a full code-intelligence, verification and swarm-orchestration engine: it adds syntax-indexed symbol and non-C# asset search (`fuse find`), multi-hop semantic call and dependency paths (`fuse path`), transitive callers (`fuse refs --callers --depth`), symbol-level and cross-asset impact (`fuse impact --symbol`), a continuous DAG swarm runner (`fuse swarm run`), finer plan slicing (`--granularity`), and engine and worktree hardening for high-concurrency workstations. No upgrade steps are required. Update with `dotnet tool update -g Fuse`; an 8.0.0 engine restarts as 8.1.0 on the next request. Run `fuse init --instructions` again if you want the refreshed instructions block in `AGENTS.md`, `CLAUDE.md` or `GEMINI.md`.

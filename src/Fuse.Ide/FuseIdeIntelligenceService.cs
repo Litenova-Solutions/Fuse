@@ -160,7 +160,7 @@ internal sealed class FuseIdeIntelligenceService : IIdeIntelligenceService
         int character,
         CancellationToken cancellationToken)
     {
-        var (generation, solution, document, repoPath) = await _loader.LoadDocumentAsync(
+        var (_, solution, document, repoPath) = await _loader.LoadDocumentAsync(
             clientId,
             filePath,
             includeDependents: false,
@@ -168,7 +168,6 @@ internal sealed class FuseIdeIntelligenceService : IIdeIntelligenceService
         if (document is null || repoPath is not { } path)
             return null;
 
-        var contractGraph = await TryBuildContractGraphAsync(generation, cancellationToken).ConfigureAwait(false);
         return await _hover.GetHoverAsync(
             _loader.Root,
             solution,
@@ -176,7 +175,7 @@ internal sealed class FuseIdeIntelligenceService : IIdeIntelligenceService
             path,
             line,
             character,
-            contractGraph,
+            contractGraph: null,
             _tokenIndex,
             cancellationToken).ConfigureAwait(false);
     }
@@ -251,21 +250,20 @@ internal sealed class FuseIdeIntelligenceService : IIdeIntelligenceService
         string filePath,
         CancellationToken cancellationToken)
     {
-        var (generation, solution, document, repoPath) = await _loader.LoadDocumentAsync(
+        var (_, solution, document, repoPath) = await _loader.LoadDocumentAsync(
             clientId,
             filePath,
-            includeDependents: true,
+            includeDependents: false,
             cancellationToken).ConfigureAwait(false);
         if (document is null)
             return [];
 
-        var contractGraph = await TryBuildContractGraphAsync(generation, cancellationToken).ConfigureAwait(false);
         return await _codeLens.GetLensesAsync(
             _loader.Root,
             solution,
             document,
             repoPath,
-            contractGraph,
+            contractGraph: null,
             _tokenIndex,
             cancellationToken).ConfigureAwait(false);
     }

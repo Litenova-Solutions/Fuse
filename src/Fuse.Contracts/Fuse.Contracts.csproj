@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <NoWarn>$(NoWarn);NU1605</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Fuse.Primitives/Fuse.Primitives.csproj" />
+    <ProjectReference Include="../Fuse.Repository.Abstractions/Fuse.Repository.Abstractions.csproj" />
+    <ProjectReference Include="../Fuse.Repository/Fuse.Repository.csproj" />
+    <ProjectReference Include="../Fuse.Workspace.Abstractions/Fuse.Workspace.Abstractions.csproj" />
+    <ProjectReference Include="../Fuse.Workspace/Fuse.Workspace.csproj" />
+    <ProjectReference Include="../Fuse.Frontend.Abstractions/Fuse.Frontend.Abstractions.csproj" />
+    <ProjectReference Include="../Fuse.Frontend/Fuse.Frontend.csproj" />
+    <ProjectReference Include="../Fuse.Contracts.Abstractions/Fuse.Contracts.Abstractions.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Fuse.Workspace.Abstractions" />
+    <InternalsVisibleTo Include="Fuse.Workspace" />
+    <InternalsVisibleTo Include="Fuse.Indexing.Abstractions" />
+    <InternalsVisibleTo Include="Fuse.Indexing" />
+    <InternalsVisibleTo Include="Fuse.Frontend.Abstractions" />
+    <InternalsVisibleTo Include="Fuse.Frontend" />
+    <InternalsVisibleTo Include="Fuse.Contracts.Abstractions" />
+    <InternalsVisibleTo Include="Fuse.Contracts" />
+    <InternalsVisibleTo Include="Fuse.Diagnostics.Abstractions" />
+    <InternalsVisibleTo Include="Fuse.Diagnostics" />
+    <InternalsVisibleTo Include="Fuse.Navigation.Abstractions" />
+    <InternalsVisibleTo Include="Fuse.Navigation" />
+    <InternalsVisibleTo Include="Fuse.Testing.Abstractions" />
+    <InternalsVisibleTo Include="Fuse.Testing" />
+    <InternalsVisibleTo Include="Fuse.Swarm.Abstractions" />
+    <InternalsVisibleTo Include="Fuse.Swarm" />
+    <InternalsVisibleTo Include="Fuse.Refactoring.Abstractions" />
+    <InternalsVisibleTo Include="Fuse.Refactoring" />
+    <InternalsVisibleTo Include="Fuse.Ide.Abstractions" />
+    <InternalsVisibleTo Include="Fuse.Ide" />
+    <InternalsVisibleTo Include="fuse-engine" />
+    <InternalsVisibleTo Include="Fuse.Tests" />
+    <InternalsVisibleTo Include="Fuse.Evals" />
+  </ItemGroup>
+
+</Project>

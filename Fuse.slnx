@@ -6,6 +6,24 @@
     <Project Path="src/Fuse.Repository/Fuse.Repository.csproj" />
     <Project Path="src/Fuse.Transport.Abstractions/Fuse.Transport.Abstractions.csproj" />
     <Project Path="src/Fuse.Transport/Fuse.Transport.csproj" />
+    <Project Path="src/Fuse.Workspace.Abstractions/Fuse.Workspace.Abstractions.csproj" />
+    <Project Path="src/Fuse.Workspace/Fuse.Workspace.csproj" />
+    <Project Path="src/Fuse.Indexing.Abstractions/Fuse.Indexing.Abstractions.csproj" />
+    <Project Path="src/Fuse.Indexing/Fuse.Indexing.csproj" />
+    <Project Path="src/Fuse.Frontend.Abstractions/Fuse.Frontend.Abstractions.csproj" />
+    <Project Path="src/Fuse.Frontend/Fuse.Frontend.csproj" />
+    <Project Path="src/Fuse.Contracts.Abstractions/Fuse.Contracts.Abstractions.csproj" />
+    <Project Path="src/Fuse.Contracts/Fuse.Contracts.csproj" />
+    <Project Path="src/Fuse.Diagnostics.Abstractions/Fuse.Diagnostics.Abstractions.csproj" />
+    <Project Path="src/Fuse.Diagnostics/Fuse.Diagnostics.csproj" />
+    <Project Path="src/Fuse.Navigation.Abstractions/Fuse.Navigation.Abstractions.csproj" />
+    <Project Path="src/Fuse.Navigation/Fuse.Navigation.csproj" />
+    <Project Path="src/Fuse.Testing.Abstractions/Fuse.Testing.Abstractions.csproj" />
+    <Project Path="src/Fuse.Testing/Fuse.Testing.csproj" />
+    <Project Path="src/Fuse.Swarm.Abstractions/Fuse.Swarm.Abstractions.csproj" />
+    <Project Path="src/Fuse.Swarm/Fuse.Swarm.csproj" />
+    <Project Path="src/Fuse.Refactoring.Abstractions/Fuse.Refactoring.Abstractions.csproj" />
+    <Project Path="src/Fuse.Refactoring/Fuse.Refactoring.csproj" />
     <Project Path="src/Fuse.Engine/Fuse.Engine.csproj" />
     <Project Path="src/Fuse/Fuse.csproj" />
   </Folder>

@@ -5,7 +5,7 @@ namespace Fuse.Dotnet.Processes;
 ///     whole process tree killed on cancellation or inactivity. The default process runner runs real processes;
 ///     a test passes its own runner to a type that takes one.
 /// </summary>
-internal interface IProcessRunner
+public interface IProcessRunner
 {
     /// <summary>Runs a process to completion and captures its output.</summary>
     /// <param name="fileName">The program to run.</param>

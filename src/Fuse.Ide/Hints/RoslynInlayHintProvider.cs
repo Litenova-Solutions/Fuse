@@ -52,7 +52,8 @@ internal sealed class RoslynInlayHintProvider
                 case DeclarationExpressionSyntax declExpr when declExpr.Type.IsVar:
                     CollectDeclarationExpressionHint(declExpr, model, text, window, hints, cancellationToken);
                     break;
-                case ParameterSyntax parameter when parameter.Type is null && parameter.Parent?.Parent is LambdaExpressionSyntax:
+                case ParameterSyntax parameter when parameter.Type is null
+                    && (parameter.Parent is SimpleLambdaExpressionSyntax || parameter.Parent?.Parent is ParenthesizedLambdaExpressionSyntax):
                     CollectLambdaParameterHint(parameter, model, text, window, hints, cancellationToken);
                     break;
                 case ArgumentSyntax argument when argument.NameColon is null:
@@ -88,7 +89,13 @@ internal sealed class RoslynInlayHintProvider
             if (local.Type.TypeKind == TypeKind.Error)
                 continue;
 
-            var typeName = local.Type.ToMinimalDisplayString(model, variable.Identifier.SpanStart);
+            var inferredType = variable.Initializer?.Value is { } initExpr
+                ? model.GetTypeInfo(initExpr, cancellationToken).Type ?? local.Type
+                : local.Type;
+            if (inferredType.TypeKind == TypeKind.Error)
+                continue;
+
+            var typeName = inferredType.ToMinimalDisplayString(model, variable.Identifier.SpanStart);
             var pos = text.Lines.GetLinePosition(variable.Identifier.Span.End);
             hints.Add(new LspInlayHintItem
             {

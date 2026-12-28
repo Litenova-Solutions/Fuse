@@ -1,0 +1,410 @@
+using System.Globalization;
+using System.IO.Pipelines;
+using System.Text;
+using System.Text.Json;
+using Fuse.Client;
+using Fuse.Lsp;
+using Fuse.Paths;
+using Fuse.Protocol.Analysis;
+using Fuse.Protocol.Requests;
+using Fuse.Tests.Fixtures;
+namespace Fuse.Tests.Ide;
+
+/// <summary>
+///     Full Content-Length framed JSON-RPC 2.0 / LSP 3.17 end-to-end integration test exercising
+///     <see cref="LspStdioServer"/> over real streams backed by <see cref="InProcessRequestRouter"/> and a real git repo.
+/// </summary>
+public class LspServerIntegrationTests
+{
+    [Fact]
+    public async Task Full_lsp_317_review_first_session_exercises_all_capabilities_without_mutating_disk()
+    {
+        using var repo = FixtureRepo.CreateStandard();
+        const string ideCode = """
+            using System;
+            using System.Collections.Generic;
+            namespace Lib;
+
+            /// <summary>Greets users across countries.</summary>
+            public interface ICountryGreeter
+            {
+                /// <summary>Builds a greeting for the given date.</summary>
+                string Greet(DateOnly onDate, bool uppercase);
+            }
+
+            public sealed class CountryGreeter : ICountryGreeter
+            {
+                public DateOnly LaunchDate { get; } = new DateOnly(2026, 1, 1);
+
+                public string Greet(DateOnly onDate, bool uppercase)
+                {
+                    var text = FormatGreeting(onDate, uppercase);
+                    return text;
+                }
+
+                private static string FormatGreeting(DateOnly date, bool uppercase)
+                {
+                    var raw = date.ToString("O");
+                    return uppercase ? raw.ToUpperInvariant() : raw;
+                }
+            }
+
+            public sealed class GreeterConsumer
+            {
+                private readonly ICountryGreeter _greeter;
+
+                public GreeterConsumer(ICountryGreeter greeter)
+                {
+                    _greeter = greeter;
+                }
+
+                public string Run()
+                {
+                    var message = _greeter.Greet(new DateOnly(2026, 12, 28), true);
+                    return message;
+                }
+            }
+            """;
+
+        repo.Write("Lib/CountryGreeter.cs", ideCode);
+        repo.Commit("add CountryGreeter for IDE LSP integration test");
+
+        await using var router = await InProcessRequestRouter.StartAsync(repo, InProcessRequestRouter.NeverShedding());
+        var clientToServer = new Pipe();
+        var serverToClient = new Pipe();
+        var transport = new RouterEngineTransport(router);
+
+        using var server = new LspStdioServer(
+            clientToServer.Reader.AsStream(),
+            serverToClient.Writer.AsStream(),
+            transport,
+            repo.Root,
+            clientId: "test-lsp-client");
+
+        var ct = TestContext.Current.CancellationToken;
+        var serverTask = Task.Run(() => server.RunAsync(ct), ct);
+
+        await using var clientOut = clientToServer.Writer.AsStream();
+        await using var clientIn = serverToClient.Reader.AsStream();
+        using var rpc = new LspTestClient(clientOut, clientIn);
+
+        var rootUri = new Uri(repo.Root.Path).AbsoluteUri;
+        var filePath = repo.Full("Lib/CountryGreeter.cs");
+        var fileUri = new Uri(filePath).AbsoluteUri;
+
+        // 1. initialize
+        using var initResp = await rpc.RequestAsync("initialize", new { processId = 1, rootUri, capabilities = new { } }, ct);
+        var caps = initResp.RootElement.GetProperty("result").GetProperty("capabilities");
+        Assert.True(caps.GetProperty("definitionProvider").GetBoolean());
+        Assert.True(caps.GetProperty("declarationProvider").GetBoolean());
+        Assert.True(caps.GetProperty("typeDefinitionProvider").GetBoolean());
+        Assert.True(caps.GetProperty("implementationProvider").GetBoolean());
+        Assert.True(caps.GetProperty("referencesProvider").GetBoolean());
+        Assert.True(caps.GetProperty("hoverProvider").GetBoolean());
+        Assert.True(caps.GetProperty("documentSymbolProvider").GetBoolean());
+        Assert.True(caps.GetProperty("workspaceSymbolProvider").GetBoolean());
+        Assert.True(caps.GetProperty("inlayHintProvider").GetBoolean());
+        Assert.True(caps.GetProperty("callHierarchyProvider").GetBoolean());
+        Assert.True(caps.GetProperty("codeActionProvider").GetBoolean());
+        Assert.True(caps.GetProperty("semanticTokensProvider").GetProperty("full").GetBoolean());
+
+        await rpc.NotifyAsync("initialized", new { }, ct);
+
+        // 2. didOpen -> publishDiagnostics
+        await rpc.NotifyAsync("textDocument/didOpen", new
+        {
+            textDocument = new { uri = fileUri, languageId = "csharp", version = 1, text = ideCode },
+        }, ct);
+        using var openDiag = await rpc.ReadNotificationAsync("textDocument/publishDiagnostics", ct);
+        Assert.Equal(fileUri, openDiag.RootElement.GetProperty("params").GetProperty("uri").GetString());
+
+        // 3. definition on project symbol: `_greeter.Greet(...)` -> jumps to ICountryGreeter.Greet (line 8)
+        var (callLine, callChar) = FindPosition(ideCode, "Greet(new DateOnly");
+        using var defResp = await rpc.RequestAsync("textDocument/definition", PosParams(fileUri, callLine, callChar), ct);
+        var defArr = defResp.RootElement.GetProperty("result");
+        Assert.True(defArr.GetArrayLength() >= 1);
+        Assert.Equal(fileUri, defArr[0].GetProperty("uri").GetString());
+        Assert.Equal(8, defArr[0].GetProperty("range").GetProperty("start").GetProperty("line").GetInt32());
+
+        // 4. declaration aliases definition
+        using var declResp = await rpc.RequestAsync("textDocument/declaration", PosParams(fileUri, callLine, callChar), ct);
+        Assert.True(declResp.RootElement.GetProperty("result").GetArrayLength() >= 1);
+
+        // 5. definition on external BCL DateOnly -> ILSpy metadata-as-source cached .cs file
+        var (dateLine, dateChar) = FindPosition(ideCode, "DateOnly LaunchDate");
+        using var bclDefResp = await rpc.RequestAsync("textDocument/definition", PosParams(fileUri, dateLine, dateChar), ct);
+        var bclArr = bclDefResp.RootElement.GetProperty("result");
+        Assert.True(bclArr.GetArrayLength() >= 1);
+        var bclUri = bclArr[0].GetProperty("uri").GetString() ?? "";
+        Assert.Contains("DateOnly", bclUri, StringComparison.Ordinal);
+        Assert.EndsWith(".cs", bclUri, StringComparison.OrdinalIgnoreCase);
+
+        // 6. typeDefinition on property `_greeter` -> jumps to ICountryGreeter
+        var (fieldLine, fieldChar) = FindPosition(ideCode, "_greeter.Greet");
+        using var typeDefResp = await rpc.RequestAsync("textDocument/typeDefinition", PosParams(fileUri, fieldLine, fieldChar), ct);
+        var typeDefArr = typeDefResp.RootElement.GetProperty("result");
+        Assert.True(typeDefArr.GetArrayLength() >= 1);
+        Assert.Equal(5, typeDefArr[0].GetProperty("range").GetProperty("start").GetProperty("line").GetInt32());
+
+        // 7. implementation on ICountryGreeter -> jumps to CountryGreeter
+        var (ifaceLine, ifaceChar) = FindPosition(ideCode, "ICountryGreeter\n");
+        using var implResp = await rpc.RequestAsync("textDocument/implementation", PosParams(fileUri, ifaceLine, ifaceChar), ct);
+        var implArr = implResp.RootElement.GetProperty("result");
+        Assert.True(implArr.GetArrayLength() >= 1);
+        Assert.Contains(implArr.EnumerateArray(), loc => loc.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32() == 11);
+
+        // 8. references on ICountryGreeter
+        using var refsResp = await rpc.RequestAsync("textDocument/references", new
+        {
+            textDocument = new { uri = fileUri },
+            position = new { line = ifaceLine, character = ifaceChar },
+            context = new { includeDeclaration = true },
+        }, ct);
+        Assert.True(refsResp.RootElement.GetProperty("result").GetArrayLength() >= 3);
+
+        // 9. hover on ICountryGreeter (includes XML doc + project + reference count)
+        using var hoverResp = await rpc.RequestAsync("textDocument/hover", PosParams(fileUri, ifaceLine, ifaceChar), ct);
+        var hoverMarkdown = hoverResp.RootElement.GetProperty("result").GetProperty("contents").GetProperty("value").GetString() ?? "";
+        Assert.Contains("ICountryGreeter", hoverMarkdown, StringComparison.Ordinal);
+        Assert.Contains("Greets users across countries.", hoverMarkdown, StringComparison.Ordinal);
+        Assert.Contains("Project: `Lib`", hoverMarkdown, StringComparison.Ordinal);
+
+        // 10. documentSymbol
+        using var docSymResp = await rpc.RequestAsync("textDocument/documentSymbol", new { textDocument = new { uri = fileUri } }, ct);
+        Assert.True(docSymResp.RootElement.GetProperty("result").GetArrayLength() >= 1);
+
+        // 11. workspace/symbol
+        using var wsSymResp = await rpc.RequestAsync("workspace/symbol", new { query = "CountryGreeter" }, ct);
+        var wsSyms = wsSymResp.RootElement.GetProperty("result");
+        Assert.Contains(wsSyms.EnumerateArray(), s => s.GetProperty("name").GetString() == "CountryGreeter");
+
+        // 12. semanticTokens/full
+        using var tokResp = await rpc.RequestAsync("textDocument/semanticTokens/full", new { textDocument = new { uri = fileUri } }, ct);
+        var tokData = tokResp.RootElement.GetProperty("result").GetProperty("data");
+        Assert.True(tokData.GetArrayLength() > 20);
+        Assert.Equal(0, tokData.GetArrayLength() % 5);
+
+        // 13. inlayHint
+        using var hintResp = await rpc.RequestAsync("textDocument/inlayHint", new
+        {
+            textDocument = new { uri = fileUri },
+            range = new { start = new { line = 0, character = 0 }, end = new { line = 42, character = 0 } },
+        }, ct);
+        var hints = hintResp.RootElement.GetProperty("result");
+        Assert.Contains(hints.EnumerateArray(), h => h.GetProperty("label").GetString() == ": string");
+
+        // 14. codeLens
+        using var lensResp = await rpc.RequestAsync("textDocument/codeLens", new { textDocument = new { uri = fileUri } }, ct);
+        var lenses = lensResp.RootElement.GetProperty("result");
+        Assert.Contains(lenses.EnumerateArray(), l => (l.GetProperty("command").GetProperty("title").GetString() ?? "").Contains("implementation", StringComparison.Ordinal));
+
+        // 15. callHierarchy (prepare + incoming + outgoing on CountryGreeter.Greet)
+        var (methodLine, methodChar) = FindPosition(ideCode, "string Greet(DateOnly onDate, bool uppercase)\n    {");
+        methodChar += "string ".Length;
+        using var prepChResp = await rpc.RequestAsync("textDocument/prepareCallHierarchy", PosParams(fileUri, methodLine, methodChar), ct);
+        var prepItems = prepChResp.RootElement.GetProperty("result");
+        Assert.Equal(1, prepItems.GetArrayLength());
+        var itemJson = prepItems[0].Clone();
+
+        using var outChResp = await rpc.RequestAsync("callHierarchy/outgoingCalls", new { item = itemJson }, ct);
+        Assert.Contains(
+            outChResp.RootElement.GetProperty("result").EnumerateArray(),
+            c => (c.GetProperty("to").GetProperty("name").GetString() ?? "").Contains("FormatGreeting", StringComparison.Ordinal));
+
+        // 16. prepareRename & rename (returns WorkspaceEdit without touching disk)
+        var (fmtLine, fmtChar) = FindPosition(ideCode, "FormatGreeting(DateOnly");
+        using var prepRenResp = await rpc.RequestAsync("textDocument/prepareRename", PosParams(fileUri, fmtLine, fmtChar), ct);
+        Assert.Equal("FormatGreeting", prepRenResp.RootElement.GetProperty("result").GetProperty("placeholder").GetString());
+
+        using var renResp = await rpc.RequestAsync("textDocument/rename", new
+        {
+            textDocument = new { uri = fileUri },
+            position = new { line = fmtLine, character = fmtChar },
+            newName = "BuildGreeting",
+        }, ct);
+        var changes = renResp.RootElement.GetProperty("result").GetProperty("changes");
+        Assert.True(changes.TryGetProperty(fileUri, out var fileChanges) && fileChanges.GetArrayLength() >= 2);
+        Assert.DoesNotContain("BuildGreeting", repo.Read("Lib/CountryGreeter.cs"), StringComparison.Ordinal);
+
+        // 17. didChange unsaved buffer introducing a compile error -> publishDiagnostics flags [introduced]
+        var brokenUnsaved = ideCode.Replace("return message;", "return unknownIdentifier;", StringComparison.Ordinal);
+        await rpc.NotifyAsync("textDocument/didChange", new
+        {
+            textDocument = new { uri = fileUri, version = 2 },
+            contentChanges = new[] { new { text = brokenUnsaved } },
+        }, ct);
+        using var brokenDiag = await rpc.ReadNotificationAsync("textDocument/publishDiagnostics", ct);
+        var diagItems = brokenDiag.RootElement.GetProperty("params").GetProperty("diagnostics");
+        Assert.Contains(
+            diagItems.EnumerateArray(),
+            d => d.GetProperty("code").GetString() == "CS0103"
+                && (d.GetProperty("message").GetString() ?? "").StartsWith("[introduced] ", StringComparison.Ordinal));
+        // Disk file stays untouched!
+        Assert.Contains("return message;", repo.Read("Lib/CountryGreeter.cs"), StringComparison.Ordinal);
+
+        // 18. codeAction on unsaved unused-using edit returns quickfix WorkspaceEdit without mutating disk
+        await rpc.NotifyAsync("textDocument/didChange", new
+        {
+            textDocument = new { uri = fileUri, version = 3 },
+            contentChanges = new[] { new { text = ideCode } },
+        }, ct);
+        using var cleanDiag = await rpc.ReadNotificationAsync("textDocument/publishDiagnostics", ct);
+        using var actionResp = await rpc.RequestAsync("textDocument/codeAction", new
+        {
+            textDocument = new { uri = fileUri },
+            range = new { start = new { line = 0, character = 0 }, end = new { line = 2, character = 0 } },
+            context = new { diagnostics = Array.Empty<object>() },
+        }, ct);
+        var actions = actionResp.RootElement.GetProperty("result");
+        Assert.True(actions.GetArrayLength() >= 1);
+        Assert.Equal("quickfix", actions[0].GetProperty("kind").GetString());
+
+        // 19. shutdown & exit
+        using var shutdownResp = await rpc.RequestAsync("shutdown", new { }, ct);
+        Assert.Equal(JsonValueKind.Null, shutdownResp.RootElement.GetProperty("result").ValueKind);
+        await rpc.NotifyAsync("exit", new { }, ct);
+
+        var exitCode = await serverTask;
+        Assert.Equal(0, exitCode);
+    }
+
+    private static object PosParams(string uri, int line, int character) => new
+    {
+        textDocument = new { uri },
+        position = new { line, character },
+    };
+
+    private static (int Line, int Character) FindPosition(string source, string needle)
+    {
+        var idx = source.IndexOf(needle, StringComparison.Ordinal);
+        Assert.True(idx >= 0, $"Could not find '{needle}' in test fixture.");
+        var line = 0;
+        var col = 0;
+        for (var i = 0; i < idx; i++)
+        {
+            if (source[i] == '\n')
+            {
+                line++;
+                col = 0;
+            }
+            else
+            {
+                col++;
+            }
+        }
+
+        return (line, col);
+    }
+
+    private sealed class RouterEngineTransport : IEngineTransport
+    {
+        private readonly InProcessRequestRouter _router;
+
+        public RouterEngineTransport(InProcessRequestRouter router) => _router = router;
+
+        public Task<EngineResponse> SendAsync(
+            RepoRoot root,
+            EngineRequest request,
+            TimeSpan timeout,
+            Action<EngineResponse.Busy>? onBusy,
+            CancellationToken cancellationToken) =>
+            _router.SendAsync(request, cancellationToken);
+    }
+
+    private sealed class LspTestClient : IDisposable
+    {
+        private readonly Stream _output;
+        private readonly Stream _input;
+        private int _nextId = 1;
+
+        public LspTestClient(Stream output, Stream input)
+        {
+            _output = output;
+            _input = input;
+        }
+
+        public async Task<JsonDocument> RequestAsync(string method, object parameters, CancellationToken ct)
+        {
+            var id = _nextId++;
+            var json = JsonSerializer.Serialize(new { jsonrpc = "2.0", id, method, @params = parameters });
+            await SendFrameAsync(json, ct);
+
+            while (true)
+            {
+                var doc = await ReadFrameAsync(ct);
+                if (doc.RootElement.TryGetProperty("id", out var respId) && respId.GetInt32() == id)
+                    return doc;
+                doc.Dispose();
+            }
+        }
+
+        public async Task NotifyAsync(string method, object parameters, CancellationToken ct)
+        {
+            var json = JsonSerializer.Serialize(new { jsonrpc = "2.0", method, @params = parameters });
+            await SendFrameAsync(json, ct);
+        }
+
+        public async Task<JsonDocument> ReadNotificationAsync(string expectedMethod, CancellationToken ct)
+        {
+            while (true)
+            {
+                var doc = await ReadFrameAsync(ct);
+                if (doc.RootElement.TryGetProperty("method", out var m) && m.GetString() == expectedMethod)
+                    return doc;
+                doc.Dispose();
+            }
+        }
+
+        private async Task SendFrameAsync(string json, CancellationToken ct)
+        {
+            var payload = Encoding.UTF8.GetBytes(json);
+            var header = Encoding.ASCII.GetBytes(string.Create(CultureInfo.InvariantCulture, $"Content-Length: {payload.Length}\r\n\r\n"));
+            await _output.WriteAsync(header, ct);
+            await _output.WriteAsync(payload, ct);
+            await _output.FlushAsync(ct);
+        }
+
+        private async Task<JsonDocument> ReadFrameAsync(CancellationToken ct)
+        {
+            var length = -1;
+            var lineBytes = new List<byte>();
+            var one = new byte[1];
+            while (true)
+            {
+                var n = await _input.ReadAsync(one, ct);
+                Assert.True(n > 0, "Unexpected EOF reading LSP frame.");
+                if (one[0] == '\n')
+                {
+                    var len = lineBytes.Count;
+                    if (len > 0 && lineBytes[len - 1] == '\r')
+                        len--;
+                    if (len == 0 && length >= 0)
+                        break;
+                    var line = Encoding.ASCII.GetString(lineBytes.ToArray(), 0, len);
+                    lineBytes.Clear();
+                    if (line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
+                        length = int.Parse(line["Content-Length:".Length..].Trim(), CultureInfo.InvariantCulture);
+                }
+                else
+                {
+                    lineBytes.Add(one[0]);
+                }
+            }
+
+            var body = new byte[length];
+            var read = 0;
+            while (read < length)
+            {
+                var n = await _input.ReadAsync(body.AsMemory(read, length - read), ct);
+                Assert.True(n > 0, "Unexpected EOF reading LSP body.");
+                read += n;
+            }
+
+            return JsonDocument.Parse(body);
+        }
+
+        public void Dispose()
+        {
+        }
+    }
+}

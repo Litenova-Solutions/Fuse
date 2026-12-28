@@ -45,20 +45,6 @@ const multiAgentRepos = REPO_BENCHMARKS.filter((r) => r.latency.data.multiAgent?
   headings={headings}
   wide={true}
 >
-  <figure>
-    <img
-      src="/assets/benefits.svg"
-      width="800"
-      height="2610"
-      loading="lazy"
-      decoding="async"
-      alt="Fuse 9.0.0 benchmark summary chart comparing fuse check against dotnet build, fuse test against dotnet test, and summarizing IDE LSP, warm checks, accuracy, code intelligence, engine memory, and swarm CLI metrics across NodaTime, Polly, Jellyfin and OrchardCore."
-    />
-    <figcaption>
-      Rendered directly from <code>evals/results/*.json</code> with <code>Fuse.Evals chart</code>. Measured sequentially on {PROVENANCE.host}, .NET {PROVENANCE.dotnetSdk}, {PROVENANCE.client}.
-    </figcaption>
-  </figure>
-
   <h2 id="ide-lsp">IDE Language Server vs csharp-ls</h2>
   <p>
     The <code>ide</code> suite drives real LSP 3.17 stdio framing against <code>fuse lsp</code> and compares it head to head on the same repository and target symbols against <code>{PROVENANCE.baselineLsp}</code>. Phase 1 measures a cold start after clearing Fuse's persisted disk caches; Phase 2 measures a warm-cache restart after killing and restarting the engine; interactive verbs run 5 timed rounds after warmup.

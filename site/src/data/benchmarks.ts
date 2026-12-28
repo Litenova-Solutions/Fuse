@@ -282,28 +282,28 @@ export interface RepoMeta {
 export const BENCHMARK_REPOS: RepoMeta[] = [
   {
     name: 'NodaTime',
-    role: 'Date & Time Library',
+    role: 'Date and Time Library',
     url: 'https://github.com/nodatime/nodatime',
     projects: 15,
     solution: 'src/NodaTime.slnx',
   },
   {
     name: 'Polly',
-    role: 'Resilience Library (xUnit v3 / MTP)',
+    role: 'Resilience Library',
     url: 'https://github.com/App-vNext/Polly',
     projects: 15,
     solution: 'Polly.slnx',
   },
   {
     name: 'Jellyfin',
-    role: 'Media Server (OpenAPI + xUnit v3)',
+    role: 'Media Server',
     url: 'https://github.com/jellyfin/jellyfin',
     projects: 41,
     solution: 'Jellyfin.slnx',
   },
   {
     name: 'OrchardCore',
-    role: 'Modular CMS & TypeScript Monorepo',
+    role: 'Modular CMS',
     url: 'https://github.com/OrchardCMS/OrchardCore',
     projects: 263,
     solution: 'OrchardCore.slnx',

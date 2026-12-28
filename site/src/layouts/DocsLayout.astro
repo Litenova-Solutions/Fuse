@@ -34,7 +34,6 @@ const {
   dateModified = '2026-12-28',
   keyPoints,
   headings = [],
-  wide = false,
   extraJsonLd = [],
 } = Astro.props;
 
@@ -86,6 +85,7 @@ const jsonLd = {
   canonical={canonical}
   ogType="article"
   activeNav={activeNav}
+  wide={true}
   jsonLd={jsonLd}
 >
   <div class="mobile-nav-bar">
@@ -93,14 +93,14 @@ const jsonLd = {
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
         <path d="M4 7h16M4 12h16M4 17h16" />
       </svg>
-      <span>Documentation Menu</span>
+      <span>Documentation menu</span>
     </button>
   </div>
 
-  <div class="docs-shell">
-    <nav class="docs-sidebar" id="docs-nav" aria-label="Documentation">
+  <div class:list={['docs', tocHeadings.length > 0 && 'has-rail']}>
+    <nav class="sidebar" id="docs-nav" aria-label="Documentation">
       {DOC_SECTIONS.map((group) => (
-        <div class="sidebar-group">
+        <>
           <h2>{group.title}</h2>
           <ul>
             {group.items.map((item) => (
@@ -115,27 +115,27 @@ const jsonLd = {
               </li>
             ))}
           </ul>
-        </div>
+        </>
       ))}
     </nav>
 
-    <main id="main" class:list={['docs-main', wide && 'is-wide']} tabindex="-1" data-pagefind-body>
+    <main id="main" class="page" tabindex="-1" data-pagefind-body>
       {slug !== 'index' && (
         <p class="crumbs">
           <a href="/docs/">Docs</a> / {section}
         </p>
       )}
       <h1>{title}</h1>
-      <p class="docs-intro">{intro}</p>
+      <p class="intro">{intro}</p>
 
-      <div class="audience-box">
+      <div class="audience">
         <p><strong>This page is for</strong> {audienceFor}</p>
         <p><strong>After reading it</strong> {audienceAfter}</p>
       </div>
 
       {keyPoints && keyPoints.length > 0 && (
-        <div class="key-box">
-          <p class="key-box-title">In Short</p>
+        <div class="key">
+          <p>In short</p>
           <ul>
             {keyPoints.map((point) => <li>{point}</li>)}
           </ul>
@@ -146,32 +146,32 @@ const jsonLd = {
         <slot />
       </div>
 
-      <nav class="docs-pager" aria-label="Previous and next page" data-pagefind-ignore>
+      <nav class="pager" aria-label="Previous and next page" data-pagefind-ignore>
         {pager.prev && (
-          <a class="pager-link" href={pager.prev.href}>
-            <span class="pager-dir">Previous</span>
-            <span class="pager-label">{pager.prev.label}</span>
+          <a href={pager.prev.href}>
+            <span>Previous</span>
+            {pager.prev.label}
           </a>
         )}
         {pager.next && (
-          <a class="pager-link is-next" href={pager.next.href}>
-            <span class="pager-dir">Next</span>
-            <span class="pager-label">{pager.next.label}</span>
+          <a class="next-page" href={pager.next.href}>
+            <span>Next</span>
+            {pager.next.label}
           </a>
         )}
       </nav>
     </main>
 
     {tocHeadings.length > 0 && (
-      <aside class="docs-toc" aria-label="On this page" data-pagefind-ignore>
-        <p class="docs-toc-title">On This Page</p>
-        <ul>
+      <aside class="rail" aria-label="On this page" data-pagefind-ignore>
+        <p>On this page</p>
+        <ol>
           {tocHeadings.map((h) => (
             <li class={`toc-depth-${h.depth}`}>
               <a href={`#${h.slug}`}>{h.text}</a>
             </li>
           ))}
-        </ul>
+        </ol>
       </aside>
     )}
   </div>

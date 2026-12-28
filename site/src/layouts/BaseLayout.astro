@@ -9,6 +9,7 @@ export interface Props {
   canonical: string;
   ogType?: 'website' | 'article';
   activeNav?: 'home' | 'docs' | 'editor' | 'benchmarks';
+  wide?: boolean;
   jsonLd?: Record<string, unknown>;
 }
 
@@ -18,11 +19,12 @@ const {
   canonical,
   ogType = 'website',
   activeNav = 'home',
+  wide = false,
   jsonLd,
 } = Astro.props;
 
 const ogImage = 'https://fuse.codes/assets/og.png';
-const ogAlt = 'Fuse by LiteNova Solutions: One warm .NET and frontend engine for your agents and your editor.';
+const ogAlt = 'Fuse by LiteNova Solutions: Warm workspace, verification and IDE engine for AI coding agents and editors.';
 ---
 <!doctype html>
 <html lang="en">
@@ -72,11 +74,11 @@ const ogAlt = 'Fuse by LiteNova Solutions: One warm .NET and frontend engine for
     {jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />}
     <noscript>
       <style>
-        .copy-btn,
+        .cmd button,
         .tablist-wrap,
-        .search-trigger,
+        .search-btn,
         .theme-toggle,
-        .race-btns {
+        .replay {
           display: none !important;
         }
         [role='tabpanel'][hidden] {
@@ -84,65 +86,57 @@ const ogAlt = 'Fuse by LiteNova Solutions: One warm .NET and frontend engine for
           content-visibility: visible !important;
         }
         [role='tabpanel'] + [role='tabpanel'] .tabpanel-body {
-          margin-top: 2rem;
+          margin-top: 2.2rem;
         }
       </style>
     </noscript>
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to main content</a>
-    <header class="site-header">
-      <div class="header-inner">
+    <div class:list={['wrap', wide && 'wide']}>
+      <header class="site-header">
         <a class="brand" href="/" aria-current={activeNav === 'home' ? 'page' : undefined}>
           <img src="/assets/fuse-icon.svg" alt="" width="26" height="26" />
-          <span>Fuse</span>
-          <span class="brand-ver">v9.0</span>
+          Fuse
         </a>
-        <nav class="header-nav" aria-label="Main">
-          <div class="header-links">
-            <a href="/docs/" aria-current={activeNav === 'docs' ? 'page' : undefined}>Docs</a>
-            <a href="/docs/editor" data-hide-xs aria-current={activeNav === 'editor' ? 'page' : undefined}>Editor</a>
-            <a href="/docs/benchmarks" aria-current={activeNav === 'benchmarks' ? 'page' : undefined}>Benchmarks</a>
-          </div>
-          <div class="header-actions">
-            <button type="button" class="search-trigger" data-search-open aria-label="Search documentation">
-              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="11" cy="11" r="7" />
-                <path d="m20 20-3.5-3.5" />
-              </svg>
-              <span class="search-label">Search</span>
-              <kbd>Ctrl+K</kbd>
-            </button>
-            <ThemeToggle />
-            <a class="icon-btn" href="https://github.com/Litenova-Solutions/Fuse" aria-label="Fuse on GitHub" title="Fuse on GitHub">
-              <svg viewBox="0 0 16 16" width="18" height="18" fill="currentColor" aria-hidden="true">
-                <path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z" />
-              </svg>
-            </a>
-          </div>
+        <nav aria-label="Main">
+          <a href="/docs/" aria-current={activeNav === 'docs' ? 'page' : undefined}>Docs</a>
+          <a href="/docs/editor" data-hide-xs aria-current={activeNav === 'editor' ? 'page' : undefined}>Editor</a>
+          <a href="/docs/benchmarks" aria-current={activeNav === 'benchmarks' ? 'page' : undefined}>Benchmarks</a>
+          <button type="button" class="search-btn" data-search-open aria-label="Search documentation" title="Search documentation (Ctrl+K)">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.5-3.5" />
+            </svg>
+            <span class="search-label">Search</span>
+            <kbd>Ctrl+K</kbd>
+          </button>
+          <ThemeToggle />
+          <a class="gh" href="https://github.com/Litenova-Solutions/Fuse" aria-label="Fuse on GitHub" title="Fuse on GitHub">
+            <svg viewBox="0 0 16 16" width="20" height="20" fill="currentColor" aria-hidden="true">
+              <path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z" />
+            </svg>
+          </a>
         </nav>
-      </div>
-    </header>
+      </header>
 
-    <slot />
+      <slot />
 
-    <footer class="site-footer">
-      <div class="footer-inner">
+      <footer class="site-footer">
         <a class="maker" href="https://www.litenova.solutions">
           <img src="/assets/litenova-mark.svg" alt="" width="20" height="20" />
-          <span>Built by LiteNova Solutions</span>
+          Built by LiteNova Solutions
         </a>
-        <nav class="footer-nav" aria-label="Footer">
+        <nav aria-label="Footer">
           <a href="/docs/">Docs</a>
-          <a href="/docs/editor">Editor (Zed)</a>
+          <a href="/docs/editor">Editor</a>
           <a href="/docs/benchmarks">Benchmarks</a>
           <a href="/docs/changelog">Changelog</a>
-          <a href="/llms.txt">llms.txt</a>
           <a href="https://www.nuget.org/packages/Fuse">NuGet</a>
           <a href="https://github.com/Litenova-Solutions/Fuse">GitHub</a>
         </nav>
-      </div>
-    </footer>
+      </footer>
+    </div>
 
     <SearchModal />
 
@@ -239,7 +233,6 @@ const ogAlt = 'Fuse by LiteNova Solutions: One warm .NET and frontend engine for
         searchDialog?.close();
       });
 
-      // Mandatory Safari backdrop light-dismiss fallback
       searchDialog?.addEventListener('click', (event) => {
         if (event.target !== searchDialog) return;
         const rect = searchDialog.getBoundingClientRect();
@@ -380,7 +373,7 @@ const ogAlt = 'Fuse by LiteNova Solutions: One warm .NET and frontend engine for
       });
 
       // 6. Right-hand TOC scrollspy
-      const tocLinks = Array.from(document.querySelectorAll<HTMLAnchorElement>('.docs-toc a[href^="#"]'));
+      const tocLinks = Array.from(document.querySelectorAll<HTMLAnchorElement>('.rail a[href^="#"]'));
       if (tocLinks.length > 0 && 'IntersectionObserver' in window) {
         const headingMap = new Map<Element, HTMLAnchorElement>();
         for (const link of tocLinks) {
@@ -404,7 +397,7 @@ const ogAlt = 'Fuse by LiteNova Solutions: One warm .NET and frontend engine for
         headingMap.forEach((_, heading) => observer.observe(heading));
       }
 
-      // 7. Real-speed terminal race (respects prefers-reduced-motion; includes Pause and Replay buttons)
+      // 7. Real-speed terminal race (respects prefers-reduced-motion; includes Pause and Replay)
       const raceRoot = document.getElementById('race-demo');
       if (raceRoot) {
         const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -421,8 +414,9 @@ const ogAlt = 'Fuse by LiteNova Solutions: One warm .NET and frontend engine for
           for (const term of terms) {
             const total = Number(term.dataset.total || '0');
             const clamped = Math.min(sec, total);
-            const clock = term.querySelector<HTMLElement>('.term-clock');
+            const clock = term.querySelector<HTMLElement>('.clock');
             if (clock) clock.textContent = `${clamped.toFixed(2)} s`;
+            term.classList.toggle('done', clamped >= total - 0.001);
             term.querySelectorAll<HTMLElement>('.ln[data-at]').forEach((ln) => {
               const at = Number(ln.dataset.at || '0');
               ln.classList.toggle('is-hidden', clamped + 0.001 < at);

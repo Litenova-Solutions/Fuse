@@ -99,7 +99,7 @@ internal sealed class FuseIdeNavigationService
         if (resolved is null)
             return [];
 
-        var scopeProjectIds = solution.Projects.Select(p => p.Id).ToHashSet();
+        var scopeProjectIds = DependentProjectIds(solution, resolved.Symbol, resolved.Document.Project.Id);
         if (string.Equals(normalizedKind, "implementation", StringComparison.OrdinalIgnoreCase))
         {
             var hits = await WorkingReferenceFinder.FindImplementationsAsync(solution, resolved.Symbol, scopeProjectIds, cancellationToken).ConfigureAwait(false);
@@ -577,6 +577,25 @@ internal sealed class FuseIdeNavigationService
             Range = range,
             SelectionRange = selectionRange,
         }));
+    }
+
+    private static HashSet<ProjectId> DependentProjectIds(Solution solution, ISymbol symbol, ProjectId fallbackProjectId)
+    {
+        var declaringIds = new HashSet<ProjectId>();
+        foreach (var location in symbol.Locations)
+        {
+            if (location.IsInSource && location.SourceTree is { } tree && solution.GetDocument(tree) is { } doc)
+                declaringIds.Add(doc.Project.Id);
+        }
+
+        if (declaringIds.Count == 0)
+            declaringIds.Add(fallbackProjectId);
+
+        var depGraph = solution.GetProjectDependencyGraph();
+        var scope = new HashSet<ProjectId>(declaringIds);
+        foreach (var declaringId in declaringIds)
+            scope.UnionWith(depGraph.GetProjectsThatTransitivelyDependOnThisProject(declaringId));
+        return scope;
     }
 
     private static List<LspLocation> DedupeLocations(List<LspLocation> locations)

@@ -49,6 +49,22 @@ internal sealed class LspResponseWriter
         return buffer.WrittenSpan.ToArray();
     }
 
+    internal byte[] WriteLogMessage(int type, string message)
+    {
+        var buffer = new ArrayBufferWriter<byte>(256);
+        using var writer = new Utf8JsonWriter(buffer);
+        writer.WriteStartObject();
+        writer.WriteString("jsonrpc", "2.0");
+        writer.WriteString("method", "window/logMessage");
+        writer.WriteStartObject("params");
+        writer.WriteNumber("type", type);
+        writer.WriteString("message", message);
+        writer.WriteEndObject();
+        writer.WriteEndObject();
+        writer.Flush();
+        return buffer.WrittenSpan.ToArray();
+    }
+
     internal byte[] WritePublishDiagnostics(string filePath, int version, LspDiagnosticItem[] diagnostics)
     {
         var buffer = new ArrayBufferWriter<byte>(512);

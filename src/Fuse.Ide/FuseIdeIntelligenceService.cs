@@ -135,7 +135,8 @@ internal sealed class FuseIdeIntelligenceService : IIdeIntelligenceService
             cancellationToken).ConfigureAwait(false);
 
         IContractGraph? contractGraph = null;
-        if (needsDependents || (repoPath is { } p && PathRules.IsFrontendSource(p.Relative)))
+        var isReferences = string.Equals(kind, "references", StringComparison.OrdinalIgnoreCase);
+        if (isReferences || (repoPath is { } p && PathRules.IsFrontendSource(p.Relative)))
             contractGraph = await TryBuildContractGraphAsync(generation, cancellationToken).ConfigureAwait(false);
 
         return await _navigation.ResolveLocationsAsync(

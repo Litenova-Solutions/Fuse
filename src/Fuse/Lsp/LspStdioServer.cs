@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Globalization;
 using System.Text.Json;
 using Fuse.Client;
 using Fuse.Paths;
@@ -114,6 +116,9 @@ internal sealed class LspStdioServer : IDisposable
                     await _transport.WriteMessageAsync(
                         _writer.WriteResult(id, w => _writer.WriteInitializeResult(w, EngineVersion.Product)),
                         cancellationToken).ConfigureAwait(false);
+                    await LogInfoAsync(
+                        string.Create(CultureInfo.InvariantCulture, $"initialized fuse {EngineVersion.Product} (root={_root?.Path ?? "pending"}, engineLog={(_root is null ? "pending" : Path.Combine(_root.StateDirectory, "engine.log"))})"),
+                        cancellationToken).ConfigureAwait(false);
                     return;
 
                 case "shutdown":
@@ -212,6 +217,7 @@ internal sealed class LspStdioServer : IDisposable
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
+            await LogErrorAsync(method + " failed: " + e.Message, cancellationToken).ConfigureAwait(false);
             await _transport.WriteMessageAsync(
                 _writer.WriteError(id, -32603, e.Message),
                 cancellationToken).ConfigureAwait(false);
@@ -308,6 +314,7 @@ internal sealed class LspStdioServer : IDisposable
 
     private async Task HandleLocationsAsync(JsonElement id, string kind, JsonElement parameters, bool includeDeclaration, CancellationToken cancellationToken)
     {
+        var sw = Stopwatch.StartNew();
         var (filePath, line, character) = ReadTextDocumentPosition(parameters);
         var root = ResolveRoot(filePath);
         if (root is null || string.IsNullOrEmpty(filePath))
@@ -324,6 +331,9 @@ internal sealed class LspStdioServer : IDisposable
             cancellationToken).ConfigureAwait(false);
         var locations = response is EngineResponse.LspLocationsAnswered answered ? answered.Locations : [];
         await _transport.WriteMessageAsync(_writer.WriteResult(id, w => _writer.WriteLocations(w, locations)), cancellationToken).ConfigureAwait(false);
+        await LogInfoAsync(
+            string.Create(CultureInfo.InvariantCulture, $"textDocument/{kind} {Path.GetFileName(filePath)}:{line + 1}:{character + 1} -> {locations.Length} result(s) in {sw.ElapsedMilliseconds} ms"),
+            cancellationToken).ConfigureAwait(false);
     }
 
     private async Task HandleHoverAsync(JsonElement id, JsonElement parameters, CancellationToken cancellationToken)
@@ -682,6 +692,12 @@ internal sealed class LspStdioServer : IDisposable
         && el.TryGetInt32(out var val)
             ? val
             : 0;
+
+    private Task LogInfoAsync(string message, CancellationToken cancellationToken) =>
+        _transport.WriteMessageAsync(_writer.WriteLogMessage(3, "[fuse] " + message), cancellationToken);
+
+    private Task LogErrorAsync(string message, CancellationToken cancellationToken) =>
+        _transport.WriteMessageAsync(_writer.WriteLogMessage(1, "[fuse] " + message), cancellationToken);
 
     public void Dispose() => _transport.Dispose();
 }

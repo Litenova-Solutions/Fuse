@@ -6,6 +6,16 @@ authors = ["Litenova Solutions"]
 description = "Review-first C#, TypeScript, and Svelte language server powered by the shared Fuse engine."
 repository = "https://github.com/Litenova-Solutions/Fuse"
 
+[lib]
+kind = "Rust"
+version = "0.7.0"
+
 [language_servers.fuse]
 name = "Fuse"
 languages = ["CSharp", "TypeScript", "TSX", "Svelte"]
+
+[language_servers.fuse.language_ids]
+CSharp = "csharp"
+TypeScript = "typescript"
+TSX = "typescriptreact"
+Svelte = "svelte"

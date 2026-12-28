@@ -2,6 +2,8 @@ using System.Text.Json.Serialization;
 using Fuse.Failures;
 using Fuse.Protocol.Check;
 using Fuse.Protocol.Graph;
+using Fuse.Protocol.Lsp;
+using Fuse.Protocol.Lsp.Payloads;
 using Fuse.Protocol.Navigation;
 using Fuse.Protocol.Refactor;
 using Fuse.Protocol.Requests;
@@ -42,6 +44,16 @@ namespace Fuse.Protocol.Analysis;
 [JsonDerivedType(typeof(PartitionAnswered), nameof(PartitionAnswered))]
 [JsonDerivedType(typeof(GuardsListed), nameof(GuardsListed))]
 [JsonDerivedType(typeof(PlanReportAnswered), nameof(PlanReportAnswered))]
+[JsonDerivedType(typeof(LspDiagnosticsAnswered), nameof(LspDiagnosticsAnswered))]
+[JsonDerivedType(typeof(LspLocationsAnswered), nameof(LspLocationsAnswered))]
+[JsonDerivedType(typeof(LspHoverAnswered), nameof(LspHoverAnswered))]
+[JsonDerivedType(typeof(LspSymbolsAnswered), nameof(LspSymbolsAnswered))]
+[JsonDerivedType(typeof(LspSemanticTokensAnswered), nameof(LspSemanticTokensAnswered))]
+[JsonDerivedType(typeof(LspInlayHintsAnswered), nameof(LspInlayHintsAnswered))]
+[JsonDerivedType(typeof(LspCodeLensesAnswered), nameof(LspCodeLensesAnswered))]
+[JsonDerivedType(typeof(LspCallHierarchyAnswered), nameof(LspCallHierarchyAnswered))]
+[JsonDerivedType(typeof(LspRenameAnswered), nameof(LspRenameAnswered))]
+[JsonDerivedType(typeof(LspCodeActionsAnswered), nameof(LspCodeActionsAnswered))]
 internal abstract record EngineResponse
 {
     private EngineResponse()
@@ -132,4 +144,34 @@ internal abstract record EngineResponse
 
     /// <summary>The answer to <c>EngineRequest.Plan*</c> operations: compiled plan, validation, status, claim, or land summary.</summary>
     public sealed record PlanReportAnswered(PlanReport Report) : EngineResponse;
+
+    /// <summary>The answer to <see cref="EngineRequest.LspSyncDocument"/>: current diagnostics for the open document.</summary>
+    public sealed record LspDiagnosticsAnswered(LspDiagnosticItem[] Diagnostics) : EngineResponse;
+
+    /// <summary>The answer to <see cref="EngineRequest.LspLocations"/>: resolved source or decompiled navigation targets.</summary>
+    public sealed record LspLocationsAnswered(LspLocation[] Locations) : EngineResponse;
+
+    /// <summary>The answer to <see cref="EngineRequest.LspHover"/>: Markdown hover card, or null when no symbol sits at the cursor.</summary>
+    public sealed record LspHoverAnswered(LspHoverPayload? Hover) : EngineResponse;
+
+    /// <summary>The answer to <see cref="EngineRequest.LspDocumentSymbol"/> and <see cref="EngineRequest.LspWorkspaceSymbol"/>.</summary>
+    public sealed record LspSymbolsAnswered(LspSymbolItem[] Symbols) : EngineResponse;
+
+    /// <summary>The answer to <see cref="EngineRequest.LspSemanticTokens"/>: LSP 3.17 delta-encoded semantic token data.</summary>
+    public sealed record LspSemanticTokensAnswered(int[] Data) : EngineResponse;
+
+    /// <summary>The answer to <see cref="EngineRequest.LspInlayHints"/>: inferred types and parameter-name hints.</summary>
+    public sealed record LspInlayHintsAnswered(LspInlayHintItem[] Hints) : EngineResponse;
+
+    /// <summary>The answer to <see cref="EngineRequest.LspCodeLens"/>: implementation, reference, and frontend-caller counts.</summary>
+    public sealed record LspCodeLensesAnswered(LspCodeLensItem[] Lenses) : EngineResponse;
+
+    /// <summary>The answer to <see cref="EngineRequest.LspCallHierarchy"/>: prepared item, incoming callers, or outgoing callees.</summary>
+    public sealed record LspCallHierarchyAnswered(LspCallHierarchyNode[] Nodes) : EngineResponse;
+
+    /// <summary>The answer to <see cref="EngineRequest.LspRename"/>: prepare range or verified workspace edits.</summary>
+    public sealed record LspRenameAnswered(LspRenamePayload? Rename) : EngineResponse;
+
+    /// <summary>The answer to <see cref="EngineRequest.LspCodeAction"/>: verified quick-fix and refactor workspace edits.</summary>
+    public sealed record LspCodeActionsAnswered(LspCodeActionItem[] Actions) : EngineResponse;
 }

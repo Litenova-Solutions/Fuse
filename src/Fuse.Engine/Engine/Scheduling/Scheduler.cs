@@ -136,6 +136,17 @@ internal sealed class Scheduler : IDisposable
         EngineRequest.CheckFiles { LeaveOutCompilationWide: true } => SchedulerLane.Interactive,
         EngineRequest.CheckChanges { Mode: SessionCheckMode.Stop } => SchedulerLane.Interactive,
         EngineRequest.Outline or EngineRequest.SymbolRefs or EngineRequest.Find or EngineRequest.SymbolPath => SchedulerLane.Interactive,
+        EngineRequest.LspSyncDocument
+            or EngineRequest.LspLocations
+            or EngineRequest.LspHover
+            or EngineRequest.LspDocumentSymbol
+            or EngineRequest.LspWorkspaceSymbol
+            or EngineRequest.LspSemanticTokens
+            or EngineRequest.LspInlayHints
+            or EngineRequest.LspCodeLens
+            or EngineRequest.LspCallHierarchy
+            or EngineRequest.LspRename
+            or EngineRequest.LspCodeAction => SchedulerLane.Interactive,
         _ => SchedulerLane.Agent,
     };
 

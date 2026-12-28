@@ -54,6 +54,17 @@ namespace Fuse.Protocol.Requests;
 [JsonDerivedType(typeof(PlanRecordVerify), nameof(PlanRecordVerify))]
 [JsonDerivedType(typeof(PlanRecordLand), nameof(PlanRecordLand))]
 [JsonDerivedType(typeof(PlanTeardown), nameof(PlanTeardown))]
+[JsonDerivedType(typeof(LspSyncDocument), nameof(LspSyncDocument))]
+[JsonDerivedType(typeof(LspLocations), nameof(LspLocations))]
+[JsonDerivedType(typeof(LspHover), nameof(LspHover))]
+[JsonDerivedType(typeof(LspDocumentSymbol), nameof(LspDocumentSymbol))]
+[JsonDerivedType(typeof(LspWorkspaceSymbol), nameof(LspWorkspaceSymbol))]
+[JsonDerivedType(typeof(LspSemanticTokens), nameof(LspSemanticTokens))]
+[JsonDerivedType(typeof(LspInlayHints), nameof(LspInlayHints))]
+[JsonDerivedType(typeof(LspCodeLens), nameof(LspCodeLens))]
+[JsonDerivedType(typeof(LspCallHierarchy), nameof(LspCallHierarchy))]
+[JsonDerivedType(typeof(LspRename), nameof(LspRename))]
+[JsonDerivedType(typeof(LspCodeAction), nameof(LspCodeAction))]
 internal abstract partial record EngineRequest
 {
     private readonly string _buildId = "";

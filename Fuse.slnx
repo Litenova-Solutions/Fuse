@@ -24,6 +24,8 @@
     <Project Path="src/Fuse.Swarm/Fuse.Swarm.csproj" />
     <Project Path="src/Fuse.Refactoring.Abstractions/Fuse.Refactoring.Abstractions.csproj" />
     <Project Path="src/Fuse.Refactoring/Fuse.Refactoring.csproj" />
+    <Project Path="src/Fuse.Ide.Abstractions/Fuse.Ide.Abstractions.csproj" />
+    <Project Path="src/Fuse.Ide/Fuse.Ide.csproj" />
     <Project Path="src/Fuse.Engine/Fuse.Engine.csproj" />
     <Project Path="src/Fuse/Fuse.csproj" />
   </Folder>

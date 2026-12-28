@@ -39,6 +39,8 @@
     <ProjectReference Include="../../src/Fuse.Swarm/Fuse.Swarm.csproj" />
     <ProjectReference Include="../../src/Fuse.Refactoring.Abstractions/Fuse.Refactoring.Abstractions.csproj" />
     <ProjectReference Include="../../src/Fuse.Refactoring/Fuse.Refactoring.csproj" />
+    <ProjectReference Include="../../src/Fuse.Ide.Abstractions/Fuse.Ide.Abstractions.csproj" />
+    <ProjectReference Include="../../src/Fuse.Ide/Fuse.Ide.csproj" />
     <ProjectReference Include="../../src/Fuse.Engine/Fuse.Engine.csproj" />
     <ProjectReference Include="../../src/Fuse/Fuse.csproj" />
     <Using Include="Xunit" />

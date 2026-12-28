@@ -6,6 +6,8 @@ using Fuse.Check.Model;
 using Fuse.Protocol.Analysis;
 using Fuse.Protocol.Check;
 using Fuse.Protocol.Graph;
+using Fuse.Protocol.Lsp;
+using Fuse.Protocol.Lsp.Payloads;
 using Fuse.Protocol.Navigation;
 using Fuse.Protocol.Refactor;
 using Fuse.Protocol.Requests;
@@ -103,6 +105,27 @@ namespace Fuse.Protocol.Transport;
 [JsonSerializable(typeof(PlanReport.CutEdgeEntry[]))]
 [JsonSerializable(typeof(PlanReport.ClaimEntry))]
 [JsonSerializable(typeof(JudgeBisectReport))]
+[JsonSerializable(typeof(LspRange))]
+[JsonSerializable(typeof(LspLocation))]
+[JsonSerializable(typeof(LspLocation[]))]
+[JsonSerializable(typeof(LspDiagnosticItem))]
+[JsonSerializable(typeof(LspDiagnosticItem[]))]
+[JsonSerializable(typeof(LspSymbolItem))]
+[JsonSerializable(typeof(LspSymbolItem[]))]
+[JsonSerializable(typeof(LspInlayHintItem))]
+[JsonSerializable(typeof(LspInlayHintItem[]))]
+[JsonSerializable(typeof(LspCodeLensItem))]
+[JsonSerializable(typeof(LspCodeLensItem[]))]
+[JsonSerializable(typeof(LspCallHierarchyNode))]
+[JsonSerializable(typeof(LspCallHierarchyNode[]))]
+[JsonSerializable(typeof(LspTextEdit))]
+[JsonSerializable(typeof(LspTextEdit[]))]
+[JsonSerializable(typeof(LspFileEdit))]
+[JsonSerializable(typeof(LspFileEdit[]))]
+[JsonSerializable(typeof(LspCodeActionItem))]
+[JsonSerializable(typeof(LspCodeActionItem[]))]
+[JsonSerializable(typeof(LspHoverPayload))]
+[JsonSerializable(typeof(LspRenamePayload))]
 internal sealed partial class ProtocolJson : JsonSerializerContext
 {
     private static readonly string BuildIdProperty = JsonNamingPolicy.CamelCase.ConvertName(nameof(Fuse.Protocol.Requests.EngineRequest.BuildId));

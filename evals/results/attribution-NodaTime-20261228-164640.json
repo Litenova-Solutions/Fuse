@@ -1,0 +1,55 @@
+{
+  "suite": "attribution",
+  "repo": "NodaTime",
+  "commit": "381e1113a4fe7ea6a828bfe27e1e47cda2de1efd",
+  "fuseBuild": "9.0.0",
+  "pairs": [
+    {
+      "renamedIn": "src/NodaTime/CalendarSystem.cs",
+      "method": "GetHebrewCalendar",
+      "brokenIn": "src/NodaTime.Benchmarks/NodaTimeTests/Calendars/HebrewCalendarBenchmarks.cs",
+      "ownWithoutSessions": 12,
+      "otherWithoutSessions": 3,
+      "ownWithSessions": 12,
+      "otherWithSessions": 0,
+      "leftToOtherSessions": 3,
+      "msWithoutSessions": 90.46740000000001,
+      "msWithSessions": 58.76649999999999
+    }
+  ],
+  "external": [
+    {
+      "renamedIn": "src/NodaTime/CalendarSystem.cs",
+      "method": "GetHebrewCalendar",
+      "brokenIn": "src/NodaTime.Benchmarks/NodaTimeTests/Calendars/HebrewCalendarBenchmarks.cs",
+      "otherWithRegistration": 0,
+      "blockedWhileRegistered": true,
+      "blockedAfterEnd": true,
+      "expiredShielding": null,
+      "msWithRegistration": 96.2609,
+      "msAfterEnd": 37.871,
+      "note": null
+    }
+  ],
+  "externalSkipped": null,
+  "ownWithoutSessions": 12,
+  "otherWithoutSessions": 3,
+  "ownWithSessions": 12,
+  "otherWithSessions": 0,
+  "leftToOtherSessions": 3,
+  "msWithoutSessions": {
+    "p50": 90.5,
+    "p95": 90.5,
+    "max": 90.5,
+    "n": 1,
+    "p99": 90.5
+  },
+  "msWithSessions": {
+    "p50": 58.8,
+    "p95": 58.8,
+    "max": 58.8,
+    "n": 1,
+    "p99": 58.8
+  },
+  "treeCleanAfter": true
+}

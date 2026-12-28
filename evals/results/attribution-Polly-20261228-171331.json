@@ -1,0 +1,42 @@
+{
+  "suite": "attribution",
+  "repo": "Polly",
+  "commit": "63b0c8b820679e060cfa7414ad91a85805643cb9",
+  "fuseBuild": "9.0.0",
+  "pairs": [
+    {
+      "renamedIn": "src/Polly.Core/Fallback/FallbackResiliencePipelineBuilderExtensions.cs",
+      "method": "AddFallback",
+      "brokenIn": "src/Snippets/Docs/Fallback.cs",
+      "ownWithoutSessions": 9,
+      "otherWithoutSessions": 5,
+      "ownWithSessions": 9,
+      "otherWithSessions": 0,
+      "leftToOtherSessions": 6,
+      "msWithoutSessions": 132.1757,
+      "msWithSessions": 251.7712
+    }
+  ],
+  "external": null,
+  "externalSkipped": "no-candidate-pair: no public method has a caller in another project whose break the check reports",
+  "ownWithoutSessions": 9,
+  "otherWithoutSessions": 5,
+  "ownWithSessions": 9,
+  "otherWithSessions": 0,
+  "leftToOtherSessions": 6,
+  "msWithoutSessions": {
+    "p50": 132.2,
+    "p95": 132.2,
+    "max": 132.2,
+    "n": 1,
+    "p99": 132.2
+  },
+  "msWithSessions": {
+    "p50": 251.8,
+    "p95": 251.8,
+    "max": 251.8,
+    "n": 1,
+    "p99": 251.8
+  },
+  "treeCleanAfter": true
+}

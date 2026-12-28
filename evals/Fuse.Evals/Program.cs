@@ -22,7 +22,7 @@ internal static class Program
                Fuse.Evals chart
                Fuse.Evals clone <repo>
                Fuse.Evals clean
-          suite: correctness | selection | latency | attribution | analyzers | scale | stale | concurrency | swarm | refactor | bisect | frontend | cross-stack | all
+          suite: correctness | selection | latency | attribution | analyzers | scale | stale | concurrency | swarm | refactor | ide | bisect | frontend | cross-stack | all
           --gate: exit 1 when the suite's gate failures are not empty, so a job fails on its verdicts and not only on a
                  crash; without it every run that writes its result file exits 0
           repo:  fixture (generated under evals/.work/fixture), analyzer-fixture (generated under evals/.work/analyzer-fixture),
@@ -54,6 +54,9 @@ internal static class Program
                  repository); the repository argument is optional
           refactor: outline skeleton and types with compression, refs of a cross-project symbol, rename and move
                  preview with apply and build confirmation; no truth and no test runs
+          ide: real stdio LSP 3.17 session (cold ready, warm persisted-cache restart, hover, CodeLens, implementation,
+                 declaration, definition, workspace/symbol, semanticTokens full/delta, incremental [introduced]
+                 diagnostics, shared-engine PID reuse, RSS, and optional --compare-lsp baseline)
           --part: for latency, what to measure: all (the default); checks, the checks alone; main, the checks and
                  the test rounds; agents, the multi-agent scenario after the cold checks and body edits
           --failed-rounds: for selection on fixture, three fix-and-rerun rounds with fuse test --failed afterwards
@@ -71,7 +74,8 @@ internal static class Program
         if (args is ["chart"])
         {
             var root = FindFuseRoot();
-            var target = Path.Combine(root, "site", "assets", "benefits.svg");
+            var target = Path.Combine(root, "site", "public", "assets", "benefits.svg");
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             await File.WriteAllTextAsync(target, ChartRenderer.Render(root));
             Console.WriteLine($"wrote {Path.GetRelativePath(root, target)}");
             return 0;
@@ -182,6 +186,10 @@ internal static class Program
             else if (name == "refactor")
             {
                 result = await NavigationRefactorSuite.RunAsync(repo, solution);
+            }
+            else if (name == "ide")
+            {
+                result = await IdeSuite.RunAsync(repo, solution, options.GetValueOrDefault("compare-lsp"), options.GetValueOrDefault("compare-lsp-args"));
             }
             else
             {
@@ -373,18 +381,24 @@ internal static class Program
         }
 
         var outside = ProjectsOutside(repoPath, solution);
+        var restored = new List<string>();
+        var skipped = new List<string>();
         foreach (var project in outside)
         {
             var result = await ProcessRunner.RunAsync("dotnet", ["restore", project, "-nologo", "-v:q"], repoPath, CancellationToken.None);
             if (result.ExitCode != 0)
             {
-                Console.Error.WriteLine($"restore failed for {project}, which the solution leaves out:\n{result.Output}");
-                return false;
+                skipped.Add(Path.GetRelativePath(repoPath, project));
+                continue;
             }
+
+            restored.Add(Path.GetFileName(project));
         }
 
-        if (outside.Count > 0)
-            Console.WriteLine($"restored {outside.Count} project(s) outside {solutionPath}: {string.Join(", ", outside.Select(Path.GetFileName))}");
+        if (restored.Count > 0)
+            Console.WriteLine($"restored {restored.Count} project(s) outside {solutionPath}: {string.Join(", ", restored)}");
+        if (skipped.Count > 0)
+            Console.WriteLine($"skipped {skipped.Count} non-solution project(s) that could not restore: {string.Join(", ", skipped)}");
         return true;
     }
 
@@ -410,10 +424,28 @@ internal static class Program
     {
         var listed = solution.Projects.ToHashSet(StringComparer.OrdinalIgnoreCase);
         return Directory.EnumerateFiles(repoPath, "*.csproj", SearchOption.AllDirectories)
-            .Where(f => !f.Split(Path.DirectorySeparatorChar).Any(segment => segment is "bin" or "obj"))
+            .Where(f => !Path.GetRelativePath(repoPath, f).Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                .Any(segment => segment is "bin" or "obj" or "node_modules" || segment.StartsWith('.')))
+            .Where(f => !IsUnderTemplateConfig(repoPath, f))
             .Where(f => !listed.Contains(Path.GetFullPath(f)))
             .OrderBy(f => f, StringComparer.Ordinal)
             .ToList();
+    }
+
+    private static bool IsUnderTemplateConfig(string repoPath, string projectPath)
+    {
+        var root = Path.GetFullPath(repoPath);
+        var current = Path.GetDirectoryName(Path.GetFullPath(projectPath));
+        while (current is not null)
+        {
+            if (Directory.Exists(Path.Combine(current, ".template.config")))
+                return true;
+            if (string.Equals(current, root, StringComparison.OrdinalIgnoreCase))
+                break;
+            current = Path.GetDirectoryName(current);
+        }
+
+        return false;
     }
 
     /// <summary>The repository to measure: a generated fixture, a pinned repository already cloned, or any path.</summary>
@@ -550,15 +582,20 @@ internal static class Program
     private static string DefaultFuse(string fuseRoot)
     {
         var exe = OperatingSystem.IsWindows() ? "fuse.exe" : "fuse";
-        var release = Path.Combine(fuseRoot, "src", "Fuse", "bin", "Release", "net10.0", exe);
+        var release = Path.Combine(fuseRoot, "src", "Fuse", "bin", "Release", "net11.0", "publish", exe);
         if (File.Exists(release))
             return release;
-        var debug = Path.Combine(fuseRoot, "src", "Fuse", "bin", "Debug", "net10.0", exe);
+        var releaseBin = Path.Combine(fuseRoot, "src", "Fuse", "bin", "Release", "net11.0", exe);
+        if (File.Exists(releaseBin))
+            return releaseBin;
+        var debug = Path.Combine(fuseRoot, "src", "Fuse", "bin", "Debug", "net11.0", exe);
         if (File.Exists(debug))
             return debug;
         // A managed build downloaded on another operating system ships no runnable apphost for this one, only
         // fuse.dll: run that through dotnet behind a small shim, so the default needs no --fuse argument.
-        var dll = Path.Combine(fuseRoot, "src", "Fuse", "bin", "Release", "net10.0", "fuse.dll");
+        var dll = Path.Combine(fuseRoot, "src", "Fuse", "bin", "Release", "net11.0", "publish", "fuse.dll");
+        if (!File.Exists(dll))
+            dll = Path.Combine(fuseRoot, "src", "Fuse", "bin", "Release", "net11.0", "fuse.dll");
         return !OperatingSystem.IsWindows() && File.Exists(dll) ? ManagedShim(dll) : debug;
     }
 

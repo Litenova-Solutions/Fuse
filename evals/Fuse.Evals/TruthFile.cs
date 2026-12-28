@@ -32,9 +32,9 @@ internal sealed class TruthFile
         "evals/Fuse.Evals/TruthRunner.cs",
         "evals/Fuse.Evals/SolutionInfo.cs",
         "evals/Fuse.Evals/TruthFile.cs",
-        "src/Fuse/Dotnet/Build/BuildOutputParser.cs",
-        "src/Fuse/Dotnet/Test/TrxReader.cs",
-        "src/Fuse/Dotnet/Test/TestingPlatformOutput.cs",
+        "src/Fuse.Repository/Dotnet/Build/BuildOutputParser.cs",
+        "src/Fuse.Repository/Dotnet/Test/TrxReader.cs",
+        "src/Fuse.Repository/Dotnet/Test/TestingPlatformOutput.cs",
     ];
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };

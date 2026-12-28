@@ -1,0 +1,402 @@
+{
+  "suite": "latency",
+  "repo": "OrchardCore",
+  "commit": "9fe43a21021fbfe2b177ecac6fc079ad23335894",
+  "fuseBuild": "9.0.0",
+  "target": "src/OrchardCore/OrchardCore.DisplayManagement/Shapes/AlternatesCollection.cs",
+  "method": "Add",
+  "referencingFilesInOtherProjects": 1054,
+  "coldCleanMs": 1044.6453,
+  "coldBodyEditMs": 7368.3049,
+  "bodyEdit": {
+    "p50": 768.7,
+    "p95": 27960.2,
+    "max": 27960.2,
+    "n": 15,
+    "p99": 27960.2
+  },
+  "signatureEdit": {
+    "p50": 13729.3,
+    "p95": 52455.6,
+    "max": 52455.6,
+    "n": 10,
+    "p99": 52455.6
+  },
+  "signatureEditSample": "fuse: 123 error(s) introduced in 30 file(s), first 6 shown (OrchardCore.Admin, OrchardCore.ContentFields, OrchardCore.Contents, OrchardCore.DataPipelines, OrchardCore.Demo, OrchardCore.Forms, OrchardCore.Html, OrchardCore.Layers, OrchardCore.Markdown, OrchardCore.Navigation, OrchardCore.Notifications, OrchardCore.Users, OrchardCore.DisplayManagement.Liquid, OrchardCore.DisplayManagement, OrchardCore.Users.Core, OrchardCore.Benchmarks, OrchardCore.Tests) in 52.4 s; OrchardCore.DisplayManagement declarations changed, 150 dependent project(s) checked; tree 431ab22a73df over 1 changed file(s); all 123 in /home/arian/.local/share/fuse/repos/0f2637a3c32ae70b/last-check-results.txt",
+  "warmUnchanged": {
+    "p50": 31.1,
+    "p95": 38,
+    "max": 38,
+    "n": 10,
+    "p99": 38
+  },
+  "part": "checks",
+  "testRound": null,
+  "bodyEditPhases": {
+    "phases": {
+      "bindAnalyzers": {
+        "p50": 26,
+        "p95": 62,
+        "max": 62,
+        "n": 15,
+        "p99": 62
+      },
+      "bindCompiler": {
+        "p50": 13,
+        "p95": 43,
+        "max": 43,
+        "n": 15,
+        "p99": 43
+      },
+      "bindFrameworks": {
+        "p50": 1,
+        "p95": 1,
+        "max": 1,
+        "n": 15,
+        "p99": 1
+      },
+      "bindTargets": {
+        "p50": 736.1,
+        "p95": 973.6,
+        "max": 973.6,
+        "n": 15,
+        "p99": 973.6
+      },
+      "bindUpdate": {
+        "p50": 672,
+        "p95": 915,
+        "max": 915,
+        "n": 15,
+        "p99": 915
+      },
+      "gate": {
+        "p50": 0,
+        "p95": 0.1,
+        "max": 0.1,
+        "n": 15,
+        "p99": 0.1
+      },
+      "load": {
+        "p50": 0.1,
+        "p95": 21748.5,
+        "max": 21748.5,
+        "n": 15,
+        "p99": 21748.5
+      },
+      "surfaceDiff": {
+        "p50": 0.7,
+        "p95": 1.6,
+        "max": 1.6,
+        "n": 15,
+        "p99": 1.6
+      },
+      "sync": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 15,
+        "p99": 0
+      },
+      "total": {
+        "p50": 742,
+        "p95": 27933,
+        "max": 27933,
+        "n": 15,
+        "p99": 27933
+      }
+    },
+    "outsideEngine": {
+      "p50": 24,
+      "p95": 39.6,
+      "max": 39.6,
+      "n": 15,
+      "p99": 39.6
+    },
+    "n": 15
+  },
+  "signatureEditPhases": {
+    "phases": {
+      "bindAnalyzers": {
+        "p50": 6,
+        "p95": 14,
+        "max": 14,
+        "n": 10,
+        "p99": 14
+      },
+      "bindCandidates": {
+        "p50": 13403.1,
+        "p95": 22397,
+        "max": 22397,
+        "n": 10,
+        "p99": 22397
+      },
+      "bindCompiler": {
+        "p50": 4,
+        "p95": 11,
+        "max": 11,
+        "n": 10,
+        "p99": 11
+      },
+      "bindFrameworks": {
+        "p50": 1,
+        "p95": 1,
+        "max": 1,
+        "n": 10,
+        "p99": 1
+      },
+      "bindTargets": {
+        "p50": 195.2,
+        "p95": 429.1,
+        "max": 429.1,
+        "n": 10,
+        "p99": 429.1
+      },
+      "bindUpdate": {
+        "p50": 184,
+        "p95": 398,
+        "max": 398,
+        "n": 10,
+        "p99": 398
+      },
+      "gate": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 10,
+        "p99": 0
+      },
+      "load": {
+        "p50": 0.1,
+        "p95": 0.1,
+        "max": 0.1,
+        "n": 10,
+        "p99": 0.1
+      },
+      "loadDependents": {
+        "p50": 0.5,
+        "p95": 0.8,
+        "max": 0.8,
+        "n": 10,
+        "p99": 0.8
+      },
+      "referenceSearch": {
+        "p50": 22.8,
+        "p95": 29493.9,
+        "max": 29493.9,
+        "n": 10,
+        "p99": 29493.9
+      },
+      "surfaceDiff": {
+        "p50": 0.4,
+        "p95": 0.8,
+        "max": 0.8,
+        "n": 10,
+        "p99": 0.8
+      },
+      "sync": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 10,
+        "p99": 0
+      },
+      "total": {
+        "p50": 13703,
+        "p95": 52428,
+        "max": 52428,
+        "n": 10,
+        "p99": 52428
+      }
+    },
+    "outsideEngine": {
+      "p50": 26,
+      "p95": 27.6,
+      "max": 27.6,
+      "n": 10,
+      "p99": 27.6
+    },
+    "n": 10
+  },
+  "warmUnchangedPhases": {
+    "phases": {
+      "gate": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 10,
+        "p99": 0
+      },
+      "total": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 10,
+        "p99": 0
+      }
+    },
+    "outsideEngine": {
+      "p50": 31.1,
+      "p95": 38,
+      "max": 38,
+      "n": 10,
+      "p99": 38
+    },
+    "n": 10
+  },
+  "testRoundPhases": null,
+  "noCodeChange": {
+    "edits": [
+      {
+        "kind": "comment",
+        "checkMs": 497.0635,
+        "filesChecked": 1,
+        "checkErrors": 0,
+        "testMs": null,
+        "testsSelected": null,
+        "testsRun": null,
+        "noCodeChange": null,
+        "note": null
+      },
+      {
+        "kind": "local-rename",
+        "checkMs": null,
+        "filesChecked": null,
+        "checkErrors": null,
+        "testMs": null,
+        "testsSelected": null,
+        "testsRun": null,
+        "noCodeChange": null,
+        "note": "no method in the target file declares a local variable"
+      },
+      {
+        "kind": "reformat",
+        "checkMs": 503.081,
+        "filesChecked": 1,
+        "checkErrors": 0,
+        "testMs": null,
+        "testsSelected": null,
+        "testsRun": null,
+        "noCodeChange": null,
+        "note": null
+      },
+      {
+        "kind": "using-sort",
+        "checkMs": null,
+        "filesChecked": null,
+        "checkErrors": null,
+        "testMs": null,
+        "testsSelected": null,
+        "testsRun": null,
+        "noCodeChange": null,
+        "note": "the target file has fewer than two using directives"
+      },
+      {
+        "kind": "whitespace",
+        "checkMs": 495.5102,
+        "filesChecked": 1,
+        "checkErrors": 0,
+        "testMs": null,
+        "testsSelected": null,
+        "testsRun": null,
+        "noCodeChange": null,
+        "note": null
+      }
+    ],
+    "check": {
+      "p50": 497.1,
+      "p95": 503.1,
+      "max": 503.1,
+      "n": 3,
+      "p99": 503.1
+    },
+    "testRound": null,
+    "checkPhases": {
+      "phases": {
+        "bindAnalyzers": {
+          "p50": 18,
+          "p95": 19,
+          "max": 19,
+          "n": 3,
+          "p99": 19
+        },
+        "bindCompiler": {
+          "p50": 7,
+          "p95": 8,
+          "max": 8,
+          "n": 3,
+          "p99": 8
+        },
+        "bindFrameworks": {
+          "p50": 1,
+          "p95": 1,
+          "max": 1,
+          "n": 3,
+          "p99": 1
+        },
+        "bindTargets": {
+          "p50": 443.3,
+          "p95": 449.8,
+          "max": 449.8,
+          "n": 3,
+          "p99": 449.8
+        },
+        "bindUpdate": {
+          "p50": 414,
+          "p95": 426,
+          "max": 426,
+          "n": 3,
+          "p99": 426
+        },
+        "gate": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 3,
+          "p99": 0
+        },
+        "load": {
+          "p50": 0.1,
+          "p95": 0.1,
+          "max": 0.1,
+          "n": 3,
+          "p99": 0.1
+        },
+        "surfaceDiff": {
+          "p50": 0.6,
+          "p95": 0.7,
+          "max": 0.7,
+          "n": 3,
+          "p99": 0.7
+        },
+        "sync": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 3,
+          "p99": 0
+        },
+        "total": {
+          "p50": 471,
+          "p95": 477,
+          "max": 477,
+          "n": 3,
+          "p99": 477
+        }
+      },
+      "outsideEngine": {
+        "p50": 26.1,
+        "p95": 26.5,
+        "max": 26.5,
+        "n": 3,
+        "p99": 26.5
+      },
+      "n": 3
+    },
+    "testRoundPhases": null
+  },
+  "multiAgent": null,
+  "engineWorkingSetMb": 7256,
+  "enginePeakWorkingSetMb": 7687.5,
+  "engineIdleWorkingSetMb": 3734.6,
+  "treeCleanAfter": true
+}

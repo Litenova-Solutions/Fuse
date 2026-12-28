@@ -1,0 +1,54 @@
+{
+  "suite": "attribution",
+  "repo": "OrchardCore",
+  "commit": "9fe43a21021fbfe2b177ecac6fc079ad23335894",
+  "fuseBuild": "9.0.0",
+  "pairs": [
+    {
+      "renamedIn": "src/OrchardCore/OrchardCore.DisplayManagement/Descriptors/PlacementInfo.cs",
+      "method": "FromLocation",
+      "brokenIn": "test/OrchardCore.Benchmarks/ShapePipelineBenchmark.cs",
+      "ownWithoutSessions": 13,
+      "otherWithoutSessions": 3,
+      "ownWithSessions": 13,
+      "otherWithSessions": 0,
+      "leftToOtherSessions": 3,
+      "msWithoutSessions": 218.7388,
+      "msWithSessions": 15142.8163
+    },
+    {
+      "renamedIn": "src/OrchardCore/OrchardCore.DisplayManagement/Descriptors/PlacementLocationBuilder.cs",
+      "method": "Zone",
+      "brokenIn": "src/OrchardCore.Modules/OrchardCore.Admin/Drivers/AdminSiteSettingsDisplayDriver.cs",
+      "ownWithoutSessions": 2,
+      "otherWithoutSessions": 4,
+      "ownWithSessions": 3,
+      "otherWithSessions": 0,
+      "leftToOtherSessions": 4,
+      "msWithoutSessions": 275.2119,
+      "msWithSessions": 671.3836
+    }
+  ],
+  "external": null,
+  "externalSkipped": "no-candidate-pair: no public method has a caller in another project whose break the check reports",
+  "ownWithoutSessions": 15,
+  "otherWithoutSessions": 7,
+  "ownWithSessions": 16,
+  "otherWithSessions": 0,
+  "leftToOtherSessions": 7,
+  "msWithoutSessions": {
+    "p50": 218.7,
+    "p95": 275.2,
+    "max": 275.2,
+    "n": 2,
+    "p99": 275.2
+  },
+  "msWithSessions": {
+    "p50": 671.4,
+    "p95": 15142.8,
+    "max": 15142.8,
+    "n": 2,
+    "p99": 15142.8
+  },
+  "treeCleanAfter": true
+}

@@ -1,0 +1,273 @@
+{
+  "suite": "swarm",
+  "repo": "Jellyfin",
+  "commit": "8d9b2e8f7a75476ef4a9830960d8a38991f7144a",
+  "fuseBuild": "9.0.0",
+  "dotnetSdk": "11.0.101",
+  "worktrees": {
+    "secondaryWorktrees": 63,
+    "singleWorktreeEngineCount": 1,
+    "singleWorktreeWorkingSetMb": 363.2,
+    "singleWorktreePeakWorkingSetMb": 363.2,
+    "multiWorktreeEngineCount": 1,
+    "sharedEnginePidCount": 1,
+    "multiWorktreeWorkingSetMb": 7093.8,
+    "multiWorktreePeakWorkingSetMb": 7124.4,
+    "multiWorktreeIdleWorkingSetMb": 5960.9,
+    "workingSetPerWorktreeMb": 110.8,
+    "zeroRestoreColdCheck": {
+      "p50": 3510.2,
+      "p95": 3625.9,
+      "max": 3632.3,
+      "n": 63,
+      "p99": 3632.3
+    },
+    "zeroRestoreEditCheck": {
+      "p50": 9711.5,
+      "p95": 17294.2,
+      "max": 20003.6,
+      "n": 63,
+      "p99": 20003.6
+    }
+  },
+  "worktreeLevels": [
+    {
+      "secondaryWorktrees": 3,
+      "singleWorktreeEngineCount": 1,
+      "singleWorktreeWorkingSetMb": 363.2,
+      "singleWorktreePeakWorkingSetMb": 363.2,
+      "multiWorktreeEngineCount": 1,
+      "sharedEnginePidCount": 1,
+      "multiWorktreeWorkingSetMb": 691.4,
+      "multiWorktreePeakWorkingSetMb": 722.5,
+      "multiWorktreeIdleWorkingSetMb": 705.4,
+      "workingSetPerWorktreeMb": 172.8,
+      "zeroRestoreColdCheck": {
+        "p50": 269.1,
+        "p95": 273,
+        "max": 273,
+        "n": 3,
+        "p99": 273
+      },
+      "zeroRestoreEditCheck": {
+        "p50": 1362.6,
+        "p95": 1362.8,
+        "max": 1362.8,
+        "n": 3,
+        "p99": 1362.8
+      }
+    },
+    {
+      "secondaryWorktrees": 15,
+      "singleWorktreeEngineCount": 1,
+      "singleWorktreeWorkingSetMb": 363.2,
+      "singleWorktreePeakWorkingSetMb": 363.2,
+      "multiWorktreeEngineCount": 1,
+      "sharedEnginePidCount": 1,
+      "multiWorktreeWorkingSetMb": 1941,
+      "multiWorktreePeakWorkingSetMb": 1941,
+      "multiWorktreeIdleWorkingSetMb": 1501.9,
+      "workingSetPerWorktreeMb": 121.3,
+      "zeroRestoreColdCheck": {
+        "p50": 296,
+        "p95": 300.8,
+        "max": 300.8,
+        "n": 15,
+        "p99": 300.8
+      },
+      "zeroRestoreEditCheck": {
+        "p50": 2671.7,
+        "p95": 2725.6,
+        "max": 2725.6,
+        "n": 15,
+        "p99": 2725.6
+      }
+    },
+    {
+      "secondaryWorktrees": 63,
+      "singleWorktreeEngineCount": 1,
+      "singleWorktreeWorkingSetMb": 363.2,
+      "singleWorktreePeakWorkingSetMb": 363.2,
+      "multiWorktreeEngineCount": 1,
+      "sharedEnginePidCount": 1,
+      "multiWorktreeWorkingSetMb": 7093.8,
+      "multiWorktreePeakWorkingSetMb": 7124.4,
+      "multiWorktreeIdleWorkingSetMb": 5960.9,
+      "workingSetPerWorktreeMb": 110.8,
+      "zeroRestoreColdCheck": {
+        "p50": 3510.2,
+        "p95": 3625.9,
+        "max": 3632.3,
+        "n": 63,
+        "p99": 3632.3
+      },
+      "zeroRestoreEditCheck": {
+        "p50": 9711.5,
+        "p95": 17294.2,
+        "max": 20003.6,
+        "n": 63,
+        "p99": 20003.6
+      }
+    }
+  ],
+  "marginalWorkingSetMbPerWorktree": 104.1,
+  "slim": {
+    "wallMs": 2014.3,
+    "exitCode": 2,
+    "beforeWorkingSetMb": 6005.7,
+    "afterWorkingSetMb": 0,
+    "reclaimedMb": 6005.7
+  },
+  "checkBrief": {
+    "target": "MediaBrowser.Model/Configuration/LibraryOptions.cs",
+    "latency": {
+      "p50": 138.7,
+      "p95": 4752.8,
+      "max": 4752.8,
+      "n": 5,
+      "p99": 4752.8
+    },
+    "hintsFound": 5,
+    "rounds": 5
+  },
+  "gate": {
+    "failCheckMs": 1191,
+    "failCheckExitCode": 1,
+    "passTest": {
+      "p50": 94031.1,
+      "p95": 99157.8,
+      "max": 99157.8,
+      "n": 3,
+      "p99": 99157.8
+    },
+    "passFailures": 0,
+    "passFailureOutputs": []
+  },
+  "judge": {
+    "combine": {
+      "p50": 531.5,
+      "p95": 2044.2,
+      "max": 2044.2,
+      "n": 3,
+      "p99": 2044.2
+    },
+    "combinePassed": true,
+    "race": {
+      "p50": 796.1,
+      "p95": 871.6,
+      "max": 871.6,
+      "n": 3,
+      "p99": 871.6
+    },
+    "racePassed": true
+  },
+  "batch": {
+    "requests": 20,
+    "responses": 20,
+    "totalMs": 34.2,
+    "perRequestMs": 1.71,
+    "exitCode": 0
+  },
+  "graph": {
+    "graphJson": {
+      "p50": 27.2,
+      "p95": 36,
+      "max": 36,
+      "n": 5,
+      "p99": 36
+    },
+    "graphBytes": 174188,
+    "impactJson": {
+      "p50": 47.5,
+      "p95": 92.4,
+      "max": 92.4,
+      "n": 5,
+      "p99": 92.4
+    },
+    "impactBytes": 1314
+  },
+  "shadow": {
+    "target": "src/Jellyfin.Drawing.Skia/SvgSecurityValidator.cs",
+    "testRound": {
+      "p50": 88613.8,
+      "p95": 90627.1,
+      "max": 90627.1,
+      "n": 3,
+      "p99": 90627.1
+    },
+    "shadowRuns": 12,
+    "msbuildRuns": 0,
+    "phases": {
+      "phases": {
+        "emit": {
+          "p50": 265.6,
+          "p95": 269.1,
+          "max": 269.1,
+          "n": 3,
+          "p99": 269.1
+        },
+        "gate": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 3,
+          "p99": 0
+        },
+        "mirror": {
+          "p50": 2589.5,
+          "p95": 2598.3,
+          "max": 2598.3,
+          "n": 3,
+          "p99": 2598.3
+        },
+        "selection": {
+          "p50": 593.2,
+          "p95": 608.9,
+          "max": 608.9,
+          "n": 3,
+          "p99": 608.9
+        },
+        "sync": {
+          "p50": 18,
+          "p95": 18.3,
+          "max": 18.3,
+          "n": 3,
+          "p99": 18.3
+        },
+        "total": {
+          "p50": 3483,
+          "p95": 3486,
+          "max": 3486,
+          "n": 3,
+          "p99": 3486
+        }
+      },
+      "outsideEngine": {
+        "p50": 85196.8,
+        "p95": 87141.1,
+        "max": 87141.1,
+        "n": 3,
+        "p99": 87141.1
+      },
+      "n": 3
+    }
+  },
+  "treeCleanAfter": true,
+  "cleanupFailures": [],
+  "gatePassed": true,
+  "gateFailures": [],
+  "planBrief": {
+    "planCompileMs": 1151.2,
+    "planSlices": 52,
+    "planWaves": 13,
+    "briefLatency": {
+      "p50": 49.7,
+      "p95": 54.5,
+      "max": 54.5,
+      "n": 3,
+      "p99": 54.5
+    },
+    "briefBytes": 16383,
+    "targetSourceBytes": 4966
+  }
+}

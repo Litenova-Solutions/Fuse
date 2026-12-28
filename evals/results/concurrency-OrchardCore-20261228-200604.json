@@ -1,0 +1,1724 @@
+{
+  "suite": "concurrency",
+  "repo": "OrchardCore",
+  "commit": "9fe43a21021fbfe2b177ecac6fc079ad23335894",
+  "fuseBuild": "9.0.0",
+  "runner": "local",
+  "callerCounts": [
+    1,
+    10,
+    25,
+    50
+  ],
+  "coldStartMs": 1278.7054,
+  "levels": [
+    {
+      "callers": 1,
+      "wallMs": 214.8941,
+      "wall": {
+        "p50": 212.4,
+        "p95": 212.4,
+        "max": 212.4,
+        "n": 1,
+        "p99": 212.4
+      },
+      "queue": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 1,
+        "p99": 0
+      },
+      "engine": {
+        "p50": 135,
+        "p95": 135,
+        "max": 135,
+        "n": 1,
+        "p99": 135
+      },
+      "gateByHolder": {},
+      "calls": [
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-1-1",
+          "file": "src/OrchardCore.AspireHost/ClamAV.cs",
+          "wallMs": 212.378,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        }
+      ],
+      "errors": 0,
+      "timeouts": 0,
+      "busyAnswers": 0,
+      "unanswered": 0,
+      "stopTimeouts": 0,
+      "statusTimeouts": 0,
+      "byKind": {
+        "post-edit": {
+          "calls": 1,
+          "wall": {
+            "p50": 212.4,
+            "p95": 212.4,
+            "max": 212.4,
+            "n": 1,
+            "p99": 212.4
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 1,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 135,
+            "p95": 135,
+            "max": 135,
+            "n": 1,
+            "p99": 135
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "scoped": {
+          "calls": 0,
+          "wall": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "stop": {
+          "calls": 0,
+          "wall": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "test-plan": {
+          "calls": 0,
+          "wall": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        }
+      },
+      "status": {
+        "calls": 1,
+        "wall": {
+          "p50": 27.6,
+          "p95": 27.6,
+          "max": 27.6,
+          "n": 1,
+          "p99": 27.6
+        },
+        "queue": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 1,
+          "p99": 0
+        },
+        "engine": {
+          "p50": 4,
+          "p95": 4,
+          "max": 4,
+          "n": 1,
+          "p99": 4
+        },
+        "timeouts": 0,
+        "busyAnswers": 0,
+        "unanswered": 0
+      },
+      "enginePeakWorkingSetMb": 481.1
+    },
+    {
+      "callers": 10,
+      "wallMs": 109758.1963,
+      "wall": {
+        "p50": 108758,
+        "p95": 109757.2,
+        "max": 109757.2,
+        "n": 10,
+        "p99": 109757.2
+      },
+      "queue": {
+        "p50": 0,
+        "p95": 0.1,
+        "max": 0.1,
+        "n": 10,
+        "p99": 0.1
+      },
+      "engine": {
+        "p50": 108691,
+        "p95": 109723,
+        "max": 109723,
+        "n": 10,
+        "p99": 109723
+      },
+      "gateByHolder": {
+        "CheckChanges": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 1,
+          "p99": 0
+        },
+        "CheckFiles": {
+          "p50": 0,
+          "p95": 0.1,
+          "max": 0.1,
+          "n": 8,
+          "p99": 0.1
+        }
+      },
+      "calls": [
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-10-1",
+          "file": "src/OrchardCore.AspireHost/ClamAV.cs",
+          "wallMs": 105.2474,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-10-2",
+          "file": "src/OrchardCore.Modules/OrchardCore.Admin/AdminAreaControllerRouteMapper.cs",
+          "wallMs": 109476.6686,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-10-3",
+          "file": "src/OrchardCore.Modules/OrchardCore.AdminDashboard/Controllers/DashboardController.cs",
+          "wallMs": 18331.6436,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-10-4",
+          "file": "src/OrchardCore.Modules/OrchardCore.AdminMenu/AdminMenu.cs",
+          "wallMs": 108797.9492,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-10-5",
+          "file": "src/OrchardCore.Modules/OrchardCore.Alias/Drivers/AliasPartDisplayDriver.cs",
+          "wallMs": 109726.7821,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-10-6",
+          "file": "src/OrchardCore.Modules/OrchardCore.Antivirus/ClamAV/ClamAvConnection.cs",
+          "wallMs": 108757.977,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-10-7",
+          "file": "src/OrchardCore.Modules/OrchardCore.Apis.GraphQL/AdminMenu.cs",
+          "wallMs": 109757.1723,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-10-8",
+          "file": "src/OrchardCore.Modules/OrchardCore.ArchiveLater/Drivers/ArchiveLaterPartDisplayDriver.cs",
+          "wallMs": 108575.9284,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-10-9",
+          "file": "src/OrchardCore.Modules/OrchardCore.AuditTrail/Controllers/AdminController.cs",
+          "wallMs": 109490.0667,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-10-10",
+          "file": "src/OrchardCore.Modules/OrchardCore.AutoSetup/AutoSetupMiddleware.cs",
+          "wallMs": 108718.8433,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        }
+      ],
+      "errors": 0,
+      "timeouts": 0,
+      "busyAnswers": 0,
+      "unanswered": 0,
+      "stopTimeouts": 0,
+      "statusTimeouts": 0,
+      "byKind": {
+        "post-edit": {
+          "calls": 3,
+          "wall": {
+            "p50": 109490.1,
+            "p95": 109726.8,
+            "max": 109726.8,
+            "n": 3,
+            "p99": 109726.8
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 3,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 109461,
+            "p95": 109699,
+            "max": 109699,
+            "n": 3,
+            "p99": 109699
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "scoped": {
+          "calls": 3,
+          "wall": {
+            "p50": 108758,
+            "p95": 109476.7,
+            "max": 109476.7,
+            "n": 3,
+            "p99": 109476.7
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0.1,
+            "max": 0.1,
+            "n": 3,
+            "p99": 0.1
+          },
+          "engine": {
+            "p50": 108710,
+            "p95": 109427,
+            "max": 109427,
+            "n": 3,
+            "p99": 109427
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "stop": {
+          "calls": 2,
+          "wall": {
+            "p50": 18331.6,
+            "p95": 109757.2,
+            "max": 109757.2,
+            "n": 2,
+            "p99": 109757.2
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 2,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 18299,
+            "p95": 109723,
+            "max": 109723,
+            "n": 2,
+            "p99": 109723
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "test-plan": {
+          "calls": 2,
+          "wall": {
+            "p50": 108575.9,
+            "p95": 108797.9,
+            "max": 108797.9,
+            "n": 2,
+            "p99": 108797.9
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0.1,
+            "max": 0.1,
+            "n": 2,
+            "p99": 0.1
+          },
+          "engine": {
+            "p50": 70,
+            "p95": 108526,
+            "max": 108526,
+            "n": 2,
+            "p99": 108526
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        }
+      },
+      "status": {
+        "calls": 10,
+        "wall": {
+          "p50": 26,
+          "p95": 45.1,
+          "max": 45.1,
+          "n": 10,
+          "p99": 45.1
+        },
+        "queue": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 10,
+          "p99": 0
+        },
+        "engine": {
+          "p50": 1,
+          "p95": 13,
+          "max": 13,
+          "n": 10,
+          "p99": 13
+        },
+        "timeouts": 0,
+        "busyAnswers": 0,
+        "unanswered": 0
+      },
+      "enginePeakWorkingSetMb": 3261.8
+    },
+    {
+      "callers": 25,
+      "wallMs": 3521.0032,
+      "wall": {
+        "p50": 942.9,
+        "p95": 3517.6,
+        "max": 3519.8,
+        "n": 25,
+        "p99": 3519.8
+      },
+      "queue": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 25,
+        "p99": 0
+      },
+      "engine": {
+        "p50": 421,
+        "p95": 3436,
+        "max": 3439,
+        "n": 25,
+        "p99": 3439
+      },
+      "gateByHolder": {
+        "CheckChanges": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 3,
+          "p99": 0
+        },
+        "baseline_warm": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 22,
+          "p99": 0
+        }
+      },
+      "calls": [
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-25-1",
+          "file": "src/OrchardCore.AspireHost/ClamAV.cs",
+          "wallMs": 273.7139,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-25-2",
+          "file": "src/OrchardCore.Modules/OrchardCore.Admin/AdminAreaControllerRouteMapper.cs",
+          "wallMs": 467.2003,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-25-3",
+          "file": "src/OrchardCore.Modules/OrchardCore.AdminDashboard/Controllers/DashboardController.cs",
+          "wallMs": 3516.7746,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-25-4",
+          "file": "src/OrchardCore.Modules/OrchardCore.AdminMenu/AdminMenu.cs",
+          "wallMs": 566.2316,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-25-5",
+          "file": "src/OrchardCore.Modules/OrchardCore.Alias/Drivers/AliasPartDisplayDriver.cs",
+          "wallMs": 419.1397,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-25-6",
+          "file": "src/OrchardCore.Modules/OrchardCore.Antivirus/ClamAV/ClamAvConnection.cs",
+          "wallMs": 300.3006,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-25-7",
+          "file": "src/OrchardCore.Modules/OrchardCore.Apis.GraphQL/AdminMenu.cs",
+          "wallMs": 3519.8083,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-25-8",
+          "file": "src/OrchardCore.Modules/OrchardCore.ArchiveLater/Drivers/ArchiveLaterPartDisplayDriver.cs",
+          "wallMs": 818.2961,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-25-9",
+          "file": "src/OrchardCore.Modules/OrchardCore.AuditTrail/Controllers/AdminController.cs",
+          "wallMs": 513.6243,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-25-10",
+          "file": "src/OrchardCore.Modules/OrchardCore.AutoSetup/AutoSetupMiddleware.cs",
+          "wallMs": 303.1134,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-25-11",
+          "file": "src/OrchardCore.Modules/OrchardCore.Autoroute/Drivers/AutoroutePartDisplayDriver.cs",
+          "wallMs": 3517.5818,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-25-12",
+          "file": "src/OrchardCore.Modules/OrchardCore.AzureAI/AdminMenu.cs",
+          "wallMs": 274.3006,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-25-13",
+          "file": "src/OrchardCore.Modules/OrchardCore.BackgroundTasks/AdminMenu.cs",
+          "wallMs": 559.533,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-25-14",
+          "file": "src/OrchardCore.Modules/OrchardCore.ContentFields/Controllers/ContentPickerAdminController.cs",
+          "wallMs": 1929.6039,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-25-15",
+          "file": "src/OrchardCore.Modules/OrchardCore.ContentLocalization/AdminMenu.cs",
+          "wallMs": 3515.9467,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-25-16",
+          "file": "src/OrchardCore.Modules/OrchardCore.ContentPreview/Controllers/PreviewController.cs",
+          "wallMs": 1395.8303,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-25-17",
+          "file": "src/OrchardCore.Modules/OrchardCore.ContentTypes/AdminMenu.cs",
+          "wallMs": 938.7336,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-25-18",
+          "file": "src/OrchardCore.Modules/OrchardCore.Contents/AdminDashboardShapeTableProvider.cs",
+          "wallMs": 2048.9788,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-25-19",
+          "file": "src/OrchardCore.Modules/OrchardCore.Cors/AdminMenu.cs",
+          "wallMs": 3510.8469,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-25-20",
+          "file": "src/OrchardCore.Modules/OrchardCore.CustomSettings/AdminMenu.cs",
+          "wallMs": 1130.699,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-25-21",
+          "file": "src/OrchardCore.Modules/OrchardCore.DataLocalization/AdminMenu.cs",
+          "wallMs": 1040.3873,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-25-22",
+          "file": "src/OrchardCore.Modules/OrchardCore.DataPipelines/AdminMenu.cs",
+          "wallMs": 2163.8003,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-25-23",
+          "file": "src/OrchardCore.Modules/OrchardCore.DataPipelines.Ftp/Drivers/UploadToFtpStepDisplayDriver.cs",
+          "wallMs": 3515.4652,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-25-24",
+          "file": "src/OrchardCore.Modules/OrchardCore.DataPipelines.Sftp/Drivers/UploadToSftpStepDisplayDriver.cs",
+          "wallMs": 942.9028,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-25-25",
+          "file": "src/OrchardCore.Modules/OrchardCore.DataProtection.Azure/BlobModularTenantEvents.cs",
+          "wallMs": 384.6588,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        }
+      ],
+      "errors": 0,
+      "timeouts": 0,
+      "busyAnswers": 0,
+      "unanswered": 0,
+      "stopTimeouts": 0,
+      "statusTimeouts": 0,
+      "byKind": {
+        "post-edit": {
+          "calls": 7,
+          "wall": {
+            "p50": 513.6,
+            "p95": 1040.4,
+            "max": 1040.4,
+            "n": 7,
+            "p99": 1040.4
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 7,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 421,
+            "p95": 940,
+            "max": 940,
+            "n": 7,
+            "p99": 940
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "scoped": {
+          "calls": 6,
+          "wall": {
+            "p50": 467.2,
+            "p95": 2163.8,
+            "max": 2163.8,
+            "n": 6,
+            "p99": 2163.8
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 6,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 392,
+            "p95": 2076,
+            "max": 2076,
+            "n": 6,
+            "p99": 2076
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "stop": {
+          "calls": 6,
+          "wall": {
+            "p50": 3515.9,
+            "p95": 3519.8,
+            "max": 3519.8,
+            "n": 6,
+            "p99": 3519.8
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 6,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 3435,
+            "p95": 3439,
+            "max": 3439,
+            "n": 6,
+            "p99": 3439
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "test-plan": {
+          "calls": 6,
+          "wall": {
+            "p50": 818.3,
+            "p95": 1395.8,
+            "max": 1395.8,
+            "n": 6,
+            "p99": 1395.8
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 6,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 133,
+            "p95": 196,
+            "max": 196,
+            "n": 6,
+            "p99": 196
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        }
+      },
+      "status": {
+        "calls": 25,
+        "wall": {
+          "p50": 91.2,
+          "p95": 117.8,
+          "max": 121.9,
+          "n": 25,
+          "p99": 121.9
+        },
+        "queue": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 25,
+          "p99": 0
+        },
+        "engine": {
+          "p50": 1,
+          "p95": 3,
+          "max": 13,
+          "n": 25,
+          "p99": 13
+        },
+        "timeouts": 0,
+        "busyAnswers": 0,
+        "unanswered": 0
+      },
+      "enginePeakWorkingSetMb": 3462.4
+    },
+    {
+      "callers": 50,
+      "wallMs": 59663.0254,
+      "wall": {
+        "p50": 50629,
+        "p95": 59657.7,
+        "max": 59660.6,
+        "n": 50,
+        "p99": 59660.6
+      },
+      "queue": {
+        "p50": 0,
+        "p95": 395.2,
+        "max": 400.6,
+        "n": 50,
+        "p99": 400.6
+      },
+      "engine": {
+        "p50": 752,
+        "p95": 59525,
+        "max": 59552,
+        "n": 50,
+        "p99": 59552
+      },
+      "gateByHolder": {
+        "CheckPaths": {
+          "p50": 0,
+          "p95": 400.6,
+          "max": 400.6,
+          "n": 19,
+          "p99": 400.6
+        },
+        "baseline_warm": {
+          "p50": 0,
+          "p95": 0,
+          "max": 200.5,
+          "n": 31,
+          "p99": 200.5
+        }
+      },
+      "calls": [
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-1",
+          "file": "src/OrchardCore.AspireHost/ClamAV.cs",
+          "wallMs": 453.3881,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-2",
+          "file": "src/OrchardCore.Modules/OrchardCore.Admin/AdminAreaControllerRouteMapper.cs",
+          "wallMs": 50803.5493,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-3",
+          "file": "src/OrchardCore.Modules/OrchardCore.AdminDashboard/Controllers/DashboardController.cs",
+          "wallMs": 59657.7343,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-4",
+          "file": "src/OrchardCore.Modules/OrchardCore.AdminMenu/AdminMenu.cs",
+          "wallMs": 52062.378,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-5",
+          "file": "src/OrchardCore.Modules/OrchardCore.Alias/Drivers/AliasPartDisplayDriver.cs",
+          "wallMs": 572.2482,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-6",
+          "file": "src/OrchardCore.Modules/OrchardCore.Antivirus/ClamAV/ClamAvConnection.cs",
+          "wallMs": 457.6841,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-7",
+          "file": "src/OrchardCore.Modules/OrchardCore.Apis.GraphQL/AdminMenu.cs",
+          "wallMs": 59660.3674,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-8",
+          "file": "src/OrchardCore.Modules/OrchardCore.ArchiveLater/Drivers/ArchiveLaterPartDisplayDriver.cs",
+          "wallMs": 50354.4059,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-9",
+          "file": "src/OrchardCore.Modules/OrchardCore.AuditTrail/Controllers/AdminController.cs",
+          "wallMs": 50986.3995,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-10",
+          "file": "src/OrchardCore.Modules/OrchardCore.AutoSetup/AutoSetupMiddleware.cs",
+          "wallMs": 488.9178,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-11",
+          "file": "src/OrchardCore.Modules/OrchardCore.Autoroute/Drivers/AutoroutePartDisplayDriver.cs",
+          "wallMs": 59644.9591,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-12",
+          "file": "src/OrchardCore.Modules/OrchardCore.AzureAI/AdminMenu.cs",
+          "wallMs": 50569.971,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-13",
+          "file": "src/OrchardCore.Modules/OrchardCore.BackgroundTasks/AdminMenu.cs",
+          "wallMs": 50628.9796,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-14",
+          "file": "src/OrchardCore.Modules/OrchardCore.ContentFields/Controllers/ContentPickerAdminController.cs",
+          "wallMs": 1056.9261,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-15",
+          "file": "src/OrchardCore.Modules/OrchardCore.ContentLocalization/AdminMenu.cs",
+          "wallMs": 59654.2001,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-16",
+          "file": "src/OrchardCore.Modules/OrchardCore.ContentPreview/Controllers/PreviewController.cs",
+          "wallMs": 385.6221,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-17",
+          "file": "src/OrchardCore.Modules/OrchardCore.ContentTypes/AdminMenu.cs",
+          "wallMs": 823.5499,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-18",
+          "file": "src/OrchardCore.Modules/OrchardCore.Contents/AdminDashboardShapeTableProvider.cs",
+          "wallMs": 52934.7758,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-19",
+          "file": "src/OrchardCore.Modules/OrchardCore.Cors/AdminMenu.cs",
+          "wallMs": 59637.3313,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-20",
+          "file": "src/OrchardCore.Modules/OrchardCore.CustomSettings/AdminMenu.cs",
+          "wallMs": 50021.2887,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-21",
+          "file": "src/OrchardCore.Modules/OrchardCore.DataLocalization/AdminMenu.cs",
+          "wallMs": 907.1462,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-22",
+          "file": "src/OrchardCore.Modules/OrchardCore.DataPipelines/AdminMenu.cs",
+          "wallMs": 53033.4198,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-23",
+          "file": "src/OrchardCore.Modules/OrchardCore.DataPipelines.Ftp/Drivers/UploadToFtpStepDisplayDriver.cs",
+          "wallMs": 59650.189,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-24",
+          "file": "src/OrchardCore.Modules/OrchardCore.DataPipelines.Sftp/Drivers/UploadToSftpStepDisplayDriver.cs",
+          "wallMs": 50263.1849,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-25",
+          "file": "src/OrchardCore.Modules/OrchardCore.DataProtection.Azure/BlobModularTenantEvents.cs",
+          "wallMs": 50040.1083,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-26",
+          "file": "src/OrchardCore.Modules/OrchardCore.Demo/AdminMenu.cs",
+          "wallMs": 51991.061,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-27",
+          "file": "src/OrchardCore.Modules/OrchardCore.Deployment/AdminMenu.cs",
+          "wallMs": 59651.5661,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-28",
+          "file": "src/OrchardCore.Modules/OrchardCore.Deployment.Remote/AdminMenu.cs",
+          "wallMs": 50841.7509,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-29",
+          "file": "src/OrchardCore.Modules/OrchardCore.Diagnostics/Controllers/DiagnosticsController.cs",
+          "wallMs": 50511.6226,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-30",
+          "file": "src/OrchardCore.Modules/OrchardCore.DynamicCache/CacheContextEntryExtensions.cs",
+          "wallMs": 599.7238,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-31",
+          "file": "src/OrchardCore.Modules/OrchardCore.Elasticsearch/AdminMenu.cs",
+          "wallMs": 59660.5826,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-32",
+          "file": "src/OrchardCore.Modules/OrchardCore.Email/AdminMenu.cs",
+          "wallMs": 50975.5003,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-33",
+          "file": "src/OrchardCore.Modules/OrchardCore.Email.Azure/Drivers/AzureEmailSecretMigrationDisplayDriver.cs",
+          "wallMs": 725.982,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-34",
+          "file": "src/OrchardCore.Modules/OrchardCore.Email.Smtp/Drivers/SmtpSecretMigrationDisplayDriver.cs",
+          "wallMs": 743.601,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-35",
+          "file": "src/OrchardCore.Modules/OrchardCore.Facebook/Activities/MetaConversionsApiEventTask.cs",
+          "wallMs": 59641.373,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-36",
+          "file": "src/OrchardCore.Modules/OrchardCore.Features/AdminMenu.cs",
+          "wallMs": 51194.4652,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-37",
+          "file": "src/OrchardCore.Modules/OrchardCore.Feeds/Controllers/FeedController.cs",
+          "wallMs": 565.6663,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-38",
+          "file": "src/OrchardCore.Modules/OrchardCore.Flows/Controllers/AdminController.cs",
+          "wallMs": 851.9895,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-39",
+          "file": "src/OrchardCore.Modules/OrchardCore.Forms/Activities/Drivers/HttpRedirectToFormLocationTaskDisplayDriver.cs",
+          "wallMs": 59636.9785,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-40",
+          "file": "src/OrchardCore.Modules/OrchardCore.GitHub/AdminMenuGitHubLogin.cs",
+          "wallMs": 51837.6466,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-41",
+          "file": "src/OrchardCore.Modules/OrchardCore.Google/Analytics/Drivers/GoogleAnalyticsSettingsDisplayDriver.cs",
+          "wallMs": 719.4111,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-42",
+          "file": "src/OrchardCore.Modules/OrchardCore.HealthChecks/Services/DefaultHealthCheckResponseWriter.cs",
+          "wallMs": 49978.4582,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-43",
+          "file": "src/OrchardCore.Modules/OrchardCore.HomeRoute/Routing/HomeRouteTransformer.cs",
+          "wallMs": 59642.2417,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-44",
+          "file": "src/OrchardCore.Modules/OrchardCore.Html/Drivers/HtmlBodyPartDisplayDriver.cs",
+          "wallMs": 51686.1753,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-45",
+          "file": "src/OrchardCore.Modules/OrchardCore.Https/AdminMenu.cs",
+          "wallMs": 598.1008,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-46",
+          "file": "src/OrchardCore.Modules/OrchardCore.Indexing/AdminMenu.cs",
+          "wallMs": 51612.9846,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-47",
+          "file": "src/OrchardCore.Modules/OrchardCore.Jobs/AdminMenu.cs",
+          "wallMs": 59654.9947,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-48",
+          "file": "src/OrchardCore.Modules/OrchardCore.Layers/AdminMenu.cs",
+          "wallMs": 51392.2616,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-49",
+          "file": "src/OrchardCore.Modules/OrchardCore.Liquid/Drivers/LiquidFieldDisplayDriver.cs",
+          "wallMs": 770.0226,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-50",
+          "file": "src/OrchardCore.Modules/OrchardCore.Lists/AdminNodes/ListsAdminNodeDriver.cs",
+          "wallMs": 813.5682,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        }
+      ],
+      "errors": 0,
+      "timeouts": 0,
+      "busyAnswers": 0,
+      "unanswered": 0,
+      "stopTimeouts": 0,
+      "statusTimeouts": 0,
+      "byKind": {
+        "post-edit": {
+          "calls": 13,
+          "wall": {
+            "p50": 770,
+            "p95": 50986.4,
+            "max": 50986.4,
+            "n": 13,
+            "p99": 50986.4
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 250.1,
+            "max": 250.1,
+            "n": 13,
+            "p99": 250.1
+          },
+          "engine": {
+            "p50": 616,
+            "p95": 50818,
+            "max": 50818,
+            "n": 13,
+            "p99": 50818
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "scoped": {
+          "calls": 13,
+          "wall": {
+            "p50": 1056.9,
+            "p95": 53033.4,
+            "max": 53033.4,
+            "n": 13,
+            "p99": 53033.4
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 317.9,
+            "max": 317.9,
+            "n": 13,
+            "p99": 317.9
+          },
+          "engine": {
+            "p50": 945,
+            "p95": 52932,
+            "max": 52932,
+            "n": 13,
+            "p99": 52932
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "stop": {
+          "calls": 12,
+          "wall": {
+            "p50": 59650.2,
+            "p95": 59660.6,
+            "max": 59660.6,
+            "n": 12,
+            "p99": 59660.6
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 400.6,
+            "max": 400.6,
+            "n": 12,
+            "p99": 400.6
+          },
+          "engine": {
+            "p50": 59209,
+            "p95": 59552,
+            "max": 59552,
+            "n": 12,
+            "p99": 59552
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "test-plan": {
+          "calls": 12,
+          "wall": {
+            "p50": 50841.8,
+            "p95": 52062.4,
+            "max": 52062.4,
+            "n": 12,
+            "p99": 52062.4
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 275,
+            "max": 275,
+            "n": 12,
+            "p99": 275
+          },
+          "engine": {
+            "p50": 127,
+            "p95": 49298,
+            "max": 49298,
+            "n": 12,
+            "p99": 49298
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        }
+      },
+      "status": {
+        "calls": 50,
+        "wall": {
+          "p50": 144.5,
+          "p95": 182.2,
+          "max": 190.7,
+          "n": 50,
+          "p99": 190.7
+        },
+        "queue": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 50,
+          "p99": 0
+        },
+        "engine": {
+          "p50": 1,
+          "p95": 5,
+          "max": 29,
+          "n": 50,
+          "p99": 29
+        },
+        "timeouts": 0,
+        "busyAnswers": 0,
+        "unanswered": 0
+      },
+      "enginePeakWorkingSetMb": 5093.1
+    }
+  ],
+  "throughputByCallers": {
+    "1": 4.65,
+    "10": 0.09,
+    "25": 7.1,
+    "50": 0.84
+  },
+  "signalMismatches": 0,
+  "enginePeakWorkingSetMb": 5093.1,
+  "engineIdleWorkingSetMb": 4363.1,
+  "idleWaitMs": 90095.9,
+  "treeCleanAfter": true,
+  "gatePassed": true,
+  "gateFailures": []
+}

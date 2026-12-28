@@ -116,6 +116,24 @@ internal static class NavigationRefactorSuite
                 .ToList();
             if (files.Count == 0 || files.Count > maxSkeletonFiles)
                 continue;
+            // fuse outline also covers TypeScript/Svelte files under the directory, so ensure the total outlineable file count fits.
+            var totalOutlineFiles = Directory.EnumerateFiles(directory, "*.*", SearchOption.AllDirectories)
+                .Count(f =>
+                {
+                    var ext = Path.GetExtension(f);
+                    if (!ext.Equals(".cs", StringComparison.OrdinalIgnoreCase)
+                        && !ext.Equals(".ts", StringComparison.OrdinalIgnoreCase)
+                        && !ext.Equals(".tsx", StringComparison.OrdinalIgnoreCase)
+                        && !ext.Equals(".mts", StringComparison.OrdinalIgnoreCase)
+                        && !ext.Equals(".cts", StringComparison.OrdinalIgnoreCase)
+                        && !ext.Equals(".svelte", StringComparison.OrdinalIgnoreCase))
+                        return false;
+                    return !Path.GetRelativePath(directory, f)
+                        .Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                        .Any(s => s is "bin" or "obj" or "node_modules");
+                });
+            if (totalOutlineFiles > maxSkeletonFiles)
+                continue;
             if (best is null || files.Count > best.Files.Count)
                 best = new OutlineTarget(directory, Path.GetRelativePath(solution.Root, directory).Replace('\\', '/'), files, files.Sum(f => new FileInfo(f).Length));
         }

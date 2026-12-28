@@ -35,9 +35,10 @@ internal static class AnalyzerFixture
 
         // The fixture lives inside the Fuse repository; these files stop MSBuild from importing Fuse's own build settings.
         var evalSdk = Environment.GetEnvironmentVariable("FUSE_EVAL_SDK");
-        var sdkJson = evalSdk is not null && evalSdk.StartsWith("11.", StringComparison.Ordinal)
-            ? """{ "sdk": { "version": "11.0.100", "rollForward": "latestFeature" } }"""
-            : """{ "sdk": { "version": "10.0.100", "rollForward": "latestFeature" } }""";
+        var useNet10 = evalSdk is not null && evalSdk.StartsWith("10.", StringComparison.Ordinal);
+        var sdkJson = useNet10
+            ? """{ "sdk": { "version": "10.0.100", "rollForward": "latestFeature" } }"""
+            : """{ "sdk": { "version": "11.0.100", "rollForward": "latestFeature" } }""";
         await File.WriteAllTextAsync(Path.Combine(directory, "global.json"), sdkJson);
         await File.WriteAllTextAsync(Path.Combine(directory, "Directory.Build.props"), "<Project />");
         await File.WriteAllTextAsync(Path.Combine(directory, "Directory.Build.targets"), "<Project />");
@@ -48,7 +49,7 @@ internal static class AnalyzerFixture
         Directory.CreateDirectory(Path.Combine(directory, "src", "App", "Parts"));
         await File.WriteAllTextAsync(Path.Combine(directory, "src", "Slow.Analyzers", "Slow.Analyzers.csproj"), AnalyzerProject);
         await File.WriteAllTextAsync(Path.Combine(directory, "src", "Slow.Analyzers", $"{AnalyzerName}.cs"), AnalyzerSource);
-        await File.WriteAllTextAsync(Path.Combine(directory, "src", "App", "App.csproj"), AppProject);
+        await File.WriteAllTextAsync(Path.Combine(directory, "src", "App", "App.csproj"), useNet10 ? AppProject.Replace("net11.0", "net10.0", StringComparison.Ordinal) : AppProject);
         for (var i = 0; i < Files; i++)
             await File.WriteAllTextAsync(Path.Combine(directory, "src", "App", "Parts", $"Part{i}.cs"), Part(i));
         await File.WriteAllTextAsync(Path.Combine(directory, ".gitignore"), "bin/\nobj/\n");
@@ -99,7 +100,7 @@ internal static class AnalyzerFixture
     private const string AppProject = """
         <Project Sdk="Microsoft.NET.Sdk">
           <PropertyGroup>
-            <TargetFramework>net10.0</TargetFramework>
+            <TargetFramework>net11.0</TargetFramework>
             <Nullable>enable</Nullable>
           </PropertyGroup>
           <ItemGroup>

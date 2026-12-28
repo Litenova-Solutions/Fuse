@@ -1,0 +1,196 @@
+{
+  "suite": "refactor",
+  "repo": "Polly",
+  "commit": "63b0c8b820679e060cfa7414ad91a85805643cb9",
+  "fuseBuild": "9.0.0",
+  "dotnetSdk": "11.0.101",
+  "outline": {
+    "directory": "src/Polly.Core",
+    "fileCount": 174,
+    "rawSourceBytes": 392269,
+    "skeleton": {
+      "wallLatency": {
+        "p50": 37.7,
+        "p95": 40.1,
+        "max": 40.1,
+        "n": 5,
+        "p99": 40.1
+      },
+      "engineLatency": {
+        "p50": 6,
+        "p95": 6,
+        "max": 6,
+        "n": 5,
+        "p99": 6
+      },
+      "reportFileCount": 174,
+      "reportTypeCount": 190,
+      "outputBytes": 129803,
+      "compressionRatio": 3.02
+    },
+    "types": {
+      "wallLatency": {
+        "p50": 36.6,
+        "p95": 44.8,
+        "max": 44.8,
+        "n": 5,
+        "p99": 44.8
+      },
+      "engineLatency": {
+        "p50": 5,
+        "p95": 15,
+        "max": 15,
+        "n": 5,
+        "p99": 15
+      },
+      "reportFileCount": 174,
+      "reportTypeCount": 190,
+      "outputBytes": 22751,
+      "compressionRatio": 17.24
+    }
+  },
+  "refs": {
+    "symbol": "Polly.Caching.IAsyncCacheProvider",
+    "kind": "interface",
+    "declaringFile": "src/Polly/Caching/IAsyncCacheProvider.cs",
+    "wallLatency": {
+      "p50": 28,
+      "p95": 29.5,
+      "max": 29.5,
+      "n": 5,
+      "p99": 29.5
+    },
+    "engineLatency": {
+      "p50": 880,
+      "p95": 880,
+      "max": 880,
+      "n": 5,
+      "p99": 880
+    },
+    "definitions": 1,
+    "implementations": 4,
+    "references": 100,
+    "totalReferenceCount": 1296
+  },
+  "rename": {
+    "symbol": "Polly.Caching.IAsyncCacheProvider",
+    "newName": "IAsyncCacheProviderEvalRenamed",
+    "preview": {
+      "previewLatency": {
+        "p50": 3119.9,
+        "p95": 3156.8,
+        "max": 3156.8,
+        "n": 3,
+        "p99": 3156.8
+      },
+      "previewEngineLatency": {
+        "p50": 3094,
+        "p95": 3135,
+        "max": 3135,
+        "n": 3,
+        "p99": 3135
+      },
+      "previewClean": true,
+      "previewEdits": 12,
+      "previewMoves": 1,
+      "previewDeletes": 0,
+      "introducedErrors": 0,
+      "otherFileMentions": 1,
+      "conflictKinds": []
+    },
+    "applyExitCode": 0,
+    "buildExitCode": 0,
+    "buildErrors": []
+  },
+  "move": {
+    "source": "src/Polly.Core/Hedging/Controller/HedgedTaskType.cs",
+    "destination": "src/Polly.Core/EvalMove/HedgedTaskType.cs",
+    "preview": {
+      "previewLatency": {
+        "p50": 680.5,
+        "p95": 799.6,
+        "max": 799.6,
+        "n": 3,
+        "p99": 799.6
+      },
+      "previewEngineLatency": {
+        "p50": 654,
+        "p95": 776,
+        "max": 776,
+        "n": 3,
+        "p99": 776
+      },
+      "previewClean": false,
+      "previewEdits": 4,
+      "previewMoves": 1,
+      "previewDeletes": 0,
+      "introducedErrors": 2,
+      "otherFileMentions": 0,
+      "conflictKinds": [
+        "AmbiguousUsing",
+        "AmbiguousUsing",
+        "AmbiguousUsing",
+        "AmbiguousUsing",
+        "AmbiguousUsing",
+        "AmbiguousUsing"
+      ]
+    },
+    "applyExitCode": null,
+    "buildExitCode": null,
+    "buildErrors": []
+  },
+  "treeCleanAfter": true,
+  "find": {
+    "query": "IAsyncCacheProvider",
+    "cSharpWallLatency": {
+      "p50": 126.6,
+      "p95": 137.9,
+      "max": 137.9,
+      "n": 5,
+      "p99": 137.9
+    },
+    "cSharpEngineLatency": {
+      "p50": 100,
+      "p95": 114,
+      "max": 114,
+      "n": 5,
+      "p99": 114
+    },
+    "cSharpTotalCount": 2,
+    "allAssetsWallLatency": {
+      "p50": 142.5,
+      "p95": 149.1,
+      "max": 149.1,
+      "n": 5,
+      "p99": 149.1
+    },
+    "allAssetsEngineLatency": {
+      "p50": 116,
+      "p95": 123,
+      "max": 123,
+      "n": 5,
+      "p99": 123
+    },
+    "allAssetsTotalCount": 2
+  },
+  "path": {
+    "fromSymbol": "Polly.Core.Benchmarks.TelemetryBenchmark.Prepare",
+    "toSymbol": "Polly.Core.Benchmarks.TelemetryBenchmark.Build",
+    "wallLatency": {
+      "p50": 42,
+      "p95": 48,
+      "max": 48,
+      "n": 3,
+      "p99": 48
+    },
+    "engineLatency": {
+      "p50": 16,
+      "p95": 18,
+      "max": 18,
+      "n": 3,
+      "p99": 18
+    },
+    "pathCount": 1,
+    "shortestHops": 1
+  }
+}

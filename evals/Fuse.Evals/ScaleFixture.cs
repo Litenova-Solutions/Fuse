@@ -37,9 +37,11 @@ internal static class ScaleFixture
 
         // The fixture lives inside the Fuse repository; these files stop MSBuild from importing Fuse's own build settings.
         var evalSdk = Environment.GetEnvironmentVariable("FUSE_EVAL_SDK");
-        var sdkJson = evalSdk is not null && evalSdk.StartsWith("11.", StringComparison.Ordinal)
-            ? """{ "sdk": { "version": "11.0.100", "rollForward": "latestFeature" } }"""
-            : """{ "sdk": { "version": "10.0.100", "rollForward": "latestFeature" } }""";
+        var useNet10 = evalSdk is not null && evalSdk.StartsWith("10.", StringComparison.Ordinal);
+        var sdkJson = useNet10
+            ? """{ "sdk": { "version": "10.0.100", "rollForward": "latestFeature" } }"""
+            : """{ "sdk": { "version": "11.0.100", "rollForward": "latestFeature" } }""";
+        var tfm = useNet10 ? "net10.0" : "net11.0";
         await File.WriteAllTextAsync(Path.Combine(directory, "global.json"), sdkJson);
         await File.WriteAllTextAsync(Path.Combine(directory, "Directory.Build.props"), "<Project />");
         await File.WriteAllTextAsync(Path.Combine(directory, "Directory.Build.targets"), "<Project />");
@@ -51,7 +53,7 @@ internal static class ScaleFixture
         {
             var name = $"Gen{p:00}";
             Directory.CreateDirectory(Path.Combine(directory, "src", name));
-            await File.WriteAllTextAsync(Path.Combine(directory, "src", name, $"{name}.csproj"), LibraryProject);
+            await File.WriteAllTextAsync(Path.Combine(directory, "src", name, $"{name}.csproj"), LibraryProject.Replace("net11.0", tfm, StringComparison.Ordinal));
             for (var i = 0; i < files; i++)
                 await File.WriteAllTextAsync(Path.Combine(directory, PartPath(p, i)), Part(p, i));
             projectPaths.Add(Path.Combine("src", name, $"{name}.csproj"));
@@ -59,7 +61,7 @@ internal static class ScaleFixture
 
         Directory.CreateDirectory(Path.Combine(directory, "tests", "Scale.Tests"));
         var references = string.Join("\n", Enumerable.Range(0, projects).Select(p => $"    <ProjectReference Include=\"../../src/Gen{p:00}/Gen{p:00}.csproj\" />"));
-        await File.WriteAllTextAsync(Path.Combine(directory, "tests", "Scale.Tests", "Scale.Tests.csproj"), TestProject(references));
+        await File.WriteAllTextAsync(Path.Combine(directory, "tests", "Scale.Tests", "Scale.Tests.csproj"), TestProject(references).Replace("net11.0", tfm, StringComparison.Ordinal));
         await File.WriteAllTextAsync(Path.Combine(directory, "tests", "Scale.Tests", "Probe00.cs"), "namespace Scale.Tests;\n\npublic static class Probe00\n{\n    public static int Probe() => Gen00.Class000.Twice(21);\n}\n");
         await File.WriteAllTextAsync(Path.Combine(directory, "tests", "Scale.Tests", "Probe01.cs"), $"namespace Scale.Tests;\n\npublic static class Probe01\n{{\n    public static int Probe() => Gen{projects - 1:00}.Class000.Twice(21);\n}}\n");
         projectPaths.Add(Path.Combine("tests", "Scale.Tests", "Scale.Tests.csproj"));
@@ -115,7 +117,7 @@ internal static class ScaleFixture
     private const string LibraryProject = """
         <Project Sdk="Microsoft.NET.Sdk">
           <PropertyGroup>
-            <TargetFramework>net10.0</TargetFramework>
+            <TargetFramework>net11.0</TargetFramework>
             <Nullable>enable</Nullable>
           </PropertyGroup>
         </Project>
@@ -125,7 +127,7 @@ internal static class ScaleFixture
         $$"""
         <Project Sdk="Microsoft.NET.Sdk">
           <PropertyGroup>
-            <TargetFramework>net10.0</TargetFramework>
+            <TargetFramework>net11.0</TargetFramework>
             <Nullable>enable</Nullable>
           </PropertyGroup>
           <ItemGroup>

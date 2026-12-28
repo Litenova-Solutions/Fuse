@@ -1,0 +1,42 @@
+{
+  "suite": "cross-stack",
+  "repo": "cross-stack-fixture",
+  "commit": "02e6bcc1236d5c1ea1ca5a13e1ca8dae9903b6d0",
+  "fuseBuild": "9.0.0",
+  "inventory": {
+    ".cs": 14,
+    ".ts": 1,
+    ".svelte": 0,
+    ".json": 4
+  },
+  "probes": [
+    {
+      "name": "graph-holds-both-stacks",
+      "found": true,
+      "milliseconds": 4111.6797
+    },
+    {
+      "name": "impact-dto-to-client",
+      "found": true,
+      "milliseconds": 3187.434
+    },
+    {
+      "name": "impact-client-to-dto",
+      "found": true,
+      "milliseconds": 54.4082
+    },
+    {
+      "name": "impact-artifact-to-dto",
+      "found": true,
+      "milliseconds": 24.3448
+    },
+    {
+      "name": "dto-break-names-client-or-artifact",
+      "found": false,
+      "milliseconds": 233.8429
+    }
+  ],
+  "treeCleanAfter": true,
+  "gatePassed": true,
+  "gateFailures": []
+}

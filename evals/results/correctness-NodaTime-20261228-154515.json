@@ -1,0 +1,1831 @@
+{
+  "suite": "correctness",
+  "repo": "NodaTime",
+  "commit": "381e1113a4fe7ea6a828bfe27e1e47cda2de1efd",
+  "fuseBuild": "9.0.0",
+  "seed": 1,
+  "requested": 30,
+  "cases": 30,
+  "breaking": 28,
+  "neutral": 2,
+  "falseGreen": 0,
+  "falseRedCases": 0,
+  "falseRedErrors": 0,
+  "unverifiableErrors": 130,
+  "deferredByCompilerErrors": 53,
+  "messageMismatchErrors": 0,
+  "causeLines": 12,
+  "causeBytes": 1030,
+  "outputBytes": 40564,
+  "filesChecked": 246,
+  "documentsBound": 90,
+  "filesWithReusedErrors": 0,
+  "keptAnswerHits": 0,
+  "partialMisses": 0,
+  "exactAgreement": 30,
+  "fileAgreement": 30,
+  "fuseUnanswered": 0,
+  "unmeasuredCases": 0,
+  "resultsIncompleteCases": 0,
+  "cappedCasesComplete": true,
+  "fuseMedianMs": 458.93534999999997,
+  "buildMedianSeconds": 1.26039895,
+  "fuseStats": {
+    "n": 30,
+    "fastest": 0.0302318,
+    "median": 0.45893534999999996,
+    "mean": 1.0492353233333334,
+    "standardDeviation": 1.59446397072687,
+    "p95": 3.6721581000000003,
+    "slowest": 8.147164799999999,
+    "total": 31.477059699999998
+  },
+  "dotnetStats": {
+    "n": 30,
+    "fastest": 0.4282173,
+    "median": 1.26039895,
+    "mean": 1.842833043333333,
+    "standardDeviation": 1.5292408741269523,
+    "p95": 5.2467395,
+    "slowest": 5.2905711,
+    "total": 55.284991299999994
+  },
+  "headBuildErrors": 0,
+  "truthKey": "truth-v2-correctness-NodaTime-31d28ed87f97-s1-n30-sdk11.0.101-g8e43cf34c783",
+  "truthOrigins": [
+    "local"
+  ],
+  "treeCleanAfter": true,
+  "details": [
+    {
+      "index": 0,
+      "edits": [
+        {
+          "path": "src/NodaTime.Benchmarks/NodaTimeTests/LocalTimeBenchmarks.cs",
+          "kind": "make-private",
+          "description": "made LocalTimeBenchmarks.PlusMinutes private",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/NodaTime.Benchmarks/NodaTimeTests/LocalTimeBenchmarks.cs(69,23): error BDN1103: The benchmark method \u0027PlusMinutes\u0027 must be public"
+      ],
+      "fuse": [
+        "src/NodaTime.Benchmarks/NodaTimeTests/LocalTimeBenchmarks.cs(69,23): error BDN1103: The benchmark method \u0027PlusMinutes\u0027 must be public"
+      ],
+      "fuseCount": 1,
+      "fuseExit": 1,
+      "fuseMilliseconds": 3672.1581,
+      "buildSeconds": 2.5739778,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 322,
+      "causeBytes": 0,
+      "filesChecked": 1,
+      "documentsBound": 8,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 1,
+      "totalErrors": 1,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 1,
+      "edits": [
+        {
+          "path": "src/NodaTime/PeriodBuilder.cs",
+          "kind": "change-parameters",
+          "description": "added an int parameter to PeriodBuilder.AddSchema",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/NodaTime/Xml/XmlSchemaDefinition.cs(180,115): error CS0123: No overload for \u0027AddSchema\u0027 matches delegate \u0027Func\u003CXmlSchemaSet, XmlQualifiedName\u003E\u0027"
+      ],
+      "fuse": [
+        "src/NodaTime/PeriodBuilder.cs(186,76): error CS1573: Parameter \u0027fuseExtra\u0027 has no matching param tag in the XML comment for \u0027PeriodBuilder.AddSchema(XmlSchemaSet, int)\u0027 (but other parameters do)",
+        "src/NodaTime/Xml/XmlSchemaDefinition.cs(180,115): error CS0123: No overload for \u0027AddSchema\u0027 matches delegate \u0027Func\u003CXmlSchemaSet, XmlQualifiedName\u003E\u0027"
+      ],
+      "fuseCount": 2,
+      "fuseExit": 1,
+      "fuseMilliseconds": 2436.8746,
+      "buildSeconds": 2.6754644,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [
+        "src/NodaTime/PeriodBuilder.cs(186,76): error CS1573: Parameter \u0027fuseExtra\u0027 has no matching param tag in the XML comment for \u0027PeriodBuilder.AddSchema(XmlSchemaSet, int)\u0027 (but other parameters do)"
+      ],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 1,
+      "outputBytes": 589,
+      "causeBytes": 78,
+      "filesChecked": 2,
+      "documentsBound": 4,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 2,
+      "totalErrors": 2,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 2,
+      "edits": [
+        {
+          "path": "src/NodaTime/Text/ParseResult.cs",
+          "kind": "remove-member",
+          "description": "removed ParseResult.QuotedStringMismatch",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/NodaTime/Text/Patterns/SteppedPatternBuilder.cs(237,57): error CS0117: \u0027ParseResult\u003CTResult\u003E\u0027 does not contain a definition for \u0027QuotedStringMismatch\u0027"
+      ],
+      "fuse": [
+        "src/NodaTime/Text/Patterns/SteppedPatternBuilder.cs(237,57): error CS0117: \u0027ParseResult\u003CTResult\u003E\u0027 does not contain a definition for \u0027QuotedStringMismatch\u0027"
+      ],
+      "fuseCount": 1,
+      "fuseExit": 1,
+      "fuseMilliseconds": 644.9329,
+      "buildSeconds": 1.8070196,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 1,
+      "outputBytes": 405,
+      "causeBytes": 82,
+      "filesChecked": 2,
+      "documentsBound": 2,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 1,
+      "totalErrors": 1,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 3,
+      "edits": [
+        {
+          "path": "src/NodaTime/Text/Patterns/PatternCursor.cs",
+          "kind": "change-return-type",
+          "description": "changed the return type of PatternCursor.GetRepeatCount from int to object",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/NodaTime/Text/AnnualDatePatternParser.cs(67,21): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027int\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/NodaTime/Text/DurationPatternParser.cs(79,25): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027int\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/NodaTime/Text/DurationPatternParser.cs(96,25): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027int\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/NodaTime/Text/DurationPatternParser.cs(125,25): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027int\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/NodaTime/Text/Patterns/TimePatternHelper.cs(36,29): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027int\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/NodaTime/Text/Patterns/TimePatternHelper.cs(86,29): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027int\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/NodaTime/Text/Patterns/TimePatternHelper.cs(130,25): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027int\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/NodaTime/Text/Patterns/TimePatternHelper.cs(162,25): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027int\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/NodaTime/Text/Patterns/DatePatternHelper.cs(29,25): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027int\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/NodaTime/Text/Patterns/DatePatternHelper.cs(64,25): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027int\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/NodaTime/Text/Patterns/SteppedPatternBuilder.cs(288,25): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027int\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/NodaTime/Text/Patterns/DatePatternHelper.cs(150,25): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027int\u0027. An explicit conversion exists (are you missing a cast?)"
+      ],
+      "fuse": [
+        "src/NodaTime.Test/Text/Patterns/PatternCursorTest.cs(74,22): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027int\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/NodaTime/Text/AnnualDatePatternParser.cs(67,21): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027int\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/NodaTime/Text/DurationPatternParser.cs(79,25): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027int\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/NodaTime/Text/DurationPatternParser.cs(96,25): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027int\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/NodaTime/Text/DurationPatternParser.cs(125,25): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027int\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/NodaTime/Text/Patterns/DatePatternHelper.cs(29,25): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027int\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/NodaTime/Text/Patterns/DatePatternHelper.cs(64,25): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027int\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/NodaTime/Text/Patterns/DatePatternHelper.cs(150,25): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027int\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/NodaTime/Text/Patterns/SteppedPatternBuilder.cs(288,25): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027int\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/NodaTime/Text/Patterns/TimePatternHelper.cs(36,29): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027int\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/NodaTime/Text/Patterns/TimePatternHelper.cs(86,29): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027int\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/NodaTime/Text/Patterns/TimePatternHelper.cs(130,25): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027int\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/NodaTime/Text/Patterns/TimePatternHelper.cs(162,25): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027int\u0027. An explicit conversion exists (are you missing a cast?)"
+      ],
+      "fuseCount": 13,
+      "fuseExit": 1,
+      "fuseMilliseconds": 844.0849,
+      "buildSeconds": 1.419502,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [
+        "src/NodaTime.Test/Text/Patterns/PatternCursorTest.cs(74,22): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027int\u0027. An explicit conversion exists (are you missing a cast?)"
+      ],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 2539,
+      "causeBytes": 0,
+      "filesChecked": 7,
+      "documentsBound": 2,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 13,
+      "totalErrors": 13,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 4,
+      "edits": [
+        {
+          "path": "src/NodaTime/Text/TextCursor.cs",
+          "kind": "change-return-type",
+          "description": "changed the return type of TextCursor.MoveNext from bool to object",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/NodaTime/Text/Patterns/PatternCursor.cs(41,16): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027bool\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/NodaTime/Text/Patterns/PatternCursor.cs(51,21): error CS0023: Operator \u0027!\u0027 cannot be applied to operand of type \u0027object\u0027",
+        "src/NodaTime/Text/PeriodPattern.cs(126,20): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027bool\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/NodaTime/Text/Patterns/PatternCursor.cs(76,16): error CS0019: Operator \u0027\u0026\u0026\u0027 cannot be applied to operands of type \u0027object\u0027 and \u0027bool\u0027",
+        "src/NodaTime/Text/Patterns/PatternCursor.cs(108,13): error CS0023: Operator \u0027!\u0027 cannot be applied to operand of type \u0027object\u0027",
+        "src/NodaTime/Text/Patterns/PatternCursor.cs(114,16): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027bool\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/NodaTime/Text/Patterns/PatternCursor.cs(131,21): error CS0023: Operator \u0027!\u0027 cannot be applied to operand of type \u0027object\u0027",
+        "src/NodaTime/Text/PeriodPattern.cs(251,20): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027bool\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/NodaTime/Text/PeriodPattern.cs(323,25): error CS0023: Operator \u0027!\u0027 cannot be applied to operand of type \u0027object\u0027",
+        "src/NodaTime/Text/PeriodPattern.cs(346,25): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027bool\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/NodaTime/Text/ValueCursor.cs(125,21): error CS0023: Operator \u0027!\u0027 cannot be applied to operand of type \u0027object\u0027",
+        "src/NodaTime/Text/ValueCursor.cs(137,21): error CS0023: Operator \u0027!\u0027 cannot be applied to operand of type \u0027object\u0027",
+        "src/NodaTime/Text/Patterns/SteppedPatternBuilder.cs(70,16): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027bool\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/NodaTime/Text/Patterns/SteppedPatternBuilder.cs(242,13): error CS0023: Operator \u0027!\u0027 cannot be applied to operand of type \u0027object\u0027"
+      ],
+      "fuse": [
+        "src/NodaTime.Test/Text/LocalTimePatternTest.cs(494,16): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027bool\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/NodaTime.Test/Text/Patterns/PatternCursorTest.cs(41,24): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/Patterns/PatternCursorTest.cs(51,24): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/Patterns/PatternCursorTest.cs(73,23): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/Patterns/PatternCursorTest.cs(83,23): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/TextCursorTestBase.cs(50,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/TextCursorTestBase.cs(75,23): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(23,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(27,22): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(34,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(36,22): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(43,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(52,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(61,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(70,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(80,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(89,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(98,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(107,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(109,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(118,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(127,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(136,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(156,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(168,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(176,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(178,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(187,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(196,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(205,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(225,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(237,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(245,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(257,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(265,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(276,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(285,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(295,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(305,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(315,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(325,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(335,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(345,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(355,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(364,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime/Text/Patterns/PatternCursor.cs(41,16): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027bool\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/NodaTime/Text/Patterns/PatternCursor.cs(51,21): error CS0023: Operator \u0027!\u0027 cannot be applied to operand of type \u0027object\u0027",
+        "src/NodaTime/Text/Patterns/PatternCursor.cs(76,16): error CS0019: Operator \u0027\u0026\u0026\u0027 cannot be applied to operands of type \u0027object\u0027 and \u0027bool\u0027",
+        "src/NodaTime/Text/Patterns/PatternCursor.cs(108,13): error CS0023: Operator \u0027!\u0027 cannot be applied to operand of type \u0027object\u0027",
+        "src/NodaTime/Text/Patterns/PatternCursor.cs(114,16): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027bool\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/NodaTime/Text/Patterns/PatternCursor.cs(131,21): error CS0023: Operator \u0027!\u0027 cannot be applied to operand of type \u0027object\u0027",
+        "src/NodaTime/Text/Patterns/SteppedPatternBuilder.cs(70,16): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027bool\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/NodaTime/Text/Patterns/SteppedPatternBuilder.cs(242,13): error CS0023: Operator \u0027!\u0027 cannot be applied to operand of type \u0027object\u0027",
+        "src/NodaTime/Text/PeriodPattern.cs(126,20): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027bool\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/NodaTime/Text/PeriodPattern.cs(251,20): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027bool\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/NodaTime/Text/PeriodPattern.cs(323,25): error CS0023: Operator \u0027!\u0027 cannot be applied to operand of type \u0027object\u0027",
+        "src/NodaTime/Text/PeriodPattern.cs(346,25): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027bool\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/NodaTime/Text/ValueCursor.cs(125,21): error CS0023: Operator \u0027!\u0027 cannot be applied to operand of type \u0027object\u0027",
+        "src/NodaTime/Text/ValueCursor.cs(137,21): error CS0023: Operator \u0027!\u0027 cannot be applied to operand of type \u0027object\u0027"
+      ],
+      "fuseCount": 59,
+      "fuseExit": 1,
+      "fuseMilliseconds": 2090.7385,
+      "buildSeconds": 1.3208147,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [
+        "src/NodaTime.Test/Text/LocalTimePatternTest.cs(494,16): error CS0266: Cannot implicitly convert type \u0027object\u0027 to \u0027bool\u0027. An explicit conversion exists (are you missing a cast?)",
+        "src/NodaTime.Test/Text/Patterns/PatternCursorTest.cs(41,24): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/Patterns/PatternCursorTest.cs(51,24): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/Patterns/PatternCursorTest.cs(73,23): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/Patterns/PatternCursorTest.cs(83,23): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/TextCursorTestBase.cs(50,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/TextCursorTestBase.cs(75,23): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(23,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(27,22): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(34,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(36,22): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(43,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(52,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(61,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(70,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(80,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(89,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(98,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(107,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(109,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(118,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(127,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(136,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(156,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(168,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(176,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(178,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(187,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(196,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(205,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(225,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(237,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(245,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(257,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(265,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(276,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(285,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(295,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(305,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(315,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(325,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(335,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(345,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(355,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027",
+        "src/NodaTime.Test/Text/ValueCursorTest.cs(364,21): error CS1503: Argument 1: cannot convert from \u0027object\u0027 to \u0027bool?\u0027"
+      ],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 654,
+      "causeBytes": 0,
+      "filesChecked": 13,
+      "documentsBound": 2,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 2,
+      "totalErrors": 59,
+      "resultsFileErrors": 59
+    },
+    {
+      "index": 5,
+      "edits": [
+        {
+          "path": "src/NodaTime.Benchmarks/NodaTimeTests/Calendars/SimpleWeekYearRuleBenchmarks.cs",
+          "kind": "make-private",
+          "description": "made SimpleWeekYearRuleBenchmarks.IsoWeekYear private",
+          "newText": null
+        },
+        {
+          "path": "src/NodaTime/Calendars/GJYearMonthDayCalculator.cs",
+          "kind": "delete-file",
+          "description": "deleted the file",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/NodaTime/Calendars/GregorianYearMonthDayCalculator.cs(10,57): error CS0246: The type or namespace name \u0027GJYearMonthDayCalculator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/Calendars/JulianYearMonthDayCalculator.cs(7,54): error CS0246: The type or namespace name \u0027GJYearMonthDayCalculator\u0027 could not be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "fuse": [
+        "src/NodaTime.Benchmarks/NodaTimeTests/Calendars/SimpleWeekYearRuleBenchmarks.cs(18,17): error BDN1103: The benchmark method \u0027IsoWeekYear\u0027 must be public",
+        "src/NodaTime.Test/Calendars/YearMonthDayCalculatorTest.cs(19,13): error CS0246: The type or namespace name \u0027GJYearMonthDayCalculator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/Calendars/YearMonthDayCalculatorTest.cs(19,50): error CS1503: Argument 1: cannot convert from \u0027NodaTime.Calendars.GregorianYearMonthDayCalculator\u0027 to \u0027NodaTime.Calendars.YearMonthDayCalculator\u0027",
+        "src/NodaTime.Test/Calendars/YearMonthDayCalculatorTest.cs(21,13): error CS0246: The type or namespace name \u0027GJYearMonthDayCalculator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/Calendars/YearMonthDayCalculatorTest.cs(21,50): error CS1503: Argument 1: cannot convert from \u0027NodaTime.Calendars.JulianYearMonthDayCalculator\u0027 to \u0027NodaTime.Calendars.YearMonthDayCalculator\u0027",
+        "src/NodaTime/CalendarSystem.cs(92,58): error CS1503: Argument 1: cannot convert from \u0027NodaTime.Calendars.GregorianYearMonthDayCalculator\u0027 to \u0027NodaTime.Calendars.YearMonthDayCalculator\u0027",
+        "src/NodaTime/CalendarSystem.cs(93,71): error CS1503: Argument 4: cannot convert from \u0027NodaTime.Calendars.GregorianYearMonthDayCalculator\u0027 to \u0027NodaTime.Calendars.YearMonthDayCalculator\u0027",
+        "src/NodaTime/CalendarSystem.cs(93,92): error CS1503: Argument 5: cannot convert from \u0027NodaTime.Calendars.GJEraCalculator\u0027 to \u0027NodaTime.Calendars.Era\u0027",
+        "src/NodaTime/CalendarSystem.cs(834,87): error CS1503: Argument 4: cannot convert from \u0027NodaTime.Calendars.JulianYearMonthDayCalculator\u0027 to \u0027NodaTime.Calendars.YearMonthDayCalculator\u0027",
+        "src/NodaTime/CalendarSystem.cs(834,125): error CS1503: Argument 1: cannot convert from \u0027NodaTime.Calendars.JulianYearMonthDayCalculator\u0027 to \u0027NodaTime.Calendars.YearMonthDayCalculator\u0027",
+        "src/NodaTime/Calendars/GregorianYearMonthDayCalculator.cs(10,57): error CS0246: The type or namespace name \u0027GJYearMonthDayCalculator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/Calendars/GregorianYearMonthDayCalculator.cs(43,44): error CS1061: \u0027GregorianYearMonthDayCalculator\u0027 does not contain a definition for \u0027GetDaysInMonth\u0027 and no accessible extension method \u0027GetDaysInMonth\u0027 accepting a first argument of type \u0027GregorianYearMonthDayCalculator\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/Calendars/GregorianYearMonthDayCalculator.cs(104,11): error CS1729: \u0027GJYearMonthDayCalculator\u0027 does not contain a constructor that takes 4 arguments",
+        "src/NodaTime/Calendars/GregorianYearMonthDayCalculator.cs(154,69): error CS0103: The name \u0027LeapDaysPerMonth\u0027 does not exist in the current context",
+        "src/NodaTime/Calendars/GregorianYearMonthDayCalculator.cs(154,95): error CS0103: The name \u0027NonLeapDaysPerMonth\u0027 does not exist in the current context",
+        "src/NodaTime/Calendars/JulianYearMonthDayCalculator.cs(7,54): error CS0246: The type or namespace name \u0027GJYearMonthDayCalculator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/Calendars/JulianYearMonthDayCalculator.cs(12,11): error CS1729: \u0027GJYearMonthDayCalculator\u0027 does not contain a constructor that takes 4 arguments"
+      ],
+      "fuseCount": 17,
+      "fuseExit": 1,
+      "fuseMilliseconds": 1804.8342,
+      "buildSeconds": 0.6483481,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [
+        "src/NodaTime.Benchmarks/NodaTimeTests/Calendars/SimpleWeekYearRuleBenchmarks.cs(18,17): error BDN1103: The benchmark method \u0027IsoWeekYear\u0027 must be public",
+        "src/NodaTime.Test/Calendars/YearMonthDayCalculatorTest.cs(19,13): error CS0246: The type or namespace name \u0027GJYearMonthDayCalculator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/Calendars/YearMonthDayCalculatorTest.cs(19,50): error CS1503: Argument 1: cannot convert from \u0027NodaTime.Calendars.GregorianYearMonthDayCalculator\u0027 to \u0027NodaTime.Calendars.YearMonthDayCalculator\u0027",
+        "src/NodaTime.Test/Calendars/YearMonthDayCalculatorTest.cs(21,13): error CS0246: The type or namespace name \u0027GJYearMonthDayCalculator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/Calendars/YearMonthDayCalculatorTest.cs(21,50): error CS1503: Argument 1: cannot convert from \u0027NodaTime.Calendars.JulianYearMonthDayCalculator\u0027 to \u0027NodaTime.Calendars.YearMonthDayCalculator\u0027"
+      ],
+      "deferredByCompiler": [
+        "src/NodaTime/CalendarSystem.cs(92,58): error CS1503: Argument 1: cannot convert from \u0027NodaTime.Calendars.GregorianYearMonthDayCalculator\u0027 to \u0027NodaTime.Calendars.YearMonthDayCalculator\u0027",
+        "src/NodaTime/CalendarSystem.cs(93,71): error CS1503: Argument 4: cannot convert from \u0027NodaTime.Calendars.GregorianYearMonthDayCalculator\u0027 to \u0027NodaTime.Calendars.YearMonthDayCalculator\u0027",
+        "src/NodaTime/CalendarSystem.cs(93,92): error CS1503: Argument 5: cannot convert from \u0027NodaTime.Calendars.GJEraCalculator\u0027 to \u0027NodaTime.Calendars.Era\u0027",
+        "src/NodaTime/CalendarSystem.cs(834,87): error CS1503: Argument 4: cannot convert from \u0027NodaTime.Calendars.JulianYearMonthDayCalculator\u0027 to \u0027NodaTime.Calendars.YearMonthDayCalculator\u0027",
+        "src/NodaTime/CalendarSystem.cs(834,125): error CS1503: Argument 1: cannot convert from \u0027NodaTime.Calendars.JulianYearMonthDayCalculator\u0027 to \u0027NodaTime.Calendars.YearMonthDayCalculator\u0027",
+        "src/NodaTime/Calendars/GregorianYearMonthDayCalculator.cs(43,44): error CS1061: \u0027GregorianYearMonthDayCalculator\u0027 does not contain a definition for \u0027GetDaysInMonth\u0027 and no accessible extension method \u0027GetDaysInMonth\u0027 accepting a first argument of type \u0027GregorianYearMonthDayCalculator\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/Calendars/GregorianYearMonthDayCalculator.cs(104,11): error CS1729: \u0027GJYearMonthDayCalculator\u0027 does not contain a constructor that takes 4 arguments",
+        "src/NodaTime/Calendars/GregorianYearMonthDayCalculator.cs(154,69): error CS0103: The name \u0027LeapDaysPerMonth\u0027 does not exist in the current context",
+        "src/NodaTime/Calendars/GregorianYearMonthDayCalculator.cs(154,95): error CS0103: The name \u0027NonLeapDaysPerMonth\u0027 does not exist in the current context",
+        "src/NodaTime/Calendars/JulianYearMonthDayCalculator.cs(12,11): error CS1729: \u0027GJYearMonthDayCalculator\u0027 does not contain a constructor that takes 4 arguments"
+      ],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 1,
+      "outputBytes": 3799,
+      "causeBytes": 95,
+      "filesChecked": 17,
+      "documentsBound": 4,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 17,
+      "totalErrors": 17,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 6,
+      "edits": [
+        {
+          "path": "src/NodaTime.Benchmarks.Custom/ConcurrentPatternFormat.cs",
+          "kind": "delete-file",
+          "description": "deleted the file",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/NodaTime.Benchmarks.Custom/Program.cs(17,35): error CS0103: The name \u0027ConcurrentPatternFormat\u0027 does not exist in the current context"
+      ],
+      "fuse": [
+        "src/NodaTime.Benchmarks.Custom/Program.cs(17,35): error CS0103: The name \u0027ConcurrentPatternFormat\u0027 does not exist in the current context"
+      ],
+      "fuseCount": 1,
+      "fuseExit": 1,
+      "fuseMilliseconds": 352.5895,
+      "buildSeconds": 5.2467395,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 1,
+      "outputBytes": 414,
+      "causeBytes": 74,
+      "filesChecked": 3,
+      "documentsBound": 0,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 1,
+      "totalErrors": 1,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 7,
+      "edits": [
+        {
+          "path": "src/NodaTime.Benchmarks/NodaTimeTests/LocalDateBenchmarks.cs",
+          "kind": "duplicate-signature",
+          "description": "duplicated the signature of LocalDateBenchmarks.YearOfEra",
+          "newText": null
+        },
+        {
+          "path": "src/NodaTime.TzdbCompiler/Tzdb/ZoneRuleSet.cs",
+          "kind": "delete-file",
+          "description": "deleted the file",
+          "newText": null
+        },
+        {
+          "path": "src/NodaTime/Text/LocalDatePattern.cs",
+          "kind": "make-private",
+          "description": "made LocalDatePattern.Create private",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/NodaTime.TzdbCompiler/Tzdb/DateTimeZoneBuilder.cs(29,57): error CS0246: The type or namespace name \u0027ZoneRuleSet\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/DateTimeZoneBuilder.cs(36,53): error CS0246: The type or namespace name \u0027ZoneRuleSet\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/DateTimeZoneBuilder.cs(70,31): error CS0246: The type or namespace name \u0027ZoneRuleSet\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/ZoneLine.cs(150,12): error CS0246: The type or namespace name \u0027ZoneRuleSet\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Benchmarks/NodaTimeTests/LocalDateBenchmarks.cs(104,16): error CS0111: Type \u0027LocalDateBenchmarks\u0027 already defines a member called \u0027YearOfEra\u0027 with the same parameter types",
+        "src/NodaTime.Test/Text/LocalDatePatternTest.cs(318,40): error CS1501: No overload for method \u0027Create\u0027 takes 2 arguments"
+      ],
+      "fuse": [
+        "src/NodaTime.Benchmarks/NodaTimeTests/LocalDateBenchmarks.cs(104,16): error CS0111: Type \u0027LocalDateBenchmarks\u0027 already defines a member called \u0027YearOfEra\u0027 with the same parameter types",
+        "src/NodaTime.Test/Text/LocalDatePatternTest.cs(318,40): error CS1501: No overload for method \u0027Create\u0027 takes 2 arguments",
+        "src/NodaTime.TzdbCompiler.Test/Tzdb/DateTimeZoneBuilderTest.cs(22,30): error CS0246: The type or namespace name \u0027ZoneRuleSet\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler.Test/Tzdb/DateTimeZoneBuilderTest.cs(22,49): error CS0246: The type or namespace name \u0027ZoneRuleSet\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler.Test/Tzdb/DateTimeZoneBuilderTest.cs(23,55): error CS1503: Argument 2: cannot convert from \u0027System.Collections.Generic.List\u003CZoneRuleSet\u003E\u0027 to \u0027System.Collections.Generic.IList\u003CZoneRuleSet\u003E\u0027",
+        "src/NodaTime.TzdbCompiler.Test/Tzdb/DateTimeZoneBuilderTest.cs(32,30): error CS0246: The type or namespace name \u0027ZoneRuleSet\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler.Test/Tzdb/DateTimeZoneBuilderTest.cs(32,49): error CS0246: The type or namespace name \u0027ZoneRuleSet\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler.Test/Tzdb/DateTimeZoneBuilderTest.cs(33,55): error CS1503: Argument 2: cannot convert from \u0027System.Collections.Generic.List\u003CZoneRuleSet\u003E\u0027 to \u0027System.Collections.Generic.IList\u003CZoneRuleSet\u003E\u0027",
+        "src/NodaTime.TzdbCompiler/Tzdb/DateTimeZoneBuilder.cs(29,57): error CS0246: The type or namespace name \u0027ZoneRuleSet\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/DateTimeZoneBuilder.cs(36,53): error CS0246: The type or namespace name \u0027ZoneRuleSet\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/DateTimeZoneBuilder.cs(70,31): error CS0246: The type or namespace name \u0027ZoneRuleSet\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/ZoneLine.cs(150,12): error CS0246: The type or namespace name \u0027ZoneRuleSet\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/ZoneLine.cs(155,24): error CS0246: The type or namespace name \u0027ZoneRuleSet\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/ZoneLine.cs(160,24): error CS0246: The type or namespace name \u0027ZoneRuleSet\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/ZoneLine.cs(169,28): error CS0246: The type or namespace name \u0027ZoneRuleSet\u0027 could not be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "fuseCount": 15,
+      "fuseExit": 1,
+      "fuseMilliseconds": 1469.9322,
+      "buildSeconds": 5.0073077,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [
+        "src/NodaTime.TzdbCompiler.Test/Tzdb/DateTimeZoneBuilderTest.cs(22,30): error CS0246: The type or namespace name \u0027ZoneRuleSet\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler.Test/Tzdb/DateTimeZoneBuilderTest.cs(22,49): error CS0246: The type or namespace name \u0027ZoneRuleSet\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler.Test/Tzdb/DateTimeZoneBuilderTest.cs(23,55): error CS1503: Argument 2: cannot convert from \u0027System.Collections.Generic.List\u003CZoneRuleSet\u003E\u0027 to \u0027System.Collections.Generic.IList\u003CZoneRuleSet\u003E\u0027",
+        "src/NodaTime.TzdbCompiler.Test/Tzdb/DateTimeZoneBuilderTest.cs(32,30): error CS0246: The type or namespace name \u0027ZoneRuleSet\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler.Test/Tzdb/DateTimeZoneBuilderTest.cs(32,49): error CS0246: The type or namespace name \u0027ZoneRuleSet\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler.Test/Tzdb/DateTimeZoneBuilderTest.cs(33,55): error CS1503: Argument 2: cannot convert from \u0027System.Collections.Generic.List\u003CZoneRuleSet\u003E\u0027 to \u0027System.Collections.Generic.IList\u003CZoneRuleSet\u003E\u0027"
+      ],
+      "deferredByCompiler": [
+        "src/NodaTime.TzdbCompiler/Tzdb/ZoneLine.cs(155,24): error CS0246: The type or namespace name \u0027ZoneRuleSet\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/ZoneLine.cs(160,24): error CS0246: The type or namespace name \u0027ZoneRuleSet\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/ZoneLine.cs(169,28): error CS0246: The type or namespace name \u0027ZoneRuleSet\u0027 could not be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 1,
+      "outputBytes": 3349,
+      "causeBytes": 94,
+      "filesChecked": 7,
+      "documentsBound": 6,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 15,
+      "totalErrors": 15,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 8,
+      "edits": [
+        {
+          "path": "src/NodaTime/Text/FormatHelper.cs",
+          "kind": "make-private",
+          "description": "made FormatHelper.Format4DigitsValueFits private",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/NodaTime/Text/Patterns/SteppedPatternBuilder.cs(442,57): error CS0122: \u0027FormatHelper.Format4DigitsValueFits(int, StringBuilder)\u0027 is inaccessible due to its protection level"
+      ],
+      "fuse": [
+        "src/NodaTime/Text/Patterns/SteppedPatternBuilder.cs(442,57): error CS0122: \u0027FormatHelper.Format4DigitsValueFits(int, StringBuilder)\u0027 is inaccessible due to its protection level"
+      ],
+      "fuseCount": 1,
+      "fuseExit": 1,
+      "fuseMilliseconds": 526.9479,
+      "buildSeconds": 1.4788025,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 1,
+      "outputBytes": 447,
+      "causeBytes": 102,
+      "filesChecked": 2,
+      "documentsBound": 2,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 1,
+      "totalErrors": 1,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 9,
+      "edits": [
+        {
+          "path": "src/NodaTime/Offset.cs",
+          "kind": "rename-member",
+          "description": "renamed Offset.AddSchema to AddSchemaRenamed",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/NodaTime/Offset.cs(43,27): error CS0103: The name \u0027AddSchema\u0027 does not exist in the current context"
+      ],
+      "fuse": [
+        "src/NodaTime/Offset.cs(43,27): error CS0103: The name \u0027AddSchema\u0027 does not exist in the current context",
+        "src/NodaTime/Xml/XmlSchemaDefinition.cs(180,20): error CS0117: \u0027Offset\u0027 does not contain a definition for \u0027AddSchema\u0027"
+      ],
+      "fuseCount": 2,
+      "fuseExit": 1,
+      "fuseMilliseconds": 380.6349,
+      "buildSeconds": 0.5925962,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [
+        "src/NodaTime/Xml/XmlSchemaDefinition.cs(180,20): error CS0117: \u0027Offset\u0027 does not contain a definition for \u0027AddSchema\u0027"
+      ],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 1,
+      "outputBytes": 468,
+      "causeBytes": 78,
+      "filesChecked": 2,
+      "documentsBound": 2,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 2,
+      "totalErrors": 2,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 10,
+      "edits": [
+        {
+          "path": "src/NodaTime/TimeZones/Cldr/MapZone.cs",
+          "kind": "make-private",
+          "description": "made MapZone.Write private",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/NodaTime/TimeZones/Cldr/WindowsZones.cs(148,21): error CS0122: \u0027MapZone.Write(IDateTimeZoneWriter)\u0027 is inaccessible due to its protection level"
+      ],
+      "fuse": [
+        "src/NodaTime.Test/TimeZones/Cldr/MapZoneTest.cs(43,14): error CS0122: \u0027MapZone.Write(IDateTimeZoneWriter)\u0027 is inaccessible due to its protection level",
+        "src/NodaTime/TimeZones/Cldr/WindowsZones.cs(148,21): error CS0122: \u0027MapZone.Write(IDateTimeZoneWriter)\u0027 is inaccessible due to its protection level"
+      ],
+      "fuseCount": 2,
+      "fuseExit": 1,
+      "fuseMilliseconds": 305.8131,
+      "buildSeconds": 1.2802589,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [
+        "src/NodaTime.Test/TimeZones/Cldr/MapZoneTest.cs(43,14): error CS0122: \u0027MapZone.Write(IDateTimeZoneWriter)\u0027 is inaccessible due to its protection level"
+      ],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 550,
+      "causeBytes": 0,
+      "filesChecked": 3,
+      "documentsBound": 2,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 2,
+      "totalErrors": 2,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 11,
+      "edits": [
+        {
+          "path": "src/NodaTime.Benchmarks/NodaTimeTests/OffsetDateBenchmarks.cs",
+          "kind": "change-parameters",
+          "description": "added an int parameter to OffsetDateBenchmarks.DayOfYear",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/NodaTime.Benchmarks/NodaTimeTests/OffsetDateBenchmarks.cs(34,26): error BDN1400: Benchmark method \u0027DayOfYear\u0027 without an [ArgumentsSource] or [Arguments] attribute(s) cannot declare parameters"
+      ],
+      "fuse": [
+        "src/NodaTime.Benchmarks/NodaTimeTests/OffsetDateBenchmarks.cs(34,26): error BDN1400: Benchmark method \u0027DayOfYear\u0027 without an [ArgumentsSource] or [Arguments] attribute(s) cannot declare parameters"
+      ],
+      "fuseCount": 1,
+      "fuseExit": 1,
+      "fuseMilliseconds": 157.6926,
+      "buildSeconds": 5.2905711,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 385,
+      "causeBytes": 0,
+      "filesChecked": 1,
+      "documentsBound": 4,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 1,
+      "totalErrors": 1,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 12,
+      "edits": [
+        {
+          "path": "src/NodaTime/Text/Patterns/IPatternParser.cs",
+          "kind": "delete-file",
+          "description": "deleted the file",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/NodaTime/Text/AnnualDatePatternParser.cs(15,49): error CS0246: The type or namespace name \u0027IPatternParser\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/Text/DurationPatternParser.cs(17,47): error CS0246: The type or namespace name \u0027IPatternParser\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/Globalization/NodaFormatInfo.cs(270,14): error CS0246: The type or namespace name \u0027IPatternParser\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/Text/FixedFormatInfoPatternParser.cs(22,43): error CS0246: The type or namespace name \u0027IPatternParser\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/Text/InstantPatternParser.cs(21,46): error CS0246: The type or namespace name \u0027IPatternParser\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/Text/LocalDatePatternParser.cs(17,48): error CS0246: The type or namespace name \u0027IPatternParser\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/Text/LocalDateTimePatternParser.cs(16,52): error CS0246: The type or namespace name \u0027IPatternParser\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/Text/LocalTimePatternParser.cs(15,48): error CS0246: The type or namespace name \u0027IPatternParser\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/Text/OffsetDatePatternParser.cs(12,49): error CS0246: The type or namespace name \u0027IPatternParser\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/Text/OffsetDateTimePatternParser.cs(12,53): error CS0246: The type or namespace name \u0027IPatternParser\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/Text/OffsetPatternParser.cs(15,45): error CS0246: The type or namespace name \u0027IPatternParser\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/Text/OffsetTimePatternParser.cs(11,49): error CS0246: The type or namespace name \u0027IPatternParser\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/Text/YearMonthPatternParser.cs(16,48): error CS0246: The type or namespace name \u0027IPatternParser\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/Text/ZonedDateTimePatternParser.cs(14,52): error CS0246: The type or namespace name \u0027IPatternParser\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "fuse": [
+        "src/NodaTime.Test/Text/Patterns/SteppedPatternBuilderTest.cs(22,60): error CS0246: The type or namespace name \u0027IPatternParser\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/Globalization/NodaFormatInfo.cs(270,14): error CS0246: The type or namespace name \u0027IPatternParser\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/Text/AnnualDatePatternParser.cs(15,49): error CS0246: The type or namespace name \u0027IPatternParser\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/Text/DurationPatternParser.cs(17,47): error CS0246: The type or namespace name \u0027IPatternParser\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/Text/FixedFormatInfoPatternParser.cs(22,43): error CS0246: The type or namespace name \u0027IPatternParser\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/Text/InstantPatternParser.cs(21,46): error CS0246: The type or namespace name \u0027IPatternParser\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/Text/LocalDatePatternParser.cs(17,48): error CS0246: The type or namespace name \u0027IPatternParser\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/Text/LocalDateTimePatternParser.cs(16,52): error CS0246: The type or namespace name \u0027IPatternParser\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/Text/LocalTimePatternParser.cs(15,48): error CS0246: The type or namespace name \u0027IPatternParser\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/Text/OffsetDatePatternParser.cs(12,49): error CS0246: The type or namespace name \u0027IPatternParser\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/Text/OffsetDateTimePatternParser.cs(12,53): error CS0246: The type or namespace name \u0027IPatternParser\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/Text/OffsetPatternParser.cs(15,45): error CS0246: The type or namespace name \u0027IPatternParser\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/Text/OffsetTimePatternParser.cs(11,49): error CS0246: The type or namespace name \u0027IPatternParser\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/Text/YearMonthPatternParser.cs(16,48): error CS0246: The type or namespace name \u0027IPatternParser\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/Text/ZonedDateTimePatternParser.cs(14,52): error CS0246: The type or namespace name \u0027IPatternParser\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "fuseCount": 15,
+      "fuseExit": 1,
+      "fuseMilliseconds": 1176.348,
+      "buildSeconds": 0.6325198,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [
+        "src/NodaTime.Test/Text/Patterns/SteppedPatternBuilderTest.cs(22,60): error CS0246: The type or namespace name \u0027IPatternParser\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 1,
+      "outputBytes": 3253,
+      "causeBytes": 78,
+      "filesChecked": 26,
+      "documentsBound": 0,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 15,
+      "totalErrors": 15,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 13,
+      "edits": [
+        {
+          "path": "src/NodaTime.Benchmarks/NodaTimeTests/InstantBenchmarks.cs",
+          "kind": "rename-member",
+          "description": "renamed InstantBenchmarks.FromUnixTimeTicks to FromUnixTimeTicksRenamed",
+          "newText": null
+        },
+        {
+          "path": "src/NodaTime/TimeZones/IO/TzdbStreamField.cs",
+          "kind": "make-private",
+          "description": "made TzdbStreamField.ReadFields private",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/NodaTime/TimeZones/IO/TzdbStreamData.cs(135,47): error CS0122: \u0027TzdbStreamField.ReadFields(Stream)\u0027 is inaccessible due to its protection level"
+      ],
+      "fuse": [
+        "src/NodaTime.NzdPrinter/Program.cs(35,47): error CS0122: \u0027TzdbStreamField.ReadFields(Stream)\u0027 is inaccessible due to its protection level",
+        "src/NodaTime.Test/TimeZones/IO/TzdbStreamFieldTest.cs(25,40): error CS0122: \u0027TzdbStreamField.ReadFields(Stream)\u0027 is inaccessible due to its protection level",
+        "src/NodaTime/TimeZones/IO/TzdbStreamData.cs(135,47): error CS0122: \u0027TzdbStreamField.ReadFields(Stream)\u0027 is inaccessible due to its protection level"
+      ],
+      "fuseCount": 3,
+      "fuseExit": 1,
+      "fuseMilliseconds": 287.755,
+      "buildSeconds": 1.240539,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [
+        "src/NodaTime.NzdPrinter/Program.cs(35,47): error CS0122: \u0027TzdbStreamField.ReadFields(Stream)\u0027 is inaccessible due to its protection level",
+        "src/NodaTime.Test/TimeZones/IO/TzdbStreamFieldTest.cs(25,40): error CS0122: \u0027TzdbStreamField.ReadFields(Stream)\u0027 is inaccessible due to its protection level"
+      ],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 758,
+      "causeBytes": 0,
+      "filesChecked": 5,
+      "documentsBound": 6,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 3,
+      "totalErrors": 3,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 14,
+      "edits": [
+        {
+          "path": "src/NodaTime/Utility/ReferenceEqualityComparer.cs",
+          "kind": "change-parameters",
+          "description": "added an int parameter to ReferenceEqualityComparer.Equals",
+          "newText": null
+        },
+        {
+          "path": "src/NodaTime.Benchmarks/NodaTimeTests/OffsetDateBenchmarks.cs",
+          "kind": "remove-member",
+          "description": "removed OffsetDateBenchmarks.YearOfEra",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/NodaTime/Utility/ReferenceEqualityComparer.cs(15,54): error CS0535: \u0027ReferenceEqualityComparer\u003CT\u003E\u0027 does not implement interface member \u0027IEqualityComparer\u003CT\u003E.Equals(T, T)\u0027",
+        "src/NodaTime/Utility/ReferenceEqualityComparer.cs(15,54): error CS0535: \u0027ReferenceEqualityComparer\u003CT\u003E\u0027 does not implement interface member \u0027IEqualityComparer\u003CT\u003E.Equals(T?, T?)\u0027"
+      ],
+      "fuse": [
+        "src/NodaTime.Test/Utility/ReferenceEqualityComparerTest.cs(16,21): error CS0176: Member \u0027object.Equals(object?, object?)\u0027 cannot be accessed with an instance reference; qualify it with a type name instead",
+        "src/NodaTime.Test/Utility/ReferenceEqualityComparerTest.cs(17,22): error CS0176: Member \u0027object.Equals(object?, object?)\u0027 cannot be accessed with an instance reference; qualify it with a type name instead",
+        "src/NodaTime.Test/Utility/ReferenceEqualityComparerTest.cs(18,21): error CS0176: Member \u0027object.Equals(object?, object?)\u0027 cannot be accessed with an instance reference; qualify it with a type name instead",
+        "src/NodaTime/Utility/ReferenceEqualityComparer.cs(15,54): error CS0535: \u0027ReferenceEqualityComparer\u003CT\u003E\u0027 does not implement interface member \u0027IEqualityComparer\u003CT\u003E.Equals(T, T)\u0027",
+        "src/NodaTime/Utility/ReferenceEqualityComparer.cs(15,54): error CS0535: \u0027ReferenceEqualityComparer\u003CT\u003E\u0027 does not implement interface member \u0027IEqualityComparer\u003CT\u003E.Equals(T?, T?)\u0027"
+      ],
+      "fuseCount": 5,
+      "fuseExit": 1,
+      "fuseMilliseconds": 8147.1648,
+      "buildSeconds": 0.6257337,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [
+        "src/NodaTime.Test/Utility/ReferenceEqualityComparerTest.cs(16,21): error CS0176: Member \u0027object.Equals(object?, object?)\u0027 cannot be accessed with an instance reference; qualify it with a type name instead",
+        "src/NodaTime.Test/Utility/ReferenceEqualityComparerTest.cs(17,22): error CS0176: Member \u0027object.Equals(object?, object?)\u0027 cannot be accessed with an instance reference; qualify it with a type name instead",
+        "src/NodaTime.Test/Utility/ReferenceEqualityComparerTest.cs(18,21): error CS0176: Member \u0027object.Equals(object?, object?)\u0027 cannot be accessed with an instance reference; qualify it with a type name instead"
+      ],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 1232,
+      "causeBytes": 0,
+      "filesChecked": 20,
+      "documentsBound": 6,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 5,
+      "totalErrors": 5,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 15,
+      "edits": [
+        {
+          "path": "src/NodaTime/Extensions/DateTimeOffsetExtensions.cs",
+          "kind": "make-private",
+          "description": "made DateTimeOffsetExtensions.ToOffsetDateTime private",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/NodaTime.Test/Extensions/DateTimeOffsetExtensionsTest.cs(19,29): error CS1061: \u0027DateTimeOffset\u0027 does not contain a definition for \u0027ToOffsetDateTime\u0027 and no accessible extension method \u0027ToOffsetDateTime\u0027 accepting a first argument of type \u0027DateTimeOffset\u0027 could be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "fuse": [
+        "src/NodaTime.Test/Extensions/DateTimeOffsetExtensionsTest.cs(19,29): error CS1061: \u0027DateTimeOffset\u0027 does not contain a definition for \u0027ToOffsetDateTime\u0027 and no accessible extension method \u0027ToOffsetDateTime\u0027 accepting a first argument of type \u0027DateTimeOffset\u0027 could be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "fuseCount": 1,
+      "fuseExit": 1,
+      "fuseMilliseconds": 174.4673,
+      "buildSeconds": 3.6909654,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 1,
+      "outputBytes": 602,
+      "causeBytes": 93,
+      "filesChecked": 2,
+      "documentsBound": 2,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 1,
+      "totalErrors": 1,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 16,
+      "edits": [
+        {
+          "path": "src/NodaTime/Fields/TimePeriodField.cs",
+          "kind": "change-parameters",
+          "description": "added an int parameter to TimePeriodField.UnitsBetween",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/NodaTime/Period.cs(491,76): error CS7036: There is no argument given that corresponds to the required parameter \u0027fuseExtra\u0027 of \u0027TimePeriodField.UnitsBetween(LocalDateTime, LocalDateTime, int)\u0027",
+        "src/NodaTime/Period.cs(492,82): error CS7036: There is no argument given that corresponds to the required parameter \u0027fuseExtra\u0027 of \u0027TimePeriodField.UnitsBetween(LocalDateTime, LocalDateTime, int)\u0027",
+        "src/NodaTime/Period.cs(493,82): error CS7036: There is no argument given that corresponds to the required parameter \u0027fuseExtra\u0027 of \u0027TimePeriodField.UnitsBetween(LocalDateTime, LocalDateTime, int)\u0027",
+        "src/NodaTime/Period.cs(494,97): error CS7036: There is no argument given that corresponds to the required parameter \u0027fuseExtra\u0027 of \u0027TimePeriodField.UnitsBetween(LocalDateTime, LocalDateTime, int)\u0027",
+        "src/NodaTime/Period.cs(495,76): error CS7036: There is no argument given that corresponds to the required parameter \u0027fuseExtra\u0027 of \u0027TimePeriodField.UnitsBetween(LocalDateTime, LocalDateTime, int)\u0027",
+        "src/NodaTime/Period.cs(496,94): error CS7036: There is no argument given that corresponds to the required parameter \u0027fuseExtra\u0027 of \u0027TimePeriodField.UnitsBetween(LocalDateTime, LocalDateTime, int)\u0027"
+      ],
+      "fuse": [
+        "src/NodaTime/Period.cs(491,76): error CS7036: There is no argument given that corresponds to the required parameter \u0027fuseExtra\u0027 of \u0027TimePeriodField.UnitsBetween(LocalDateTime, LocalDateTime, int)\u0027",
+        "src/NodaTime/Period.cs(492,82): error CS7036: There is no argument given that corresponds to the required parameter \u0027fuseExtra\u0027 of \u0027TimePeriodField.UnitsBetween(LocalDateTime, LocalDateTime, int)\u0027",
+        "src/NodaTime/Period.cs(493,82): error CS7036: There is no argument given that corresponds to the required parameter \u0027fuseExtra\u0027 of \u0027TimePeriodField.UnitsBetween(LocalDateTime, LocalDateTime, int)\u0027",
+        "src/NodaTime/Period.cs(494,97): error CS7036: There is no argument given that corresponds to the required parameter \u0027fuseExtra\u0027 of \u0027TimePeriodField.UnitsBetween(LocalDateTime, LocalDateTime, int)\u0027",
+        "src/NodaTime/Period.cs(495,76): error CS7036: There is no argument given that corresponds to the required parameter \u0027fuseExtra\u0027 of \u0027TimePeriodField.UnitsBetween(LocalDateTime, LocalDateTime, int)\u0027",
+        "src/NodaTime/Period.cs(496,94): error CS7036: There is no argument given that corresponds to the required parameter \u0027fuseExtra\u0027 of \u0027TimePeriodField.UnitsBetween(LocalDateTime, LocalDateTime, int)\u0027"
+      ],
+      "fuseCount": 6,
+      "fuseExit": 1,
+      "fuseMilliseconds": 229.2923,
+      "buildSeconds": 1.0396796,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 1438,
+      "causeBytes": 0,
+      "filesChecked": 2,
+      "documentsBound": 2,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 6,
+      "totalErrors": 6,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 17,
+      "edits": [
+        {
+          "path": "src/NodaTime.Benchmarks/NodaTimeTests/StandardDaylightAlternatingMapBenchmarks.cs",
+          "kind": "rename-member",
+          "description": "renamed StandardDaylightAlternatingMapBenchmarks.GetZoneInterval_Winter to GetZoneInterval_WinterRenamed",
+          "newText": null
+        }
+      ],
+      "truth": [],
+      "fuse": [],
+      "fuseCount": 0,
+      "fuseExit": 0,
+      "fuseMilliseconds": 118.7436,
+      "buildSeconds": 3.7263184,
+      "verdict": "agree-clean",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 172,
+      "causeBytes": 0,
+      "filesChecked": 1,
+      "documentsBound": 4,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 0,
+      "totalErrors": 0,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 18,
+      "edits": [
+        {
+          "path": "src/NodaTime/Text/OffsetDatePatternParser.cs",
+          "kind": "rename-member",
+          "description": "renamed OffsetDatePatternParser.ParsePattern to ParsePatternRenamed",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/NodaTime/Text/OffsetDatePatternParser.cs(12,49): error CS0535: \u0027OffsetDatePatternParser\u0027 does not implement interface member \u0027IPatternParser\u003COffsetDate\u003E.ParsePattern(string, NodaFormatInfo)\u0027"
+      ],
+      "fuse": [
+        "src/NodaTime/Text/OffsetDatePattern.cs(141,83): error CS1061: \u0027OffsetDatePatternParser\u0027 does not contain a definition for \u0027ParsePattern\u0027 and no accessible extension method \u0027ParsePattern\u0027 accepting a first argument of type \u0027OffsetDatePatternParser\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/Text/OffsetDatePatternParser.cs(12,49): error CS0535: \u0027OffsetDatePatternParser\u0027 does not implement interface member \u0027IPatternParser\u003COffsetDate\u003E.ParsePattern(string, NodaFormatInfo)\u0027"
+      ],
+      "fuseCount": 2,
+      "fuseExit": 1,
+      "fuseMilliseconds": 432.3131,
+      "buildSeconds": 0.5357362,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [
+        "src/NodaTime/Text/OffsetDatePattern.cs(141,83): error CS1061: \u0027OffsetDatePatternParser\u0027 does not contain a definition for \u0027ParsePattern\u0027 and no accessible extension method \u0027ParsePattern\u0027 accepting a first argument of type \u0027OffsetDatePatternParser\u0027 could be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 1,
+      "outputBytes": 786,
+      "causeBytes": 98,
+      "filesChecked": 13,
+      "documentsBound": 2,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 2,
+      "totalErrors": 2,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 19,
+      "edits": [
+        {
+          "path": "src/NodaTime.TzValidate.NzdCompatibility/Options.cs",
+          "kind": "delete-file",
+          "description": "deleted the file",
+          "newText": null
+        },
+        {
+          "path": "src/NodaTime/Text/InstantPatternParser.cs",
+          "kind": "remove-using",
+          "description": "removed using NodaTime.Utility",
+          "newText": null
+        },
+        {
+          "path": "src/NodaTime.Benchmarks/NodaTimeTests/Calendars/SimpleWeekYearRuleBenchmarks.cs",
+          "kind": "remove-member",
+          "description": "removed SimpleWeekYearRuleBenchmarks.IsoWeekOfWeekYear",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/NodaTime.TzValidate.NzdCompatibility/ZoneDumper.cs(27,22): error CS0246: The type or namespace name \u0027Options\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzValidate.NzdCompatibility/ZoneDumper.cs(29,54): error CS0246: The type or namespace name \u0027Options\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/Text/InstantPatternParser.cs(37,9): error CS0103: The name \u0027Preconditions\u0027 does not exist in the current context"
+      ],
+      "fuse": [
+        "src/NodaTime.TzValidate.NzdCompatibility/Program.cs(22,9): error CS0246: The type or namespace name \u0027Options\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzValidate.NzdCompatibility/Program.cs(22,31): error CS0246: The type or namespace name \u0027Options\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzValidate.NzdCompatibility/ZoneDumper.cs(27,22): error CS0246: The type or namespace name \u0027Options\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzValidate.NzdCompatibility/ZoneDumper.cs(29,54): error CS0246: The type or namespace name \u0027Options\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/Text/InstantPatternParser.cs(37,9): error CS0103: The name \u0027Preconditions\u0027 does not exist in the current context"
+      ],
+      "fuseCount": 5,
+      "fuseExit": 1,
+      "fuseMilliseconds": 1802.1407,
+      "buildSeconds": 0.9528396,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [
+        "src/NodaTime.TzValidate.NzdCompatibility/Program.cs(22,9): error CS0246: The type or namespace name \u0027Options\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzValidate.NzdCompatibility/Program.cs(22,31): error CS0246: The type or namespace name \u0027Options\u0027 could not be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 1213,
+      "causeBytes": 0,
+      "filesChecked": 27,
+      "documentsBound": 6,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 5,
+      "totalErrors": 5,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 20,
+      "edits": [
+        {
+          "path": "src/NodaTime.Benchmarks/NodaTimeTests/CachedDateTimeZoneBenchmarks.cs",
+          "kind": "change-parameters",
+          "description": "added an int parameter to CachedDateTimeZoneBenchmarks.GetZoneInterval_CacheBustingInstants",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/NodaTime.Benchmarks/NodaTimeTests/CachedDateTimeZoneBenchmarks.cs(56,54): error BDN1400: Benchmark method \u0027GetZoneInterval_CacheBustingInstants\u0027 without an [ArgumentsSource] or [Arguments] attribute(s) cannot declare parameters"
+      ],
+      "fuse": [
+        "src/NodaTime.Benchmarks/NodaTimeTests/CachedDateTimeZoneBenchmarks.cs(56,54): error BDN1400: Benchmark method \u0027GetZoneInterval_CacheBustingInstants\u0027 without an [ArgumentsSource] or [Arguments] attribute(s) cannot declare parameters"
+      ],
+      "fuseCount": 1,
+      "fuseExit": 1,
+      "fuseMilliseconds": 140.2095,
+      "buildSeconds": 3.1245224,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 420,
+      "causeBytes": 0,
+      "filesChecked": 1,
+      "documentsBound": 4,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 1,
+      "totalErrors": 1,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 21,
+      "edits": [
+        {
+          "path": "src/NodaTime/Calendars/EraCalculator.cs",
+          "kind": "delete-file",
+          "description": "deleted the file",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/NodaTime/Calendars/GJEraCalculator.cs(12,41): error CS0246: The type or namespace name \u0027EraCalculator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/Calendars/SingleEraCalculator.cs(12,45): error CS0246: The type or namespace name \u0027EraCalculator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/CalendarSystem.cs(330,124): error CS0246: The type or namespace name \u0027EraCalculator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/CalendarSystem.cs(323,22): error CS0246: The type or namespace name \u0027EraCalculator\u0027 could not be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "fuse": [
+        "src/NodaTime/CalendarSystem.cs(93,92): error CS1503: Argument 5: cannot convert from \u0027NodaTime.Calendars.GJEraCalculator\u0027 to \u0027NodaTime.Calendars.Era\u0027",
+        "src/NodaTime/CalendarSystem.cs(323,22): error CS0246: The type or namespace name \u0027EraCalculator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/CalendarSystem.cs(326,59): error CS1503: Argument 5: cannot convert from \u0027NodaTime.Calendars.SingleEraCalculator\u0027 to \u0027NodaTime.Calendars.Era\u0027",
+        "src/NodaTime/CalendarSystem.cs(330,124): error CS0246: The type or namespace name \u0027EraCalculator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/CalendarSystem.cs(834,105): error CS1503: Argument 5: cannot convert from \u0027NodaTime.Calendars.GJEraCalculator\u0027 to \u0027NodaTime.Calendars.Era\u0027",
+        "src/NodaTime/Calendars/GJEraCalculator.cs(12,41): error CS0246: The type or namespace name \u0027EraCalculator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/Calendars/GJEraCalculator.cs(17,70): error CS1729: \u0027EraCalculator\u0027 does not contain a constructor that takes 2 arguments",
+        "src/NodaTime/Calendars/SingleEraCalculator.cs(10,34): error CS1574: XML comment has cref attribute \u0027EraCalculator\u0027 that could not be resolved",
+        "src/NodaTime/Calendars/SingleEraCalculator.cs(12,45): error CS0246: The type or namespace name \u0027EraCalculator\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/Calendars/SingleEraCalculator.cs(19,83): error CS1729: \u0027EraCalculator\u0027 does not contain a constructor that takes 1 arguments"
+      ],
+      "fuseCount": 10,
+      "fuseExit": 1,
+      "fuseMilliseconds": 262.845,
+      "buildSeconds": 0.4987087,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [
+        "src/NodaTime/CalendarSystem.cs(93,92): error CS1503: Argument 5: cannot convert from \u0027NodaTime.Calendars.GJEraCalculator\u0027 to \u0027NodaTime.Calendars.Era\u0027",
+        "src/NodaTime/CalendarSystem.cs(326,59): error CS1503: Argument 5: cannot convert from \u0027NodaTime.Calendars.SingleEraCalculator\u0027 to \u0027NodaTime.Calendars.Era\u0027",
+        "src/NodaTime/CalendarSystem.cs(834,105): error CS1503: Argument 5: cannot convert from \u0027NodaTime.Calendars.GJEraCalculator\u0027 to \u0027NodaTime.Calendars.Era\u0027",
+        "src/NodaTime/Calendars/GJEraCalculator.cs(17,70): error CS1729: \u0027EraCalculator\u0027 does not contain a constructor that takes 2 arguments",
+        "src/NodaTime/Calendars/SingleEraCalculator.cs(10,34): error CS1574: XML comment has cref attribute \u0027EraCalculator\u0027 that could not be resolved",
+        "src/NodaTime/Calendars/SingleEraCalculator.cs(19,83): error CS1729: \u0027EraCalculator\u0027 does not contain a constructor that takes 1 arguments"
+      ],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 1837,
+      "causeBytes": 0,
+      "filesChecked": 5,
+      "documentsBound": 0,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 10,
+      "totalErrors": 10,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 22,
+      "edits": [
+        {
+          "path": "src/NodaTime.TzValidate.NzdCompatibility/Options.cs",
+          "kind": "rename-member",
+          "description": "renamed Options.GetUsage to GetUsageRenamed",
+          "newText": null
+        }
+      ],
+      "truth": [],
+      "fuse": [],
+      "fuseCount": 0,
+      "fuseExit": 0,
+      "fuseMilliseconds": 30.2318,
+      "buildSeconds": 3.3920153,
+      "verdict": "agree-clean",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 189,
+      "causeBytes": 0,
+      "filesChecked": 1,
+      "documentsBound": 1,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 0,
+      "totalErrors": 0,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 23,
+      "edits": [
+        {
+          "path": "src/NodaTime.Testing/Preconditions.cs",
+          "kind": "duplicate-signature",
+          "description": "duplicated the signature of Preconditions.CheckNotNull",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/NodaTime.Testing/Preconditions.cs(29,19): error CS0111: Type \u0027Preconditions\u0027 already defines a member called \u0027CheckNotNull\u0027 with the same parameter types"
+      ],
+      "fuse": [
+        "src/NodaTime.Testing/Preconditions.cs(29,19): error CS0111: Type \u0027Preconditions\u0027 already defines a member called \u0027CheckNotNull\u0027 with the same parameter types",
+        "src/NodaTime.Testing/TimeZones/FakeDateTimeZoneSource.cs(46,23): error CS0121: The call is ambiguous between the following methods or properties: \u0027NodaTime.Testing.Preconditions.CheckNotNull\u003CT\u003E(T, string) [/home/arian/.local/share/fuse/evals/repos/NodaTime/src/NodaTime.Testing/Preconditions.cs(20)]\u0027 and \u0027NodaTime.Testing.Preconditions.CheckNotNull\u003CT\u003E(T, string) [/home/arian/.local/share/fuse/evals/repos/NodaTime/src/NodaTime.Testing/Preconditions.cs(29)]\u0027",
+        "src/NodaTime.Testing/TimeZones/FakeDateTimeZoneSource.cs(108,27): error CS0121: The call is ambiguous between the following methods or properties: \u0027NodaTime.Testing.Preconditions.CheckNotNull\u003CT\u003E(T, string) [/home/arian/.local/share/fuse/evals/repos/NodaTime/src/NodaTime.Testing/Preconditions.cs(20)]\u0027 and \u0027NodaTime.Testing.Preconditions.CheckNotNull\u003CT\u003E(T, string) [/home/arian/.local/share/fuse/evals/repos/NodaTime/src/NodaTime.Testing/Preconditions.cs(29)]\u0027",
+        "src/NodaTime.Testing/TimeZones/FakeDateTimeZoneSource.cs(141,31): error CS0121: The call is ambiguous between the following methods or properties: \u0027NodaTime.Testing.Preconditions.CheckNotNull\u003CT\u003E(T, string) [/home/arian/.local/share/fuse/evals/repos/NodaTime/src/NodaTime.Testing/Preconditions.cs(20)]\u0027 and \u0027NodaTime.Testing.Preconditions.CheckNotNull\u003CT\u003E(T, string) [/home/arian/.local/share/fuse/evals/repos/NodaTime/src/NodaTime.Testing/Preconditions.cs(29)]\u0027"
+      ],
+      "fuseCount": 4,
+      "fuseExit": 1,
+      "fuseMilliseconds": 73.352,
+      "buildSeconds": 0.5099992,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [
+        "src/NodaTime.Testing/TimeZones/FakeDateTimeZoneSource.cs(46,23): error CS0121: The call is ambiguous between the following methods or properties: \u0027NodaTime.Testing.Preconditions.CheckNotNull\u003CT\u003E(T, string) [/home/arian/.local/share/fuse/evals/repos/NodaTime/src/NodaTime.Testing/Preconditions.cs(20)]\u0027 and \u0027NodaTime.Testing.Preconditions.CheckNotNull\u003CT\u003E(T, string) [/home/arian/.local/share/fuse/evals/repos/NodaTime/src/NodaTime.Testing/Preconditions.cs(29)]\u0027",
+        "src/NodaTime.Testing/TimeZones/FakeDateTimeZoneSource.cs(108,27): error CS0121: The call is ambiguous between the following methods or properties: \u0027NodaTime.Testing.Preconditions.CheckNotNull\u003CT\u003E(T, string) [/home/arian/.local/share/fuse/evals/repos/NodaTime/src/NodaTime.Testing/Preconditions.cs(20)]\u0027 and \u0027NodaTime.Testing.Preconditions.CheckNotNull\u003CT\u003E(T, string) [/home/arian/.local/share/fuse/evals/repos/NodaTime/src/NodaTime.Testing/Preconditions.cs(29)]\u0027",
+        "src/NodaTime.Testing/TimeZones/FakeDateTimeZoneSource.cs(141,31): error CS0121: The call is ambiguous between the following methods or properties: \u0027NodaTime.Testing.Preconditions.CheckNotNull\u003CT\u003E(T, string) [/home/arian/.local/share/fuse/evals/repos/NodaTime/src/NodaTime.Testing/Preconditions.cs(20)]\u0027 and \u0027NodaTime.Testing.Preconditions.CheckNotNull\u003CT\u003E(T, string) [/home/arian/.local/share/fuse/evals/repos/NodaTime/src/NodaTime.Testing/Preconditions.cs(29)]\u0027"
+      ],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 1824,
+      "causeBytes": 0,
+      "filesChecked": 2,
+      "documentsBound": 1,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 4,
+      "totalErrors": 4,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 24,
+      "edits": [
+        {
+          "path": "src/NodaTime/Instant.cs",
+          "kind": "duplicate-signature",
+          "description": "duplicated the signature of Instant.SafePlus",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/NodaTime/Instant.cs(309,23): error CS0111: Type \u0027Instant\u0027 already defines a member called \u0027SafePlus\u0027 with the same parameter types"
+      ],
+      "fuse": [
+        "src/NodaTime.Test/InstantTest.cs(446,52): error CS0121: The call is ambiguous between the following methods or properties: \u0027NodaTime.Instant.SafePlus(NodaTime.Offset) [/home/arian/.local/share/fuse/evals/repos/NodaTime/src/NodaTime/Instant.cs(279)]\u0027 and \u0027NodaTime.Instant.SafePlus(NodaTime.Offset) [/home/arian/.local/share/fuse/evals/repos/NodaTime/src/NodaTime/Instant.cs(309)]\u0027",
+        "src/NodaTime.Test/InstantTest.cs(465,28): error CS0121: The call is ambiguous between the following methods or properties: \u0027NodaTime.Instant.SafePlus(NodaTime.Offset) [/home/arian/.local/share/fuse/evals/repos/NodaTime/src/NodaTime/Instant.cs(279)]\u0027 and \u0027NodaTime.Instant.SafePlus(NodaTime.Offset) [/home/arian/.local/share/fuse/evals/repos/NodaTime/src/NodaTime/Instant.cs(309)]\u0027",
+        "src/NodaTime.Test/InstantTest.cs(485,28): error CS0121: The call is ambiguous between the following methods or properties: \u0027NodaTime.Instant.SafePlus(NodaTime.Offset) [/home/arian/.local/share/fuse/evals/repos/NodaTime/src/NodaTime/Instant.cs(279)]\u0027 and \u0027NodaTime.Instant.SafePlus(NodaTime.Offset) [/home/arian/.local/share/fuse/evals/repos/NodaTime/src/NodaTime/Instant.cs(309)]\u0027",
+        "src/NodaTime/Instant.cs(309,23): error CS0111: Type \u0027Instant\u0027 already defines a member called \u0027SafePlus\u0027 with the same parameter types",
+        "src/NodaTime/LocalInstant.cs(109,34): error CS0419: Ambiguous reference in cref attribute: \u0027Instant.SafePlus\u0027. Assuming \u0027NodaTime.Instant.SafePlus(NodaTime.Offset)\u0027, but could have also matched other overloads including \u0027NodaTime.Instant.SafePlus(NodaTime.Offset)\u0027.",
+        "src/NodaTime/TimeZones/ZoneInterval.cs(214,28): error CS0121: The call is ambiguous between the following methods or properties: \u0027NodaTime.Instant.SafePlus(NodaTime.Offset) [/home/arian/.local/share/fuse/evals/repos/NodaTime/src/NodaTime/Instant.cs(279)]\u0027 and \u0027NodaTime.Instant.SafePlus(NodaTime.Offset) [/home/arian/.local/share/fuse/evals/repos/NodaTime/src/NodaTime/Instant.cs(309)]\u0027",
+        "src/NodaTime/TimeZones/ZoneInterval.cs(215,24): error CS0121: The call is ambiguous between the following methods or properties: \u0027NodaTime.Instant.SafePlus(NodaTime.Offset) [/home/arian/.local/share/fuse/evals/repos/NodaTime/src/NodaTime/Instant.cs(279)]\u0027 and \u0027NodaTime.Instant.SafePlus(NodaTime.Offset) [/home/arian/.local/share/fuse/evals/repos/NodaTime/src/NodaTime/Instant.cs(309)]\u0027",
+        "src/NodaTime/TimeZones/ZoneRecurrence.cs(122,42): error CS0121: The call is ambiguous between the following methods or properties: \u0027NodaTime.Instant.SafePlus(NodaTime.Offset) [/home/arian/.local/share/fuse/evals/repos/NodaTime/src/NodaTime/Instant.cs(279)]\u0027 and \u0027NodaTime.Instant.SafePlus(NodaTime.Offset) [/home/arian/.local/share/fuse/evals/repos/NodaTime/src/NodaTime/Instant.cs(309)]\u0027",
+        "src/NodaTime/TimeZones/ZoneRecurrence.cs(185,42): error CS0121: The call is ambiguous between the following methods or properties: \u0027NodaTime.Instant.SafePlus(NodaTime.Offset) [/home/arian/.local/share/fuse/evals/repos/NodaTime/src/NodaTime/Instant.cs(279)]\u0027 and \u0027NodaTime.Instant.SafePlus(NodaTime.Offset) [/home/arian/.local/share/fuse/evals/repos/NodaTime/src/NodaTime/Instant.cs(309)]\u0027"
+      ],
+      "fuseCount": 9,
+      "fuseExit": 1,
+      "fuseMilliseconds": 485.5576,
+      "buildSeconds": 0.5631111,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [
+        "src/NodaTime.Test/InstantTest.cs(446,52): error CS0121: The call is ambiguous between the following methods or properties: \u0027NodaTime.Instant.SafePlus(NodaTime.Offset) [/home/arian/.local/share/fuse/evals/repos/NodaTime/src/NodaTime/Instant.cs(279)]\u0027 and \u0027NodaTime.Instant.SafePlus(NodaTime.Offset) [/home/arian/.local/share/fuse/evals/repos/NodaTime/src/NodaTime/Instant.cs(309)]\u0027",
+        "src/NodaTime.Test/InstantTest.cs(465,28): error CS0121: The call is ambiguous between the following methods or properties: \u0027NodaTime.Instant.SafePlus(NodaTime.Offset) [/home/arian/.local/share/fuse/evals/repos/NodaTime/src/NodaTime/Instant.cs(279)]\u0027 and \u0027NodaTime.Instant.SafePlus(NodaTime.Offset) [/home/arian/.local/share/fuse/evals/repos/NodaTime/src/NodaTime/Instant.cs(309)]\u0027",
+        "src/NodaTime.Test/InstantTest.cs(485,28): error CS0121: The call is ambiguous between the following methods or properties: \u0027NodaTime.Instant.SafePlus(NodaTime.Offset) [/home/arian/.local/share/fuse/evals/repos/NodaTime/src/NodaTime/Instant.cs(279)]\u0027 and \u0027NodaTime.Instant.SafePlus(NodaTime.Offset) [/home/arian/.local/share/fuse/evals/repos/NodaTime/src/NodaTime/Instant.cs(309)]\u0027"
+      ],
+      "deferredByCompiler": [
+        "src/NodaTime/LocalInstant.cs(109,34): error CS0419: Ambiguous reference in cref attribute: \u0027Instant.SafePlus\u0027. Assuming \u0027NodaTime.Instant.SafePlus(NodaTime.Offset)\u0027, but could have also matched other overloads including \u0027NodaTime.Instant.SafePlus(NodaTime.Offset)\u0027.",
+        "src/NodaTime/TimeZones/ZoneInterval.cs(214,28): error CS0121: The call is ambiguous between the following methods or properties: \u0027NodaTime.Instant.SafePlus(NodaTime.Offset) [/home/arian/.local/share/fuse/evals/repos/NodaTime/src/NodaTime/Instant.cs(279)]\u0027 and \u0027NodaTime.Instant.SafePlus(NodaTime.Offset) [/home/arian/.local/share/fuse/evals/repos/NodaTime/src/NodaTime/Instant.cs(309)]\u0027",
+        "src/NodaTime/TimeZones/ZoneInterval.cs(215,24): error CS0121: The call is ambiguous between the following methods or properties: \u0027NodaTime.Instant.SafePlus(NodaTime.Offset) [/home/arian/.local/share/fuse/evals/repos/NodaTime/src/NodaTime/Instant.cs(279)]\u0027 and \u0027NodaTime.Instant.SafePlus(NodaTime.Offset) [/home/arian/.local/share/fuse/evals/repos/NodaTime/src/NodaTime/Instant.cs(309)]\u0027",
+        "src/NodaTime/TimeZones/ZoneRecurrence.cs(122,42): error CS0121: The call is ambiguous between the following methods or properties: \u0027NodaTime.Instant.SafePlus(NodaTime.Offset) [/home/arian/.local/share/fuse/evals/repos/NodaTime/src/NodaTime/Instant.cs(279)]\u0027 and \u0027NodaTime.Instant.SafePlus(NodaTime.Offset) [/home/arian/.local/share/fuse/evals/repos/NodaTime/src/NodaTime/Instant.cs(309)]\u0027",
+        "src/NodaTime/TimeZones/ZoneRecurrence.cs(185,42): error CS0121: The call is ambiguous between the following methods or properties: \u0027NodaTime.Instant.SafePlus(NodaTime.Offset) [/home/arian/.local/share/fuse/evals/repos/NodaTime/src/NodaTime/Instant.cs(279)]\u0027 and \u0027NodaTime.Instant.SafePlus(NodaTime.Offset) [/home/arian/.local/share/fuse/evals/repos/NodaTime/src/NodaTime/Instant.cs(309)]\u0027"
+      ],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 3346,
+      "causeBytes": 0,
+      "filesChecked": 5,
+      "documentsBound": 2,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 9,
+      "totalErrors": 9,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 25,
+      "edits": [
+        {
+          "path": "src/NodaTime.Benchmarks/NodaTimeTests/LocalDateBenchmarks.cs",
+          "kind": "change-parameters",
+          "description": "added an int parameter to LocalDateBenchmarks.MinusPeriod",
+          "newText": null
+        },
+        {
+          "path": "src/NodaTime/HighPerformance/Duration64.cs",
+          "kind": "remove-using",
+          "description": "removed using System",
+          "newText": null
+        },
+        {
+          "path": "src/NodaTime.TzdbCompiler/Tzdb/TzdbStreamWriter.cs",
+          "kind": "change-return-type",
+          "description": "changed the return type of FieldCollection.AddField from FieldData to object",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/NodaTime/HighPerformance/Duration64.cs(30,37): error CS0246: The type or namespace name \u0027IEquatable\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/HighPerformance/Duration64.cs(30,61): error CS0246: The type or namespace name \u0027IComparable\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/HighPerformance/Duration64.cs(30,86): error CS0246: The type or namespace name \u0027IComparable\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/HighPerformance/Duration64.cs(30,99): error CS0246: The type or namespace name \u0027IFormattable\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/HighPerformance/Duration64.cs(296,9): error CS0246: The type or namespace name \u0027IComparable\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/HighPerformance/Duration64.cs(125,49): error CS0246: The type or namespace name \u0027IFormatProvider\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/HighPerformance/Duration64.cs(326,43): error CS0246: The type or namespace name \u0027TimeSpan\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/HighPerformance/Duration64.cs(338,12): error CS0246: The type or namespace name \u0027TimeSpan\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/HighPerformance/Duration64.cs(296,9): error CS0538: \u0027IComparable\u0027 in explicit interface declaration is not an interface"
+      ],
+      "fuse": [
+        "src/NodaTime.Benchmarks/NodaTimeTests/LocalDateBenchmarks.cs(128,34): error BDN1400: Benchmark method \u0027MinusPeriod\u0027 without an [ArgumentsSource] or [Arguments] attribute(s) cannot declare parameters",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(82,20): error CS0246: The type or namespace name \u0027IFormattable\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(82,20): error CS0246: The type or namespace name \u0027IComparable\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(82,20): error CS0246: The type or namespace name \u0027IComparable\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(82,20): error CS0246: The type or namespace name \u0027IEquatable\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(82,20): error CS0315: The type \u0027NodaTime.HighPerformance.Duration64\u0027 cannot be used as type parameter \u0027T\u0027 in the generic type or method \u0027TestHelper.TestEqualsStruct\u003CT\u003E(T, T, params T[])\u0027. There is no boxing conversion from \u0027NodaTime.HighPerformance.Duration64\u0027 to \u0027System.IEquatable\u003CNodaTime.HighPerformance.Duration64\u003E\u0027.",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(85,20): error CS0246: The type or namespace name \u0027IFormattable\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(85,20): error CS0246: The type or namespace name \u0027IComparable\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(85,20): error CS0246: The type or namespace name \u0027IComparable\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(85,20): error CS0246: The type or namespace name \u0027IEquatable\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(85,20): error CS0315: The type \u0027NodaTime.HighPerformance.Duration64\u0027 cannot be used as type parameter \u0027T\u0027 in the generic type or method \u0027TestHelper.TestEqualsStruct\u003CT\u003E(T, T, params T[])\u0027. There is no boxing conversion from \u0027NodaTime.HighPerformance.Duration64\u0027 to \u0027System.IEquatable\u003CNodaTime.HighPerformance.Duration64\u003E\u0027.",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(97,20): error CS0246: The type or namespace name \u0027IFormattable\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(97,20): error CS0246: The type or namespace name \u0027IComparable\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(97,20): error CS0246: The type or namespace name \u0027IComparable\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(97,20): error CS0246: The type or namespace name \u0027IEquatable\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(97,20): error CS0315: The type \u0027NodaTime.HighPerformance.Duration64\u0027 cannot be used as type parameter \u0027T\u0027 in the generic type or method \u0027TestHelper.TestCompareToStruct\u003CT\u003E(T, T, params T[])\u0027. There is no boxing conversion from \u0027NodaTime.HighPerformance.Duration64\u0027 to \u0027System.IComparable\u003CNodaTime.HighPerformance.Duration64\u003E\u0027.",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(98,20): error CS0246: The type or namespace name \u0027IFormattable\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(98,20): error CS0246: The type or namespace name \u0027IComparable\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(98,20): error CS0246: The type or namespace name \u0027IComparable\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(98,20): error CS0246: The type or namespace name \u0027IEquatable\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(98,20): error CS0315: The type \u0027NodaTime.HighPerformance.Duration64\u0027 cannot be used as type parameter \u0027T\u0027 in the generic type or method \u0027TestHelper.TestNonGenericCompareTo\u003CT\u003E(T, T, params T[])\u0027. There is no boxing conversion from \u0027NodaTime.HighPerformance.Duration64\u0027 to \u0027System.IComparable\u0027.",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(165,55): error CS0246: The type or namespace name \u0027IFormatProvider\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(188,54): error CS0246: The type or namespace name \u0027IFormatProvider\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(215,35): error CS0246: The type or namespace name \u0027TimeSpan\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(216,35): error CS0246: The type or namespace name \u0027TimeSpan\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(223,27): error CS0246: The type or namespace name \u0027TimeSpan\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(224,9): error CS0246: The type or namespace name \u0027TimeSpan\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(225,48): error CS0246: The type or namespace name \u0027TimeSpan\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(227,27): error CS0246: The type or namespace name \u0027TimeSpan\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(228,9): error CS0246: The type or namespace name \u0027TimeSpan\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(229,48): error CS0246: The type or namespace name \u0027TimeSpan\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/TzdbStreamWriter.cs(49,39): error CS1061: \u0027object\u0027 does not contain a definition for \u0027Writer\u0027 and no accessible extension method \u0027Writer\u0027 accepting a first argument of type \u0027object\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/TzdbStreamWriter.cs(52,62): error CS1061: \u0027object\u0027 does not contain a definition for \u0027Writer\u0027 and no accessible extension method \u0027Writer\u0027 accepting a first argument of type \u0027object\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/TzdbStreamWriter.cs(66,66): error CS1061: \u0027object\u0027 does not contain a definition for \u0027Writer\u0027 and no accessible extension method \u0027Writer\u0027 accepting a first argument of type \u0027object\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/TzdbStreamWriter.cs(69,108): error CS1061: \u0027object\u0027 does not contain a definition for \u0027Writer\u0027 and no accessible extension method \u0027Writer\u0027 accepting a first argument of type \u0027object\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/TzdbStreamWriter.cs(72,97): error CS1061: \u0027object\u0027 does not contain a definition for \u0027Writer\u0027 and no accessible extension method \u0027Writer\u0027 accepting a first argument of type \u0027object\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/TzdbStreamWriter.cs(80,19): error CS1061: \u0027object\u0027 does not contain a definition for \u0027Writer\u0027 and no accessible extension method \u0027Writer\u0027 accepting a first argument of type \u0027object\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/TzdbStreamWriter.cs(83,42): error CS1061: \u0027object\u0027 does not contain a definition for \u0027Writer\u0027 and no accessible extension method \u0027Writer\u0027 accepting a first argument of type \u0027object\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/TzdbStreamWriter.cs(92,19): error CS1061: \u0027object\u0027 does not contain a definition for \u0027Writer\u0027 and no accessible extension method \u0027Writer\u0027 accepting a first argument of type \u0027object\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/TzdbStreamWriter.cs(95,42): error CS1061: \u0027object\u0027 does not contain a definition for \u0027Writer\u0027 and no accessible extension method \u0027Writer\u0027 accepting a first argument of type \u0027object\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/TzdbStreamWriter.cs(100,25): error CS1061: \u0027object\u0027 does not contain a definition for \u0027Writer\u0027 and no accessible extension method \u0027Writer\u0027 accepting a first argument of type \u0027object\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/TzdbStreamWriter.cs(103,29): error CS1061: \u0027object\u0027 does not contain a definition for \u0027Writer\u0027 and no accessible extension method \u0027Writer\u0027 accepting a first argument of type \u0027object\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/HighPerformance/Duration64.cs(30,37): error CS0246: The type or namespace name \u0027IEquatable\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/HighPerformance/Duration64.cs(30,61): error CS0246: The type or namespace name \u0027IComparable\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/HighPerformance/Duration64.cs(30,86): error CS0246: The type or namespace name \u0027IComparable\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/HighPerformance/Duration64.cs(30,99): error CS0246: The type or namespace name \u0027IFormattable\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/HighPerformance/Duration64.cs(78,81): error CS1574: XML comment has cref attribute \u0027Int64\u0027 that could not be resolved",
+        "src/NodaTime/HighPerformance/Duration64.cs(125,49): error CS0246: The type or namespace name \u0027IFormatProvider\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/HighPerformance/Duration64.cs(125,120): error CS1503: Argument 2: cannot convert from \u0027IFormatProvider?\u0027 to \u0027System.IFormatProvider?\u0027",
+        "src/NodaTime/HighPerformance/Duration64.cs(242,26): error CS1574: XML comment has cref attribute \u0027OverflowException\u0027 that could not be resolved",
+        "src/NodaTime/HighPerformance/Duration64.cs(250,26): error CS1574: XML comment has cref attribute \u0027OverflowException\u0027 that could not be resolved",
+        "src/NodaTime/HighPerformance/Duration64.cs(256,38): error CS1574: XML comment has cref attribute \u0027CompareTo\u0027 that could not be resolved",
+        "src/NodaTime/HighPerformance/Duration64.cs(285,38): error CS1574: XML comment has cref attribute \u0027CompareTo\u0027 that could not be resolved",
+        "src/NodaTime/HighPerformance/Duration64.cs(291,26): error CS1574: XML comment has cref attribute \u0027ArgumentException\u0027 that could not be resolved",
+        "src/NodaTime/HighPerformance/Duration64.cs(296,9): error CS0538: \u0027IComparable\u0027 in explicit interface declaration is not an interface",
+        "src/NodaTime/HighPerformance/Duration64.cs(296,9): error CS0246: The type or namespace name \u0027IComparable\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/HighPerformance/Duration64.cs(322,26): error CS1574: XML comment has cref attribute \u0027TimeSpan\u0027 that could not be resolved",
+        "src/NodaTime/HighPerformance/Duration64.cs(326,43): error CS0246: The type or namespace name \u0027TimeSpan\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/HighPerformance/Duration64.cs(329,30): error CS1574: XML comment has cref attribute \u0027TimeSpan\u0027 that could not be resolved",
+        "src/NodaTime/HighPerformance/Duration64.cs(338,12): error CS0246: The type or namespace name \u0027TimeSpan\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/HighPerformance/Duration64.cs(338,41): error CS0246: The type or namespace name \u0027TimeSpan\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/HighPerformance/Duration64.cs(346,26): error CS1574: XML comment has cref attribute \u0027OverflowException\u0027 that could not be resolved",
+        "src/NodaTime/HighPerformance/Duration64.cs(354,26): error CS1574: XML comment has cref attribute \u0027OverflowException\u0027 that could not be resolved",
+        "src/NodaTime/HighPerformance/Duration64.cs(362,26): error CS1574: XML comment has cref attribute \u0027OverflowException\u0027 that could not be resolved",
+        "src/NodaTime/HighPerformance/Duration64.cs(371,26): error CS1574: XML comment has cref attribute \u0027OverflowException\u0027 that could not be resolved",
+        "src/NodaTime/HighPerformance/Duration64.cs(379,26): error CS1574: XML comment has cref attribute \u0027OverflowException\u0027 that could not be resolved",
+        "src/NodaTime/HighPerformance/Duration64.cs(387,26): error CS1574: XML comment has cref attribute \u0027OverflowException\u0027 that could not be resolved",
+        "src/NodaTime/HighPerformance/Duration64.cs(435,20): error CS1574: XML comment has cref attribute \u0027OverflowException\u0027 that could not be resolved",
+        "src/NodaTime/HighPerformance/Duration64.cs(439,26): error CS1574: XML comment has cref attribute \u0027OverflowException\u0027 that could not be resolved"
+      ],
+      "fuseCount": 69,
+      "fuseExit": 1,
+      "fuseMilliseconds": 508.2167,
+      "buildSeconds": 0.4903667,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [
+        "src/NodaTime.Benchmarks/NodaTimeTests/LocalDateBenchmarks.cs(128,34): error BDN1400: Benchmark method \u0027MinusPeriod\u0027 without an [ArgumentsSource] or [Arguments] attribute(s) cannot declare parameters",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(82,20): error CS0246: The type or namespace name \u0027IFormattable\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(82,20): error CS0246: The type or namespace name \u0027IComparable\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(82,20): error CS0246: The type or namespace name \u0027IComparable\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(82,20): error CS0246: The type or namespace name \u0027IEquatable\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(82,20): error CS0315: The type \u0027NodaTime.HighPerformance.Duration64\u0027 cannot be used as type parameter \u0027T\u0027 in the generic type or method \u0027TestHelper.TestEqualsStruct\u003CT\u003E(T, T, params T[])\u0027. There is no boxing conversion from \u0027NodaTime.HighPerformance.Duration64\u0027 to \u0027System.IEquatable\u003CNodaTime.HighPerformance.Duration64\u003E\u0027.",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(85,20): error CS0246: The type or namespace name \u0027IFormattable\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(85,20): error CS0246: The type or namespace name \u0027IComparable\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(85,20): error CS0246: The type or namespace name \u0027IComparable\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(85,20): error CS0246: The type or namespace name \u0027IEquatable\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(85,20): error CS0315: The type \u0027NodaTime.HighPerformance.Duration64\u0027 cannot be used as type parameter \u0027T\u0027 in the generic type or method \u0027TestHelper.TestEqualsStruct\u003CT\u003E(T, T, params T[])\u0027. There is no boxing conversion from \u0027NodaTime.HighPerformance.Duration64\u0027 to \u0027System.IEquatable\u003CNodaTime.HighPerformance.Duration64\u003E\u0027.",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(97,20): error CS0246: The type or namespace name \u0027IFormattable\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(97,20): error CS0246: The type or namespace name \u0027IComparable\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(97,20): error CS0246: The type or namespace name \u0027IComparable\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(97,20): error CS0246: The type or namespace name \u0027IEquatable\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(97,20): error CS0315: The type \u0027NodaTime.HighPerformance.Duration64\u0027 cannot be used as type parameter \u0027T\u0027 in the generic type or method \u0027TestHelper.TestCompareToStruct\u003CT\u003E(T, T, params T[])\u0027. There is no boxing conversion from \u0027NodaTime.HighPerformance.Duration64\u0027 to \u0027System.IComparable\u003CNodaTime.HighPerformance.Duration64\u003E\u0027.",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(98,20): error CS0246: The type or namespace name \u0027IFormattable\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(98,20): error CS0246: The type or namespace name \u0027IComparable\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(98,20): error CS0246: The type or namespace name \u0027IComparable\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(98,20): error CS0246: The type or namespace name \u0027IEquatable\u003C\u003E\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(98,20): error CS0315: The type \u0027NodaTime.HighPerformance.Duration64\u0027 cannot be used as type parameter \u0027T\u0027 in the generic type or method \u0027TestHelper.TestNonGenericCompareTo\u003CT\u003E(T, T, params T[])\u0027. There is no boxing conversion from \u0027NodaTime.HighPerformance.Duration64\u0027 to \u0027System.IComparable\u0027.",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(165,55): error CS0246: The type or namespace name \u0027IFormatProvider\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(188,54): error CS0246: The type or namespace name \u0027IFormatProvider\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(215,35): error CS0246: The type or namespace name \u0027TimeSpan\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(216,35): error CS0246: The type or namespace name \u0027TimeSpan\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(223,27): error CS0246: The type or namespace name \u0027TimeSpan\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(224,9): error CS0246: The type or namespace name \u0027TimeSpan\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(225,48): error CS0246: The type or namespace name \u0027TimeSpan\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(227,27): error CS0246: The type or namespace name \u0027TimeSpan\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(228,9): error CS0246: The type or namespace name \u0027TimeSpan\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.Test/HighPerformance/Duration64Test.cs(229,48): error CS0246: The type or namespace name \u0027TimeSpan\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/TzdbStreamWriter.cs(49,39): error CS1061: \u0027object\u0027 does not contain a definition for \u0027Writer\u0027 and no accessible extension method \u0027Writer\u0027 accepting a first argument of type \u0027object\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/TzdbStreamWriter.cs(52,62): error CS1061: \u0027object\u0027 does not contain a definition for \u0027Writer\u0027 and no accessible extension method \u0027Writer\u0027 accepting a first argument of type \u0027object\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/TzdbStreamWriter.cs(66,66): error CS1061: \u0027object\u0027 does not contain a definition for \u0027Writer\u0027 and no accessible extension method \u0027Writer\u0027 accepting a first argument of type \u0027object\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/TzdbStreamWriter.cs(69,108): error CS1061: \u0027object\u0027 does not contain a definition for \u0027Writer\u0027 and no accessible extension method \u0027Writer\u0027 accepting a first argument of type \u0027object\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/TzdbStreamWriter.cs(72,97): error CS1061: \u0027object\u0027 does not contain a definition for \u0027Writer\u0027 and no accessible extension method \u0027Writer\u0027 accepting a first argument of type \u0027object\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/TzdbStreamWriter.cs(80,19): error CS1061: \u0027object\u0027 does not contain a definition for \u0027Writer\u0027 and no accessible extension method \u0027Writer\u0027 accepting a first argument of type \u0027object\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/TzdbStreamWriter.cs(83,42): error CS1061: \u0027object\u0027 does not contain a definition for \u0027Writer\u0027 and no accessible extension method \u0027Writer\u0027 accepting a first argument of type \u0027object\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/TzdbStreamWriter.cs(92,19): error CS1061: \u0027object\u0027 does not contain a definition for \u0027Writer\u0027 and no accessible extension method \u0027Writer\u0027 accepting a first argument of type \u0027object\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/TzdbStreamWriter.cs(95,42): error CS1061: \u0027object\u0027 does not contain a definition for \u0027Writer\u0027 and no accessible extension method \u0027Writer\u0027 accepting a first argument of type \u0027object\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/TzdbStreamWriter.cs(100,25): error CS1061: \u0027object\u0027 does not contain a definition for \u0027Writer\u0027 and no accessible extension method \u0027Writer\u0027 accepting a first argument of type \u0027object\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/TzdbStreamWriter.cs(103,29): error CS1061: \u0027object\u0027 does not contain a definition for \u0027Writer\u0027 and no accessible extension method \u0027Writer\u0027 accepting a first argument of type \u0027object\u0027 could be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "deferredByCompiler": [
+        "src/NodaTime/HighPerformance/Duration64.cs(78,81): error CS1574: XML comment has cref attribute \u0027Int64\u0027 that could not be resolved",
+        "src/NodaTime/HighPerformance/Duration64.cs(125,120): error CS1503: Argument 2: cannot convert from \u0027IFormatProvider?\u0027 to \u0027System.IFormatProvider?\u0027",
+        "src/NodaTime/HighPerformance/Duration64.cs(242,26): error CS1574: XML comment has cref attribute \u0027OverflowException\u0027 that could not be resolved",
+        "src/NodaTime/HighPerformance/Duration64.cs(250,26): error CS1574: XML comment has cref attribute \u0027OverflowException\u0027 that could not be resolved",
+        "src/NodaTime/HighPerformance/Duration64.cs(256,38): error CS1574: XML comment has cref attribute \u0027CompareTo\u0027 that could not be resolved",
+        "src/NodaTime/HighPerformance/Duration64.cs(285,38): error CS1574: XML comment has cref attribute \u0027CompareTo\u0027 that could not be resolved",
+        "src/NodaTime/HighPerformance/Duration64.cs(291,26): error CS1574: XML comment has cref attribute \u0027ArgumentException\u0027 that could not be resolved",
+        "src/NodaTime/HighPerformance/Duration64.cs(322,26): error CS1574: XML comment has cref attribute \u0027TimeSpan\u0027 that could not be resolved",
+        "src/NodaTime/HighPerformance/Duration64.cs(329,30): error CS1574: XML comment has cref attribute \u0027TimeSpan\u0027 that could not be resolved",
+        "src/NodaTime/HighPerformance/Duration64.cs(338,41): error CS0246: The type or namespace name \u0027TimeSpan\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/HighPerformance/Duration64.cs(346,26): error CS1574: XML comment has cref attribute \u0027OverflowException\u0027 that could not be resolved",
+        "src/NodaTime/HighPerformance/Duration64.cs(354,26): error CS1574: XML comment has cref attribute \u0027OverflowException\u0027 that could not be resolved",
+        "src/NodaTime/HighPerformance/Duration64.cs(362,26): error CS1574: XML comment has cref attribute \u0027OverflowException\u0027 that could not be resolved",
+        "src/NodaTime/HighPerformance/Duration64.cs(371,26): error CS1574: XML comment has cref attribute \u0027OverflowException\u0027 that could not be resolved",
+        "src/NodaTime/HighPerformance/Duration64.cs(379,26): error CS1574: XML comment has cref attribute \u0027OverflowException\u0027 that could not be resolved",
+        "src/NodaTime/HighPerformance/Duration64.cs(387,26): error CS1574: XML comment has cref attribute \u0027OverflowException\u0027 that could not be resolved",
+        "src/NodaTime/HighPerformance/Duration64.cs(435,20): error CS1574: XML comment has cref attribute \u0027OverflowException\u0027 that could not be resolved",
+        "src/NodaTime/HighPerformance/Duration64.cs(439,26): error CS1574: XML comment has cref attribute \u0027OverflowException\u0027 that could not be resolved"
+      ],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 5285,
+      "causeBytes": 0,
+      "filesChecked": 11,
+      "documentsBound": 7,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 20,
+      "totalErrors": 69,
+      "resultsFileErrors": 69
+    },
+    {
+      "index": 26,
+      "edits": [
+        {
+          "path": "src/NodaTime/Text/ZonedDateTimePatternParser.cs",
+          "kind": "remove-using",
+          "description": "removed using NodaTime.Utility",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/NodaTime/Text/ZonedDateTimePatternParser.cs(60,9): error CS0103: The name \u0027Preconditions\u0027 does not exist in the current context"
+      ],
+      "fuse": [
+        "src/NodaTime/Text/ZonedDateTimePatternParser.cs(60,9): error CS0103: The name \u0027Preconditions\u0027 does not exist in the current context"
+      ],
+      "fuseCount": 1,
+      "fuseExit": 1,
+      "fuseMilliseconds": 341.8374,
+      "buildSeconds": 0.7598307,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 299,
+      "causeBytes": 0,
+      "filesChecked": 4,
+      "documentsBound": 2,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 1,
+      "totalErrors": 1,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 27,
+      "edits": [
+        {
+          "path": "src/NodaTime/Extensions/ClockExtensions.cs",
+          "kind": "remove-member",
+          "description": "removed ClockExtensions.InTzdbSystemDefaultZone",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/NodaTime.Test/Extensions/ClockExtensionsTest.cs(51,36): error CS1061: \u0027FakeClock\u0027 does not contain a definition for \u0027InTzdbSystemDefaultZone\u0027 and no accessible extension method \u0027InTzdbSystemDefaultZone\u0027 accepting a first argument of type \u0027FakeClock\u0027 could be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "fuse": [
+        "src/NodaTime.Test/Extensions/ClockExtensionsTest.cs(51,36): error CS1061: \u0027FakeClock\u0027 does not contain a definition for \u0027InTzdbSystemDefaultZone\u0027 and no accessible extension method \u0027InTzdbSystemDefaultZone\u0027 accepting a first argument of type \u0027FakeClock\u0027 could be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "fuseCount": 1,
+      "fuseExit": 1,
+      "fuseMilliseconds": 166.6143,
+      "buildSeconds": 2.7397828,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 1,
+      "outputBytes": 582,
+      "causeBytes": 78,
+      "filesChecked": 2,
+      "documentsBound": 2,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 1,
+      "totalErrors": 1,
+      "resultsFileErrors": null
+    },
+    {
+      "index": 28,
+      "edits": [
+        {
+          "path": "src/NodaTime.TzValidate.NodaDump/Options.cs",
+          "kind": "remove-using",
+          "description": "removed using CommandLine.Text",
+          "newText": null
+        },
+        {
+          "path": "src/NodaTime/TimeZones/ZoneInterval.cs",
+          "kind": "change-parameters",
+          "description": "added an int parameter to ZoneInterval.Contains",
+          "newText": null
+        },
+        {
+          "path": "src/NodaTime.TzdbCompiler/Tzdb/IoExtensions.cs",
+          "kind": "delete-file",
+          "description": "deleted the file",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/NodaTime/TimeZones/ZoneInterval.cs(247,46): error CS1573: Parameter \u0027fuseExtra\u0027 has no matching param tag in the XML comment for \u0027ZoneInterval.Contains(Instant, int)\u0027 (but other parameters do)"
+      ],
+      "fuse": [
+        "src/NodaTime.Test/TimeZones/ZoneIntervalTest.cs(48,47): error CS1503: Argument 1: cannot convert from \u0027NodaTime.Instant\u0027 to \u0027NodaTime.LocalInstant\u0027",
+        "src/NodaTime.Test/TimeZones/ZoneIntervalTest.cs(49,48): error CS1503: Argument 1: cannot convert from \u0027NodaTime.Instant\u0027 to \u0027NodaTime.LocalInstant\u0027",
+        "src/NodaTime.Test/TimeZones/ZoneIntervalTest.cs(50,48): error CS1503: Argument 1: cannot convert from \u0027NodaTime.Instant\u0027 to \u0027NodaTime.LocalInstant\u0027",
+        "src/NodaTime.Test/TimeZones/ZoneIntervalTest.cs(51,48): error CS1503: Argument 1: cannot convert from \u0027NodaTime.Instant\u0027 to \u0027NodaTime.LocalInstant\u0027",
+        "src/NodaTime.Test/TimeZones/ZoneIntervalTest.cs(59,41): error CS1503: Argument 1: cannot convert from \u0027NodaTime.Instant\u0027 to \u0027NodaTime.LocalInstant\u0027",
+        "src/NodaTime.Test/TimeZones/ZoneIntervalTest.cs(60,41): error CS1503: Argument 1: cannot convert from \u0027NodaTime.Instant\u0027 to \u0027NodaTime.LocalInstant\u0027",
+        "src/NodaTime.Test/TimeZones/ZoneIntervalTest.cs(61,41): error CS1503: Argument 1: cannot convert from \u0027NodaTime.Instant\u0027 to \u0027NodaTime.LocalInstant\u0027",
+        "src/NodaTime.Test/TimeZones/ZoneIntervalTest.cs(69,41): error CS1503: Argument 1: cannot convert from \u0027NodaTime.Instant\u0027 to \u0027NodaTime.LocalInstant\u0027",
+        "src/NodaTime.Test/TimeZones/ZoneIntervalTest.cs(70,41): error CS1503: Argument 1: cannot convert from \u0027NodaTime.Instant\u0027 to \u0027NodaTime.LocalInstant\u0027",
+        "src/NodaTime.Test/TimeZones/ZoneIntervalTest.cs(71,41): error CS1503: Argument 1: cannot convert from \u0027NodaTime.Instant\u0027 to \u0027NodaTime.LocalInstant\u0027",
+        "src/NodaTime.Test/TimeZones/ZoneIntervalTest.cs(90,42): error CS1503: Argument 1: cannot convert from \u0027NodaTime.Instant\u0027 to \u0027NodaTime.LocalInstant\u0027",
+        "src/NodaTime.Test/TimeZones/ZoneIntervalTest.cs(91,41): error CS1503: Argument 1: cannot convert from \u0027NodaTime.Instant\u0027 to \u0027NodaTime.LocalInstant\u0027",
+        "src/NodaTime.Testing/TimeZones/SingleTransitionDateTimeZone.cs(71,84): error CS7036: There is no argument given that corresponds to the required parameter \u0027fuseExtra\u0027 of \u0027ZoneInterval.Contains(Instant, int)\u0027",
+        "src/NodaTime.TzValidate.NodaDump/Options.cs(48,24): error CS0246: The type or namespace name \u0027HelpText\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzValidate.NodaDump/Options.cs(48,37): error CS0246: The type or namespace name \u0027HeadingInfo\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzValidate.NodaDump/Options.cs(51,29): error CS0246: The type or namespace name \u0027CopyrightInfo\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/TzdbZoneInfoCompiler.cs(91,30): error CS1061: \u0027FileSource\u0027 does not contain a definition for \u0027ReadLines\u0027 and no accessible extension method \u0027ReadLines\u0027 accepting a first argument of type \u0027FileSource\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/TzdbZoneInfoCompiler.cs(98,45): error CS1061: \u0027FileSource\u0027 does not contain a definition for \u0027ReadLines\u0027 and no accessible extension method \u0027ReadLines\u0027 accepting a first argument of type \u0027FileSource\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/TzdbZoneInfoCompiler.cs(106,49): error CS1061: \u0027FileSource\u0027 does not contain a definition for \u0027ReadLines\u0027 and no accessible extension method \u0027ReadLines\u0027 accepting a first argument of type \u0027FileSource\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/TzdbZoneInfoCompiler.cs(138,41): error CS1061: \u0027FileSource\u0027 does not contain a definition for \u0027ReadLines\u0027 and no accessible extension method \u0027ReadLines\u0027 accepting a first argument of type \u0027FileSource\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/TzdbZoneInfoParser.cs(127,37): error CS1061: \u0027TextReader\u0027 does not contain a definition for \u0027ReadLines\u0027 and no accessible extension method \u0027ReadLines\u0027 accepting a first argument of type \u0027TextReader\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime/TimeZones/ZoneInterval.cs(247,46): error CS1573: Parameter \u0027fuseExtra\u0027 has no matching param tag in the XML comment for \u0027ZoneInterval.Contains(Instant, int)\u0027 (but other parameters do)"
+      ],
+      "fuseCount": 22,
+      "fuseExit": 1,
+      "fuseMilliseconds": 602.6626,
+      "buildSeconds": 0.9927029,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [
+        "src/NodaTime.Test/TimeZones/ZoneIntervalTest.cs(48,47): error CS1503: Argument 1: cannot convert from \u0027NodaTime.Instant\u0027 to \u0027NodaTime.LocalInstant\u0027",
+        "src/NodaTime.Test/TimeZones/ZoneIntervalTest.cs(49,48): error CS1503: Argument 1: cannot convert from \u0027NodaTime.Instant\u0027 to \u0027NodaTime.LocalInstant\u0027",
+        "src/NodaTime.Test/TimeZones/ZoneIntervalTest.cs(50,48): error CS1503: Argument 1: cannot convert from \u0027NodaTime.Instant\u0027 to \u0027NodaTime.LocalInstant\u0027",
+        "src/NodaTime.Test/TimeZones/ZoneIntervalTest.cs(51,48): error CS1503: Argument 1: cannot convert from \u0027NodaTime.Instant\u0027 to \u0027NodaTime.LocalInstant\u0027",
+        "src/NodaTime.Test/TimeZones/ZoneIntervalTest.cs(59,41): error CS1503: Argument 1: cannot convert from \u0027NodaTime.Instant\u0027 to \u0027NodaTime.LocalInstant\u0027",
+        "src/NodaTime.Test/TimeZones/ZoneIntervalTest.cs(60,41): error CS1503: Argument 1: cannot convert from \u0027NodaTime.Instant\u0027 to \u0027NodaTime.LocalInstant\u0027",
+        "src/NodaTime.Test/TimeZones/ZoneIntervalTest.cs(61,41): error CS1503: Argument 1: cannot convert from \u0027NodaTime.Instant\u0027 to \u0027NodaTime.LocalInstant\u0027",
+        "src/NodaTime.Test/TimeZones/ZoneIntervalTest.cs(69,41): error CS1503: Argument 1: cannot convert from \u0027NodaTime.Instant\u0027 to \u0027NodaTime.LocalInstant\u0027",
+        "src/NodaTime.Test/TimeZones/ZoneIntervalTest.cs(70,41): error CS1503: Argument 1: cannot convert from \u0027NodaTime.Instant\u0027 to \u0027NodaTime.LocalInstant\u0027",
+        "src/NodaTime.Test/TimeZones/ZoneIntervalTest.cs(71,41): error CS1503: Argument 1: cannot convert from \u0027NodaTime.Instant\u0027 to \u0027NodaTime.LocalInstant\u0027",
+        "src/NodaTime.Test/TimeZones/ZoneIntervalTest.cs(90,42): error CS1503: Argument 1: cannot convert from \u0027NodaTime.Instant\u0027 to \u0027NodaTime.LocalInstant\u0027",
+        "src/NodaTime.Test/TimeZones/ZoneIntervalTest.cs(91,41): error CS1503: Argument 1: cannot convert from \u0027NodaTime.Instant\u0027 to \u0027NodaTime.LocalInstant\u0027",
+        "src/NodaTime.Testing/TimeZones/SingleTransitionDateTimeZone.cs(71,84): error CS7036: There is no argument given that corresponds to the required parameter \u0027fuseExtra\u0027 of \u0027ZoneInterval.Contains(Instant, int)\u0027",
+        "src/NodaTime.TzValidate.NodaDump/Options.cs(48,24): error CS0246: The type or namespace name \u0027HelpText\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzValidate.NodaDump/Options.cs(48,37): error CS0246: The type or namespace name \u0027HeadingInfo\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzValidate.NodaDump/Options.cs(51,29): error CS0246: The type or namespace name \u0027CopyrightInfo\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/TzdbZoneInfoCompiler.cs(91,30): error CS1061: \u0027FileSource\u0027 does not contain a definition for \u0027ReadLines\u0027 and no accessible extension method \u0027ReadLines\u0027 accepting a first argument of type \u0027FileSource\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/TzdbZoneInfoCompiler.cs(98,45): error CS1061: \u0027FileSource\u0027 does not contain a definition for \u0027ReadLines\u0027 and no accessible extension method \u0027ReadLines\u0027 accepting a first argument of type \u0027FileSource\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/TzdbZoneInfoCompiler.cs(106,49): error CS1061: \u0027FileSource\u0027 does not contain a definition for \u0027ReadLines\u0027 and no accessible extension method \u0027ReadLines\u0027 accepting a first argument of type \u0027FileSource\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/TzdbZoneInfoCompiler.cs(138,41): error CS1061: \u0027FileSource\u0027 does not contain a definition for \u0027ReadLines\u0027 and no accessible extension method \u0027ReadLines\u0027 accepting a first argument of type \u0027FileSource\u0027 could be found (are you missing a using directive or an assembly reference?)",
+        "src/NodaTime.TzdbCompiler/Tzdb/TzdbZoneInfoParser.cs(127,37): error CS1061: \u0027TextReader\u0027 does not contain a definition for \u0027ReadLines\u0027 and no accessible extension method \u0027ReadLines\u0027 accepting a first argument of type \u0027TextReader\u0027 could be found (are you missing a using directive or an assembly reference?)"
+      ],
+      "deferredByCompiler": [],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 1,
+      "outputBytes": 2686,
+      "causeBytes": 80,
+      "filesChecked": 24,
+      "documentsBound": 3,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 9,
+      "totalErrors": 22,
+      "resultsFileErrors": 22
+    },
+    {
+      "index": 29,
+      "edits": [
+        {
+          "path": "src/NodaTime/DateInterval.cs",
+          "kind": "rename-member",
+          "description": "renamed DateInterval.Equals to EqualsRenamed",
+          "newText": null
+        }
+      ],
+      "truth": [
+        "src/NodaTime/DateInterval.cs(34,36): error CS0535: \u0027DateInterval\u0027 does not implement interface member \u0027IEquatable\u003CDateInterval?\u003E.Equals(DateInterval?)\u0027"
+      ],
+      "fuse": [
+        "src/NodaTime/DateInterval.cs(34,36): error CS0535: \u0027DateInterval\u0027 does not implement interface member \u0027IEquatable\u003CDateInterval?\u003E.Equals(DateInterval?)\u0027",
+        "src/NodaTime/DateInterval.cs(71,77): error CS1574: XML comment has cref attribute \u0027Equals(DateInterval?)\u0027 that could not be resolved",
+        "src/NodaTime/DateInterval.cs(119,81): error CS1574: XML comment has cref attribute \u0027Equals(DateInterval?)\u0027 that could not be resolved",
+        "src/NodaTime/DateInterval.cs(123,108): error CS1574: XML comment has cref attribute \u0027Equals(DateInterval?)\u0027 that could not be resolved"
+      ],
+      "fuseCount": 4,
+      "fuseExit": 1,
+      "fuseMilliseconds": 1810.0746,
+      "buildSeconds": 0.4282173,
+      "verdict": "agree",
+      "falseRed": [],
+      "missed": [],
+      "unverifiable": [],
+      "deferredByCompiler": [
+        "src/NodaTime/DateInterval.cs(71,77): error CS1574: XML comment has cref attribute \u0027Equals(DateInterval?)\u0027 that could not be resolved",
+        "src/NodaTime/DateInterval.cs(119,81): error CS1574: XML comment has cref attribute \u0027Equals(DateInterval?)\u0027 that could not be resolved",
+        "src/NodaTime/DateInterval.cs(123,108): error CS1574: XML comment has cref attribute \u0027Equals(DateInterval?)\u0027 that could not be resolved"
+      ],
+      "messageMismatch": [],
+      "fileAgreement": true,
+      "note": null,
+      "causeLines": 0,
+      "outputBytes": 721,
+      "causeBytes": 0,
+      "filesChecked": 35,
+      "documentsBound": 2,
+      "wholeProjectsBound": false,
+      "keptAnswerHit": false,
+      "filesWithReusedErrors": 0,
+      "printedErrors": 4,
+      "totalErrors": 4,
+      "resultsFileErrors": null
+    }
+  ]
+}

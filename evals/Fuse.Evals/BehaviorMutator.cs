@@ -30,7 +30,7 @@ internal static class BehaviorMutator
         {
             case "flip-comparison":
                 {
-                    var e = Pick<BinaryExpressionSyntax>(b => Flip(b.Kind()) is not null);
+                    var e = Pick<BinaryExpressionSyntax>(b => Flip(b.Kind()) is not null && !IsLoopCondition(b));
                     if (e is null)
                         return null;
                     var (newKind, token) = Flip(e.Kind())!.Value;
@@ -50,7 +50,7 @@ internal static class BehaviorMutator
 
             case "drop-statement":
                 {
-                    var statement = Pick<ExpressionStatementSyntax>(s => s.Parent is BlockSyntax);
+                    var statement = Pick<ExpressionStatementSyntax>(s => s.Parent is BlockSyntax && !IsLoopOrCursorAdvance(s));
                     if (statement is null)
                         return null;
                     return new FileEdit(relative, kind, $"dropped `{Short(statement)}` at {Where(statement)}", root.RemoveNode(statement, SyntaxRemoveOptions.KeepNoTrivia)!.ToFullString());
@@ -68,6 +68,23 @@ internal static class BehaviorMutator
         }
 
         return null;
+    }
+
+    private static bool IsLoopCondition(SyntaxNode node) =>
+        node.Ancestors().Any(a => a is WhileStatementSyntax w && w.Condition.Span.Contains(node.Span)
+                                  || a is DoStatementSyntax d && d.Condition.Span.Contains(node.Span)
+                                  || a is ForStatementSyntax f && f.Condition is not null && f.Condition.Span.Contains(node.Span));
+
+    private static bool IsLoopOrCursorAdvance(ExpressionStatementSyntax statement)
+    {
+        if (statement.Expression is PostfixUnaryExpressionSyntax or PrefixUnaryExpressionSyntax
+            || statement.Expression is AssignmentExpressionSyntax a && a.Kind() is SyntaxKind.AddAssignmentExpression or SyntaxKind.SubtractAssignmentExpression or SyntaxKind.SimpleAssignmentExpression
+                && statement.Ancestors().Any(n => n is WhileStatementSyntax or ForStatementSyntax or DoStatementSyntax))
+            return true;
+        var method = statement.Ancestors().OfType<MethodDeclarationSyntax>().FirstOrDefault();
+        return method is not null && (method.Identifier.Text.StartsWith("Move", StringComparison.Ordinal)
+                                      || method.Identifier.Text.StartsWith("Advance", StringComparison.Ordinal)
+                                      || method.Identifier.Text.StartsWith("Read", StringComparison.Ordinal));
     }
 
     private static string Short(SyntaxNode node)

@@ -1,0 +1,687 @@
+{
+  "suite": "latency",
+  "repo": "Polly",
+  "commit": "63b0c8b820679e060cfa7414ad91a85805643cb9",
+  "fuseBuild": "9.0.0",
+  "target": "src/Polly.Core/Utils/CancellationTokenSourcePool.cs",
+  "method": "Get",
+  "referencingFilesInOtherProjects": 109,
+  "coldCleanMs": 766.8026,
+  "coldBodyEditMs": 3720.276,
+  "bodyEdit": {
+    "p50": 148.5,
+    "p95": 255.7,
+    "max": 255.7,
+    "n": 15,
+    "p99": 255.7
+  },
+  "signatureEdit": {
+    "p50": 833.7,
+    "p95": 5387,
+    "max": 5387,
+    "n": 10,
+    "p99": 5387
+  },
+  "signatureEditSample": "fuse: 12 error(s) introduced in 3 file(s) (Polly.Core, Polly.Core.Tests) in 5.4 s; Polly.Core declarations changed, 14 dependent project(s) checked; tree 85c2d5bef453 over 1 changed file(s)",
+  "warmUnchanged": {
+    "p50": 29.4,
+    "p95": 39.9,
+    "max": 39.9,
+    "n": 10,
+    "p99": 39.9
+  },
+  "part": "all",
+  "testRound": {
+    "p50": 11075.9,
+    "p95": 17273.9,
+    "max": 17273.9,
+    "n": 5,
+    "p99": 17273.9
+  },
+  "bodyEditPhases": {
+    "phases": {
+      "bindAnalyzers": {
+        "p50": 51,
+        "p95": 79,
+        "max": 79,
+        "n": 15,
+        "p99": 79
+      },
+      "bindCompiler": {
+        "p50": 43,
+        "p95": 56,
+        "max": 56,
+        "n": 15,
+        "p99": 56
+      },
+      "bindFrameworks": {
+        "p50": 6,
+        "p95": 6,
+        "max": 6,
+        "n": 15,
+        "p99": 6
+      },
+      "bindTargets": {
+        "p50": 105.8,
+        "p95": 176.7,
+        "max": 176.7,
+        "n": 15,
+        "p99": 176.7
+      },
+      "bindUpdate": {
+        "p50": 9,
+        "p95": 60,
+        "max": 60,
+        "n": 15,
+        "p99": 60
+      },
+      "gate": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 15,
+        "p99": 0
+      },
+      "load": {
+        "p50": 0.1,
+        "p95": 0.1,
+        "max": 0.1,
+        "n": 15,
+        "p99": 0.1
+      },
+      "surfaceDiff": {
+        "p50": 1.2,
+        "p95": 2,
+        "max": 2,
+        "n": 15,
+        "p99": 2
+      },
+      "sync": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 15,
+        "p99": 0
+      },
+      "total": {
+        "p50": 123,
+        "p95": 230,
+        "max": 230,
+        "n": 15,
+        "p99": 230
+      }
+    },
+    "outsideEngine": {
+      "p50": 24.4,
+      "p95": 26.2,
+      "max": 26.2,
+      "n": 15,
+      "p99": 26.2
+    },
+    "n": 15
+  },
+  "signatureEditPhases": {
+    "phases": {
+      "bindAnalyzers": {
+        "p50": 52,
+        "p95": 65,
+        "max": 65,
+        "n": 10,
+        "p99": 65
+      },
+      "bindCandidates": {
+        "p50": 547.8,
+        "p95": 1375.3,
+        "max": 1375.3,
+        "n": 10,
+        "p99": 1375.3
+      },
+      "bindCompiler": {
+        "p50": 45,
+        "p95": 56,
+        "max": 56,
+        "n": 10,
+        "p99": 56
+      },
+      "bindFrameworks": {
+        "p50": 6,
+        "p95": 6,
+        "max": 6,
+        "n": 10,
+        "p99": 6
+      },
+      "bindTargets": {
+        "p50": 105.1,
+        "p95": 131.7,
+        "max": 131.7,
+        "n": 10,
+        "p99": 131.7
+      },
+      "bindUpdate": {
+        "p50": 8,
+        "p95": 10,
+        "max": 10,
+        "n": 10,
+        "p99": 10
+      },
+      "gate": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 10,
+        "p99": 0
+      },
+      "load": {
+        "p50": 0.1,
+        "p95": 0.1,
+        "max": 0.1,
+        "n": 10,
+        "p99": 0.1
+      },
+      "loadDependents": {
+        "p50": 0.1,
+        "p95": 0.1,
+        "max": 0.1,
+        "n": 10,
+        "p99": 0.1
+      },
+      "referenceSearch": {
+        "p50": 108.2,
+        "p95": 3802.4,
+        "max": 3802.4,
+        "n": 10,
+        "p99": 3802.4
+      },
+      "surfaceDiff": {
+        "p50": 1.5,
+        "p95": 2.2,
+        "max": 2.2,
+        "n": 10,
+        "p99": 2.2
+      },
+      "sync": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 10,
+        "p99": 0
+      },
+      "total": {
+        "p50": 810,
+        "p95": 5360,
+        "max": 5360,
+        "n": 10,
+        "p99": 5360
+      }
+    },
+    "outsideEngine": {
+      "p50": 25.3,
+      "p95": 27,
+      "max": 27,
+      "n": 10,
+      "p99": 27
+    },
+    "n": 10
+  },
+  "warmUnchangedPhases": {
+    "phases": {
+      "gate": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 10,
+        "p99": 0
+      },
+      "total": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 10,
+        "p99": 0
+      }
+    },
+    "outsideEngine": {
+      "p50": 29.4,
+      "p95": 39.9,
+      "max": 39.9,
+      "n": 10,
+      "p99": 39.9
+    },
+    "n": 10
+  },
+  "testRoundPhases": {
+    "phases": {
+      "emit": {
+        "p50": 240.4,
+        "p95": 3114.8,
+        "max": 3114.8,
+        "n": 5,
+        "p99": 3114.8
+      },
+      "gate": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 5,
+        "p99": 0
+      },
+      "mirror": {
+        "p50": 156.5,
+        "p95": 776.5,
+        "max": 776.5,
+        "n": 5,
+        "p99": 776.5
+      },
+      "selection": {
+        "p50": 5770.9,
+        "p95": 8530.1,
+        "max": 8530.1,
+        "n": 5,
+        "p99": 8530.1
+      },
+      "sync": {
+        "p50": 12.2,
+        "p95": 13.7,
+        "max": 13.7,
+        "n": 5,
+        "p99": 13.7
+      },
+      "total": {
+        "p50": 6210,
+        "p95": 12444,
+        "max": 12444,
+        "n": 5,
+        "p99": 12444
+      }
+    },
+    "outsideEngine": {
+      "p50": 4861.6,
+      "p95": 4873.2,
+      "max": 4873.2,
+      "n": 5,
+      "p99": 4873.2
+    },
+    "n": 5
+  },
+  "noCodeChange": {
+    "edits": [
+      {
+        "kind": "comment",
+        "checkMs": 160.8626,
+        "filesChecked": 1,
+        "checkErrors": 0,
+        "testMs": 643.4452,
+        "testsSelected": 0,
+        "testsRun": 0,
+        "noCodeChange": true,
+        "note": null
+      },
+      {
+        "kind": "local-rename",
+        "checkMs": null,
+        "filesChecked": null,
+        "checkErrors": null,
+        "testMs": null,
+        "testsSelected": null,
+        "testsRun": null,
+        "noCodeChange": null,
+        "note": "no method in the target file declares a local variable"
+      },
+      {
+        "kind": "reformat",
+        "checkMs": 174.3522,
+        "filesChecked": 1,
+        "checkErrors": 0,
+        "testMs": 109.6758,
+        "testsSelected": 0,
+        "testsRun": 0,
+        "noCodeChange": true,
+        "note": null
+      },
+      {
+        "kind": "using-sort",
+        "checkMs": null,
+        "filesChecked": null,
+        "checkErrors": null,
+        "testMs": null,
+        "testsSelected": null,
+        "testsRun": null,
+        "noCodeChange": null,
+        "note": "the target file has fewer than two using directives"
+      },
+      {
+        "kind": "whitespace",
+        "checkMs": 172.925,
+        "filesChecked": 1,
+        "checkErrors": 0,
+        "testMs": 111.1301,
+        "testsSelected": 0,
+        "testsRun": 0,
+        "noCodeChange": true,
+        "note": null
+      }
+    ],
+    "check": {
+      "p50": 172.9,
+      "p95": 174.4,
+      "max": 174.4,
+      "n": 3,
+      "p99": 174.4
+    },
+    "testRound": {
+      "p50": 111.1,
+      "p95": 643.4,
+      "max": 643.4,
+      "n": 3,
+      "p99": 643.4
+    },
+    "checkPhases": {
+      "phases": {
+        "bindAnalyzers": {
+          "p50": 66,
+          "p95": 66,
+          "max": 66,
+          "n": 3,
+          "p99": 66
+        },
+        "bindCompiler": {
+          "p50": 54,
+          "p95": 56,
+          "max": 56,
+          "n": 3,
+          "p99": 56
+        },
+        "bindFrameworks": {
+          "p50": 6,
+          "p95": 6,
+          "max": 6,
+          "n": 3,
+          "p99": 6
+        },
+        "bindTargets": {
+          "p50": 133,
+          "p95": 135.9,
+          "max": 135.9,
+          "n": 3,
+          "p99": 135.9
+        },
+        "bindUpdate": {
+          "p50": 10,
+          "p95": 11,
+          "max": 11,
+          "n": 3,
+          "p99": 11
+        },
+        "gate": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 3,
+          "p99": 0
+        },
+        "load": {
+          "p50": 0.1,
+          "p95": 0.1,
+          "max": 0.1,
+          "n": 3,
+          "p99": 0.1
+        },
+        "surfaceDiff": {
+          "p50": 1.6,
+          "p95": 1.6,
+          "max": 1.6,
+          "n": 3,
+          "p99": 1.6
+        },
+        "sync": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 3,
+          "p99": 0
+        },
+        "total": {
+          "p50": 148,
+          "p95": 150,
+          "max": 150,
+          "n": 3,
+          "p99": 150
+        }
+      },
+      "outsideEngine": {
+        "p50": 24.9,
+        "p95": 24.9,
+        "max": 24.9,
+        "n": 3,
+        "p99": 24.9
+      },
+      "n": 3
+    },
+    "testRoundPhases": {
+      "phases": {
+        "gate": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 3,
+          "p99": 0
+        },
+        "selection": {
+          "p50": 66.3,
+          "p95": 143.3,
+          "max": 143.3,
+          "n": 3,
+          "p99": 143.3
+        },
+        "sync": {
+          "p50": 14.2,
+          "p95": 14.9,
+          "max": 14.9,
+          "n": 3,
+          "p99": 14.9
+        },
+        "total": {
+          "p50": 84,
+          "p95": 616,
+          "max": 616,
+          "n": 3,
+          "p99": 616
+        }
+      },
+      "outsideEngine": {
+        "p50": 27.4,
+        "p95": 27.7,
+        "max": 27.7,
+        "n": 3,
+        "p99": 27.7
+      },
+      "n": 3
+    }
+  },
+  "multiAgent": {
+    "writers": {
+      "clients": 4,
+      "editsPerClient": 10,
+      "wallMs": 23283.4993,
+      "checks": 40,
+      "unanswered": 0,
+      "notRun": 0,
+      "gate": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 40,
+        "p99": 0
+      },
+      "gateByHolder": {
+        "CheckFiles": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 11,
+          "p99": 0
+        },
+        "PlanAffectedTests": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 28,
+          "p99": 0
+        }
+      },
+      "engineTotal": {
+        "p50": 74,
+        "p95": 296,
+        "max": 371,
+        "n": 40,
+        "p99": 371
+      },
+      "singleClientTotalP50": 123
+    },
+    "builds": {
+      "clients": 3,
+      "rounds": 5,
+      "wallMs": 7333.1757,
+      "each": {
+        "p50": 264.7,
+        "p95": 5486.5,
+        "max": 5486.5,
+        "n": 15,
+        "p99": 5486.5
+      },
+      "collisions": 0,
+      "collisionSamples": []
+    },
+    "rounds": [
+      {
+        "index": 1,
+        "project": "Polly.TestUtils.csproj",
+        "edit": "test/Polly.TestUtils/FakeTelemetryListener.cs",
+        "ms": 5711.5273,
+        "testProjects": [
+          "Polly.Core.Tests",
+          "Polly.Extensions.Tests",
+          "Polly.RateLimiting.Tests"
+        ],
+        "failingTests": 0
+      },
+      {
+        "index": 2,
+        "project": "Polly.RateLimiting.csproj",
+        "edit": "src/Polly.RateLimiting/RateLimiterRejectedException.cs",
+        "ms": 4234.7938,
+        "testProjects": [
+          "Polly.Core.Tests",
+          "Polly.Extensions.Tests",
+          "Polly.RateLimiting.Tests",
+          "Polly.Testing.Tests"
+        ],
+        "failingTests": 0
+      },
+      {
+        "index": 3,
+        "project": "Polly.RateLimiting.csproj",
+        "edit": "src/Polly.RateLimiting/RateLimiterRejectedException.cs",
+        "ms": 4220.5735,
+        "testProjects": [
+          "Polly.Core.Tests",
+          "Polly.Extensions.Tests",
+          "Polly.RateLimiting.Tests",
+          "Polly.Testing.Tests"
+        ],
+        "failingTests": 0
+      }
+    ],
+    "attribution": null,
+    "stops": {
+      "changedFiles": 9,
+      "firstMs": 390.6811,
+      "repeat": {
+        "p50": 53.5,
+        "p95": 55.6,
+        "max": 55.6,
+        "n": 5,
+        "p99": 55.6
+      },
+      "mostReused": 32
+    },
+    "tests": {
+      "edit": "test/Polly.TestUtils/FakeTelemetryListener.cs",
+      "aloneMs": 6164.0945,
+      "pairWallMs": 8549.8749,
+      "pairEach": {
+        "p50": 5855.8,
+        "p95": 8549.2,
+        "max": 8549.2,
+        "n": 2,
+        "p99": 8549.2
+      },
+      "notPassed": 0
+    },
+    "stopsUnchangedRepeat": [
+      {
+        "ms": 41.9779,
+        "documentsBound": 0
+      },
+      {
+        "ms": 27.701,
+        "documentsBound": 0
+      },
+      {
+        "ms": 29.2951,
+        "documentsBound": 0
+      }
+    ],
+    "scopeOnly": [
+      {
+        "form": "directory",
+        "arg": "test/Polly.Core.Tests",
+        "projectsPlanned": 3,
+        "testsSelected": 192,
+        "mode": "shadow",
+        "ms": 526.58
+      },
+      {
+        "form": "project",
+        "arg": "test/Polly.Core.Tests/Polly.Core.Tests.csproj",
+        "projectsPlanned": 3,
+        "testsSelected": 192,
+        "mode": "shadow",
+        "ms": 514.9879
+      },
+      {
+        "form": "build-only",
+        "arg": "--no-build",
+        "projectsPlanned": 3,
+        "testsSelected": 223,
+        "mode": "shadow",
+        "ms": 570.9616
+      }
+    ],
+    "plainRun": {
+      "form": "plain",
+      "arg": "",
+      "projectsPlanned": 3,
+      "testsSelected": 223,
+      "mode": "shadow",
+      "ms": 1422.5165
+    },
+    "wholeRun": {
+      "form": "all",
+      "arg": "--all",
+      "projectsPlanned": 5,
+      "testsSelected": 6220,
+      "mode": "msbuild",
+      "ms": 30182.9411
+    },
+    "scopeRefusal": {
+      "arg": "bench/Polly.Benchmarks",
+      "refused": true,
+      "exitCode": 2
+    }
+  },
+  "engineWorkingSetMb": 1194.4,
+  "enginePeakWorkingSetMb": 1194.4,
+  "engineIdleWorkingSetMb": 826.4,
+  "treeCleanAfter": true
+}

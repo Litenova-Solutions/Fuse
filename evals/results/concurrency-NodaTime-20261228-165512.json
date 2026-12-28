@@ -1,0 +1,1718 @@
+{
+  "suite": "concurrency",
+  "repo": "NodaTime",
+  "commit": "381e1113a4fe7ea6a828bfe27e1e47cda2de1efd",
+  "fuseBuild": "9.0.0",
+  "runner": "local",
+  "callerCounts": [
+    1,
+    10,
+    25,
+    50
+  ],
+  "coldStartMs": 778.239,
+  "levels": [
+    {
+      "callers": 1,
+      "wallMs": 282.9788,
+      "wall": {
+        "p50": 280.7,
+        "p95": 280.7,
+        "max": 280.7,
+        "n": 1,
+        "p99": 280.7
+      },
+      "queue": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 1,
+        "p99": 0
+      },
+      "engine": {
+        "p50": 200,
+        "p95": 200,
+        "max": 200,
+        "n": 1,
+        "p99": 200
+      },
+      "gateByHolder": {
+        "baseline_warm": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 1,
+          "p99": 0
+        }
+      },
+      "calls": [
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-1-1",
+          "file": "src/NodaTime/AnnualDate.cs",
+          "wallMs": 280.6555,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        }
+      ],
+      "errors": 0,
+      "timeouts": 0,
+      "busyAnswers": 0,
+      "unanswered": 0,
+      "stopTimeouts": 0,
+      "statusTimeouts": 0,
+      "byKind": {
+        "post-edit": {
+          "calls": 1,
+          "wall": {
+            "p50": 280.7,
+            "p95": 280.7,
+            "max": 280.7,
+            "n": 1,
+            "p99": 280.7
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 1,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 200,
+            "p95": 200,
+            "max": 200,
+            "n": 1,
+            "p99": 200
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "scoped": {
+          "calls": 0,
+          "wall": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "stop": {
+          "calls": 0,
+          "wall": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "test-plan": {
+          "calls": 0,
+          "wall": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        }
+      },
+      "status": {
+        "calls": 1,
+        "wall": {
+          "p50": 56.1,
+          "p95": 56.1,
+          "max": 56.1,
+          "n": 1,
+          "p99": 56.1
+        },
+        "queue": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 1,
+          "p99": 0
+        },
+        "engine": {
+          "p50": 30,
+          "p95": 30,
+          "max": 30,
+          "n": 1,
+          "p99": 30
+        },
+        "timeouts": 0,
+        "busyAnswers": 0,
+        "unanswered": 0
+      },
+      "enginePeakWorkingSetMb": 405.3
+    },
+    {
+      "callers": 10,
+      "wallMs": 41182.564,
+      "wall": {
+        "p50": 400.5,
+        "p95": 41169.5,
+        "max": 41169.5,
+        "n": 10,
+        "p99": 41169.5
+      },
+      "queue": {
+        "p50": 0,
+        "p95": 0.1,
+        "max": 0.1,
+        "n": 10,
+        "p99": 0.1
+      },
+      "engine": {
+        "p50": 348,
+        "p95": 3925,
+        "max": 3925,
+        "n": 10,
+        "p99": 3925
+      },
+      "gateByHolder": {
+        "baseline_warm": {
+          "p50": 0,
+          "p95": 0.1,
+          "max": 0.1,
+          "n": 10,
+          "p99": 0.1
+        }
+      },
+      "calls": [
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-10-1",
+          "file": "src/NodaTime/AnnualDate.cs",
+          "wallMs": 400.5185,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-10-2",
+          "file": "src/NodaTime.Benchmarks/BclTests/DateTimeBenchmarks.cs",
+          "wallMs": 1596.832,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-10-3",
+          "file": "src/NodaTime.Benchmarks.Custom/ConcurrencyCommandBase.cs",
+          "wallMs": 1602.4552,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-10-4",
+          "file": "src/NodaTime.NzdPrinter/Program.cs",
+          "wallMs": 38951.8063,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-10-5",
+          "file": "src/NodaTime.Testing/FakeClock.cs",
+          "wallMs": 337.4921,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-10-6",
+          "file": "src/NodaTime.Tools.Common/FileUtility.cs",
+          "wallMs": 197.4603,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-10-7",
+          "file": "src/NodaTime.Tools.DumpTimeZoneInfo/Program.cs",
+          "wallMs": 1589.812,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-10-8",
+          "file": "src/NodaTime.Tools.ValidateHistoricalNzd/Program.cs",
+          "wallMs": 41169.5249,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-10-9",
+          "file": "src/NodaTime.TzValidate.NodaDump/Options.cs",
+          "wallMs": 371.33,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-10-10",
+          "file": "src/NodaTime.TzValidate.NzdCompatibility/Options.cs",
+          "wallMs": 193.3946,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        }
+      ],
+      "errors": 0,
+      "timeouts": 0,
+      "busyAnswers": 0,
+      "unanswered": 0,
+      "stopTimeouts": 0,
+      "statusTimeouts": 0,
+      "byKind": {
+        "post-edit": {
+          "calls": 3,
+          "wall": {
+            "p50": 371.3,
+            "p95": 400.5,
+            "max": 400.5,
+            "n": 3,
+            "p99": 400.5
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 3,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 324,
+            "p95": 348,
+            "max": 348,
+            "n": 3,
+            "p99": 348
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "scoped": {
+          "calls": 3,
+          "wall": {
+            "p50": 197.5,
+            "p95": 1596.8,
+            "max": 1596.8,
+            "n": 3,
+            "p99": 1596.8
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 3,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 152,
+            "p95": 1547,
+            "max": 1547,
+            "n": 3,
+            "p99": 1547
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "stop": {
+          "calls": 2,
+          "wall": {
+            "p50": 1589.8,
+            "p95": 1602.5,
+            "max": 1602.5,
+            "n": 2,
+            "p99": 1602.5
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 2,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 1540,
+            "p95": 1544,
+            "max": 1544,
+            "n": 2,
+            "p99": 1544
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "test-plan": {
+          "calls": 2,
+          "wall": {
+            "p50": 38951.8,
+            "p95": 41169.5,
+            "max": 41169.5,
+            "n": 2,
+            "p99": 41169.5
+          },
+          "queue": {
+            "p50": 0.1,
+            "p95": 0.1,
+            "max": 0.1,
+            "n": 2,
+            "p99": 0.1
+          },
+          "engine": {
+            "p50": 1617,
+            "p95": 3925,
+            "max": 3925,
+            "n": 2,
+            "p99": 3925
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        }
+      },
+      "status": {
+        "calls": 10,
+        "wall": {
+          "p50": 44.8,
+          "p95": 48.1,
+          "max": 48.1,
+          "n": 10,
+          "p99": 48.1
+        },
+        "queue": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 10,
+          "p99": 0
+        },
+        "engine": {
+          "p50": 1,
+          "p95": 1,
+          "max": 1,
+          "n": 10,
+          "p99": 1
+        },
+        "timeouts": 0,
+        "busyAnswers": 0,
+        "unanswered": 0
+      },
+      "enginePeakWorkingSetMb": 794.3
+    },
+    {
+      "callers": 25,
+      "wallMs": 48784.303,
+      "wall": {
+        "p50": 586.1,
+        "p95": 48614.9,
+        "max": 48780.8,
+        "n": 25,
+        "p99": 48780.8
+      },
+      "queue": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 25,
+        "p99": 0
+      },
+      "engine": {
+        "p50": 465,
+        "p95": 1539,
+        "max": 2413,
+        "n": 25,
+        "p99": 2413
+      },
+      "gateByHolder": {
+        "CheckPaths": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 19,
+          "p99": 0
+        }
+      },
+      "calls": [
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-25-1",
+          "file": "src/NodaTime/AnnualDate.cs",
+          "wallMs": 349.2449,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-25-2",
+          "file": "src/NodaTime.Benchmarks/BclTests/DateTimeBenchmarks.cs",
+          "wallMs": 586.1214,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-25-3",
+          "file": "src/NodaTime.Benchmarks.Custom/ConcurrencyCommandBase.cs",
+          "wallMs": 1615.6481,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-25-4",
+          "file": "src/NodaTime.NzdPrinter/Program.cs",
+          "wallMs": 47664.1197,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-25-5",
+          "file": "src/NodaTime.Testing/FakeClock.cs",
+          "wallMs": 176.3939,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-25-6",
+          "file": "src/NodaTime.Tools.Common/FileUtility.cs",
+          "wallMs": 109.4037,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-25-7",
+          "file": "src/NodaTime.Tools.DumpTimeZoneInfo/Program.cs",
+          "wallMs": 1614.224,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-25-8",
+          "file": "src/NodaTime.Tools.ValidateHistoricalNzd/Program.cs",
+          "wallMs": 48614.881,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-25-9",
+          "file": "src/NodaTime.TzValidate.NodaDump/Options.cs",
+          "wallMs": 251.9717,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-25-10",
+          "file": "src/NodaTime.TzValidate.NzdCompatibility/Options.cs",
+          "wallMs": 184.411,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-25-11",
+          "file": "src/NodaTime.TzdbCompiler/CompilerOptions.cs",
+          "wallMs": 1497.0695,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-25-12",
+          "file": "src/NodaTime/CalendarSystem.cs",
+          "wallMs": 47421.3181,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-25-13",
+          "file": "src/NodaTime.Benchmarks/BclTests/DateTimeOffsetBenchmarks.cs",
+          "wallMs": 582.5979,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-25-14",
+          "file": "src/NodaTime.Benchmarks.Custom/ConcurrentNewString.cs",
+          "wallMs": 421.6366,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-25-15",
+          "file": "src/NodaTime.Testing/Preconditions.cs",
+          "wallMs": 1532.4089,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-25-16",
+          "file": "src/NodaTime.Tools.Common/Preconditions.cs",
+          "wallMs": 44802.997,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-25-17",
+          "file": "src/NodaTime.TzValidate.NodaDump/Program.cs",
+          "wallMs": 249.7683,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-25-18",
+          "file": "src/NodaTime.TzValidate.NzdCompatibility/Program.cs",
+          "wallMs": 191.3427,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-25-19",
+          "file": "src/NodaTime.TzdbCompiler/Program.cs",
+          "wallMs": 1533.6117,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-25-20",
+          "file": "src/NodaTime/Calendars/BadiYearMonthDayCalculator.cs",
+          "wallMs": 48780.7542,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-25-21",
+          "file": "src/NodaTime.Benchmarks/BclTests/TimeZoneInfoBenchmarks.cs",
+          "wallMs": 582.6658,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-25-22",
+          "file": "src/NodaTime.Benchmarks.Custom/ConcurrentNoOp.cs",
+          "wallMs": 420.879,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-25-23",
+          "file": "src/NodaTime.Testing/TimeZones/FakeDateTimeZoneSource.cs",
+          "wallMs": 1582.0358,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-25-24",
+          "file": "src/NodaTime.TzValidate.NodaDump/ZoneDumper.cs",
+          "wallMs": 46862.2563,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-25-25",
+          "file": "src/NodaTime.TzValidate.NzdCompatibility/ZoneDumper.cs",
+          "wallMs": 140.0665,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        }
+      ],
+      "errors": 0,
+      "timeouts": 0,
+      "busyAnswers": 0,
+      "unanswered": 0,
+      "stopTimeouts": 0,
+      "statusTimeouts": 0,
+      "byKind": {
+        "post-edit": {
+          "calls": 7,
+          "wall": {
+            "p50": 252,
+            "p95": 582.7,
+            "max": 582.7,
+            "n": 7,
+            "p99": 582.7
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 7,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 198,
+            "p95": 534,
+            "max": 534,
+            "n": 7,
+            "p99": 534
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "scoped": {
+          "calls": 6,
+          "wall": {
+            "p50": 191.3,
+            "p95": 586.1,
+            "max": 586.1,
+            "n": 6,
+            "p99": 586.1
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 6,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 138,
+            "p95": 538,
+            "max": 538,
+            "n": 6,
+            "p99": 538
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "stop": {
+          "calls": 6,
+          "wall": {
+            "p50": 1533.6,
+            "p95": 1615.6,
+            "max": 1615.6,
+            "n": 6,
+            "p99": 1615.6
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 6,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 1478,
+            "p95": 1539,
+            "max": 1539,
+            "n": 6,
+            "p99": 1539
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "test-plan": {
+          "calls": 6,
+          "wall": {
+            "p50": 47421.3,
+            "p95": 48780.8,
+            "max": 48780.8,
+            "n": 6,
+            "p99": 48780.8
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 6,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 465,
+            "p95": 2413,
+            "max": 2413,
+            "n": 6,
+            "p99": 2413
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        }
+      },
+      "status": {
+        "calls": 25,
+        "wall": {
+          "p50": 50,
+          "p95": 62,
+          "max": 85.2,
+          "n": 25,
+          "p99": 85.2
+        },
+        "queue": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 25,
+          "p99": 0
+        },
+        "engine": {
+          "p50": 0,
+          "p95": 1,
+          "max": 3,
+          "n": 25,
+          "p99": 3
+        },
+        "timeouts": 0,
+        "busyAnswers": 0,
+        "unanswered": 0
+      },
+      "enginePeakWorkingSetMb": 890.9
+    },
+    {
+      "callers": 50,
+      "wallMs": 76427.4905,
+      "wall": {
+        "p50": 1653.1,
+        "p95": 74124.8,
+        "max": 76424.1,
+        "n": 50,
+        "p99": 76424.1
+      },
+      "queue": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 50,
+        "p99": 0
+      },
+      "engine": {
+        "p50": 598,
+        "p95": 2060,
+        "max": 2877,
+        "n": 50,
+        "p99": 2877
+      },
+      "gateByHolder": {
+        "CheckChanges": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 38,
+          "p99": 0
+        },
+        "speculative_test_warm": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 1,
+          "p99": 0
+        }
+      },
+      "calls": [
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-1",
+          "file": "src/NodaTime/AnnualDate.cs",
+          "wallMs": 588.6859,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-2",
+          "file": "src/NodaTime.Benchmarks/BclTests/DateTimeBenchmarks.cs",
+          "wallMs": 1008.3886,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-3",
+          "file": "src/NodaTime.Benchmarks.Custom/ConcurrencyCommandBase.cs",
+          "wallMs": 2166.6982,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-4",
+          "file": "src/NodaTime.NzdPrinter/Program.cs",
+          "wallMs": 61747.0458,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-5",
+          "file": "src/NodaTime.Testing/FakeClock.cs",
+          "wallMs": 305.4938,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-6",
+          "file": "src/NodaTime.Tools.Common/FileUtility.cs",
+          "wallMs": 495.6798,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-7",
+          "file": "src/NodaTime.Tools.DumpTimeZoneInfo/Program.cs",
+          "wallMs": 2171.9593,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-8",
+          "file": "src/NodaTime.Tools.ValidateHistoricalNzd/Program.cs",
+          "wallMs": 74478.1156,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-9",
+          "file": "src/NodaTime.TzValidate.NodaDump/Options.cs",
+          "wallMs": 569.0978,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-10",
+          "file": "src/NodaTime.TzValidate.NzdCompatibility/Options.cs",
+          "wallMs": 495.4059,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-11",
+          "file": "src/NodaTime.TzdbCompiler/CompilerOptions.cs",
+          "wallMs": 2152.8844,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-12",
+          "file": "src/NodaTime/CalendarSystem.cs",
+          "wallMs": 69289.3834,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-13",
+          "file": "src/NodaTime.Benchmarks/BclTests/DateTimeOffsetBenchmarks.cs",
+          "wallMs": 933.2821,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-14",
+          "file": "src/NodaTime.Benchmarks.Custom/ConcurrentNewString.cs",
+          "wallMs": 567.8516,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-15",
+          "file": "src/NodaTime.Testing/Preconditions.cs",
+          "wallMs": 2160.301,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-16",
+          "file": "src/NodaTime.Tools.Common/Preconditions.cs",
+          "wallMs": 69999.2521,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-17",
+          "file": "src/NodaTime.TzValidate.NodaDump/Program.cs",
+          "wallMs": 699.5726,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-18",
+          "file": "src/NodaTime.TzValidate.NzdCompatibility/Program.cs",
+          "wallMs": 271.3033,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-19",
+          "file": "src/NodaTime.TzdbCompiler/Program.cs",
+          "wallMs": 2167.0161,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-20",
+          "file": "src/NodaTime/Calendars/BadiYearMonthDayCalculator.cs",
+          "wallMs": 71847.4812,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-21",
+          "file": "src/NodaTime.Benchmarks/BclTests/TimeZoneInfoBenchmarks.cs",
+          "wallMs": 931.7535,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-22",
+          "file": "src/NodaTime.Benchmarks.Custom/ConcurrentNoOp.cs",
+          "wallMs": 556.051,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-23",
+          "file": "src/NodaTime.Testing/TimeZones/FakeDateTimeZoneSource.cs",
+          "wallMs": 2147.3238,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-24",
+          "file": "src/NodaTime.TzValidate.NodaDump/ZoneDumper.cs",
+          "wallMs": 76424.0568,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-25",
+          "file": "src/NodaTime.TzValidate.NzdCompatibility/ZoneDumper.cs",
+          "wallMs": 902.889,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-26",
+          "file": "src/NodaTime.TzdbCompiler/Tzdb/CldrWindowsZonesParser.cs",
+          "wallMs": 536.0028,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-27",
+          "file": "src/NodaTime/Calendars/CopticYearMonthDayCalculator.cs",
+          "wallMs": 2168.6749,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-28",
+          "file": "src/NodaTime.Benchmarks/NodaTimeTests/BclDateTimeZoneBenchmarks.cs",
+          "wallMs": 71975.8177,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-29",
+          "file": "src/NodaTime.Benchmarks.Custom/ConcurrentPatternFormat.cs",
+          "wallMs": 527.0363,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-30",
+          "file": "src/NodaTime.Testing/TimeZones/MultiTransitionDateTimeZone.cs",
+          "wallMs": 905.1561,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-31",
+          "file": "src/NodaTime.TzdbCompiler/Tzdb/DateTimeZoneBuilder.cs",
+          "wallMs": 2145.4774,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-32",
+          "file": "src/NodaTime/Calendars/FixedMonthYearMonthDayCalculator.cs",
+          "wallMs": 74124.8246,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-33",
+          "file": "src/NodaTime.Benchmarks/NodaTimeTests/CachedDateTimeZoneBenchmarks.cs",
+          "wallMs": 1297.946,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-34",
+          "file": "src/NodaTime.Benchmarks.Custom/ConcurrentToString.cs",
+          "wallMs": 693.5262,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-35",
+          "file": "src/NodaTime.TzdbCompiler/Tzdb/FileSource.cs",
+          "wallMs": 2168.4343,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-36",
+          "file": "src/NodaTime/Calendars/GJEraCalculator.cs",
+          "wallMs": 58603.2113,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-37",
+          "file": "src/NodaTime.Benchmarks/NodaTimeTests/Calendars/HebrewCalendarBenchmarks.cs",
+          "wallMs": 1170.5989,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-38",
+          "file": "src/NodaTime.TzdbCompiler/Tzdb/IoExtensions.cs",
+          "wallMs": 927.4534,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-39",
+          "file": "src/NodaTime/Calendars/GJYearMonthDayCalculator.cs",
+          "wallMs": 2166.9335,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-40",
+          "file": "src/NodaTime.Benchmarks/NodaTimeTests/Calendars/IsoCalendarBenchmarks.cs",
+          "wallMs": 64709.8437,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-41",
+          "file": "src/NodaTime.TzdbCompiler/Tzdb/ParserHelper.cs",
+          "wallMs": 904.7982,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-42",
+          "file": "src/NodaTime/Calendars/GregorianYearMonthDayCalculator.cs",
+          "wallMs": 1739.2185,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-43",
+          "file": "src/NodaTime.Benchmarks/NodaTimeTests/LocalDateBenchmarks.cs",
+          "wallMs": 2134.5384,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-44",
+          "file": "src/NodaTime.TzdbCompiler/Tzdb/RuleLine.cs",
+          "wallMs": 56589.2321,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-45",
+          "file": "src/NodaTime/Calendars/HebrewMonthConverter.cs",
+          "wallMs": 952.1982,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-46",
+          "file": "src/NodaTime.Benchmarks/NodaTimeTests/OffsetBenchmarks.cs",
+          "wallMs": 1653.0946,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-47",
+          "file": "src/NodaTime.TzdbCompiler/Tzdb/Tokens.cs",
+          "wallMs": 2147.3154,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-48",
+          "file": "src/NodaTime/Calendars/HebrewScripturalCalculator.cs",
+          "wallMs": 60722.0926,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-49",
+          "file": "src/NodaTime.Benchmarks/NodaTimeTests/OffsetDateTimeBenchmarks.cs",
+          "wallMs": 953.5893,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-50",
+          "file": "src/NodaTime.TzdbCompiler/Tzdb/TzdbDatabase.cs",
+          "wallMs": 532.8796,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        }
+      ],
+      "errors": 0,
+      "timeouts": 0,
+      "busyAnswers": 0,
+      "unanswered": 0,
+      "stopTimeouts": 0,
+      "statusTimeouts": 0,
+      "byKind": {
+        "post-edit": {
+          "calls": 13,
+          "wall": {
+            "p50": 904.8,
+            "p95": 1297.9,
+            "max": 1297.9,
+            "n": 13,
+            "p99": 1297.9
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 13,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 299,
+            "p95": 824,
+            "max": 824,
+            "n": 13,
+            "p99": 824
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "scoped": {
+          "calls": 13,
+          "wall": {
+            "p50": 567.9,
+            "p95": 1739.2,
+            "max": 1739.2,
+            "n": 13,
+            "p99": 1739.2
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 13,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 254,
+            "p95": 1084,
+            "max": 1084,
+            "n": 13,
+            "p99": 1084
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "stop": {
+          "calls": 12,
+          "wall": {
+            "p50": 2160.3,
+            "p95": 2172,
+            "max": 2172,
+            "n": 12,
+            "p99": 2172
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 12,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 1723,
+            "p95": 2136,
+            "max": 2136,
+            "n": 12,
+            "p99": 2136
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "test-plan": {
+          "calls": 12,
+          "wall": {
+            "p50": 69289.4,
+            "p95": 76424.1,
+            "max": 76424.1,
+            "n": 12,
+            "p99": 76424.1
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 12,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 630,
+            "p95": 2877,
+            "max": 2877,
+            "n": 12,
+            "p99": 2877
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        }
+      },
+      "status": {
+        "calls": 50,
+        "wall": {
+          "p50": 219,
+          "p95": 585.5,
+          "max": 599.4,
+          "n": 50,
+          "p99": 599.4
+        },
+        "queue": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 50,
+          "p99": 0
+        },
+        "engine": {
+          "p50": 3,
+          "p95": 27,
+          "max": 67,
+          "n": 50,
+          "p99": 67
+        },
+        "timeouts": 0,
+        "busyAnswers": 0,
+        "unanswered": 0
+      },
+      "enginePeakWorkingSetMb": 982.7
+    }
+  ],
+  "throughputByCallers": {
+    "1": 3.53,
+    "10": 0.24,
+    "25": 0.51,
+    "50": 0.65
+  },
+  "signalMismatches": 0,
+  "enginePeakWorkingSetMb": 982.7,
+  "engineIdleWorkingSetMb": 711.2,
+  "idleWaitMs": 46520.8,
+  "treeCleanAfter": true,
+  "gatePassed": true,
+  "gateFailures": []
+}

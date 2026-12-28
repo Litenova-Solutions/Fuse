@@ -199,12 +199,12 @@ internal sealed class FuseIdeIntelligenceService : IIdeIntelligenceService
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<LspSymbolItem>> SearchWorkspaceSymbolsAsync(
+    public Task<IReadOnlyList<LspSymbolItem>> SearchWorkspaceSymbolsAsync(
         string query,
         CancellationToken cancellationToken)
     {
-        var generation = await _loader.EnsureAllProjectsLoadedAsync(cancellationToken).ConfigureAwait(false);
-        return await _navigation.SearchWorkspaceSymbolsAsync(_loader.Root, generation, _assetIndex, query, cancellationToken).ConfigureAwait(false);
+        var generation = _loader.PinGeneration();
+        return _navigation.SearchWorkspaceSymbolsAsync(_loader.Root, generation, _assetIndex, query, cancellationToken);
     }
 
     /// <inheritdoc />

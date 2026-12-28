@@ -601,6 +601,8 @@ internal sealed class InspectionRoute : IDisposable
                 TouchedCount = _touchedPaths.Count,
                 ReloadMs = reloadMs,
                 Limits = new EngineLimits(reloadAt, keptAt, wholeAt, touchedLimit),
+                ProjectsEvaluated = generation.Graph.Projects.Count,
+                ProjectsLoaded = generation.Graph.Projects.Count(p => _workspace.IsLoaded(p)),
             };
             return status;
         }

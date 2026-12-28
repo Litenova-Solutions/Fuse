@@ -20,12 +20,11 @@ namespace Fuse.Ide.Navigation;
 /// </summary>
 internal sealed class FuseIdeNavigationService
 {
-    private const int MaxWorkspaceSymbols = 100;
-
     private readonly ISymbolNavigator _navigator;
     private readonly ISymbolDecompiler _decompiler;
     private readonly LspRangeMapper _rangeMapper;
     private readonly IdeSymbolKindMapper _kindMapper;
+    private readonly WorkspaceSymbolCatalog _workspaceSymbols;
 
     public FuseIdeNavigationService(
         ISymbolNavigator navigator,
@@ -41,6 +40,7 @@ internal sealed class FuseIdeNavigationService
         _decompiler = decompiler;
         _rangeMapper = rangeMapper;
         _kindMapper = kindMapper;
+        _workspaceSymbols = new WorkspaceSymbolCatalog(rangeMapper, kindMapper);
     }
 
     internal async Task<IReadOnlyList<LspLocation>> ResolveLocationsAsync(
@@ -183,71 +183,13 @@ internal sealed class FuseIdeNavigationService
         return items;
     }
 
-    internal async Task<IReadOnlyList<LspSymbolItem>> SearchWorkspaceSymbolsAsync(
+    internal Task<IReadOnlyList<LspSymbolItem>> SearchWorkspaceSymbolsAsync(
         RepoRoot root,
         Generation generation,
         WorkspaceAssetIndex? assetIndex,
         string query,
-        CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(root);
-        ArgumentNullException.ThrowIfNull(generation);
-        var trimmed = (query ?? "").Trim();
-        var scored = new List<(int Rank, LspSymbolItem Item)>();
-        var seenFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        foreach (var project in generation.SourceCurrent.Projects)
-        {
-            if (project.Language != LanguageNames.CSharp)
-                continue;
-            foreach (var doc in project.Documents)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (doc.FilePath is not { Length: > 0 } filePath || !seenFiles.Add(filePath))
-                    continue;
-                var syntaxRoot = await doc.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
-                if (syntaxRoot is not CompilationUnitSyntax cu)
-                    continue;
-                var text = await doc.GetTextAsync(cancellationToken).ConfigureAwait(false);
-                CollectWorkspaceMatches(cu.Members, text, filePath, project.Name, trimmed, scored);
-            }
-        }
-
-        if (assetIndex is not null && trimmed.Length > 0)
-        {
-            try
-            {
-                await assetIndex.RefreshAsync(generation.Head ?? "workspace", cancellationToken).ConfigureAwait(false);
-                var (_, assetMatches) = assetIndex.Search(trimmed, kinds: null, max: 30);
-                foreach (var asset in assetMatches)
-                {
-                    var abs = root.PathOf(asset.Path).Absolute;
-                    var range = _rangeMapper.FromOneBasedPoint(asset.Line, 1, asset.Symbol.Length);
-                    scored.Add((asset.Rank + 2, new LspSymbolItem
-                    {
-                        Name = asset.Symbol,
-                        Detail = asset.Kind,
-                        Kind = IdeSymbolKindMapper.FunctionKind,
-                        FilePath = abs,
-                        Range = range,
-                        SelectionRange = range,
-                    }));
-                }
-            }
-            catch (Exception e) when (e is not OperationCanceledException)
-            {
-                // Asset index search is best-effort enrichment.
-            }
-        }
-
-        return scored
-            .OrderBy(entry => entry.Rank)
-            .ThenBy(entry => entry.Item.Name, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(entry => entry.Item.FilePath, StringComparer.OrdinalIgnoreCase)
-            .Take(MaxWorkspaceSymbols)
-            .Select(entry => entry.Item)
-            .ToList();
-    }
+        CancellationToken cancellationToken) =>
+        _workspaceSymbols.SearchAsync(root, generation, assetIndex, query, cancellationToken);
 
     internal async Task<IReadOnlyList<LspCallHierarchyNode>> ResolveCallHierarchyAsync(
         Solution solution,
@@ -506,77 +448,6 @@ internal sealed class FuseIdeNavigationService
 
                 break;
         }
-    }
-
-    private void CollectWorkspaceMatches(
-        SyntaxList<MemberDeclarationSyntax> members,
-        SourceText text,
-        string filePath,
-        string projectName,
-        string query,
-        List<(int Rank, LspSymbolItem Item)> scored)
-    {
-        foreach (var member in members)
-        {
-            switch (member)
-            {
-                case BaseNamespaceDeclarationSyntax ns:
-                    CollectWorkspaceMatches(ns.Members, text, filePath, projectName, query, scored);
-                    break;
-                case TypeDeclarationSyntax typeDecl:
-                    TryScoreMatch(typeDecl.Identifier.ValueText, projectName, _kindMapper.FromDeclaration(typeDecl), filePath, _rangeMapper.FromSpan(text, typeDecl.Span), _rangeMapper.FromSpan(text, typeDecl.Identifier.Span), query, scored);
-                    CollectWorkspaceMatches(typeDecl.Members, text, filePath, projectName, query, scored);
-                    break;
-                case EnumDeclarationSyntax enumDecl:
-                    TryScoreMatch(enumDecl.Identifier.ValueText, projectName, IdeSymbolKindMapper.EnumKind, filePath, _rangeMapper.FromSpan(text, enumDecl.Span), _rangeMapper.FromSpan(text, enumDecl.Identifier.Span), query, scored);
-                    break;
-                case DelegateDeclarationSyntax del:
-                    TryScoreMatch(del.Identifier.ValueText, projectName, IdeSymbolKindMapper.ClassKind, filePath, _rangeMapper.FromSpan(text, del.Span), _rangeMapper.FromSpan(text, del.Identifier.Span), query, scored);
-                    break;
-                case MethodDeclarationSyntax method:
-                    TryScoreMatch(method.Identifier.ValueText, projectName, IdeSymbolKindMapper.MethodKind, filePath, _rangeMapper.FromSpan(text, method.Span), _rangeMapper.FromSpan(text, method.Identifier.Span), query, scored);
-                    break;
-                case PropertyDeclarationSyntax prop:
-                    TryScoreMatch(prop.Identifier.ValueText, projectName, IdeSymbolKindMapper.PropertyKind, filePath, _rangeMapper.FromSpan(text, prop.Span), _rangeMapper.FromSpan(text, prop.Identifier.Span), query, scored);
-                    break;
-            }
-        }
-    }
-
-    private static void TryScoreMatch(
-        string name,
-        string projectName,
-        int kind,
-        string filePath,
-        LspRange range,
-        LspRange selectionRange,
-        string query,
-        List<(int Rank, LspSymbolItem Item)> scored)
-    {
-        if (string.IsNullOrEmpty(name))
-            return;
-        var rank = 0;
-        if (query.Length > 0)
-        {
-            if (string.Equals(name, query, StringComparison.OrdinalIgnoreCase))
-                rank = 0;
-            else if (name.StartsWith(query, StringComparison.OrdinalIgnoreCase))
-                rank = 1;
-            else if (name.Contains(query, StringComparison.OrdinalIgnoreCase))
-                rank = 2;
-            else
-                return;
-        }
-
-        scored.Add((rank, new LspSymbolItem
-        {
-            Name = name,
-            Detail = projectName,
-            Kind = kind,
-            FilePath = filePath,
-            Range = range,
-            SelectionRange = selectionRange,
-        }));
     }
 
     private static HashSet<ProjectId> DependentProjectIds(Solution solution, ISymbol symbol, ProjectId fallbackProjectId)

@@ -65,6 +65,88 @@ internal sealed class LspResponseWriter
         return buffer.WrittenSpan.ToArray();
     }
 
+    internal byte[] WriteWorkDoneProgressCreate(string requestId, string token)
+    {
+        var buffer = new ArrayBufferWriter<byte>(192);
+        using var writer = new Utf8JsonWriter(buffer);
+        writer.WriteStartObject();
+        writer.WriteString("jsonrpc", "2.0");
+        writer.WriteString("id", requestId);
+        writer.WriteString("method", "window/workDoneProgress/create");
+        writer.WriteStartObject("params");
+        writer.WriteString("token", token);
+        writer.WriteEndObject();
+        writer.WriteEndObject();
+        writer.Flush();
+        return buffer.WrittenSpan.ToArray();
+    }
+
+    internal byte[] WriteProgressBegin(string token, string title, string? message = null, int? percentage = null)
+    {
+        var buffer = new ArrayBufferWriter<byte>(256);
+        using var writer = new Utf8JsonWriter(buffer);
+        writer.WriteStartObject();
+        writer.WriteString("jsonrpc", "2.0");
+        writer.WriteString("method", "$/progress");
+        writer.WriteStartObject("params");
+        writer.WriteString("token", token);
+        writer.WriteStartObject("value");
+        writer.WriteString("kind", "begin");
+        writer.WriteString("title", title);
+        writer.WriteBoolean("cancellable", false);
+        if (!string.IsNullOrEmpty(message))
+            writer.WriteString("message", message);
+        if (percentage is { } pct)
+            writer.WriteNumber("percentage", Math.Clamp(pct, 0, 100));
+        writer.WriteEndObject();
+        writer.WriteEndObject();
+        writer.WriteEndObject();
+        writer.Flush();
+        return buffer.WrittenSpan.ToArray();
+    }
+
+    internal byte[] WriteProgressReport(string token, string? message = null, int? percentage = null)
+    {
+        var buffer = new ArrayBufferWriter<byte>(256);
+        using var writer = new Utf8JsonWriter(buffer);
+        writer.WriteStartObject();
+        writer.WriteString("jsonrpc", "2.0");
+        writer.WriteString("method", "$/progress");
+        writer.WriteStartObject("params");
+        writer.WriteString("token", token);
+        writer.WriteStartObject("value");
+        writer.WriteString("kind", "report");
+        if (!string.IsNullOrEmpty(message))
+            writer.WriteString("message", message);
+        if (percentage is { } pct)
+            writer.WriteNumber("percentage", Math.Clamp(pct, 0, 100));
+        writer.WriteEndObject();
+        writer.WriteEndObject();
+        writer.WriteEndObject();
+        writer.Flush();
+        return buffer.WrittenSpan.ToArray();
+    }
+
+    internal byte[] WriteProgressEnd(string token, string? message = null)
+    {
+        var buffer = new ArrayBufferWriter<byte>(192);
+        using var writer = new Utf8JsonWriter(buffer);
+        writer.WriteStartObject();
+        writer.WriteString("jsonrpc", "2.0");
+        writer.WriteString("method", "$/progress");
+        writer.WriteStartObject("params");
+        writer.WriteString("token", token);
+        writer.WriteStartObject("value");
+        writer.WriteString("kind", "end");
+        if (!string.IsNullOrEmpty(message))
+            writer.WriteString("message", message);
+        writer.WriteEndObject();
+        writer.WriteEndObject();
+        writer.WriteEndObject();
+        writer.Flush();
+        return buffer.WrittenSpan.ToArray();
+    }
+
     internal byte[] WritePublishDiagnostics(string filePath, int version, LspDiagnosticItem[] diagnostics)
     {
         var buffer = new ArrayBufferWriter<byte>(512);

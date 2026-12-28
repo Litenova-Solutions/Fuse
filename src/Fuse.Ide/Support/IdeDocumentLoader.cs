@@ -25,6 +25,8 @@ internal sealed class IdeDocumentLoader
 
     internal RepoRoot Root => _workspace.Root;
 
+    internal Generation PinGeneration() => _workspace.PinGeneration();
+
     internal bool TryResolvePath(string rawPath, out RepoPath path)
     {
         path = default;

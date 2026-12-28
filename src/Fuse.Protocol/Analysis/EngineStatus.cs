@@ -35,4 +35,10 @@ internal sealed record EngineStatus(int Pid, long WorkingSetBytes, int ChangedFi
 
     /// <summary>The tree-size limits the engine counts by. A line without it reads as the current limits.</summary>
     public EngineLimits Limits { get; init; } = EngineLimits.Default;
+
+    /// <summary>How many C# projects the graph evaluated for this repository.</summary>
+    public int ProjectsEvaluated { get; init; }
+
+    /// <summary>How many C# projects are currently loaded in the warm Roslyn workspace.</summary>
+    public int ProjectsLoaded { get; init; }
 }

@@ -15,15 +15,21 @@ namespace Fuse.Lsp;
 /// </summary>
 internal sealed class LspStdioServer : IDisposable
 {
-    private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(90);
+    private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(120);
+    private static readonly TimeSpan DelayedProgressThreshold = TimeSpan.FromMilliseconds(350);
 
     private readonly LspFrameTransport _transport;
     private readonly IEngineTransport _engine;
     private readonly LspUriMapper _uriMapper;
     private readonly LspResponseWriter _writer;
     private readonly string _clientId;
+    private readonly CancellationTokenSource _sessionCancel = new();
     private RepoRoot? _root;
     private bool _shutdownRequested;
+    private bool _supportsWorkDoneProgress;
+    private int _progressSequence;
+    private int _disposed;
+    private Task? _warmupTask;
 
     public LspStdioServer(
         Stream input,
@@ -94,8 +100,20 @@ internal sealed class LspStdioServer : IDisposable
         }
         finally
         {
+            await _sessionCancel.CancelAsync().ConfigureAwait(false);
+            if (_warmupTask is not null)
+            {
+                try
+                {
+                    await _warmupTask.WaitAsync(TimeSpan.FromSeconds(1), CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (Exception)
+                {
+                    // Warmup finishes or cancels on shutdown.
+                }
+            }
+
             await CleanupOverlayAsync().ConfigureAwait(false);
-            _transport.Dispose();
         }
 
         return _shutdownRequested ? 0 : 0;
@@ -113,11 +131,12 @@ internal sealed class LspStdioServer : IDisposable
             {
                 case "initialize":
                     ResolveRootFromInitialize(parameters);
+                    _supportsWorkDoneProgress = ClientSupportsWorkDoneProgress(parameters);
                     await _transport.WriteMessageAsync(
                         _writer.WriteResult(id, w => _writer.WriteInitializeResult(w, EngineVersion.Product)),
                         cancellationToken).ConfigureAwait(false);
                     await LogInfoAsync(
-                        string.Create(CultureInfo.InvariantCulture, $"initialized fuse {EngineVersion.Product} (root={_root?.Path ?? "pending"}, engineLog={(_root is null ? "pending" : Path.Combine(_root.StateDirectory, "engine.log"))})"),
+                        string.Create(CultureInfo.InvariantCulture, $"initialized fuse {EngineVersion.Product} (root={_root?.Path ?? "pending"}, progress={_supportsWorkDoneProgress}, engineLog={(_root is null ? "pending" : Path.Combine(_root.StateDirectory, "engine.log"))})"),
                         cancellationToken).ConfigureAwait(false);
                     return;
 
@@ -226,6 +245,12 @@ internal sealed class LspStdioServer : IDisposable
 
     private async Task HandleNotificationAsync(string method, JsonElement parameters, CancellationToken cancellationToken)
     {
+        if (string.Equals(method, "initialized", StringComparison.Ordinal))
+        {
+            StartWarmupProgress(cancellationToken);
+            return;
+        }
+
         if (parameters.ValueKind != JsonValueKind.Object)
             return;
 
@@ -293,11 +318,16 @@ internal sealed class LspStdioServer : IDisposable
 
         try
         {
-            var response = await _engine.SendAsync(
-                root,
-                new EngineRequest.LspSyncDocument(_clientId, filePath, action, text, version),
-                RequestTimeout,
-                onBusy: null,
+            var fileName = Path.GetFileName(filePath);
+            var response = await RunWithDelayedProgressAsync(
+                "Fuse",
+                "Indexing " + fileName + "...",
+                () => _engine.SendAsync(
+                    root,
+                    new EngineRequest.LspSyncDocument(_clientId, filePath, action, text, version),
+                    RequestTimeout,
+                    onBusy: null,
+                    cancellationToken),
                 cancellationToken).ConfigureAwait(false);
             var diagnostics = response is EngineResponse.LspDiagnosticsAnswered answered
                 ? answered.Diagnostics
@@ -323,11 +353,15 @@ internal sealed class LspStdioServer : IDisposable
             return;
         }
 
-        var response = await _engine.SendAsync(
-            root,
-            new EngineRequest.LspLocations(_clientId, kind, filePath, line, character, includeDeclaration),
-            RequestTimeout,
-            onBusy: null,
+        var response = await RunWithDelayedProgressAsync(
+            "Fuse",
+            "Resolving " + kind + " in " + Path.GetFileName(filePath) + "...",
+            () => _engine.SendAsync(
+                root,
+                new EngineRequest.LspLocations(_clientId, kind, filePath, line, character, includeDeclaration),
+                RequestTimeout,
+                onBusy: null,
+                cancellationToken),
             cancellationToken).ConfigureAwait(false);
         var locations = response is EngineResponse.LspLocationsAnswered answered ? answered.Locations : [];
         await _transport.WriteMessageAsync(_writer.WriteResult(id, w => _writer.WriteLocations(w, locations)), cancellationToken).ConfigureAwait(false);
@@ -378,6 +412,7 @@ internal sealed class LspStdioServer : IDisposable
 
     private async Task HandleWorkspaceSymbolsAsync(JsonElement id, JsonElement parameters, CancellationToken cancellationToken)
     {
+        var sw = Stopwatch.StartNew();
         var query = ReadString(parameters, "query");
         var root = ResolveRoot(null);
         if (root is null)
@@ -386,14 +421,21 @@ internal sealed class LspStdioServer : IDisposable
             return;
         }
 
-        var response = await _engine.SendAsync(
-            root,
-            new EngineRequest.LspWorkspaceSymbol(query),
-            RequestTimeout,
-            onBusy: null,
+        var response = await RunWithDelayedProgressAsync(
+            "Fuse",
+            "Searching workspace symbols...",
+            () => _engine.SendAsync(
+                root,
+                new EngineRequest.LspWorkspaceSymbol(query),
+                RequestTimeout,
+                onBusy: null,
+                cancellationToken),
             cancellationToken).ConfigureAwait(false);
         var symbols = response is EngineResponse.LspSymbolsAnswered answered ? answered.Symbols : [];
         await _transport.WriteMessageAsync(_writer.WriteResult(id, w => _writer.WriteWorkspaceSymbols(w, symbols)), cancellationToken).ConfigureAwait(false);
+        await LogInfoAsync(
+            string.Create(CultureInfo.InvariantCulture, $"workspace/symbol \"{query}\" -> {symbols.Length} result(s) in {sw.ElapsedMilliseconds} ms"),
+            cancellationToken).ConfigureAwait(false);
     }
 
     private async Task HandleSemanticTokensAsync(JsonElement id, JsonElement parameters, bool ranged, CancellationToken cancellationToken)
@@ -693,11 +735,132 @@ internal sealed class LspStdioServer : IDisposable
             ? val
             : 0;
 
+    private void StartWarmupProgress(CancellationToken cancellationToken)
+    {
+        if (!_supportsWorkDoneProgress || _warmupTask is not null)
+            return;
+
+        var root = ResolveRoot(null);
+        if (root is null)
+            return;
+
+        _warmupTask = Task.Run(async () =>
+        {
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _sessionCancel.Token);
+            var ct = linked.Token;
+            var token = NextProgressToken();
+            var started = false;
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                await BeginProgressAsync(token, "Fuse", "Indexing workspace...", percentage: 10, ct).ConfigureAwait(false);
+                started = true;
+
+                var response = await _engine.SendAsync(root, new EngineRequest.Status(), RequestTimeout, onBusy: null, ct).ConfigureAwait(false);
+                var endMessage = "Ready";
+                if (response is EngineResponse.StatusAnswered { Engine: var status })
+                {
+                    endMessage = status.ProjectsEvaluated > 0
+                        ? string.Create(CultureInfo.InvariantCulture, $"Ready ({status.ProjectsEvaluated} projects, {status.ProjectsLoaded} loaded)")
+                        : "Ready";
+                    await LogInfoAsync(
+                        string.Create(CultureInfo.InvariantCulture, $"workspace ready in {sw.ElapsedMilliseconds} ms ({status.ProjectsEvaluated} projects evaluated, {status.ProjectsLoaded} loaded)"),
+                        ct).ConfigureAwait(false);
+                }
+
+                await EndProgressAsync(token, endMessage, ct).ConfigureAwait(false);
+            }
+            catch (Exception) when (started)
+            {
+                try
+                {
+                    await EndProgressAsync(token, "Ready", CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (Exception)
+                {
+                    // Stream already closed.
+                }
+            }
+            catch (Exception)
+            {
+                // Best-effort warmup indicator.
+            }
+        }, CancellationToken.None);
+    }
+
+    private async Task<T> RunWithDelayedProgressAsync<T>(
+        string title,
+        string message,
+        Func<Task<T>> operation,
+        CancellationToken cancellationToken)
+    {
+        if (!_supportsWorkDoneProgress)
+            return await operation().ConfigureAwait(false);
+
+        var opTask = operation();
+        var delayTask = Task.Delay(DelayedProgressThreshold, cancellationToken);
+        var first = await Task.WhenAny(opTask, delayTask).ConfigureAwait(false);
+        if (first == opTask)
+            return await opTask.ConfigureAwait(false);
+
+        var token = NextProgressToken();
+        var begun = false;
+        try
+        {
+            await BeginProgressAsync(token, title, message, percentage: null, cancellationToken).ConfigureAwait(false);
+            begun = true;
+            return await opTask.ConfigureAwait(false);
+        }
+        finally
+        {
+            if (begun)
+            {
+                try
+                {
+                    await EndProgressAsync(token, null, CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (Exception)
+                {
+                    // Stream closed.
+                }
+            }
+        }
+    }
+
+    private string NextProgressToken() =>
+        string.Create(CultureInfo.InvariantCulture, $"fuse/progress-{Interlocked.Increment(ref _progressSequence)}");
+
+    private async Task BeginProgressAsync(string token, string title, string message, int? percentage, CancellationToken cancellationToken)
+    {
+        var reqId = "create-" + token;
+        await _transport.WriteMessageAsync(_writer.WriteWorkDoneProgressCreate(reqId, token), cancellationToken).ConfigureAwait(false);
+        await _transport.WriteMessageAsync(_writer.WriteProgressBegin(token, title, message, percentage), cancellationToken).ConfigureAwait(false);
+    }
+
+    private Task EndProgressAsync(string token, string? message, CancellationToken cancellationToken) =>
+        _transport.WriteMessageAsync(_writer.WriteProgressEnd(token, message), cancellationToken);
+
+    private static bool ClientSupportsWorkDoneProgress(JsonElement initializeParams) =>
+        initializeParams.ValueKind == JsonValueKind.Object
+        && initializeParams.TryGetProperty("capabilities", out var caps)
+        && caps.ValueKind == JsonValueKind.Object
+        && caps.TryGetProperty("window", out var window)
+        && window.ValueKind == JsonValueKind.Object
+        && window.TryGetProperty("workDoneProgress", out var flag)
+        && flag.ValueKind == JsonValueKind.True;
+
     private Task LogInfoAsync(string message, CancellationToken cancellationToken) =>
         _transport.WriteMessageAsync(_writer.WriteLogMessage(3, "[fuse] " + message), cancellationToken);
 
     private Task LogErrorAsync(string message, CancellationToken cancellationToken) =>
         _transport.WriteMessageAsync(_writer.WriteLogMessage(1, "[fuse] " + message), cancellationToken);
 
-    public void Dispose() => _transport.Dispose();
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return;
+        _sessionCancel.Cancel();
+        _transport.Dispose();
+        _sessionCancel.Dispose();
+    }
 }

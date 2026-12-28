@@ -27,9 +27,9 @@ internal static class FixUsingsTransform
     /// <remarks>
     /// Missing types come from the document's <c>CS0246</c> and <c>CS0103</c> errors through
     /// <c>UsingSuggestionLookup</c>: one candidate namespace is inserted through
-    /// <c>UsingDirectiveManager</c> after a recompile proves it introduces no error, while two or more
+    /// <c>UsingDirectiveRewriter</c> after a recompile proves it introduces no error, while two or more
     /// candidates become an ambiguous-using conflict that names every candidate. Unused usings are pruned
-    /// afterwards with <c>UsingDirectiveManager</c>, which keeps global usings, referenced aliases, and
+    /// afterwards with <c>UsingDirectiveRewriter</c>, which keeps global usings, referenced aliases, and
     /// preprocessor branches. Every edit in this step is gated by a recompile; the planner verifies the
     /// combined result across the modified files.
     /// </remarks>
@@ -48,7 +48,7 @@ internal static class FixUsingsTransform
             var document = working.GetDocument(id);
             if (document is null)
                 continue;
-            var pruned = await UsingDirectiveManager.RemoveUnusedUsingsAsync(document, null, cancellationToken).ConfigureAwait(false);
+            var pruned = await new UsingDirectiveRewriter().RemoveUnusedUsingsAsync(document, null, cancellationToken).ConfigureAwait(false);
             working = pruned.Project.Solution;
         }
 
@@ -132,7 +132,7 @@ internal static class FixUsingsTransform
         foreach (var name in wanted)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var updated = UsingDirectiveManager.AddUsing(currentRoot, name);
+            var updated = new UsingDirectiveRewriter().AddUsing(currentRoot, name);
             if (ReferenceEquals(updated, currentRoot))
                 continue;
             globalUsings ??= await GlobalUsingsOfAsync(currentCompilation, cancellationToken).ConfigureAwait(false);

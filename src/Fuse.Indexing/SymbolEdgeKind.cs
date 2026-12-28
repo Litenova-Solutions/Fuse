@@ -1,7 +1,7 @@
 namespace Fuse.Workspace.Indexing;
 
 /// <summary>
-///     The kind of directed relationship recorded between two symbols in <see cref="SymbolEdgeIndex"/>.
+///     The kind of directed relationship recorded between two symbols in <see cref="SymbolEdgeGraph"/>.
 /// </summary>
 internal enum SymbolEdgeKind
 {

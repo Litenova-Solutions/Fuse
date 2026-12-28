@@ -5,6 +5,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../Fuse.Primitives/Fuse.Primitives.csproj" />
     <ProjectReference Include="../Fuse.Workspace.Abstractions/Fuse.Workspace.Abstractions.csproj" />
     <ProjectReference Include="../Fuse.Navigation.Abstractions/Fuse.Navigation.Abstractions.csproj" />

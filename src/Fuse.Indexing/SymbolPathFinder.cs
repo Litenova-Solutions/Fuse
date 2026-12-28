@@ -27,7 +27,7 @@ internal static class SymbolPathFinder
 
     /// <summary>One resolved directed path from a start symbol to a target symbol.</summary>
     /// <param name="Steps">Ordered edges forming the path.</param>
-    internal sealed record FoundPath(IReadOnlyList<SymbolEdgeIndex.IndexedEdge> Steps)
+    internal sealed record FoundPath(IReadOnlyList<IndexedEdge> Steps)
     {
         /// <summary>True when every step in the path was verified by a Roslyn semantic model.</summary>
         public bool AllSemantic => Steps.All(step => step.IsSemantic);
@@ -38,15 +38,15 @@ internal static class SymbolPathFinder
     /// <param name="Edge">The call edge from <paramref name="Caller"/> toward the inspected symbol.</param>
     /// <param name="Depth">Call depth (1 for direct callers, 2 for callers of callers, and so on).</param>
     internal sealed record TransitiveCaller(
-        SymbolEdgeIndex.IndexedNode Caller,
-        SymbolEdgeIndex.IndexedEdge Edge,
+        IndexedNode Caller,
+        IndexedEdge Edge,
         int Depth);
 
     /// <summary>Transitive blast radius starting from one or more seed symbols.</summary>
     /// <param name="Symbols">All transitively impacted symbol nodes, excluding the seeds themselves.</param>
     /// <param name="Files">Distinct repository-relative files containing the seeds or impacted symbols.</param>
     internal sealed record BlastRadius(
-        IReadOnlyList<SymbolEdgeIndex.IndexedNode> Symbols,
+        IReadOnlyList<IndexedNode> Symbols,
         IReadOnlyList<string> Files);
 
     /// <summary>
@@ -81,7 +81,7 @@ internal static class SymbolPathFinder
         var effectiveKinds = ExpandKinds(allowedKinds);
         var results = new List<FoundPath>();
         var seenSignatures = new HashSet<string>(StringComparer.Ordinal);
-        var queue = new Queue<(string Current, List<SymbolEdgeIndex.IndexedEdge> Steps, HashSet<string> PathVisited)>();
+        var queue = new Queue<(string Current, List<IndexedEdge> Steps, HashSet<string> PathVisited)>();
 
         foreach (var start in fromIds.Distinct(StringComparer.Ordinal))
         {
@@ -111,7 +111,7 @@ internal static class SymbolPathFinder
                 if (pathVisited.Contains(edge.ToId))
                     continue;
 
-                var nextSteps = new List<SymbolEdgeIndex.IndexedEdge>(steps.Count + 1);
+                var nextSteps = new List<IndexedEdge>(steps.Count + 1);
                 nextSteps.AddRange(steps);
                 nextSteps.Add(edge);
 
@@ -214,7 +214,7 @@ internal static class SymbolPathFinder
                 if (seenEdges.Add((edge.FromId, edge.FilePath, edge.Line, edge.Column)))
                 {
                     var node = index.GetNode(edge.FromId)
-                        ?? new SymbolEdgeIndex.IndexedNode(edge.FromId, edge.FromId, edge.FromId, "symbol", "", edge.FilePath, edge.Line, edge.Column);
+                        ?? new IndexedNode(edge.FromId, edge.FromId, edge.FromId, "symbol", "", edge.FilePath, edge.Line, edge.Column);
                     callers.Add(new TransitiveCaller(node, edge, nextDepth));
                     if (callers.Count >= limit)
                         break;
@@ -255,7 +255,7 @@ internal static class SymbolPathFinder
         var visited = new HashSet<string>(seeds, StringComparer.Ordinal);
         var queue = new Queue<(string SymbolId, int Depth)>();
         var files = new HashSet<string>(StringComparer.Ordinal);
-        var impacted = new List<SymbolEdgeIndex.IndexedNode>();
+        var impacted = new List<IndexedNode>();
 
         foreach (var seed in seeds)
         {

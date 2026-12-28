@@ -5,6 +5,7 @@ using Fuse.Contracts.Model;
 using Fuse.Failures;
 using Fuse.Languages;
 using Fuse.Paths;
+using Fuse.Contracts.Abstractions;
 using Fuse.Repo.Git;
 using Fuse.Workspace.Generations;
 namespace Fuse.Contracts;
@@ -73,7 +74,8 @@ internal sealed class ContractIndexBuilder
             extraction.IsComplete && artifactDiff.IsComplete && clients.IsComplete && complete,
             extraction.DtoPaths,
             artifactPaths,
-            clients.GeneratedClientPaths);
+            clients.GeneratedClientPaths,
+            extraction.EndpointLocations);
         _cache[cacheKey] = index;
         return index;
     }
@@ -86,6 +88,12 @@ internal sealed class ContractIndexBuilder
     /// <returns>The contract index for this generation.</returns>
     public static Task<ContractIndex> BuildOnceAsync(RepoRoot root, Generation generation, IFrontendBackend? frontend, CancellationToken cancellationToken) =>
         new ContractIndexBuilder().BuildAsync(root, generation, frontend, cancellationToken);
+
+    /// <summary>Creates the cross-stack lookup graph over one built <paramref name="index"/>.</summary>
+    /// <param name="root">The repository root, for the paths navigation links return.</param>
+    /// <param name="index">The contract index to query.</param>
+    /// <returns>The contract graph for cross-stack IDE navigation and Code Lens counts.</returns>
+    public IContractGraph CreateGraph(RepoRoot root, ContractIndex index) => new ContractGraph(root, index);
 
     private static string CacheKey(Generation generation, IReadOnlyDictionary<string, string> currentTexts)
     {

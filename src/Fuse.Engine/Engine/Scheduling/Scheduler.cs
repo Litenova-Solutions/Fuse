@@ -5,10 +5,10 @@ namespace Fuse.Engine.Scheduling;
 
 /// <summary>
 ///     Admits requests to a bounded pool of readers instead of one request lock: as many readers as the machine
-///     has cores minus one for the writer, ordered by lane. Interactive hooks run before commands and MCP calls,
+///     has cores minus one for the writer, ordered by lane. Interactive IDE reads and hooks run before agent commands and MCP calls,
 ///     which run before background work. Each lane waits in its own linked queue, so enqueue, dequeue and
 ///     cancellation removal take constant time. At most <see cref="InteractiveBurstCap"/> interactive grants run
-///     in a row while a command waits, command grants rotate fairly across the sessions that wait, and heavy
+///     in a row while a command waits, agent grants rotate fairly across the sessions that wait, and heavy
 ///     requests (judge, refactor and partition) hold at most half the readers. A request that will not start
 ///     before its wait ends is refused at once with its queue position and an estimate; an identical check
 ///     already in flight is shared instead of started again.
@@ -31,29 +31,29 @@ internal sealed class Scheduler : IDisposable
     private static readonly Dictionary<SchedulerLane, long> ColdStartMedians = new()
     {
         [SchedulerLane.Interactive] = 250,
-        [SchedulerLane.Command] = 1000,
+        [SchedulerLane.Agent] = 1000,
         [SchedulerLane.Background] = 2000,
     };
 
     private readonly Lock _lock = new();
     private readonly LinkedList<Waiter> _interactiveWaiters = [];
     private readonly LinkedList<Waiter> _backgroundWaiters = [];
-    private readonly Dictionary<string, CommandBucket> _commandBuckets = new(StringComparer.Ordinal);
-    private readonly LinkedList<string> _commandSessionOrder = [];
+    private readonly Dictionary<string, AgentBucket> _agentBuckets = new(StringComparer.Ordinal);
+    private readonly LinkedList<string> _agentSessionOrder = [];
     private readonly HashSet<SchedulerLease> _runningHeavyLeases = [];
     private readonly List<SchedulerLease> _running = [];
-    private LinkedListNode<string>? _commandCursor;
+    private LinkedListNode<string>? _agentCursor;
     private int _queuedCount;
-    private int _queuedCommand;
+    private int _queuedAgent;
     private int _runningInteractive;
-    private int _runningCommand;
+    private int _runningAgent;
     private int _runningBackground;
     private int _runningHeavy;
     private int _interactiveBurst;
     private readonly Dictionary<SchedulerLane, List<long>> _durations = new()
     {
         [SchedulerLane.Interactive] = [],
-        [SchedulerLane.Command] = [],
+        [SchedulerLane.Agent] = [],
         [SchedulerLane.Background] = [],
     };
     private readonly Dictionary<string, Shared> _inflight = new(StringComparer.Ordinal);
@@ -95,7 +95,7 @@ internal sealed class Scheduler : IDisposable
             {
                 SchedulerLane.Interactive => _interactiveWaiters.Count,
                 SchedulerLane.Background => _backgroundWaiters.Count,
-                _ => _queuedCommand,
+                _ => _queuedAgent,
             };
         }
     }
@@ -127,14 +127,16 @@ internal sealed class Scheduler : IDisposable
     }
 
     /// <summary>
-    ///     The lane a request waits in: an inline post-edit check and a stopping check are interactive, and every
-    ///     other request the router queues is a command. Background work names its lane itself.
+    ///     The lane a request waits in: an inline post-edit check, a stopping check and an IDE navigation read
+    ///     on a pinned generation are interactive, and every other request the router queues is an agent
+    ///     command. Background work names its lane itself.
     /// </summary>
     public static SchedulerLane LaneFor(EngineRequest request) => request switch
     {
         EngineRequest.CheckFiles { LeaveOutCompilationWide: true } => SchedulerLane.Interactive,
         EngineRequest.CheckChanges { Mode: SessionCheckMode.Stop } => SchedulerLane.Interactive,
-        _ => SchedulerLane.Command,
+        EngineRequest.Outline or EngineRequest.SymbolRefs or EngineRequest.Find or EngineRequest.SymbolPath => SchedulerLane.Interactive,
+        _ => SchedulerLane.Agent,
     };
 
     /// <summary>True when <paramref name="request"/> is a heavy operation: a judge, a refactor plan or a partition.</summary>
@@ -183,7 +185,7 @@ internal sealed class Scheduler : IDisposable
     /// <param name="holder">What is about to hold the reader, as the next waiter's phase line names it.</param>
     /// <param name="waitMs">How long the caller waits for the answer, or 0 when it named none; a request that will not start before it ends is refused.</param>
     /// <param name="cancellationToken">Stops waiting; the reader is then not held.</param>
-    /// <param name="session">The session the request belongs to, for round-robin fairness in the command lane, or null when it carries none.</param>
+    /// <param name="session">The session the request belongs to, for round-robin fairness in the agent lane, or null when it carries none.</param>
     /// <param name="heavy">Whether the request is a heavy operation subject to the heavy cap, or null to read it from <paramref name="holder"/>.</param>
     /// <exception cref="SchedulerBusyException">The requests ahead, at the lane's recent median, will not start this request before its wait ends.</exception>
     public async Task<SchedulerLease> EnterAsync(SchedulerLane lane, string holder, long waitMs, CancellationToken cancellationToken, string? session = null, bool? heavy = null)
@@ -330,7 +332,7 @@ internal sealed class Scheduler : IDisposable
                     _runningBackground--;
                     break;
                 default:
-                    _runningCommand--;
+                    _runningAgent--;
                     break;
             }
 
@@ -351,15 +353,15 @@ internal sealed class Scheduler : IDisposable
                 return;
             _disposed = true;
             waiting = [.. _interactiveWaiters, .. _backgroundWaiters];
-            foreach (var bucket in _commandBuckets.Values)
+            foreach (var bucket in _agentBuckets.Values)
                 waiting.AddRange(bucket.Waiters);
             _interactiveWaiters.Clear();
             _backgroundWaiters.Clear();
-            _commandBuckets.Clear();
-            _commandSessionOrder.Clear();
-            _commandCursor = null;
+            _agentBuckets.Clear();
+            _agentSessionOrder.Clear();
+            _agentCursor = null;
             _queuedCount = 0;
-            _queuedCommand = 0;
+            _queuedAgent = 0;
             _interactiveBurst = 0;
         }
 
@@ -408,14 +410,14 @@ internal sealed class Scheduler : IDisposable
                 waiter.Node = _backgroundWaiters.AddLast(waiter);
                 break;
             default:
-                if (!_commandBuckets.TryGetValue(waiter.Session, out var bucket))
+                if (!_agentBuckets.TryGetValue(waiter.Session, out var bucket))
                 {
-                    bucket = new CommandBucket(_commandSessionOrder.AddLast(waiter.Session));
-                    _commandBuckets[waiter.Session] = bucket;
+                    bucket = new AgentBucket(_agentSessionOrder.AddLast(waiter.Session));
+                    _agentBuckets[waiter.Session] = bucket;
                 }
 
                 waiter.Node = bucket.Waiters.AddLast(waiter);
-                _queuedCommand++;
+                _queuedAgent++;
                 break;
         }
     }
@@ -438,11 +440,11 @@ internal sealed class Scheduler : IDisposable
                 _backgroundWaiters.Remove(node);
                 break;
             default:
-                _queuedCommand--;
-                var bucket = _commandBuckets[waiter.Session];
+                _queuedAgent--;
+                var bucket = _agentBuckets[waiter.Session];
                 bucket.Waiters.Remove(node);
                 if (bucket.Waiters.Count == 0)
-                    RemoveCommandBucketLocked(waiter.Session, bucket);
+                    RemoveAgentBucketLocked(waiter.Session, bucket);
                 break;
         }
     }
@@ -450,12 +452,12 @@ internal sealed class Scheduler : IDisposable
     /// <summary>Removes an empty command bucket and its session from the rotation. When the cursor pointed at this session it moves to the one before it, so the next peek, which starts after the cursor, takes the session that followed this one.</summary>
     /// <param name="session">The session whose bucket emptied.</param>
     /// <param name="bucket">The empty bucket.</param>
-    private void RemoveCommandBucketLocked(string session, CommandBucket bucket)
+    private void RemoveAgentBucketLocked(string session, AgentBucket bucket)
     {
-        if (ReferenceEquals(_commandCursor, bucket.OrderNode))
-            _commandCursor = bucket.OrderNode.Previous;
-        _commandSessionOrder.Remove(bucket.OrderNode);
-        _commandBuckets.Remove(session);
+        if (ReferenceEquals(_agentCursor, bucket.OrderNode))
+            _agentCursor = bucket.OrderNode.Previous;
+        _agentSessionOrder.Remove(bucket.OrderNode);
+        _agentBuckets.Remove(session);
     }
 
     /// <summary>
@@ -463,17 +465,17 @@ internal sealed class Scheduler : IDisposable
     ///     around, skipping a session whose head is heavy while the heavy cap is full. Null when no session waits
     ///     or every waiting head is heavy-blocked.
     /// </summary>
-    private Waiter? PeekCommandLocked()
+    private Waiter? PeekAgentLocked()
     {
-        if (_commandBuckets.Count == 0)
+        if (_agentBuckets.Count == 0)
             return null;
-        var node = _commandCursor?.Next ?? _commandSessionOrder.First;
-        for (var i = 0; i < _commandSessionOrder.Count; i++)
+        var node = _agentCursor?.Next ?? _agentSessionOrder.First;
+        for (var i = 0; i < _agentSessionOrder.Count; i++)
         {
-            var head = _commandBuckets[node!.Value].Waiters.First!.Value;
+            var head = _agentBuckets[node!.Value].Waiters.First!.Value;
             if (!head.Heavy || _runningHeavy < HeavyLimit)
                 return head;
-            node = node.Next ?? _commandSessionOrder.First;
+            node = node.Next ?? _agentSessionOrder.First;
         }
 
         return null;
@@ -494,18 +496,18 @@ internal sealed class Scheduler : IDisposable
             // One reader stays free for interactive requests, so an agent's post-edit or stop never waits behind long
             // command checks and test plans; background work takes at most one reader, and heavy work at most the
             // heavy cap even while readers stand free for lighter commands.
-            var nonInteractive = _runningCommand + _runningBackground;
-            var commandLimit = Math.Max(1, ReaderCount - 1);
-            var commandCandidate = nonInteractive < commandLimit ? PeekCommandLocked() : null;
+            var nonInteractive = _runningAgent + _runningBackground;
+            var agentLimit = Math.Max(1, ReaderCount - 1);
+            var agentCandidate = nonInteractive < agentLimit ? PeekAgentLocked() : null;
             var interactiveCandidate = _interactiveWaiters.First?.Value;
             Waiter? next;
-            if (interactiveCandidate is not null && commandCandidate is not null && _interactiveBurst >= InteractiveBurstCap)
-                next = commandCandidate;
+            if (interactiveCandidate is not null && agentCandidate is not null && _interactiveBurst >= InteractiveBurstCap)
+                next = agentCandidate;
             else if (interactiveCandidate is not null)
                 next = interactiveCandidate;
-            else if (commandCandidate is not null)
-                next = commandCandidate;
-            else if (nonInteractive < commandLimit && _runningBackground == 0)
+            else if (agentCandidate is not null)
+                next = agentCandidate;
+            else if (nonInteractive < agentLimit && _runningBackground == 0)
                 next = _backgroundWaiters.First?.Value;
             else
                 next = null;
@@ -519,7 +521,7 @@ internal sealed class Scheduler : IDisposable
                 if (_interactiveWaiters.Count == 0)
                     _interactiveBurst = 0;
             }
-            else if (next.Lane == SchedulerLane.Command)
+            else if (next.Lane == SchedulerLane.Agent)
             {
                 _interactiveBurst = 0;
             }
@@ -539,7 +541,7 @@ internal sealed class Scheduler : IDisposable
                     _runningBackground++;
                     break;
                 default:
-                    _runningCommand++;
+                    _runningAgent++;
                     break;
             }
 
@@ -569,12 +571,12 @@ internal sealed class Scheduler : IDisposable
                 _backgroundWaiters.Remove(node);
                 break;
             default:
-                _queuedCommand--;
-                var bucket = _commandBuckets[waiter.Session];
+                _queuedAgent--;
+                var bucket = _agentBuckets[waiter.Session];
                 bucket.Waiters.Remove(node);
-                _commandCursor = bucket.OrderNode;
+                _agentCursor = bucket.OrderNode;
                 if (bucket.Waiters.Count == 0)
-                    RemoveCommandBucketLocked(waiter.Session, bucket);
+                    RemoveAgentBucketLocked(waiter.Session, bucket);
                 break;
         }
     }
@@ -591,25 +593,25 @@ internal sealed class Scheduler : IDisposable
     /// <param name="heavy">Whether the new waiter is heavy.</param>
     private (int Position, long EstimatedWaitMs) EstimateLocked(SchedulerLane lane, string session, bool heavy)
     {
-        var commandLimit = Math.Max(1, ReaderCount - 1);
-        var nonInteractive = _runningCommand + _runningBackground;
+        var agentLimit = Math.Max(1, ReaderCount - 1);
+        var nonInteractive = _runningAgent + _runningBackground;
         var effectiveConcurrency = lane switch
         {
             SchedulerLane.Interactive => ReaderCount,
             SchedulerLane.Background => 1,
-            _ => heavy ? Math.Min(commandLimit, HeavyLimit) : commandLimit,
+            _ => heavy ? Math.Min(agentLimit, HeavyLimit) : agentLimit,
         };
         var ahead = lane switch
         {
             SchedulerLane.Interactive => _interactiveWaiters.Count,
             SchedulerLane.Background => _queuedCount,
-            _ => CommandAheadLocked(session),
+            _ => AgentAheadLocked(session),
         };
         var canTakeNow = ahead == 0 && _running.Count < ReaderCount && lane switch
         {
             SchedulerLane.Interactive => true,
-            SchedulerLane.Background => _runningBackground == 0 && nonInteractive < commandLimit,
-            _ => nonInteractive < commandLimit && (!heavy || _runningHeavy < HeavyLimit),
+            SchedulerLane.Background => _runningBackground == 0 && nonInteractive < agentLimit,
+            _ => nonInteractive < agentLimit && (!heavy || _runningHeavy < HeavyLimit),
         };
         if (canTakeNow)
             return (0, 0);
@@ -626,18 +628,18 @@ internal sealed class Scheduler : IDisposable
     ///     queued command.
     /// </summary>
     /// <param name="session">The session a new command waiter would carry, or empty for an unspecified one.</param>
-    private int CommandAheadLocked(string session)
+    private int AgentAheadLocked(string session)
     {
         var allowance = Math.Clamp(InteractiveBurstCap - _interactiveBurst, 0, InteractiveBurstCap);
         var ahead = Math.Min(_interactiveWaiters.Count, allowance);
-        if (_commandBuckets.Count == 0)
+        if (_agentBuckets.Count == 0)
             return ahead;
         if (session.Length == 0)
-            return ahead + _queuedCommand;
-        if (!_commandBuckets.TryGetValue(session, out var own))
-            return ahead + _commandSessionOrder.Count;
+            return ahead + _queuedAgent;
+        if (!_agentBuckets.TryGetValue(session, out var own))
+            return ahead + _agentSessionOrder.Count;
         ahead += own.Waiters.Count;
-        var node = _commandCursor?.Next ?? _commandSessionOrder.First;
+        var node = _agentCursor?.Next ?? _agentSessionOrder.First;
         while (node is not null && node != own.OrderNode)
         {
             ahead++;
@@ -664,10 +666,10 @@ internal sealed class Scheduler : IDisposable
             values.RemoveRange(0, values.Count - MedianWindow);
     }
 
-    /// <summary>One session bucket of the command lane: its waiting requests in arrival order and its place in the rotation.</summary>
-    private sealed class CommandBucket
+    /// <summary>One session bucket of the agent lane: its waiting requests in arrival order and its place in the rotation.</summary>
+    private sealed class AgentBucket
     {
-        public CommandBucket(LinkedListNode<string> orderNode)
+        public AgentBucket(LinkedListNode<string> orderNode)
         {
             OrderNode = orderNode;
         }

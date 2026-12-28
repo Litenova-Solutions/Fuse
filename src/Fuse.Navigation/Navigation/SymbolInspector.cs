@@ -649,7 +649,7 @@ internal sealed class SymbolInspector
     /// <summary>True when implementations or overrides of <paramref name="symbol"/> can exist.</summary>
     /// <param name="symbol">The resolved symbol.</param>
     /// <returns>True for virtual, abstract, override, interface, and sealed-override members.</returns>
-    private static bool IsOverridable(ISymbol symbol) =>
+    internal static bool IsOverridable(ISymbol symbol) =>
         symbol switch
         {
             IMethodSymbol method => method.IsVirtual || method.IsAbstract || method.IsOverride
@@ -698,7 +698,7 @@ internal sealed class SymbolInspector
     /// <summary>The display kind of <paramref name="symbol"/> for the header line.</summary>
     /// <param name="symbol">The resolved symbol.</param>
     /// <returns>One of class, interface, struct, enum, method, constructor, property, field, event, or the lowercased symbol kind.</returns>
-    private static string SymbolKindOf(ISymbol symbol)
+    internal static string SymbolKindOf(ISymbol symbol)
     {
         if (symbol is INamedTypeSymbol namedType)
             return namedType.TypeKind.ToString().ToLowerInvariant();
@@ -719,7 +719,7 @@ internal sealed class SymbolInspector
     /// <summary>The condensed XML doc summary of <paramref name="symbol"/>, or null when absent.</summary>
     /// <param name="symbol">The resolved symbol.</param>
     /// <returns>The summary on one line, or null when the symbol carries none.</returns>
-    private static string? DocSummaryOf(ISymbol symbol)
+    internal static string? DocSummaryOf(ISymbol symbol)
     {
         string? xml;
         try

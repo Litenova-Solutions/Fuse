@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Fuse.Indexing.Abstractions;
 using Fuse.Paths;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -13,7 +14,7 @@ namespace Fuse.Workspace.Indexing;
 ///     Each indexed entry is keyed by path and preprocessor configuration so multi-targeted
 ///     projects keep distinct conditional compilation branches without overwriting each other.
 /// </remarks>
-internal sealed class SyntaxTokenIndex
+internal sealed class SyntaxTokenIndex : ISymbolTokenIndex
 {
     private static readonly Lock _liveLock = new();
     private static readonly List<WeakReference<SyntaxTokenIndex>> _live = [];

@@ -77,7 +77,7 @@ internal static class MissingUsingFixer
         foreach (var name in wanted)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var updated = UsingDirectiveManager.AddUsing(currentRoot, name);
+            var updated = new UsingDirectiveRewriter().AddUsing(currentRoot, name);
             if (ReferenceEquals(updated, currentRoot))
                 continue;
             globalUsings ??= await GlobalUsingsOfAsync(globalsCompilation, cancellationToken).ConfigureAwait(false);

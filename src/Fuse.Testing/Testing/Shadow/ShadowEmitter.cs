@@ -1,8 +1,5 @@
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-using System.Text;
-using Fuse.Changes;
 using Fuse.Graph;
 using Fuse.Paths;
 using Fuse.Testing.Model;
@@ -56,6 +53,9 @@ internal sealed class ShadowEmitter
     /// <summary>The copies this plan claims while it prepares its shadow runs, released when its preparation ends.</summary>
     private readonly ShadowCopyAllocator _allocator;
 
+    /// <summary>The declaration fingerprints this plan compares its kept dependents against.</summary>
+    private readonly ShadowDeclarationFingerprints _fingerprints;
+
     public ShadowEmitter(RepoWorkspace workspace)
         : this(workspace, (Solution?)null, new ShadowEmitCaches())
     {
@@ -80,6 +80,7 @@ internal sealed class ShadowEmitter
         _baseline = baseline;
         _shared = shared;
         _allocator = new ShadowCopyAllocator(shared);
+        _fingerprints = new ShadowDeclarationFingerprints(workspace, baseline, shared);
     }
 
     /// <summary>Releases the copies this plan held while it prepared them, so a later plan may write them again.</summary>
@@ -155,7 +156,7 @@ internal sealed class ShadowEmitter
                 return new PreparationResult(new RunMode.Build(), closure, new Dictionary<ProjectId, (EmittedImage, string, string)>());
             }
 
-            var (sourcesNewer, otherNewer) = Freshness(node, built);
+            var (sourcesNewer, otherNewer) = ShadowBuildFreshness.Freshness(node, built);
             if (otherNewer is not null)
             {
                 log($"{project.Name}: {_root.PathOf(otherNewer).Relative} changed since the last build");
@@ -164,7 +165,7 @@ internal sealed class ShadowEmitter
 
             // The shadow starts as a copy of the test project's output, which can hold an older build of a project that
             // was built on its own since; that copy is replaced with one emitted from the working tree.
-            if (sourcesNewer || (project.Id != testProject.Id && !HoldsBuildOf(testOutputDirectory, project.OutputFilePath)))
+            if (sourcesNewer || (project.Id != testProject.Id && !ShadowBuildFreshness.HoldsBuildOf(testOutputDirectory, project.OutputFilePath)))
                 stale.Add(project.Id);
         }
 
@@ -187,7 +188,7 @@ internal sealed class ShadowEmitter
                     {
                         changed = true;
                         if (solution.GetProject(reference.ProjectId) is { } referenced)
-                            changed = await DeclaresChangeAsync(referenced, cancellationToken).ConfigureAwait(false);
+                            changed = await _fingerprints.DeclaresChangeAsync(referenced, cancellationToken).ConfigureAwait(false);
                         declares[reference.ProjectId] = changed;
                     }
 
@@ -215,9 +216,9 @@ internal sealed class ShadowEmitter
             var dependedOn = project.ProjectReferences.Select(r => r.ProjectId).Where(emit.Contains).ToList();
             if (dependedOn.Count == 0 || dependedOn.Any(id => !declares.TryGetValue(id, out var changed) || changed))
                 continue;
-            var kept = Path.Combine(shadow, OutputFileName(project));
+            var kept = Path.Combine(shadow, ShadowVariantResolver.OutputFileName(project));
             if (HoldsWritten(kept) && HoldsWritten(Path.ChangeExtension(kept, ".pdb"))
-                && await FingerprintsMatchAsync(project, dependedOn, solution, current, cancellationToken).ConfigureAwait(false))
+                && await _fingerprints.FingerprintsMatchAsync(project, dependedOn, solution, current, cancellationToken).ConfigureAwait(false))
                 skipped.Add(project);
             else
                 emit.Add(project.Id);
@@ -238,22 +239,22 @@ internal sealed class ShadowEmitter
         // Two variants writing the same shadow file overwrite each other, and the loser can be a build for
         // another framework, which then crashes at runtime. When the closure holds two, no shadow run matches the
         // build, and the project builds with MSBuild instead.
-        var outputs = emit.Select(id => ProjectFor(solution, id)).Concat(skipped).ToList();
-        if (outputs.GroupBy(p => OutputFileName(p), StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { } collision)
+        var outputs = emit.Select(id => ShadowVariantResolver.ProjectFor(solution, id)).Concat(skipped).ToList();
+        if (outputs.GroupBy(p => ShadowVariantResolver.OutputFileName(p), StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { } collision)
         {
             log($"{testProject.Name}: two variants share the shadow file {collision.Key}; building with MSBuild");
             return new PreparationResult(new RunMode.Build(), closure, new Dictionary<ProjectId, (EmittedImage, string, string)>());
         }
 
-        var targets = emit.Select(id => Path.Combine(shadow, OutputFileName(ProjectFor(solution, id)))).ToList();
-        var keptTargets = skipped.Select(p => Path.Combine(shadow, OutputFileName(p))).ToList();
+        var targets = emit.Select(id => Path.Combine(shadow, ShadowVariantResolver.OutputFileName(ShadowVariantResolver.ProjectFor(solution, id)))).ToList();
+        var keptTargets = skipped.Select(p => Path.Combine(shadow, ShadowVariantResolver.OutputFileName(p))).ToList();
         // The files about to be emitted are not copied first: the copy would only be overwritten, and when the emitted
         // image is already in place, it would make the image be written again. The kept images are not copied either.
-        Mirror(testOutputDirectory, shadow, [.. targets, .. targets.Select(t => Path.ChangeExtension(t, ".pdb")), .. keptTargets, .. keptTargets.Select(t => Path.ChangeExtension(t, ".pdb"))]);
+        ShadowFileMirror.Mirror(testOutputDirectory, shadow, [.. targets, .. targets.Select(t => Path.ChangeExtension(t, ".pdb")), .. keptTargets, .. keptTargets.Select(t => Path.ChangeExtension(t, ".pdb"))]);
         var emittedImages = new Dictionary<ProjectId, (EmittedImage Image, string PeHash, string PdbHash)>();
         foreach (var id in emit)
         {
-            var project = ProjectFor(solution, id);
+            var project = ShadowVariantResolver.ProjectFor(solution, id);
             emitting.Start();
             try
             {
@@ -265,10 +266,10 @@ internal sealed class ShadowEmitter
                 }
 
                 emittedImages[id] = (image, peHash, pdbHash);
-                var target = Path.Combine(shadow, OutputFileName(project));
+                var target = Path.Combine(shadow, ShadowVariantResolver.OutputFileName(project));
                 await WriteAsync(target, image.Pe, cancellationToken).ConfigureAwait(false);
                 await WriteAsync(Path.ChangeExtension(target, ".pdb"), image.Pdb, cancellationToken).ConfigureAwait(false);
-                await RecordFingerprintsAsync(project, solution, cancellationToken).ConfigureAwait(false);
+                await _fingerprints.RecordFingerprintsAsync(project, solution, cancellationToken).ConfigureAwait(false);
             }
             finally
             {
@@ -277,152 +278,6 @@ internal sealed class ShadowEmitter
         }
 
         return new PreparationResult(new RunMode.Shadow(Path.Combine(shadow, Path.GetFileName(testOutput))), closure, emittedImages);
-    }
-
-    /// <summary>
-    ///     True when <paramref name="project"/> declares anything HEAD does not: a declaration added, removed or changed,
-    ///     or a parameter list that reads differently, whose names and defaults callers can name or inline although the
-    ///     surface leaves them out. Anything undecidable counts as a change, so the project's dependents are emitted again.
-    /// </summary>
-    /// <param name="project">A project of the generation the plan pinned.</param>
-    /// <param name="cancellationToken">Cancels reading file contents.</param>
-    private async Task<bool> DeclaresChangeAsync(Project project, CancellationToken cancellationToken)
-    {
-        try
-        {
-            var baseline = _baseline ?? _workspace.Baseline;
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var document in project.Documents)
-            {
-                if (document.FilePath is null)
-                    return true;
-                seen.Add(document.FilePath);
-                if (await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false) is not { } current)
-                    return true;
-                var before = baseline.GetDocument(document.Id)
-                    ?? baseline.GetDocumentIdsWithFilePath(document.FilePath).Select(baseline.GetDocument).FirstOrDefault(d => d is not null && d.Project.Id == document.Project.Id);
-                if (before is null || await before.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false) is not { } head)
-                    return true;
-                var beforeDeclarations = FileDeclarations.Of(head);
-                var currentDeclarations = FileDeclarations.Of(current);
-                if (SurfaceDiff.Compare(beforeDeclarations, currentDeclarations).Changes.Count > 0)
-                    return true;
-                if (ParameterListsDiffer(beforeDeclarations, currentDeclarations))
-                    return true;
-            }
-
-            if (baseline.GetProject(project.Id) is not { } baselineProject)
-                return true;
-            foreach (var document in baselineProject.Documents)
-            {
-                if (document.FilePath is not null && !seen.Contains(document.FilePath))
-                    return true;
-            }
-
-            return false;
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            return true;
-        }
-    }
-
-    /// <summary>True when a method-like declaration both versions declare has a parameter list that reads differently.</summary>
-    private static bool ParameterListsDiffer(FileDeclarations before, FileDeclarations after)
-    {
-        foreach (var declaration in after.All)
-        {
-            if (before.Find(declaration.Key) is not { } previous)
-                continue;
-            if (!string.Equals(FileDeclarations.FlatParameters(previous.Node), FileDeclarations.FlatParameters(declaration.Node), StringComparison.Ordinal))
-                return true;
-        }
-
-        return false;
-    }
-
-    /// <summary>
-    ///     True when every project in <paramref name="dependedOn"/> declares the same as when
-    ///     <paramref name="dependent"/>'s image was written. A missing record, or a fingerprint that cannot be read,
-    ///     means the image is written again.
-    /// </summary>
-    private async Task<bool> FingerprintsMatchAsync(Project dependent, IReadOnlyList<ProjectId> dependedOn, Solution solution, Dictionary<ProjectId, string?> current, CancellationToken cancellationToken)
-    {
-        if (!_shared.Fingerprints.TryGetValue(dependent.Id, out var recorded))
-            return false;
-        foreach (var id in dependedOn)
-        {
-            if (!current.TryGetValue(id, out var fingerprint))
-            {
-                fingerprint = solution.GetProject(id) is { } referenced ? await FingerprintAsync(referenced, cancellationToken).ConfigureAwait(false) : null;
-                current[id] = fingerprint;
-            }
-
-            if (fingerprint is null || !recorded.TryGetValue(id, out var written) || written != fingerprint)
-                return false;
-        }
-
-        return true;
-    }
-
-    /// <summary>Records the declaration fingerprint of each project <paramref name="project"/> references, as it is now.</summary>
-    private async Task RecordFingerprintsAsync(Project project, Solution solution, CancellationToken cancellationToken)
-    {
-        var recorded = new Dictionary<ProjectId, string>();
-        foreach (var reference in project.ProjectReferences)
-        {
-            if (solution.GetProject(reference.ProjectId) is { } referenced
-                && await FingerprintAsync(referenced, cancellationToken).ConfigureAwait(false) is { } fingerprint)
-                recorded[reference.ProjectId] = fingerprint;
-        }
-
-        lock (_shared.FingerprintGate)
-        {
-            _shared.Fingerprints[project.Id] = recorded;
-            _shared.FingerprintOrder.Remove(project.Id);
-            _shared.FingerprintOrder.Add(project.Id);
-            while (_shared.Fingerprints.Count > MaxFingerprintEntries && _shared.FingerprintOrder.Count > 0)
-            {
-                var oldest = _shared.FingerprintOrder[0];
-                _shared.FingerprintOrder.RemoveAt(0);
-                _shared.Fingerprints.TryRemove(oldest, out _);
-            }
-        }
-    }
-
-    /// <summary>
-    ///     The declarations <paramref name="project"/> holds now: every declaration's identity, surface and parameter
-    ///     lists, over every document in path order, hashed. A default value or a constant is part of it, because callers
-    ///     inline them. Null when the declarations cannot be read, which the caller treats as changed.
-    /// </summary>
-    private static async Task<string?> FingerprintAsync(Project project, CancellationToken cancellationToken)
-    {
-        try
-        {
-            var builder = new StringBuilder();
-            foreach (var document in project.Documents.OrderBy(d => d.FilePath, StringComparer.OrdinalIgnoreCase))
-            {
-                if (document.FilePath is null)
-                    return null;
-                if (await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false) is not { } root)
-                    return null;
-                foreach (var declaration in FileDeclarations.Of(root).All)
-                {
-                    builder.Append(declaration.Key).Append('\n');
-                    builder.Append(declaration.Surface ?? "<none>").Append('\n');
-                    foreach (var part in declaration.Parts)
-                        builder.Append(FileDeclarations.FlatParameters(part)).Append('\n');
-                }
-
-                builder.Append('\0');
-            }
-
-            return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(builder.ToString())));
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            return null;
-        }
     }
 
     /// <summary>Whether an emitter wrote <paramref name="path"/> and the file still holds those bytes.</summary>
@@ -453,7 +308,7 @@ internal sealed class ShadowEmitter
         try
         {
             await File.WriteAllBytesAsync(temp, bytes, cancellationToken).ConfigureAwait(false);
-            MoveOver(temp, path);
+            ShadowFileMirror.MoveOver(temp, path);
         }
         finally
         {
@@ -512,16 +367,16 @@ internal sealed class ShadowEmitter
                     continue;
                 // One project per target framework of the referenced project stands in the solution; the one
                 // this project loads is the one built for the same framework folder of build output.
-                var folder = FrameworkFolder(current);
+                var folder = ShadowVariantResolver.FrameworkFolder(current);
                 var loaded = folder is null
                     ? candidates
-                    : candidates.Where(c => string.Equals(FrameworkFolder(c), folder, StringComparison.OrdinalIgnoreCase)).ToList();
+                    : candidates.Where(c => string.Equals(ShadowVariantResolver.FrameworkFolder(c), folder, StringComparison.OrdinalIgnoreCase)).ToList();
                 if (loaded.Count == 0)
                 {
                     // The referenced project builds for no such folder: MSBuild loads its nearest compatible
                     // build, so the shadow emits that variant. When no single variant can be named, no shadow
                     // run matches the build, and the project builds with MSBuild instead.
-                    if (NearestVariant(folder, candidates) is not { } nearest)
+                    if (ShadowVariantResolver.NearestVariant(folder, candidates) is not { } nearest)
                         return ([], $"{referencedNode.Name}: none of its builds loads in the {folder} output; building with MSBuild");
                     loaded = [nearest];
                 }
@@ -532,242 +387,5 @@ internal sealed class ShadowEmitter
         }
 
         return (projects, null);
-    }
-
-    /// <summary>
-    ///     The variant of a referenced project a build for <paramref name="folder"/> loads: the one built for the
-    ///     nearest framework it accepts, preferring its own family, or null when no single variant can be named. A
-    ///     lone candidate stands whatever the folders say: it is the only build the test project can load.
-    /// </summary>
-    internal static Project? NearestVariant(string? folder, IReadOnlyList<Project> candidates)
-    {
-        if (candidates.Count == 1)
-            return candidates[0];
-        if (folder is null || TargetFramework.ParseFolder(folder) is not { } requester)
-            return null;
-        var accepted = new List<(Project Candidate, TargetFramework Framework)>();
-        foreach (var candidate in candidates)
-        {
-            if (FrameworkFolder(candidate) is { } candidateFolder
-                && TargetFramework.ParseFolder(candidateFolder) is { } candidateFramework
-                && requester.Accepts(candidateFramework))
-                accepted.Add((candidate, candidateFramework));
-        }
-
-        return accepted
-            .OrderByDescending(x => x.Framework.Family == requester.Family)
-            .ThenByDescending(x => x.Framework.Version)
-            .Select(x => x.Candidate)
-            .FirstOrDefault();
-    }
-
-    /// <summary>The framework folder of <paramref name="project"/>'s build output, which names its target framework, or null when it has no build output.</summary>
-    private static string? FrameworkFolder(Project project) =>
-        project.OutputFilePath is { } output ? Path.GetFileName(Path.GetDirectoryName(output)) : null;
-
-    /// <summary>The project <paramref name="id"/> names in <paramref name="solution"/>, which the closure the plan pinned was built from.</summary>
-    private static Project ProjectFor(Solution solution, ProjectId id) =>
-        solution.GetProject(id) ?? throw new InvalidOperationException("solution has no project for an emitted id.");
-
-    /// <summary>The file name of <paramref name="project"/>'s build output, which the shadow names its copy after.</summary>
-    private static string OutputFileName(Project project) =>
-        Path.GetFileName(project.OutputFilePath ?? throw new InvalidOperationException("project has no build output path."));
-
-    /// <summary>
-    ///     Whether the project's C# sources are newer than its build output, and the first non-source file
-    ///     in the project directory that did (a resource or content file the emitted assembly would not include). A
-    ///     directory newer than the output means its file set changed, which also makes the sources stale.
-    /// </summary>
-    /// <remarks>
-    ///     The entries stay the strings the directory listing returns, because each only goes back to a file system
-    ///     call; only the one entry named in the log becomes a <see cref="RepoPath"/>.
-    /// </remarks>
-    private static (bool SourcesNewer, string? OtherNewer) Freshness(ProjectNode node, DateTime built)
-    {
-        var sourcesNewer = false;
-        foreach (var entry in EnumerateProjectEntries(node.Directory.Absolute))
-        {
-            if (File.GetLastWriteTimeUtc(entry) <= built && Directory.GetLastWriteTimeUtc(entry) <= built)
-                continue;
-            if (Directory.Exists(entry) || PathRules.IsSource(entry))
-                sourcesNewer = true;
-            else if (!PathRules.IsProjectFile(entry))
-                return (sourcesNewer, entry);
-        }
-
-        return (sourcesNewer, null);
-    }
-
-    /// <summary>
-    ///     Whether <paramref name="testOutputDirectory"/> holds the same build of the assembly at <paramref name="built"/>:
-    ///     a file of the same name, length and last write time. MSBuild keeps the write time when it copies a referenced
-    ///     assembly into a test project's output, so a copy that is missing or differs is not that build.
-    /// </summary>
-    /// <remarks>An assembly can keep its length across a small edit, so the length alone does not tell two builds apart.</remarks>
-    private static bool HoldsBuildOf(string testOutputDirectory, string built)
-    {
-        var copy = new FileInfo(Path.Combine(testOutputDirectory, Path.GetFileName(built)));
-        var original = new FileInfo(built);
-        return copy.Exists && copy.Length == original.Length && copy.LastWriteTimeUtc == original.LastWriteTimeUtc;
-    }
-
-    /// <summary>Every directory and file under the project directory, skipping build output, hidden folders and nested projects.</summary>
-    private static IEnumerable<string> EnumerateProjectEntries(string directory)
-    {
-        var stack = new Stack<string>([directory]);
-        while (stack.Count > 0)
-        {
-            var dir = stack.Pop();
-            yield return dir;
-            IEnumerable<string> files;
-            try
-            {
-                files = Directory.EnumerateFiles(dir).ToList();
-                foreach (var sub in Directory.EnumerateDirectories(dir))
-                {
-                    var name = Path.GetFileName(sub);
-                    if (name.Equals("bin", StringComparison.OrdinalIgnoreCase) || name.Equals("obj", StringComparison.OrdinalIgnoreCase) || name.Equals("TestResults", StringComparison.OrdinalIgnoreCase) || name.StartsWith('.')
-                        || File.Exists(Path.Combine(sub, name + ".csproj")) || Directory.EnumerateFiles(sub, "*.csproj").Any())
-                        continue;
-                    stack.Push(sub);
-                }
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                continue;
-            }
-
-            foreach (var file in files)
-                yield return file;
-        }
-    }
-
-    /// <summary>True when a shadow copy may link <paramref name="path"/> instead of copying it: an assembly or a program database, which no test process writes.</summary>
-    private static bool IsLinkable(string path)
-    {
-        var extension = Path.GetExtension(path);
-        return extension.Equals(".dll", StringComparison.OrdinalIgnoreCase)
-            || extension.Equals(".exe", StringComparison.OrdinalIgnoreCase)
-            || extension.Equals(".pdb", StringComparison.OrdinalIgnoreCase);
-    }
-
-    /// <summary>
-    ///     Overlays <paramref name="source"/> onto <paramref name="target"/> for files whose size or time differ; files
-    ///     only in the target stay, and so do the destinations in <paramref name="emitted"/>, which are about to be
-    ///     emitted. Assemblies and program databases are linked where the operating system supports it, falling back to
-    ///     <see cref="File.Copy(string, string)"/> when cross-volume or unsupported; every other file is copied, because
-    ///     a test process writes data, configuration and log files next to its assembly, and through a link such a write
-    ///     would land in build output. Each new entry is prepared under a temporary name and moved over its destination,
-    ///     so a hardlink there is replaced instead of written through into build output.
-    /// </summary>
-    internal static void Mirror(string source, string target, IReadOnlyCollection<string> emitted)
-    {
-        var skipped = new HashSet<string>(emitted, StringComparer.OrdinalIgnoreCase);
-        var createdDirectories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var hardlinksUnsupported = false;
-        foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
-        {
-            var relative = Path.GetRelativePath(source, file);
-            var destination = Path.Combine(target, relative);
-            if (skipped.Contains(destination))
-                continue;
-            var from = new FileInfo(file);
-            var to = new FileInfo(destination);
-            if (to.Exists && to.Length == from.Length && to.LastWriteTimeUtc == from.LastWriteTimeUtc)
-                continue;
-            var directory = Path.GetDirectoryName(destination) ?? throw new InvalidOperationException("shadow destination path has no directory.");
-            if (createdDirectories.Add(directory))
-                Directory.CreateDirectory(directory);
-            var temp = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try
-            {
-                if (!hardlinksUnsupported && IsLinkable(file))
-                {
-                    var linkResult = TryCreateHardLink(file, temp);
-                    if (linkResult == HardLinkResult.Created)
-                    {
-                        MoveOver(temp, destination);
-                        continue;
-                    }
-
-                    if (linkResult == HardLinkResult.Unsupported)
-                        hardlinksUnsupported = true;
-                }
-
-                // The link path moved its temporary into place and continued above, so this temporary holds the
-                // fresh copy, never a link: setting the source write time on it cannot reach build output.
-                File.Copy(file, temp);
-                File.SetLastWriteTimeUtc(temp, from.LastWriteTimeUtc);
-                MoveOver(temp, destination);
-            }
-            finally
-            {
-                ShadowCopyAllocator.TryDelete(temp);
-            }
-        }
-    }
-
-    /// <summary>
-    ///     Replaces <paramref name="destination"/> with <paramref name="temp"/>, a file in the same folder. The move
-    ///     replaces the directory entry, so a hardlink into build output that is still there keeps the file it shares
-    ///     untouched, and a reader never sees the destination missing. A read-only entry is cleared first, because
-    ///     Windows cannot replace one otherwise.
-    /// </summary>
-    private static void MoveOver(string temp, string destination)
-    {
-        try
-        {
-            File.Move(temp, destination, overwrite: true);
-        }
-        catch (UnauthorizedAccessException)
-        {
-            File.SetAttributes(destination, FileAttributes.Normal);
-            File.Delete(destination);
-            File.Move(temp, destination);
-        }
-    }
-
-    private static HardLinkResult TryCreateHardLink(string existingSourcePath, string newLinkPath)
-    {
-        try
-        {
-            if (OperatingSystem.IsWindows())
-            {
-                if (Native.CreateHardLinkW(newLinkPath, existingSourcePath, 0))
-                    return HardLinkResult.Created;
-                var error = Marshal.GetLastPInvokeError();
-                // 1: ERROR_INVALID_FUNCTION, 5: ERROR_ACCESS_DENIED, 17: ERROR_NOT_SAME_DEVICE, 50: ERROR_NOT_SUPPORTED.
-                return error is 1 or 5 or 17 or 50 ? HardLinkResult.Unsupported : HardLinkResult.PerFileFallback;
-            }
-
-            if (Native.link(existingSourcePath, newLinkPath) == 0)
-                return HardLinkResult.Created;
-            var errno = Marshal.GetLastPInvokeError();
-            // 1: EPERM, 13: EACCES, 18: EXDEV, 45/95/102: ENOTSUP/EOPNOTSUPP across Linux and macOS.
-            return errno is 1 or 13 or 18 or 45 or 95 or 102 ? HardLinkResult.Unsupported : HardLinkResult.PerFileFallback;
-        }
-        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException)
-        {
-            return HardLinkResult.Unsupported;
-        }
-    }
-
-    private enum HardLinkResult
-    {
-        Created,
-        PerFileFallback,
-        Unsupported,
-    }
-
-    private static class Native
-    {
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        public static extern bool CreateHardLinkW(string lpFileName, string lpExistingFileName, nint lpSecurityAttributes);
-
-        [DllImport("libc", EntryPoint = "link", SetLastError = true)]
-#pragma warning disable CA2101, SYSLIB1054 // UTF-8 marshalling is what libc expects.
-        public static extern int link([MarshalAs(UnmanagedType.LPUTF8Str)] string oldpath, [MarshalAs(UnmanagedType.LPUTF8Str)] string newpath);
-#pragma warning restore CA2101, SYSLIB1054
     }
 }

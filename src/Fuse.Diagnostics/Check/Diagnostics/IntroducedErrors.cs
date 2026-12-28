@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Fuse.Check.Analyzers;
 using Fuse.Check.Model;
 using Fuse.Check.Pipeline;
+using Fuse.Diagnostics.Abstractions;
 using Fuse.Graph;
 using Fuse.Paths;
 using Fuse.Workspace.Generations;
@@ -14,7 +15,7 @@ namespace Fuse.Check.Diagnostics;
 ///     edits. Each call reads the views of the generation it is given and counts in the context it is given, so calls
 ///     for different checks run at the same time without sharing either.
 /// </summary>
-internal sealed class IntroducedErrors
+internal sealed class IntroducedErrors : IDiagnosticBaseline
 {
     private readonly RepoWorkspace _workspace;
     private readonly DiagnosticCollector _collector;
@@ -49,6 +50,23 @@ internal sealed class IntroducedErrors
         _innerParallelism = innerParallelism;
         _collector = new DiagnosticCollector(workspace.Root, () => workspace.ConfigurationGeneration, workspace.Log, analyzers);
     }
+
+    /// <summary>HEAD's errors in <paramref name="path"/> of <paramref name="baseline"/>, at baseline <paramref name="generation"/>, without a check's counts or store key.</summary>
+    public Task<(IReadOnlyList<CompilerError> Errors, bool AnalyzersFinished)> GetFileBaselineAsync(Solution baseline, int generation, RepoPath path, CancellationToken cancellationToken) =>
+        _collector.ForBaselineFileAsync(baseline, generation, path, new CheckContext(AnalyzerRun.Full, reuse: false), cancellationToken);
+
+    /// <summary>HEAD's errors in every file of <paramref name="baselineProject"/>, at baseline <paramref name="generation"/>, without a check's counts or store key.</summary>
+    public Task<(IReadOnlyList<CompilerError> Errors, bool AnalyzersFinished)> GetProjectBaselineAsync(Project baselineProject, int generation, CancellationToken cancellationToken) =>
+        _collector.ForBaselineProjectAsync(baselineProject, generation, new CheckContext(AnalyzerRun.Full, reuse: false), cancellationToken);
+
+    /// <summary>Binds <paramref name="baselineProject"/> at HEAD and keeps its finished results in the baseline store.</summary>
+    /// <returns>True when the project has compilation-wide analyzers whose finished results were stored.</returns>
+    public Task<bool> FillStoreAsync(Project baselineProject, int generation, CancellationToken cancellationToken) =>
+        _collector.FillBaselineStoreAsync(baselineProject, generation, new CheckContext(AnalyzerRun.Full, reuse: false), cancellationToken);
+
+    /// <summary>Releases what a fill or a check built over <paramref name="baselineProject"/> at <paramref name="generation"/>; stored results stay readable.</summary>
+    public void ReleaseBaselineProject(Project baselineProject, int generation) =>
+        _collector.ReleaseBaselineProject(baselineProject, generation);
 
     /// <summary>The degree of parallelism one binding loop runs at now: the budget this collector was given, or one loop per logical core when none was given.</summary>
     public int InnerParallelism => ResolveInnerParallelism(_innerParallelism);

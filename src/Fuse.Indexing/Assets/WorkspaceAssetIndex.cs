@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Fuse.Dotnet.Processes;
+using Fuse.Indexing.Abstractions;
 using Fuse.Paths;
 namespace Fuse.Workspace.Indexing.Assets;
 
@@ -10,7 +11,7 @@ namespace Fuse.Workspace.Indexing.Assets;
 ///     per file on length/timestamp/checksum change, and releases its in-memory maps when idle via
 ///     <see cref="ReleaseIdleAll"/> and <see cref="ReleaseIdle"/>.
 /// </summary>
-internal sealed class WorkspaceAssetIndex
+internal sealed class WorkspaceAssetIndex : IWorkspaceAssetIndex
 {
     private const uint BinaryMagic = 0x58414546; // "FEAX"
     private const int BinaryVersion = 1;
@@ -861,4 +862,72 @@ internal sealed class WorkspaceAssetIndex
             Live.Add(new WeakReference<WorkspaceAssetIndex>(index));
         }
     }
+
+    /// <summary>Searches indexed assets through the public abstraction, mapping kinds and paths across the boundary.</summary>
+    (int TotalCount, IReadOnlyList<Fuse.Indexing.Abstractions.AssetMatch> Matches) IWorkspaceAssetIndex.Search(
+        string query,
+        IReadOnlySet<Fuse.Indexing.Abstractions.AssetKind>? kinds,
+        int max)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        var mappedKinds = kinds?.Select(ToInternalKind).ToHashSet();
+        var (totalCount, matches) = Search(query, mappedKinds, max);
+        var result = new List<Fuse.Indexing.Abstractions.AssetMatch>(matches.Count);
+        foreach (var match in matches)
+        {
+            result.Add(new Fuse.Indexing.Abstractions.AssetMatch
+            {
+                Symbol = match.Symbol,
+                Kind = match.Kind,
+                AssetKind = ToPublicKind(match.AssetKind),
+                Path = _root.PathOf(match.Path),
+                Line = match.Line,
+                Rank = match.Rank,
+            });
+        }
+
+        return (totalCount, result);
+    }
+
+    /// <summary>Returns referencing assets through the public abstraction, mapping kinds and paths across the boundary.</summary>
+    IReadOnlyList<Fuse.Indexing.Abstractions.AssetReference> IWorkspaceAssetIndex.FindReferencingAssets(
+        IEnumerable<string> identifiers,
+        IReadOnlySet<string>? excludedPaths)
+    {
+        ArgumentNullException.ThrowIfNull(identifiers);
+        var references = FindReferencingAssets(identifiers, excludedPaths);
+        var result = new List<Fuse.Indexing.Abstractions.AssetReference>(references.Count);
+        foreach (var reference in references)
+        {
+            result.Add(new Fuse.Indexing.Abstractions.AssetReference
+            {
+                Target = reference.Target,
+                AssetKind = ToPublicKind(reference.AssetKind),
+                Path = _root.PathOf(reference.Path),
+                Line = reference.Line,
+            });
+        }
+
+        return result;
+    }
+
+    private static AssetKind ToInternalKind(Fuse.Indexing.Abstractions.AssetKind kind) => kind switch
+    {
+        Fuse.Indexing.Abstractions.AssetKind.TypeScript => AssetKind.TypeScript,
+        Fuse.Indexing.Abstractions.AssetKind.Svelte => AssetKind.Svelte,
+        Fuse.Indexing.Abstractions.AssetKind.YamlSpec => AssetKind.YamlSpec,
+        Fuse.Indexing.Abstractions.AssetKind.Markdown => AssetKind.Markdown,
+        Fuse.Indexing.Abstractions.AssetKind.Sql => AssetKind.Sql,
+        _ => AssetKind.TypeScript,
+    };
+
+    private static Fuse.Indexing.Abstractions.AssetKind ToPublicKind(AssetKind kind) => kind switch
+    {
+        AssetKind.TypeScript => Fuse.Indexing.Abstractions.AssetKind.TypeScript,
+        AssetKind.Svelte => Fuse.Indexing.Abstractions.AssetKind.Svelte,
+        AssetKind.YamlSpec => Fuse.Indexing.Abstractions.AssetKind.YamlSpec,
+        AssetKind.Markdown => Fuse.Indexing.Abstractions.AssetKind.Markdown,
+        AssetKind.Sql => Fuse.Indexing.Abstractions.AssetKind.Sql,
+        _ => Fuse.Indexing.Abstractions.AssetKind.TypeScript,
+    };
 }

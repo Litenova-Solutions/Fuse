@@ -306,7 +306,7 @@ internal sealed class RefactorPlanner
         CancellationToken cancellationToken) => command switch
         {
             RefactorCommand.Rename rename => RenameTransform.ApplyAsync(sourceSolution, _root, graph, scopeIds, rename, cancellationToken),
-            RefactorCommand.Move move => MoveTransform.ApplyAsync(sourceSolution, _root, graph, scopeIds, move, cancellationToken, _tokenIndex, _innerParallelism),
+            RefactorCommand.Move move => new MoveTransform().ApplyMoveAsync(sourceSolution, _root, graph, scopeIds, move, cancellationToken, _tokenIndex, _innerParallelism),
             RefactorCommand.AdjustNamespaces adjust => AdjustNamespacesTransform.ApplyAsync(sourceSolution, _root, graph, scopeIds, adjust, cancellationToken, _tokenIndex),
             RefactorCommand.FixUsings fix => FixUsingsTransform.ApplyAsync(sourceSolution, _root, fix.Paths, cancellationToken),
             RefactorCommand.Batch batch => BatchTransform.ApplyAsync(sourceSolution, _root, graph, scopeIds, batch, cancellationToken, _tokenIndex, _innerParallelism),

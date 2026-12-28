@@ -165,7 +165,7 @@ internal static class BatchTransform
         Func<int>? innerParallelism = null) => command switch
         {
             RefactorCommand.Rename rename => RenameTransform.ApplyAsync(working, root, graph, scopeProjectIds, rename, cancellationToken),
-            RefactorCommand.Move move => MoveTransform.ApplyAsync(working, root, graph, scopeProjectIds, move, cancellationToken, tokenIndex, innerParallelism),
+            RefactorCommand.Move move => new MoveTransform().ApplyMoveAsync(working, root, graph, scopeProjectIds, move, cancellationToken, tokenIndex, innerParallelism),
             RefactorCommand.AdjustNamespaces adjust => AdjustNamespacesTransform.ApplyAsync(working, root, graph, scopeProjectIds, adjust, cancellationToken, tokenIndex),
             RefactorCommand.FixUsings fix => FixUsingsTransform.ApplyAsync(working, root, fix.Paths, cancellationToken),
             _ => throw new UnreachableException($"batch leaf command cannot be {command.GetType().Name}"),

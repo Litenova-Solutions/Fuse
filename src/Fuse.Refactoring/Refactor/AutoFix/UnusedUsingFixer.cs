@@ -5,7 +5,7 @@ using Microsoft.CodeAnalysis;
 namespace Fuse.Refactor.AutoFix;
 
 /// <summary>
-/// Removes the verified-unused using directives of the targeted documents: the using manager prunes only the
+/// Removes the verified-unused using directives of the targeted documents: the using rewriter prunes only the
 /// usings the compiler reports as unnecessary, and each prune is kept only when a recompile of the project
 /// reports no new error, so a used using keeps its directive.
 /// </summary>
@@ -33,7 +33,7 @@ internal static class UnusedUsingFixer
             if (document is null)
                 continue;
             var before = await ErrorCountsOfAsync(document, cancellationToken).ConfigureAwait(false);
-            var pruned = await UsingDirectiveManager.RemoveUnusedUsingsAsync(document, null, cancellationToken).ConfigureAwait(false);
+            var pruned = await new UsingDirectiveRewriter().RemoveUnusedUsingsAsync(document, null, cancellationToken).ConfigureAwait(false);
             if (ReferenceEquals(pruned, document))
                 continue;
             var after = await ErrorCountsOfAsync(pruned, cancellationToken).ConfigureAwait(false);

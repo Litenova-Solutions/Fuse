@@ -13,6 +13,7 @@ namespace Fuse.Contracts.Model;
 /// <param name="ContractDtoPaths">Repository-relative paths of C# files declaring endpoint-referenced DTOs.</param>
 /// <param name="ArtifactPaths">Repository-relative paths of discovered OpenAPI/Swagger artifact files.</param>
 /// <param name="GeneratedClientPaths">Repository-relative paths of detected generated TypeScript client files.</param>
+/// <param name="EndpointLocations">Declaring location of each semantic endpoint, with the DTO files it uses.</param>
 internal sealed record ContractIndex(
     IReadOnlyList<ContractOperationKey> Operations,
     IReadOnlyList<ContractChange> Changes,
@@ -21,7 +22,8 @@ internal sealed record ContractIndex(
     bool IsComplete,
     IReadOnlyList<string>? ContractDtoPaths = null,
     IReadOnlyList<string>? ArtifactPaths = null,
-    IReadOnlyList<string>? GeneratedClientPaths = null)
+    IReadOnlyList<string>? GeneratedClientPaths = null,
+    IReadOnlyList<EndpointLocation>? EndpointLocations = null)
 {
     /// <summary>Empty contract index for repositories with no cross-stack contract surface.</summary>
     public static ContractIndex Empty { get; } = new([], [], [], false, true, [], [], []);
@@ -34,6 +36,9 @@ internal sealed record ContractIndex(
 
     /// <summary>Repository-relative paths of detected generated TypeScript client files.</summary>
     public IReadOnlyList<string> GeneratedClientPaths { get; init; } = GeneratedClientPaths ?? [];
+
+    /// <summary>Declaring location of each semantic endpoint, with the DTO files it uses.</summary>
+    public IReadOnlyList<EndpointLocation> EndpointLocations { get; init; } = EndpointLocations ?? [];
 
     /// <summary>
     ///     Returns named stale-contract conflict messages when <paramref name="touchedPaths"/> modifies an

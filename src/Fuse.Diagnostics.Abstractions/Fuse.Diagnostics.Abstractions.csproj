@@ -10,6 +10,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Fuse.Workspace.Abstractions" />
     <InternalsVisibleTo Include="Fuse.Workspace" />
     <InternalsVisibleTo Include="Fuse.Indexing.Abstractions" />

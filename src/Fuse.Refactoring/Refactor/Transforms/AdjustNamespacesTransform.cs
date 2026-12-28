@@ -44,6 +44,13 @@ internal static class AdjustNamespacesTransform
         ArgumentNullException.ThrowIfNull(command);
         var conflicts = new List<RefactorConflict>();
         var working = solution;
+        var inspector = new NamespaceDeclarationInspector();
+        var usingRewriter = new UsingDirectiveRewriter();
+        var renamer = new NamespaceRenamer(usingRewriter);
+        var preserver = new SiblingReferencePreserver(usingRewriter);
+        var callerUpdater = new MoveCallerUpdater(
+            new CallerReferenceScanner(new MoveTypeResolver()),
+            new CallerUpdateComputer(usingRewriter, inspector));
         var entries = new List<(string OldFullName, string NewFullName, string OldNamespace, string NewNamespace, RepoPath SourceFile, RepoPath TargetFile, ProjectNode? TargetProject)>();
         var preMaps = new Dictionary<RepoPath, IReadOnlyDictionary<string, HashSet<string>>>();
         var requiredNamespaces = new Dictionary<RepoPath, string>();
@@ -63,8 +70,8 @@ internal static class AdjustNamespacesTransform
                 continue;
             if (DeclaresOnly(firstRoot, expected))
                 continue;
-            var declared = MoveTransform.DeclaredTypes(firstModel, firstRoot, cancellationToken);
-            preMaps[file] = MoveTransform.BindingNamespaces(firstModel, firstRoot, cancellationToken);
+            var declared = inspector.DeclaredTypes(firstModel, firstRoot, cancellationToken);
+            preMaps[file] = inspector.BindingNamespaces(firstModel, firstRoot, cancellationToken);
             requiredNamespaces[file] = expected;
             foreach (var id in ids)
             {
@@ -74,7 +81,7 @@ internal static class AdjustNamespacesTransform
                 var siblingRoot = await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false) as CompilationUnitSyntax;
                 if (siblingRoot is null)
                     continue;
-                var renamed = MoveTransform.WithRenamedNamespaces(siblingRoot, expected);
+                var renamed = renamer.WithRenamedNamespaces(siblingRoot, expected);
                 if (!ReferenceEquals(renamed, siblingRoot))
                     working = working.WithDocumentSyntaxRoot(id, renamed);
             }
@@ -97,11 +104,11 @@ internal static class AdjustNamespacesTransform
                 var document = working.GetDocument(id);
                 if (document is null)
                     continue;
-                working = (await MoveTransform.PreserveSiblingReferencesAsync(document, preMap, required, cancellationToken).ConfigureAwait(false)).Project.Solution;
+                working = (await preserver.PreserveSiblingReferencesAsync(document, preMap, required, cancellationToken).ConfigureAwait(false)).Project.Solution;
             }
         }
 
-        working = await MoveTransform.UpdateCallersAsync(
+        working = await callerUpdater.UpdateCallersAsync(
             solution,
             working,
             new Dictionary<DocumentId, DocumentId>(),

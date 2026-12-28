@@ -277,21 +277,12 @@ internal sealed class WorkspaceAssetIndex : IWorkspaceAssetIndex
 
         lock (_lock)
         {
-            IEnumerable<string> candidatePaths;
-            if (!hasWildcard && _tokenToFiles.TryGetValue(trimmed, out var exactFiles) && exactFiles.Count > 0)
-            {
-                // Still check substring matches across indexed files when exact token lookup is a subset;
-                // for fast exact lookups we scan all matching files in memory (typical repo has < 10k asset entries).
-                candidatePaths = _files.Keys;
-            }
-            else
-            {
-                candidatePaths = _files.Keys;
-            }
+            HashSet<string>? refCandidateFiles = null;
+            if (!hasWildcard)
+                _refToFiles.TryGetValue(trimmed, out refCandidateFiles);
 
-            foreach (var path in candidatePaths)
+            foreach (var file in _files.Values)
             {
-                var file = _files[path];
                 if (kinds is not null && kinds.Count > 0 && !kinds.Contains(file.AssetKind))
                     continue;
 
@@ -302,12 +293,15 @@ internal sealed class WorkspaceAssetIndex : IWorkspaceAssetIndex
                     found.Add(new AssetMatch(entry.Symbol, entry.Kind, entry.AssetKind, entry.Path, entry.Line, rank));
                 }
 
-                // Also match outbound references when an exact identifier was queried and not already declared here.
-                foreach (var reference in file.References)
+                // Only scan outbound references for files indexed under the exact target token.
+                if (refCandidateFiles is not null && refCandidateFiles.Contains(file.RelativePath))
                 {
-                    if (!string.Equals(reference.Target, trimmed, StringComparison.OrdinalIgnoreCase))
-                        continue;
-                    found.Add(new AssetMatch(reference.Target, "text-ref", reference.AssetKind, reference.Path, reference.Line, Rank: 3));
+                    foreach (var reference in file.References)
+                    {
+                        if (!string.Equals(reference.Target, trimmed, StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        found.Add(new AssetMatch(reference.Target, "text-ref", reference.AssetKind, reference.Path, reference.Line, Rank: 3));
+                    }
                 }
             }
         }

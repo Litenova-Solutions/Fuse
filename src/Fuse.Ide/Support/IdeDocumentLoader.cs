@@ -12,6 +12,9 @@ namespace Fuse.Ide.Support;
 /// </summary>
 internal sealed class IdeDocumentLoader
 {
+    private const int MaxSyncDependentProjects = 6;
+    private const int MaxSyncDependentSources = 1500;
+
     private readonly RepoWorkspace _workspace;
     private readonly IOpenDocumentOverlay _overlay;
 
@@ -48,16 +51,54 @@ internal sealed class IdeDocumentLoader
         }
     }
 
-    internal async Task<(Generation Generation, Solution Solution, Document? Document, RepoPath? Path)> LoadDocumentAsync(
-        string clientId,
+    internal Task<Generation> SyncDiskPathsAsync(IEnumerable<RepoPath> paths, CancellationToken cancellationToken) =>
+        _workspace.SyncAndPinAsync(paths, cancellationToken);
+
+    internal async Task<(Generation Generation, Solution Solution, Document? Document, RepoPath? Path)> LoadBaseDocumentAsync(
         string rawPath,
-        bool includeDependents,
         CancellationToken cancellationToken)
     {
         var generation = _workspace.PinGeneration();
         if (!TryResolvePath(rawPath, out var repoPath))
+            return (generation, generation.SourceCurrent, FindDocumentByPath(generation.SourceCurrent, rawPath), null);
+
+        var owners = generation.Graph.OwnersOf(repoPath).ToList();
+        var toLoad = new List<ProjectNode>();
+        foreach (var node in owners)
         {
-            var overlaidFallback = _overlay.ApplyTo(generation.SourceCurrent, _workspace.Root, clientId);
+            if (!_workspace.IsLoaded(node))
+                toLoad.Add(node);
+        }
+
+        if (toLoad.Count > 0)
+        {
+            try
+            {
+                await _workspace.EnsureLoadedAsync(toLoad, cancellationToken).ConfigureAwait(false);
+                generation = _workspace.PinGeneration();
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                _workspace.Log($"ide: could not load projects for {repoPath.Relative}: {e.Message}");
+            }
+        }
+
+        var document = FindDocument(generation.SourceCurrent, repoPath);
+        return (generation, generation.SourceCurrent, document, repoPath);
+    }
+
+    internal async Task<(Generation Generation, Solution Solution, Document? Document, RepoPath? Path)> LoadDocumentAsync(
+        string clientId,
+        string rawPath,
+        bool includeDependents,
+        CancellationToken cancellationToken,
+        bool useSummaries = false)
+    {
+        var generation = _workspace.PinGeneration();
+        if (!TryResolvePath(rawPath, out var repoPath))
+        {
+            var fallbackBase = useSummaries ? generation.Current : generation.SourceCurrent;
+            var overlaidFallback = _overlay.ApplyTo(fallbackBase, _workspace.Root, clientId);
             return (generation, overlaidFallback, FindDocumentByPath(overlaidFallback, rawPath), null);
         }
 
@@ -74,18 +115,51 @@ internal sealed class IdeDocumentLoader
                         toLoad.Add(owner);
                 }
 
-                // On small/medium repositories (<= 48 projects), synchronously load unloaded dependents so
-                // cross-project derived types, implementations, and references are immediately complete. On huge
-                // monorepos (for example 80+ projects), avoid stalling interactive clicks on cold MSBuild loads
-                // and query the owning project plus every already-loaded project in the warm solution.
-                if (generation.Graph.Projects.Count <= 48)
+                // Synchronously load unloaded dependents when either the repository is small/medium (<= 48 projects)
+                // or the specific project has a small direct/transitive dependent cone (<= 6 dependents, and each
+                // accepted dependent's unloaded transitive dependency closure fits within <= 6 projects and <= 1500
+                // sources). That pulls in companion test projects (e.g. Billing.Verification) while skipping giant
+                // composition roots (e.g. WebApi referencing 70+ modules) and relying on WorkspaceTypeIndex for
+                // repo-wide inheritance.
+                var unloadedDependents = new List<ProjectNode>();
+                foreach (var owner in owners)
                 {
-                    foreach (var owner in owners)
+                    foreach (var node in generation.Graph.DependentsOf(owner))
                     {
-                        foreach (var node in generation.Graph.DependentsOf(owner))
+                        if (seen.Add(node.Path) && !_workspace.IsLoaded(node))
+                            unloadedDependents.Add(node);
+                    }
+                }
+
+                if (unloadedDependents.Count > 0)
+                {
+                    if (generation.Graph.Projects.Count <= 48)
+                    {
+                        toLoad.AddRange(unloadedDependents);
+                    }
+                    else if (unloadedDependents.Count <= MaxSyncDependentProjects)
+                    {
+                        var planned = new HashSet<RepoPath>(toLoad.Select(static p => p.Path));
+                        foreach (var owner in owners)
+                            AddUnloadedTransitiveReferences(generation.Graph, owner, planned);
+
+                        var addedProjects = 0;
+                        var addedSources = 0;
+                        foreach (var dependent in unloadedDependents
+                            .OrderByDescending(static p => p.IsTest || p.Name.EndsWith(".Verification", StringComparison.OrdinalIgnoreCase))
+                            .ThenBy(static p => p.Sources.Count))
                         {
-                            if (seen.Add(node.Path) && !_workspace.IsLoaded(node))
-                                toLoad.Add(node);
+                            var candidateClosure = CollectUnloadedClosure(generation.Graph, dependent, planned);
+                            var candidateSources = candidateClosure.Sum(static p => p.Sources.Count);
+                            if (addedProjects + candidateClosure.Count > MaxSyncDependentProjects
+                                || addedSources + candidateSources > MaxSyncDependentSources)
+                                continue;
+
+                            toLoad.Add(dependent);
+                            foreach (var item in candidateClosure)
+                                planned.Add(item.Path);
+                            addedProjects += candidateClosure.Count;
+                            addedSources += candidateSources;
                         }
                     }
                 }
@@ -113,9 +187,56 @@ internal sealed class IdeDocumentLoader
             }
         }
 
-        var solution = _overlay.ApplyTo(generation.SourceCurrent, _workspace.Root, clientId);
+        var baseSolution = useSummaries ? generation.Current : generation.SourceCurrent;
+        var solution = _overlay.ApplyTo(baseSolution, _workspace.Root, clientId);
         var document = FindDocument(solution, repoPath);
         return (generation, solution, document, repoPath);
+    }
+
+    private void AddUnloadedTransitiveReferences(RepoGraph graph, ProjectNode start, HashSet<RepoPath> planned)
+    {
+        var queue = new Queue<ProjectNode>();
+        queue.Enqueue(start);
+        while (queue.Count > 0)
+        {
+            var current = queue.Dequeue();
+            foreach (var reference in current.References)
+            {
+                if (graph.Find(reference) is not { } target || _workspace.IsLoaded(target))
+                    continue;
+                if (planned.Add(target.Path))
+                    queue.Enqueue(target);
+            }
+        }
+    }
+
+    private List<ProjectNode> CollectUnloadedClosure(RepoGraph graph, ProjectNode start, HashSet<RepoPath> alreadyPlanned)
+    {
+        var added = new List<ProjectNode>();
+        var localSeen = new HashSet<RepoPath>();
+        var queue = new Queue<ProjectNode>();
+        if (!_workspace.IsLoaded(start) && !alreadyPlanned.Contains(start.Path) && localSeen.Add(start.Path))
+        {
+            added.Add(start);
+            queue.Enqueue(start);
+        }
+
+        while (queue.Count > 0)
+        {
+            var current = queue.Dequeue();
+            foreach (var reference in current.References)
+            {
+                if (graph.Find(reference) is not { } target || _workspace.IsLoaded(target) || alreadyPlanned.Contains(target.Path))
+                    continue;
+                if (localSeen.Add(target.Path))
+                {
+                    added.Add(target);
+                    queue.Enqueue(target);
+                }
+            }
+        }
+
+        return added;
     }
 
     internal async Task<Generation> EnsureAllProjectsLoadedAsync(CancellationToken cancellationToken)

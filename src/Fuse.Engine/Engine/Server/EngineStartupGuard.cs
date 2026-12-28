@@ -109,6 +109,7 @@ internal sealed class EngineStartupGuard
             BaselineStore.Prune(root.SharedStateDirectory);
             SummaryCache.Prune(root.SharedStateDirectory);
             GraphStore.Prune(root.SharedStateDirectory);
+            PruneStalePoolWorktrees(root.SharedStateDirectory);
             LocalState.RemoveUnusedEngineCopies(LocalState.EngineCopies, AppContext.BaseDirectory, DateTime.UtcNow);
             var removed = LocalState.RemoveStateOfMissingRepositories(LocalState.Repositories, DateTime.UtcNow);
             if (removed > 0)
@@ -117,6 +118,29 @@ internal sealed class EngineStartupGuard
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             _log.Write($"cleaning up local state failed: {e.Message}");
+        }
+    }
+
+    private void PruneStalePoolWorktrees(string sharedStateDirectory)
+    {
+        var poolDir = Path.Combine(sharedStateDirectory, "pool");
+        if (!Directory.Exists(poolDir))
+            return;
+
+        var cutoff = DateTime.UtcNow.AddDays(-3);
+        foreach (var entry in Directory.EnumerateDirectories(poolDir))
+        {
+            try
+            {
+                if (Directory.GetLastWriteTimeUtc(entry) >= cutoff)
+                    continue;
+                Directory.Delete(entry, recursive: true);
+                _log.Write($"pruned stale worktree pool directory {Path.GetFileName(entry)}");
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // Skip locked or active pool directories.
+            }
         }
     }
 

@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Fuse.Paths;
-using Microsoft.Build.Evaluation;
+using Fuse.Repo.Tracking;
 namespace Fuse.Graph;
 
 /// <summary>
@@ -17,7 +17,7 @@ namespace Fuse.Graph;
 internal static partial class GraphStore
 {
     /// <summary>The stored form's version. A stored graph of another version is left unread.</summary>
-    private const int FormatVersion = 4;
+    internal const int FormatVersion = 5;
 
     /// <summary>The inputs key under which the resolved SDK and MSBuild version hash is stored; it names no file.</summary>
     internal const string SdkInputKey = "sdk-version";
@@ -38,16 +38,21 @@ internal static partial class GraphStore
     /// </summary>
     /// <param name="root">The repository the graph belongs to.</param>
     /// <param name="paths">The project files git knows about, as <see cref="RepoGraph"/> lists them.</param>
-    public static RepoGraph? TryLoad(RepoRoot root, IReadOnlyList<RepoPath> paths, IReadOnlyList<FrontendNode>? frontendRoots = null)
+    public static RepoGraph? TryLoad(
+        RepoRoot root,
+        IReadOnlyList<RepoPath> paths,
+        IReadOnlyList<FrontendNode>? frontendRoots = null,
+        IReadOnlyList<string>? knownFiles = null,
+        FuseIgnore? ignore = null)
     {
         try
         {
-            if (KeyFor(root, paths) is not { } key)
+            if (KeyWithHashes(root, paths) is not var (key, projectHashes))
                 return null;
             var file = FileFor(root.SharedStateDirectory, key);
             if (!File.Exists(file))
                 return null;
-            if (JsonSerializer.Deserialize(ReadText(file), GraphJson.Default.StoredGraph) is not { } stored)
+            if (DeserializeFile(file) is not { } stored)
                 return null;
             if (stored.Version != FormatVersion || stored.Projects is null || stored.Inputs is null)
                 return null;
@@ -62,7 +67,7 @@ internal static partial class GraphStore
             // A file MSBuild imports without being named, created or deleted since the graph was stored, is
             // another evaluation even though no project file changed.
             var storedAuto = stored.Inputs.Keys.Where(k => AutoImportNames.Contains(Path.GetFileName(k))).Order(StringComparer.Ordinal).ToList();
-            if (!storedAuto.SequenceEqual(AutoImports(root, paths), StringComparer.Ordinal))
+            if (!storedAuto.SequenceEqual(AutoImports(root, paths, knownFiles), StringComparer.Ordinal))
                 return null;
             // A lock file or a nuget.config that appeared since the graph was stored is another evaluation too.
             var storedLockAndConfig = stored.Inputs.Keys.Where(k => LockAndConfigNames.Contains(Path.GetFileName(k))).Order(StringComparer.Ordinal).ToList();
@@ -82,6 +87,25 @@ internal static partial class GraphStore
                 if (!storedFrontendInputs.SequenceEqual(FrontendInputFiles(root, frontendRoots), StringComparer.Ordinal))
                     return null;
             }
+            else if (knownFiles is not null)
+            {
+                if (stored.Frontend is null)
+                    return null;
+                foreach (var relative in knownFiles)
+                {
+                    if (!IsFrontendInput(relative) || stored.Inputs.ContainsKey(relative))
+                        continue;
+                    if (RepoProbe.HasIgnoredSegment(relative))
+                        continue;
+                    var repoPath = root.PathOf(relative);
+                    if (ignore is not null && ignore.Ignores(repoPath))
+                        continue;
+                    if (File.Exists(repoPath.Absolute))
+                        return null;
+                }
+            }
+
+            var toHash = new List<(string Relative, string ExpectedHash)>();
             foreach (var (relative, hash) in stored.Inputs)
             {
                 if (relative == SdkInputKey)
@@ -91,76 +115,162 @@ internal static partial class GraphStore
                     continue;
                 }
 
-                var absolute = root.PathOf(relative).Absolute;
-                if (!File.Exists(absolute) || !string.Equals(HashFile(absolute), hash, StringComparison.Ordinal))
-                    return null;
+                if (projectHashes.TryGetValue(relative, out var cachedProjHash))
+                {
+                    if (!string.Equals(cachedProjHash, hash, StringComparison.Ordinal))
+                        return null;
+                    continue;
+                }
+
+                toHash.Add((relative, hash));
             }
 
-            var projects = new List<ProjectNode>(stored.Projects.Count);
-            foreach (var project in stored.Projects)
+            if (toHash.Count > 4)
             {
-                if (!Enum.TryParse<TestFramework>(project.Framework, out var framework))
-                    return null;
-                projects.Add(new ProjectNode
-                {
-                    Path = root.PathOf(project.Path),
-                    Name = project.Name,
-                    RootNamespace = project.RootNamespace ?? "",
-                    Directory = root.PathOf(project.Directory),
-                    References = [.. project.References.Select(root.PathOf)],
-                    Sources = new HashSet<RepoPath>(project.Sources.Select(root.PathOf)),
-                    NonSources = new HashSet<RepoPath>(project.NonSources.Select(root.PathOf)),
-                    EnableDefaultCompileItems = project.EnableDefaultCompileItems,
-                    ExcludedSources = [.. (project.ExcludedSources ?? []).Select(root.PathOf)],
-                    AnalyzerConfigFiles = [.. (project.AnalyzerConfigFiles ?? []).Select(root.PathOf)],
-                    TargetFrameworks = project.TargetFrameworks is null ? [] : [.. project.TargetFrameworks],
-                    AdditionalFiles = new HashSet<RepoPath>(project.AdditionalFiles.Select(root.PathOf)),
-                    PackageReferences = new HashSet<string>(project.PackageReferences, StringComparer.OrdinalIgnoreCase),
-                    BuildOnlyReferences = [.. project.BuildOnlyReferences.Select(root.PathOf)],
-                    EvaluationInputs = new HashSet<RepoPath>(project.EvaluationInputs.Select(root.PathOf)),
-                    AssetsFile = root.PathOf(project.AssetsFile),
-                    IsTest = project.IsTest,
-                    UsesTestingPlatform = project.UsesTestingPlatform,
-                    Framework = framework,
-                    RequiresContainerRuntime = project.RequiresContainerRuntime,
-                    TargetPaths = [.. project.TargetPaths.Select(target => RestoreStoredPath(root, target))],
-                    RunSettings = project.RunSettings is null ? null : RestoreStoredPath(root, project.RunSettings),
-                    IsExecutable = project.IsExecutable,
-                });
-            }
-
-            var frontend = new List<FrontendNode>();
-            if (stored.Frontend is not null)
-            {
-                foreach (var storedRoot in stored.Frontend)
-                {
-                    frontend.Add(new FrontendNode
+                var mismatch = 0;
+                Parallel.ForEach(
+                    toHash,
+                    new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 2, 8) },
+                    (item, state) =>
                     {
-                        RootDirectory = root.PathOf(storedRoot.RootDirectory),
-                        PackageJsonPath = root.PathOf(storedRoot.PackageJsonPath),
-                        Name = storedRoot.Name,
-                        PackageManager = storedRoot.PackageManager,
-                        TsConfigPaths = [.. storedRoot.TsConfigPaths.Select(root.PathOf)],
-                        WorkspaceGlobs = [.. storedRoot.WorkspaceGlobs.Select(root.PathOf)],
-                        HasTypeScript = storedRoot.HasTypeScript,
-                        HasSvelte = storedRoot.HasSvelte,
-                        HasSvelteKit = storedRoot.HasSvelteKit,
-                        HasEslint = storedRoot.HasEslint,
-                        TestRunner = storedRoot.TestRunner,
-                        TypeCheckScript = storedRoot.TypeCheckScript,
-                        TestScript = storedRoot.TestScript,
-                        LintScript = storedRoot.LintScript,
-                        OpenApiArtifacts = [.. storedRoot.OpenApiArtifacts.Select(root.PathOf)],
+                        var absolute = root.PathOf(item.Relative).Absolute;
+                        if (!File.Exists(absolute) || !string.Equals(HashFile(absolute), item.ExpectedHash, StringComparison.Ordinal))
+                        {
+                            Volatile.Write(ref mismatch, 1);
+                            state.Stop();
+                        }
                     });
+                if (Volatile.Read(ref mismatch) != 0)
+                    return null;
+            }
+            else
+            {
+                foreach (var (relative, hash) in toHash)
+                {
+                    var absolute = root.PathOf(relative).Absolute;
+                    if (!File.Exists(absolute) || !string.Equals(HashFile(absolute), hash, StringComparison.Ordinal))
+                        return null;
                 }
             }
 
-            return RepoGraph.FromStored(projects, [], frontend);
+            return MaterializeStoredGraph(root, stored);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or NotSupportedException or ArgumentException or NullReferenceException or InvalidOperationException)
         {
             return null;
         }
+    }
+
+    /// <summary>
+    ///     Reads the newest compatible stored graph for <paramref name="root"/> so a cache miss on one edited project
+    ///     can salvage unchanged <see cref="ProjectNode"/> entries without re-evaluating every project in MSBuild.
+    /// </summary>
+    internal static (RepoGraph Graph, IReadOnlyDictionary<string, string> Inputs)? TryReadLatestForSalvage(RepoRoot root)
+    {
+        try
+        {
+            var directory = DirectoryFor(root.SharedStateDirectory);
+            if (!Directory.Exists(directory))
+                return null;
+
+            foreach (var keyDir in Directory.EnumerateDirectories(directory)
+                .OrderByDescending(d => File.Exists(Path.Combine(d, "graph.json")) ? File.GetLastWriteTimeUtc(Path.Combine(d, "graph.json")) : DateTime.MinValue)
+                .Take(2))
+            {
+                var file = Path.Combine(keyDir, "graph.json");
+                if (!File.Exists(file))
+                    continue;
+                var stored = DeserializeFile(file);
+                if (stored is null || stored.Version != FormatVersion || !string.Equals(stored.Build, Build, StringComparison.Ordinal)
+                    || stored.Projects is null || stored.Inputs is null)
+                    continue;
+                if (!stored.Inputs.TryGetValue(SdkInputKey, out var storedSdk) || !string.Equals(storedSdk, SdkHash(), StringComparison.Ordinal))
+                    continue;
+                if (MaterializeStoredGraph(root, stored) is { } graph)
+                    return (graph, stored.Inputs);
+            }
+
+            return null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or NotSupportedException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    private static RepoGraph? MaterializeStoredGraph(RepoRoot root, StoredGraph stored)
+    {
+        if (stored.Projects is null)
+            return null;
+        var sharedAdditionalSets = ResolveSharedAdditionalSets(root, stored.SharedAdditionalFileSets);
+        var projects = new List<ProjectNode>(stored.Projects.Count);
+        foreach (var project in stored.Projects)
+        {
+            if (!Enum.TryParse<TestFramework>(project.Framework, out var framework))
+                return null;
+            var additionalFiles = ResolveProjectAdditionalFiles(root, project, sharedAdditionalSets);
+            var nonSources = new HashSet<RepoPath>(project.NonSources.Select(root.PathOf));
+            foreach (var additional in additionalFiles)
+            {
+                if (!PathRules.IsRazorSource(additional.Absolute))
+                    nonSources.Add(additional);
+            }
+
+            projects.Add(new ProjectNode
+            {
+                Path = root.PathOf(project.Path),
+                Name = project.Name,
+                RootNamespace = project.RootNamespace ?? "",
+                Directory = root.PathOf(project.Directory),
+                References = [.. project.References.Select(root.PathOf)],
+                Sources = new HashSet<RepoPath>(project.Sources.Select(root.PathOf)),
+                NonSources = nonSources,
+                EnableDefaultCompileItems = project.EnableDefaultCompileItems,
+                ExcludedSources = [.. (project.ExcludedSources ?? []).Select(root.PathOf)],
+                AnalyzerConfigFiles = [.. (project.AnalyzerConfigFiles ?? []).Select(root.PathOf)],
+                TargetFrameworks = project.TargetFrameworks is null ? [] : [.. project.TargetFrameworks],
+                AdditionalFiles = additionalFiles,
+                PackageReferences = new HashSet<string>(project.PackageReferences, StringComparer.OrdinalIgnoreCase),
+                BuildOnlyReferences = [.. project.BuildOnlyReferences.Select(root.PathOf)],
+                EvaluationInputs = new HashSet<RepoPath>(project.EvaluationInputs.Select(root.PathOf)),
+                AssetsFile = root.PathOf(project.AssetsFile),
+                IsTest = project.IsTest,
+                UsesTestingPlatform = project.UsesTestingPlatform,
+                Framework = framework,
+                RequiresContainerRuntime = project.RequiresContainerRuntime,
+                TargetPaths = [.. project.TargetPaths.Select(target => RestoreStoredPath(root, target))],
+                RunSettings = project.RunSettings is null ? null : RestoreStoredPath(root, project.RunSettings),
+                IsExecutable = project.IsExecutable,
+            });
+        }
+
+        var frontend = new List<FrontendNode>();
+        if (stored.Frontend is not null)
+        {
+            foreach (var storedRoot in stored.Frontend)
+            {
+                frontend.Add(new FrontendNode
+                {
+                    RootDirectory = root.PathOf(storedRoot.RootDirectory),
+                    PackageJsonPath = root.PathOf(storedRoot.PackageJsonPath),
+                    Name = storedRoot.Name,
+                    PackageManager = storedRoot.PackageManager,
+                    TsConfigPaths = [.. storedRoot.TsConfigPaths.Select(root.PathOf)],
+                    WorkspaceGlobs = [.. storedRoot.WorkspaceGlobs.Select(root.PathOf)],
+                    HasTypeScript = storedRoot.HasTypeScript,
+                    HasSvelte = storedRoot.HasSvelte,
+                    HasSvelteKit = storedRoot.HasSvelteKit,
+                    HasEslint = storedRoot.HasEslint,
+                    TestRunner = storedRoot.TestRunner,
+                    TypeCheckScript = storedRoot.TypeCheckScript,
+                    TestScript = storedRoot.TestScript,
+                    LintScript = storedRoot.LintScript,
+                    OpenApiArtifacts = [.. storedRoot.OpenApiArtifacts.Select(root.PathOf)],
+                });
+            }
+        }
+
+        return RepoGraph.FromStored(projects, [], frontend);
     }
 
     /// <summary>
@@ -221,15 +331,24 @@ internal static partial class GraphStore
 
             inputs[SdkInputKey] = SdkHash();
 
+            var sharedAdditionalSets = new List<List<string>>();
+            var sharedSetIds = new Dictionary<string, int>(StringComparer.Ordinal);
+            var storedProjects = graph.Projects
+                .OrderBy(p => p.Path.Relative, StringComparer.Ordinal)
+                .Select(project => ToStored(root, project, sharedAdditionalSets, sharedSetIds))
+                .ToList();
+
             var stored = new StoredGraph(
                 FormatVersion,
                 Build,
-                [.. graph.Projects.OrderBy(p => p.Path.Relative, StringComparer.Ordinal).Select(project => ToStored(root, project))],
+                storedProjects,
                 inputs,
                 [],
-                [.. graph.FrontendRoots.OrderBy(f => f.PackageJsonPath.Relative, StringComparer.Ordinal).Select(frontend => ToStoredFrontend(frontend))]);
+                [.. graph.FrontendRoots.OrderBy(f => f.PackageJsonPath.Relative, StringComparer.Ordinal).Select(frontend => ToStoredFrontend(frontend))],
+                sharedAdditionalSets.Count > 0 ? sharedAdditionalSets : null);
             var file = FileFor(root.SharedStateDirectory, key);
-            Write(file, JsonSerializer.Serialize(stored, GraphJson.Default.StoredGraph));
+            Write(file, stored);
+            Prune(root.SharedStateDirectory);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or NotSupportedException or ArgumentException or NullReferenceException or InvalidOperationException)
         {
@@ -265,30 +384,116 @@ internal static partial class GraphStore
     /// <summary>The build the stored form names: the Fuse build that evaluated it. An engine of another build evaluates again.</summary>
     private static string Build => typeof(GraphStore).Assembly.GetName().Version?.ToString() ?? "";
 
-    private static StoredProject ToStored(RepoRoot root, ProjectNode project) => new(
-        project.Path.Relative,
-        project.Name,
-        project.Directory.Relative,
-        [.. project.References.Select(r => r.Relative).Order(StringComparer.Ordinal)],
-        [.. project.Sources.Select(s => s.Relative).Order(StringComparer.Ordinal)],
-        [.. project.NonSources.Select(s => s.Relative).Order(StringComparer.Ordinal)],
-        [.. project.BuildOnlyReferences.Select(r => r.Relative).Order(StringComparer.Ordinal)],
-        [.. project.EvaluationInputs.Select(i => i.Relative).Order(StringComparer.Ordinal)],
-        project.AssetsFile.Relative,
-        project.IsTest,
-        project.UsesTestingPlatform,
-        project.Framework.ToString(),
-        project.RequiresContainerRuntime,
-        [.. project.TargetPaths.Select(target => StorePath(root, target))],
-        project.RunSettings is null ? null : StorePath(root, project.RunSettings),
-        project.IsExecutable,
-        [.. project.AdditionalFiles.Select(a => a.Relative).Order(StringComparer.Ordinal)],
-        [.. project.PackageReferences.Order(StringComparer.OrdinalIgnoreCase)],
-        project.RootNamespace,
-        project.EnableDefaultCompileItems,
-        [.. project.ExcludedSources.Select(s => s.Relative).Order(StringComparer.Ordinal)],
-        [.. project.AnalyzerConfigFiles.Select(a => a.Relative).Order(StringComparer.Ordinal)],
-        [.. project.TargetFrameworks]);
+    private static StoredProject ToStored(
+        RepoRoot root,
+        ProjectNode project,
+        List<List<string>> sharedAdditionalSets,
+        Dictionary<string, int> sharedSetIds)
+    {
+        var sortedAdditional = project.AdditionalFiles.Select(a => a.Relative).Order(StringComparer.Ordinal).ToList();
+        int? additionalSetId = null;
+        List<string> inlineAdditional;
+        if (sortedAdditional.Count > 0)
+        {
+            var setKey = HashStringList(sortedAdditional);
+            if (!sharedSetIds.TryGetValue(setKey, out var id))
+            {
+                id = sharedAdditionalSets.Count;
+                sharedAdditionalSets.Add(sortedAdditional);
+                sharedSetIds[setKey] = id;
+            }
+
+            additionalSetId = id;
+            inlineAdditional = [];
+        }
+        else
+        {
+            inlineAdditional = [];
+        }
+
+        // Non-Razor AdditionalFiles are reconstructed into NonSources on load, avoiding duplicating
+        // hundreds of thousands of shared analyzer input paths across projects in graph.json.
+        var distinctNonSources = project.NonSources
+            .Where(path => !project.AdditionalFiles.Contains(path) || PathRules.IsRazorSource(path.Absolute))
+            .Select(s => s.Relative)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        return new StoredProject(
+            project.Path.Relative,
+            project.Name,
+            project.Directory.Relative,
+            [.. project.References.Select(r => r.Relative).Order(StringComparer.Ordinal)],
+            [.. project.Sources.Select(s => s.Relative).Order(StringComparer.Ordinal)],
+            distinctNonSources,
+            [.. project.BuildOnlyReferences.Select(r => r.Relative).Order(StringComparer.Ordinal)],
+            [.. project.EvaluationInputs.Select(i => i.Relative).Order(StringComparer.Ordinal)],
+            project.AssetsFile.Relative,
+            project.IsTest,
+            project.UsesTestingPlatform,
+            project.Framework.ToString(),
+            project.RequiresContainerRuntime,
+            [.. project.TargetPaths.Select(target => StorePath(root, target))],
+            project.RunSettings is null ? null : StorePath(root, project.RunSettings),
+            project.IsExecutable,
+            inlineAdditional,
+            [.. project.PackageReferences.Order(StringComparer.OrdinalIgnoreCase)],
+            project.RootNamespace,
+            project.EnableDefaultCompileItems,
+            [.. project.ExcludedSources.Select(s => s.Relative).Order(StringComparer.Ordinal)],
+            [.. project.AnalyzerConfigFiles.Select(a => a.Relative).Order(StringComparer.Ordinal)],
+            [.. project.TargetFrameworks],
+            additionalSetId);
+    }
+
+    private static List<RepoPath[]> ResolveSharedAdditionalSets(RepoRoot root, List<List<string>>? storedSets)
+    {
+        if (storedSets is null || storedSets.Count == 0)
+            return [];
+
+        var resolved = new List<RepoPath[]>(storedSets.Count);
+        foreach (var set in storedSets)
+        {
+            var items = new RepoPath[set.Count];
+            for (var i = 0; i < set.Count; i++)
+                items[i] = root.PathOf(set[i]);
+            resolved.Add(items);
+        }
+
+        return resolved;
+    }
+
+    private static HashSet<RepoPath> ResolveProjectAdditionalFiles(
+        RepoRoot root,
+        StoredProject project,
+        List<RepoPath[]> sharedAdditionalSets)
+    {
+        if (project.AdditionalFilesSetId is { } setId && setId >= 0 && setId < sharedAdditionalSets.Count)
+        {
+            var shared = sharedAdditionalSets[setId];
+            var result = new HashSet<RepoPath>(shared.Length + project.AdditionalFiles.Count);
+            foreach (var item in shared)
+                result.Add(item);
+            foreach (var extra in project.AdditionalFiles)
+                result.Add(root.PathOf(extra));
+            return result;
+        }
+
+        return new HashSet<RepoPath>(project.AdditionalFiles.Select(root.PathOf));
+    }
+
+    private static string HashStringList(List<string> sortedItems)
+    {
+        using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        foreach (var item in sortedItems)
+        {
+            var bytes = Encoding.UTF8.GetBytes(item);
+            hasher.AppendData(bytes);
+            hasher.AppendData("\n"u8);
+        }
+
+        return Convert.ToHexString(hasher.GetHashAndReset());
+    }
 
     /// <summary>One stored frontend package: every field of <see cref="FrontendNode"/>, by repository-relative path.</summary>
     private static StoredFrontend ToStoredFrontend(FrontendNode frontend) => new(
@@ -319,6 +524,8 @@ internal static partial class GraphStore
     private static List<string> FrontendInputFiles(RepoRoot root, IReadOnlyList<FrontendNode> roots)
     {
         var result = new HashSet<string>(StringComparer.Ordinal);
+        var seenDirs = new HashSet<string>(StringComparer.Ordinal);
+        var lockNames = new[] { "pnpm-workspace.yaml", "pnpm-lock.yaml", "package-lock.json", "yarn.lock", "bun.lockb", "bun.lock" };
         foreach (var frontend in roots)
         {
             result.Add(frontend.PackageJsonPath.Relative);
@@ -336,9 +543,9 @@ internal static partial class GraphStore
             {
             }
 
-            for (string? current = frontend.RootDirectory.Absolute; current is not null && root.Contains(current); current = Path.GetDirectoryName(current))
+            for (string? current = frontend.RootDirectory.Absolute; current is not null && root.Contains(current) && seenDirs.Add(current); current = Path.GetDirectoryName(current))
             {
-                foreach (var name in new[] { "pnpm-workspace.yaml", "pnpm-lock.yaml", "package-lock.json", "yarn.lock", "bun.lockb", "bun.lock" })
+                foreach (var name in lockNames)
                 {
                     var candidate = Path.Combine(current, name);
                     if (File.Exists(candidate))
@@ -359,27 +566,61 @@ internal static partial class GraphStore
         return sorted;
     }
 
-    /// <summary>
-    ///     The key the graph of <paramref name="paths"/> is stored under: the project files, the <c>.fuseignore</c>
-    ///     file, and the build, hashed. Null when a project file cannot be read, and nothing is stored or read then.
-    /// </summary>
-    private static string? KeyFor(RepoRoot root, IReadOnlyList<RepoPath> paths)
+    private static string? KeyFor(RepoRoot root, IReadOnlyList<RepoPath> paths) =>
+        KeyWithHashes(root, paths)?.Key;
+
+    private static (string Key, Dictionary<string, string> ProjectHashes)? KeyWithHashes(RepoRoot root, IReadOnlyList<RepoPath> paths)
     {
         try
         {
-            var lines = new List<string> { FormatVersion.ToString(System.Globalization.CultureInfo.InvariantCulture), Build };
-            foreach (var path in paths.OrderBy(p => p.Relative, StringComparer.Ordinal))
+            var ordered = paths.OrderBy(p => p.Relative, StringComparer.Ordinal).ToArray();
+            var hashes = new string?[ordered.Length];
+            if (ordered.Length > 8)
             {
-                if (!File.Exists(path.Absolute))
+                var missing = 0;
+                Parallel.For(0, ordered.Length, new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 2, 8) }, (i, state) =>
+                {
+                    var abs = ordered[i].Absolute;
+                    if (!File.Exists(abs))
+                    {
+                        Volatile.Write(ref missing, 1);
+                        state.Stop();
+                        return;
+                    }
+
+                    hashes[i] = HashFile(abs);
+                });
+                if (Volatile.Read(ref missing) != 0)
                     return null;
-                lines.Add("project:" + path.Relative + "=" + HashFile(path.Absolute));
+            }
+            else
+            {
+                for (var i = 0; i < ordered.Length; i++)
+                {
+                    var abs = ordered[i].Absolute;
+                    if (!File.Exists(abs))
+                        return null;
+                    hashes[i] = HashFile(abs);
+                }
+            }
+
+            var projectHashes = new Dictionary<string, string>(ordered.Length, StringComparer.Ordinal);
+            var lines = new List<string>(ordered.Length + 3) { FormatVersion.ToString(System.Globalization.CultureInfo.InvariantCulture), Build };
+            for (var i = 0; i < ordered.Length; i++)
+            {
+                var hash = hashes[i];
+                if (hash is null)
+                    return null;
+                projectHashes[ordered[i].Relative] = hash;
+                lines.Add("project:" + ordered[i].Relative + "=" + hash);
             }
 
             var ignoreFile = Path.Combine(root.Path, ".fuseignore");
             if (File.Exists(ignoreFile))
                 lines.Add("fuseignore:" + HashFile(ignoreFile));
 
-            return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\n", lines))));
+            var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\n", lines))));
+            return (key, projectHashes);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or InvalidOperationException)
         {
@@ -458,6 +699,7 @@ internal static partial class GraphStore
     private static List<string> LockAndConfigFiles(RepoRoot root, IReadOnlyList<RepoPath> paths)
     {
         var result = new HashSet<string>(StringComparer.Ordinal);
+        var seenDirs = new HashSet<string>(StringComparer.Ordinal);
         foreach (var path in paths)
         {
             if (Path.GetDirectoryName(path.Absolute) is not { } directory || !root.Contains(directory))
@@ -465,11 +707,11 @@ internal static partial class GraphStore
             var lockFile = Path.Combine(directory, "packages.lock.json");
             if (File.Exists(lockFile))
                 result.Add(root.PathOf(lockFile).Relative);
-            for (string? current = directory; current is not null && root.Contains(current); current = Path.GetDirectoryName(current))
+            for (string? current = directory; current is not null && root.Contains(current) && seenDirs.Add(current); current = Path.GetDirectoryName(current))
             {
-                foreach (var name in LockAndConfigNames.Skip(1))
+                for (var i = 1; i < LockAndConfigNames.Length; i++)
                 {
-                    var candidate = Path.Combine(current, name);
+                    var candidate = Path.Combine(current, LockAndConfigNames[i]);
                     if (File.Exists(candidate))
                         result.Add(root.PathOf(candidate).Relative);
                 }
@@ -481,11 +723,20 @@ internal static partial class GraphStore
         return sorted;
     }
 
-    /// <summary>The hash of the resolved SDK and MSBuild version an evaluation runs on.</summary>
-    private static string SdkHash()
+    /// <summary>
+    ///     The hash of the resolved .NET runtime and Fuse build stamp without touching MSBuild assemblies,
+    ///     so a warm-cache <see cref="TryLoad"/> never has to invoke <see cref="MsBuildSetup.EnsureRegistered"/>.
+    /// </summary>
+    internal static string SdkHash()
     {
-        var version = string.Join(";", typeof(ProjectCollection).Assembly.GetName().Version?.ToString() ?? "", Environment.Version.ToString());
+        var version = string.Join(";", Environment.Version.ToString(), System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory(), Build);
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(version)));
+    }
+
+    private static StoredGraph? DeserializeFile(string file)
+    {
+        using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 65536);
+        return JsonSerializer.Deserialize(stream, GraphJson.Default.StoredGraph);
     }
 
     /// <summary>The stored form of an absolute path: its repository-relative form under the root, or the path itself behind <see cref="AbsolutePrefix"/> outside it.</summary>
@@ -541,29 +792,18 @@ internal static partial class GraphStore
     private static string HashFile(string path) => Convert.ToHexString(SHA256.HashData(SharedRead.AllBytes(path)));
 
     /// <summary>
-    ///     The text <paramref name="file"/> holds, opened for shared reading, so a write from another worktree's
-    ///     engine that replaces the file does not fail the read, and the read does not fail that write.
+    ///     Writes <paramref name="stored"/> to <paramref name="file"/> as UTF-8 JSON through a staging file and the
+    ///     key directory's write lock, without allocating a giant intermediate string.
     /// </summary>
-    private static string ReadText(string file)
-    {
-        using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        using var reader = new StreamReader(stream, Encoding.UTF8);
-        return reader.ReadToEnd();
-    }
-
-    /// <summary>
-    ///     Writes <paramref name="text"/> to <paramref name="file"/> through a staging file and the key directory's
-    ///     write lock, as the baseline store and the summary cache write, so engines of every worktree share the
-    ///     stored graph without tearing a file another engine is reading.
-    /// </summary>
-    private static void Write(string file, string text)
+    private static void Write(string file, StoredGraph stored)
     {
         var staging = file + ".tmp-" + Environment.ProcessId + "-" + Guid.NewGuid().ToString("N");
         try
         {
             var directory = Path.GetDirectoryName(file) ?? throw new InvalidOperationException("stored graph file path has no directory.");
             System.IO.Directory.CreateDirectory(directory);
-            File.WriteAllText(staging, text);
+            using (var stream = new FileStream(staging, FileMode.Create, FileAccess.Write, FileShare.None, 65536))
+                JsonSerializer.Serialize(stream, stored, GraphJson.Default.StoredGraph);
             using var locked = AcquireWriteLock(directory);
             if (locked is null)
             {
@@ -652,13 +892,13 @@ internal static partial class GraphStore
     }
 
     /// <summary>One stored project: every field of <see cref="ProjectNode"/>, by repository-relative path.</summary>
-    private sealed record StoredProject(string Path, string Name, string Directory, List<string> References, List<string> Sources, List<string> NonSources, List<string> BuildOnlyReferences, List<string> EvaluationInputs, string AssetsFile, bool IsTest, bool UsesTestingPlatform, string Framework, bool RequiresContainerRuntime, List<string> TargetPaths, string? RunSettings, bool IsExecutable, List<string> AdditionalFiles, List<string> PackageReferences, string? RootNamespace = null, bool EnableDefaultCompileItems = true, List<string>? ExcludedSources = null, List<string>? AnalyzerConfigFiles = null, List<string>? TargetFrameworks = null);
+    private sealed record StoredProject(string Path, string Name, string Directory, List<string> References, List<string> Sources, List<string> NonSources, List<string> BuildOnlyReferences, List<string> EvaluationInputs, string AssetsFile, bool IsTest, bool UsesTestingPlatform, string Framework, bool RequiresContainerRuntime, List<string> TargetPaths, string? RunSettings, bool IsExecutable, List<string> AdditionalFiles, List<string> PackageReferences, string? RootNamespace = null, bool EnableDefaultCompileItems = true, List<string>? ExcludedSources = null, List<string>? AnalyzerConfigFiles = null, List<string>? TargetFrameworks = null, int? AdditionalFilesSetId = null);
 
     /// <summary>One stored frontend package: every field of <see cref="FrontendNode"/>, by repository-relative path.</summary>
     private sealed record StoredFrontend(string RootDirectory, string PackageJsonPath, string Name, string PackageManager, List<string> TsConfigPaths, List<string> WorkspaceGlobs, bool HasTypeScript, bool HasSvelte, bool HasSvelteKit, bool HasEslint, string TestRunner, string? TypeCheckScript, string? TestScript, string? LintScript, List<string> OpenApiArtifacts);
 
     /// <summary>One stored graph: its projects, its frontend packages, and the hash of every evaluation input it was evaluated from.</summary>
-    private sealed record StoredGraph(int Version, string Build, List<StoredProject>? Projects, Dictionary<string, string>? Inputs, List<string>? Failures, List<StoredFrontend>? Frontend = null);
+    private sealed record StoredGraph(int Version, string Build, List<StoredProject>? Projects, Dictionary<string, string>? Inputs, List<string>? Failures, List<StoredFrontend>? Frontend = null, List<List<string>>? SharedAdditionalFileSets = null);
 
     [JsonSerializable(typeof(StoredGraph))]
     private sealed partial class GraphJson : JsonSerializerContext

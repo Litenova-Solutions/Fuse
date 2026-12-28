@@ -4,10 +4,12 @@ using System.Text;
 using System.Text.Json;
 using Fuse.Client;
 using Fuse.Ide.Navigation;
+using Fuse.Ide.Support;
 using Fuse.Lsp;
 using Fuse.Paths;
 using Fuse.Protocol.Analysis;
 using Fuse.Protocol.Requests;
+using Fuse.Tests.Fixtures;
 namespace Fuse.Tests.Ide;
 
 public class WorkspaceSymbolCatalogTests
@@ -26,6 +28,27 @@ public class WorkspaceSymbolCatalogTests
         Assert.True(camelRank < subRank);
         Assert.True(humpPrefixRank < subRank);
         Assert.False(WorkspaceSymbolCatalog.TryScore("Country", "XYZ", isType: true, out _));
+    }
+
+    [Fact]
+    public async Task WorkspaceSymbolCatalog_persists_zstd_cache_and_reloads_on_fresh_instance()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var engine = await InProcessEngine.StartAsync();
+        var generation = engine.Workspace.PinGeneration();
+
+        var first = new WorkspaceSymbolCatalog(new LspRangeMapper(), new IdeSymbolKindMapper());
+        var firstHits = await first.SearchAsync(engine.Repo.Root, generation, assetIndex: null, "Calc", ct);
+        Assert.Contains(firstHits, h => h.Name == "Calc");
+
+        var cachePath = Path.Combine(engine.Repo.Root.SharedStateDirectory, "ide-symbol-catalog", "symbols.v1.zst");
+        Assert.True(File.Exists(cachePath));
+        Assert.True(new FileInfo(cachePath).Length > 0);
+
+        // Fresh catalog instance reloads directly from symbols.v1.zst and serves the exact same symbol.
+        var second = new WorkspaceSymbolCatalog(new LspRangeMapper(), new IdeSymbolKindMapper());
+        var secondHits = await second.SearchAsync(engine.Repo.Root, generation, assetIndex: null, "Calc", ct);
+        Assert.Contains(secondHits, h => h.Name == "Calc");
     }
 
     [Fact]

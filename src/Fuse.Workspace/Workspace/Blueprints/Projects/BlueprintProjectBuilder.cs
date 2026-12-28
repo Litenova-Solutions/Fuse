@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Text;
 using Fuse.Graph;
@@ -30,24 +31,38 @@ internal sealed class BlueprintProjectBuilder
     internal ProjectInfo BuildProjectInfo(
         ProjectId id,
         RepoRoot targetRoot,
-        ProjectNode node,
+        ProjectNode? node,
         CompilationBlueprint.BlueprintProject blueprint,
         string sourceRoot,
         Dictionary<(RepoPath Path, string Name), ProjectId> projectIds,
         string? head,
         IReadOnlySet<RepoPath>? dirtyPaths,
         HashSet<RepoPath> knownSources,
-        IReadOnlyDictionary<RepoPath, List<ProjectId>> fallbackByPath)
+        IReadOnlyDictionary<RepoPath, List<ProjectId>> fallbackByPath,
+        IReadOnlyDictionary<(RepoPath Path, string Name), string>? externalBinaryReferences = null,
+        ConcurrentDictionary<string, bool>? fileExistsCache = null)
     {
         var projectFile = targetRoot.PathOf(CompilationBlueprint.ResolvePath(targetRoot, blueprint.Identity.ProjectPath)).Absolute;
         var projectDir = Path.GetDirectoryName(projectFile) ?? targetRoot.Path;
         var isSecondaryWorktree = !targetRoot.PathOf(sourceRoot).Equals(targetRoot.PathOf(targetRoot.Path));
 
         var projectReferences = new List<ProjectReference>(blueprint.References.Items.Count);
+        var metadataReferences = new List<MetadataReference>(blueprint.Paths.ReferencePath.Count + blueprint.References.Items.Count);
+        var seenMetadataPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         foreach (var pr in blueprint.References.Items)
         {
             var resolvedTarget = CompilationBlueprint.ResolvePath(targetRoot, pr.TargetProjectPath);
             var targetPath = targetRoot.PathOf(resolvedTarget);
+            if (externalBinaryReferences is not null
+                && externalBinaryReferences.TryGetValue((targetPath, pr.TargetProjectName), out var externalDll)
+                && _shared.GetMetadataReference(externalDll, [.. pr.Aliases], pr.EmbedInteropTypes) is { } externalMeta)
+            {
+                if (seenMetadataPaths.Add(externalDll))
+                    metadataReferences.Add(externalMeta);
+                continue;
+            }
+
             if (projectIds.TryGetValue((targetPath, pr.TargetProjectName), out var targetId))
             {
                 projectReferences.Add(new ProjectReference(targetId, [.. pr.Aliases], pr.EmbedInteropTypes));
@@ -62,11 +77,10 @@ internal sealed class BlueprintProjectBuilder
             }
         }
 
-        var metadataReferences = new List<MetadataReference>(blueprint.Paths.ReferencePath.Count);
         foreach (var refPath in blueprint.Paths.ReferencePath)
         {
             var resolved = ResolveExistingPath(targetRoot, sourceRoot, refPath, isSecondaryWorktree);
-            if (resolved is not null && _shared.GetMetadataReference(resolved) is { } metadata)
+            if (resolved is not null && seenMetadataPaths.Add(resolved) && _shared.GetMetadataReference(resolved) is { } metadata)
                 metadataReferences.Add(metadata);
         }
 
@@ -78,7 +92,7 @@ internal sealed class BlueprintProjectBuilder
                 analyzerReferences.Add(analyzer);
         }
 
-        var documents = new List<DocumentInfo>(blueprint.Paths.Compile.Count + node.Sources.Count);
+        var documents = new List<DocumentInfo>(blueprint.Paths.Compile.Count + (node?.Sources.Count ?? 0));
         var seenDocPaths = new HashSet<RepoPath>();
         foreach (var doc in blueprint.Paths.Compile)
         {
@@ -101,23 +115,26 @@ internal sealed class BlueprintProjectBuilder
         // Include working-tree sources the graph names that the extraction never evaluated: files added after
         // the blueprint was cached. A source the extraction evaluated but this variant does not compile was left
         // out of it on purpose (a file conditioned on another target framework), so it stays out.
-        foreach (var sourcePath in node.Sources)
+        if (node is not null)
         {
-            if (knownSources.Contains(sourcePath) || !seenDocPaths.Add(sourcePath) || !File.Exists(sourcePath.Absolute))
-                continue;
-            var textAndVersion = LoadDocumentText(targetRoot, sourceRoot, sourcePath, sourcePath.Absolute, inlineText: null, isGenerated: false, isSecondaryWorktree, head, dirtyPaths);
-            if (textAndVersion is null)
-                continue;
-            var folders = RelativeFolders(node.Directory.Absolute, sourcePath.Absolute);
-            documents.Add(DocumentInfo.Create(
-                DocumentId.CreateNewId(id, sourcePath.Absolute),
-                sourcePath.FileName,
-                folders: folders,
-                loader: TextLoader.From(textAndVersion),
-                filePath: sourcePath.Absolute));
+            foreach (var sourcePath in node.Sources)
+            {
+                if (knownSources.Contains(sourcePath) || !seenDocPaths.Add(sourcePath) || !File.Exists(sourcePath.Absolute))
+                    continue;
+                var textAndVersion = LoadDocumentText(targetRoot, sourceRoot, sourcePath, sourcePath.Absolute, inlineText: null, isGenerated: false, isSecondaryWorktree, head, dirtyPaths);
+                if (textAndVersion is null)
+                    continue;
+                var folders = RelativeFolders(node.Directory.Absolute, sourcePath.Absolute);
+                documents.Add(DocumentInfo.Create(
+                    DocumentId.CreateNewId(id, sourcePath.Absolute),
+                    sourcePath.FileName,
+                    folders: folders,
+                    loader: TextLoader.From(textAndVersion),
+                    filePath: sourcePath.Absolute));
+            }
         }
 
-        var additional = BuildSupplementaryDocuments(id, targetRoot, sourceRoot, projectDir, blueprint.Paths.AdditionalFiles, isSecondaryWorktree);
+        var additional = BuildAdditionalDocuments(id, targetRoot, sourceRoot, projectDir, blueprint.Paths.AdditionalFiles, isSecondaryWorktree, fileExistsCache);
         var analyzerConfigs = BuildSupplementaryDocuments(id, targetRoot, sourceRoot, projectDir, blueprint.Paths.AnalyzerConfigFiles, isSecondaryWorktree);
 
         var compilationOptions = BuildCompilationOptions(blueprint, targetRoot);
@@ -142,6 +159,53 @@ internal sealed class BlueprintProjectBuilder
                 additionalDocuments: additional)
             .WithOutputRefFilePath(outputRefPath)
             .WithAnalyzerConfigDocuments(analyzerConfigs);
+    }
+
+    private List<DocumentInfo> BuildAdditionalDocuments(
+        ProjectId projectId,
+        RepoRoot targetRoot,
+        string sourceRoot,
+        string projectDir,
+        IReadOnlyList<CompilationBlueprint.BlueprintDocument> docs,
+        bool isSecondaryWorktree,
+        ConcurrentDictionary<string, bool>? fileExistsCache)
+    {
+        var result = new List<DocumentInfo>(docs.Count);
+        foreach (var doc in docs)
+        {
+            var resolved = CompilationBlueprint.ResolvePath(targetRoot, doc.Path);
+            var isGenerated = PathRules.IsBuildOutput(projectDir, resolved);
+            if (isGenerated || doc.InlineText is not null)
+            {
+                var textAndVersion = LoadSupplementaryText(targetRoot, sourceRoot, doc.Path, resolved, doc.InlineText, isGenerated, isSecondaryWorktree);
+                if (textAndVersion is null)
+                    continue;
+                result.Add(DocumentInfo.Create(
+                    DocumentId.CreateNewId(projectId, resolved),
+                    Path.GetFileName(resolved),
+                    folders: doc.Folders,
+                    loader: TextLoader.From(textAndVersion),
+                    filePath: resolved));
+                continue;
+            }
+
+            var exists = fileExistsCache is not null
+                ? fileExistsCache.GetOrAdd(resolved, static p => File.Exists(p))
+                : File.Exists(resolved);
+            if (!exists)
+                continue;
+
+            // Load disk-backed AdditionalFiles lazily through the shared cache so projects sharing
+            // thousands of analyzer inputs (such as .litespec YAML files) avoid eager I/O and duplicate RAM.
+            result.Add(DocumentInfo.Create(
+                DocumentId.CreateNewId(projectId, resolved),
+                Path.GetFileName(resolved),
+                folders: doc.Folders,
+                loader: new LazyDiskTextLoader(_shared, resolved),
+                filePath: resolved));
+        }
+
+        return result;
     }
 
     /// <summary>

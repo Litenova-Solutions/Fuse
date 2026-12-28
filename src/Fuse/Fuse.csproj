@@ -42,17 +42,44 @@
     <InternalsVisibleTo Include="Fuse.Evals" />
   </ItemGroup>
 
-  <!-- Publish Fuse.Engine (shared-framework fuse-engine.dll + capability assemblies) beside the native client publish folder. -->
-  <Target Name="PublishEngineBesideNativeClient" AfterTargets="Publish" Condition="'$(PublishAot)' == 'true' and '$(RuntimeIdentifier)' != ''">
-    <MSBuild Projects="../Fuse.Engine/Fuse.Engine.csproj"
+  <!-- Publish Fuse.Engine (shared-framework fuse-engine.dll + capability assemblies) beside every published or packed client (NativeAOT, Windows shim, any, and musl).
+       Enables ReadyToRun automatically when target RID matches the host SDK RID (linux-x64, win-x64, osx-arm64), and falls back to portable IL for cross-builds, musl, and any. -->
+  <PropertyGroup>
+    <EnginePublishReadyToRun Condition="'$(EnginePublishReadyToRun)' == ''">true</EnginePublishReadyToRun>
+  </PropertyGroup>
+  <Target Name="PublishEngineBesideClient" AfterTargets="Publish" Condition="'$(_ToolPackageShouldIncludeImplementation)' != 'false'">
+    <PropertyGroup>
+      <_EngineUseR2R>false</_EngineUseR2R>
+      <_EngineUseR2R Condition="'$(EnginePublishReadyToRun)' == 'true' and '$(RuntimeIdentifier)' != '' and '$(RuntimeIdentifier)' != 'any' and '$(RuntimeIdentifier)' == '$(NETCoreSdkPortableRuntimeIdentifier)'">true</_EngineUseR2R>
+    </PropertyGroup>
+    <MSBuild Condition="'$(_EngineUseR2R)' == 'true'"
+             Projects="../Fuse.Engine/Fuse.Engine.csproj"
+             Targets="Restore"
+             RemoveProperties="PublishAot;PublishSingleFile;PublishTrimmed;SysRoot;LinkerFlavor;PackAsTool;PackAsToolShimRuntimeIdentifiers;NativeClientShim;_IsPublishing;_IsPacking;NoBuild;OutputPath;IntermediateOutputPath"
+             Properties="Configuration=$(Configuration);RuntimeIdentifier=$(RuntimeIdentifier);SelfContained=false;PublishReadyToRun=true" />
+    <MSBuild Condition="'$(_EngineUseR2R)' == 'true'"
+             Projects="../Fuse.Engine/Fuse.Engine.csproj"
              Targets="Publish"
-             RemoveProperties="RuntimeIdentifier;PublishAot;SelfContained;_IsPublishing;NoBuild;OutputPath;IntermediateOutputPath"
+             RemoveProperties="PublishAot;PublishSingleFile;PublishTrimmed;SysRoot;LinkerFlavor;PackAsTool;PackAsToolShimRuntimeIdentifiers;NativeClientShim;_IsPublishing;_IsPacking;NoBuild;OutputPath;IntermediateOutputPath"
+             Properties="Configuration=$(Configuration);RuntimeIdentifier=$(RuntimeIdentifier);SelfContained=false;PublishReadyToRun=true;PublishDir=$([MSBuild]::NormalizeDirectory($(PublishDir)))" />
+    <MSBuild Condition="'$(_EngineUseR2R)' != 'true'"
+             Projects="../Fuse.Engine/Fuse.Engine.csproj"
+             Targets="Publish"
+             RemoveProperties="RuntimeIdentifier;PublishAot;PublishSingleFile;PublishTrimmed;SelfContained;PublishReadyToRun;SysRoot;LinkerFlavor;PackAsTool;PackAsToolShimRuntimeIdentifiers;NativeClientShim;_IsPublishing;_IsPacking;NoBuild;OutputPath;IntermediateOutputPath"
              Properties="Configuration=$(Configuration);PublishDir=$([MSBuild]::NormalizeDirectory($(PublishDir)))" />
   </Target>
 
   <PropertyGroup>
     <RidPackageIdPrefix>Litenova.Fuse</RidPackageIdPrefix>
   </PropertyGroup>
+  <!-- RID-specific tool packages are packed explicitly per platform (-r <rid>); a RID-less dotnet pack produces only the pointer package Fuse.<version>.nupkg. -->
+  <Target Name="SkipInnerRidPackagesOnPointerPack"
+          AfterTargets="SetDotnetToolPackageType"
+          Condition="'$(RuntimeIdentifier)' == '' and '$(CreateRidSpecificToolPackages)' == 'true'">
+    <PropertyGroup>
+      <CreateRidSpecificToolPackages>false</CreateRidSpecificToolPackages>
+    </PropertyGroup>
+  </Target>
   <Target Name="NameRidPackage" AfterTargets="SetPackToolProperties" Condition="$(CreateRidSpecificToolPackages) and '$(RuntimeIdentifier)' != ''">
     <PropertyGroup>
       <PackageId>$(RidPackageIdPrefix).$(RuntimeIdentifier)</PackageId>
@@ -78,7 +105,7 @@
   <Target Name="PackReadmeWithImageUrls" BeforeTargets="_GetPackageFiles">
     <PropertyGroup>
       <PackedReadme>$(IntermediateOutputPath)README.md</PackedReadme>
-      <PackedReadmeText>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../../README.md').Replace('](site/', '](https://raw.githubusercontent.com/Litenova-Solutions/Fuse/v$(Version)/site/'))</PackedReadmeText>
+      <PackedReadmeText>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../../README.md').Replace('](site/', '](https://raw.githubusercontent.com/Litenova-Solutions/Fuse/v$(Version)/site/').Replace('src="site/', 'src="https://raw.githubusercontent.com/Litenova-Solutions/Fuse/v$(Version)/site/'))</PackedReadmeText>
     </PropertyGroup>
     <WriteLinesToFile File="$(PackedReadme)" Lines="$([MSBuild]::Escape($(PackedReadmeText)))" Overwrite="true" WriteOnlyWhenDifferent="true" />
     <ItemGroup>

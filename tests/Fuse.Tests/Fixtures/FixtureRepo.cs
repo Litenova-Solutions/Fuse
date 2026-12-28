@@ -99,7 +99,7 @@ internal sealed class FixtureRepo : IDisposable
     ///     newer major SDK installed would otherwise build the fixtures with it, because a fixture outside the repository
     ///     finds no global.json of its own.
     /// </summary>
-    internal const string SdkSelection = "\"sdk\": { \"version\": \"10.0.100\", \"rollForward\": \"latestFeature\" }";
+    internal const string SdkSelection = "\"sdk\": { \"version\": \"11.0.101\", \"rollForward\": \"latestFeature\" }";
 
     private static readonly Lazy<string> TestsRoot = new(CreateTestsRoot, LazyThreadSafetyMode.ExecutionAndPublication);
 

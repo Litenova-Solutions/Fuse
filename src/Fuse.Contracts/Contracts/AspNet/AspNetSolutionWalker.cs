@@ -1,6 +1,5 @@
 using Fuse.Paths;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace Fuse.Contracts;
 
@@ -47,23 +46,16 @@ internal sealed class AspNetSolutionWalker
                     continue;
                 }
 
-                try
+                roots.Add((document, (CompilationUnitSyntax)syntaxRoot));
+                if (namingPolicy is null)
                 {
-                    // A readable semantic model proves the document bound; the walk itself is syntax-first so
-                    // endpoints still index when ASP.NET Core references are missing.
-                    _ = await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false);
-                }
-                catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
-                {
-                    complete = false;
+                    var text = (await document.GetTextAsync(cancellationToken).ConfigureAwait(false)).ToString();
+                    if (text.Contains("JsonNamingPolicy.SnakeCaseLower", StringComparison.Ordinal) || text.Contains("JsonKnownNamingPolicy.SnakeCaseLower", StringComparison.Ordinal))
+                        namingPolicy = "snake";
+                    else if (text.Contains("JsonNamingPolicy.CamelCase", StringComparison.Ordinal) || text.Contains("JsonKnownNamingPolicy.CamelCase", StringComparison.Ordinal))
+                        namingPolicy = "camel";
                 }
 
-                roots.Add((document, (CompilationUnitSyntax)syntaxRoot));
-                var text = syntaxRoot.ToString();
-                if (text.Contains("JsonNamingPolicy.SnakeCaseLower", StringComparison.Ordinal) || text.Contains("JsonKnownNamingPolicy.SnakeCaseLower", StringComparison.Ordinal))
-                    namingPolicy = "snake";
-                else if (text.Contains("JsonNamingPolicy.CamelCase", StringComparison.Ordinal) || text.Contains("JsonKnownNamingPolicy.CamelCase", StringComparison.Ordinal))
-                    namingPolicy = "camel";
                 foreach (var declaration in syntaxRoot.DescendantNodes().OfType<MemberDeclarationSyntax>().Where(d => d is TypeDeclarationSyntax or EnumDeclarationSyntax))
                 {
                     var name = declaration switch

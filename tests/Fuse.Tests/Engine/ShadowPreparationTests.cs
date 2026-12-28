@@ -45,7 +45,7 @@ public class ShadowPreparationTests
         Assert.Equal(emits, engine.Planner.Emitter.Emits);
         Assert.Equal(lib, ShadowFile(second, "Lib.dll"));
         Assert.Equal(written, File.GetLastWriteTimeUtc(lib));
-        Assert.NotEqual(File.GetLastWriteTimeUtc(engine.Repo.Full("Lib/bin/Debug/net10.0/Lib.dll")), written);
+        Assert.NotEqual(File.GetLastWriteTimeUtc(engine.Repo.Full("Lib/bin/Debug/net11.0/Lib.dll")), written);
     }
 
     [Fact]

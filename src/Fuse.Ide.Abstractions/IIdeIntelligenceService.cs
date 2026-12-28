@@ -9,8 +9,16 @@ namespace Fuse.Ide.Abstractions;
 /// </summary>
 public interface IIdeIntelligenceService
 {
-    /// <summary>Applies an LSP document lifecycle event (<c>open</c>, <c>change</c>, <c>save</c>, <c>close</c>) and returns current diagnostics.</summary>
-    Task<IReadOnlyList<LspDiagnosticItem>> SyncDocumentAsync(string clientId, string filePath, string action, string? text, int version, CancellationToken cancellationToken);
+    /// <summary>Applies an LSP document lifecycle event (<c>open</c>, <c>change</c>, <c>save</c>, <c>close</c>, <c>diagnostics</c>) and optionally returns current diagnostics.</summary>
+    Task<IReadOnlyList<LspDiagnosticItem>> SyncDocumentAsync(
+        string clientId,
+        string filePath,
+        string action,
+        string? text,
+        int version,
+        CancellationToken cancellationToken,
+        bool computeDiagnostics = true,
+        IReadOnlyList<LspTextEdit>? changes = null);
 
     /// <summary>Resolves <c>definition</c>, <c>declaration</c>, <c>typeDefinition</c>, <c>implementation</c>, or <c>references</c>.</summary>
     Task<IReadOnlyList<LspLocation>> ResolveLocationsAsync(string clientId, string kind, string filePath, int line, int character, bool includeDeclaration, CancellationToken cancellationToken);

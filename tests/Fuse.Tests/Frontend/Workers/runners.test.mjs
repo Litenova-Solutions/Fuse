@@ -22,7 +22,7 @@ import {
   mapLintResults,
   resolveRelativeFile,
   validateFixedSyntax,
-} from "../../../../src/Fuse/Languages/Frontend/Workers/eslint-runner.mjs";
+} from "../../../../src/Fuse.Frontend/Languages/Frontend/Workers/eslint-runner.mjs";
 import {
   collectReporterCounts,
   configUsesAliasOrPaths,
@@ -35,9 +35,9 @@ import {
   normalizeVitestId,
   parseVitestJsonReport,
   resolveMockTarget,
-} from "../../../../src/Fuse/Languages/Frontend/Workers/vitest-runner.mjs";
+} from "../../../../src/Fuse.Frontend/Languages/Frontend/Workers/vitest-runner.mjs";
 
-const workersDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../src/Fuse/Languages/Frontend/Workers");
+const workersDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../src/Fuse.Frontend/Languages/Frontend/Workers");
 
 function tempDir(t) {
   const directory = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "fuse-runner-test-")));

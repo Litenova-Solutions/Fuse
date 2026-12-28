@@ -15,10 +15,12 @@ internal sealed class BlueprintResourceCache
 {
     // At most this many HEAD texts stay cached; past it the least recently used goes.
     private const int MaxHeadTexts = 1024;
+    private const int MaxSharedFiles = 4096;
 
     private readonly IAnalyzerAssemblyLoader _analyzerLoader;
     private readonly ConcurrentDictionary<string, (long Length, long Ticks, MetadataReference Reference)> _metadata = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, (long Length, long Ticks, AnalyzerFileReference Reference)> _analyzers = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, (long Length, long Ticks, SourceText Text, VersionStamp Version)> _sharedFiles = new(StringComparer.OrdinalIgnoreCase);
     private readonly Lock _headLock = new();
     private readonly Dictionary<(string Head, string Relative), LinkedListNode<HeadTextEntry>> _headTexts = [];
     private readonly LinkedList<HeadTextEntry> _headOrder = [];
@@ -36,7 +38,13 @@ internal sealed class BlueprintResourceCache
         }
     }
 
-    public MetadataReference? GetMetadataReference(string path)
+    public MetadataReference? GetMetadataReference(string path) =>
+        GetMetadataReference(path, aliases: default, embedInteropTypes: false);
+
+    public MetadataReference? GetMetadataReference(
+        string path,
+        System.Collections.Immutable.ImmutableArray<string> aliases,
+        bool embedInteropTypes)
     {
         try
         {
@@ -44,11 +52,27 @@ internal sealed class BlueprintResourceCache
             if (!info.Exists)
                 return null;
             var stamp = (info.Length, info.LastWriteTimeUtc.Ticks);
+            MetadataReference baseReference;
             if (_metadata.TryGetValue(path, out var kept) && kept.Length == stamp.Length && kept.Ticks == stamp.Ticks)
-                return kept.Reference;
-            var reference = MetadataReference.CreateFromFile(path);
-            _metadata[path] = (stamp.Length, stamp.Ticks, reference);
-            return reference;
+            {
+                baseReference = kept.Reference;
+            }
+            else
+            {
+                var xmlPath = Path.ChangeExtension(path, ".xml");
+                var docs = File.Exists(xmlPath) ? XmlDocumentationProvider.CreateFromFile(xmlPath) : null;
+                baseReference = MetadataReference.CreateFromFile(path, documentation: docs);
+                _metadata[path] = (stamp.Length, stamp.Ticks, baseReference);
+            }
+
+            if (aliases.IsDefaultOrEmpty && !embedInteropTypes)
+                return baseReference;
+
+            var props = new MetadataReferenceProperties(
+                MetadataImageKind.Assembly,
+                aliases.IsDefault ? [] : aliases,
+                embedInteropTypes);
+            return baseReference.WithProperties(props);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
         {
@@ -121,6 +145,35 @@ internal sealed class BlueprintResourceCache
         }
     }
 
+    public TextAndVersion? GetOrReadSharedFileText(string diskPath, string? virtualPath = null)
+    {
+        try
+        {
+            var info = new FileInfo(diskPath);
+            if (!info.Exists)
+                return null;
+            var stamp = (info.Length, info.LastWriteTimeUtc.Ticks);
+            if (_sharedFiles.TryGetValue(diskPath, out var kept)
+                && kept.Length == stamp.Length
+                && kept.Ticks == stamp.Ticks)
+            {
+                return TextAndVersion.Create(kept.Text, kept.Version, virtualPath ?? diskPath);
+            }
+
+            var bytes = SharedRead.AllBytes(diskPath);
+            var text = SolutionViews.Decode(bytes);
+            var version = VersionStamp.Create(info.LastWriteTimeUtc);
+            if (_sharedFiles.Count >= MaxSharedFiles)
+                _sharedFiles.Clear();
+            _sharedFiles[diskPath] = (stamp.Length, stamp.Ticks, text, version);
+            return TextAndVersion.Create(text, version, virtualPath ?? diskPath);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
     public void TrimUnused(Solution? activeSolution)
     {
         lock (_headLock)
@@ -128,6 +181,7 @@ internal sealed class BlueprintResourceCache
             _headTexts.Clear();
             _headOrder.Clear();
         }
+        _sharedFiles.Clear();
         if (activeSolution is null)
         {
             _metadata.Clear();

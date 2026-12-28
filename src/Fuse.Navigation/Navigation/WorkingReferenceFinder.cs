@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
 using Fuse.Workspace.Indexing;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -14,6 +15,8 @@ namespace Fuse.Navigation;
 /// </summary>
 internal sealed class WorkingReferenceFinder
 {
+    private static readonly ConditionalWeakTable<SyntaxTree, (string Target, string Alias)[]> TreeAliasCache = new();
+    private static readonly ConditionalWeakTable<Project, Dictionary<string, string[]>> ProjectAliasCache = new();
     /// <summary>Creates a reference finder. Searching is stateless, so one value serves every request.</summary>
     public WorkingReferenceFinder()
     {
@@ -71,7 +74,8 @@ internal sealed class WorkingReferenceFinder
         IReadOnlySet<ProjectId> scopeProjectIds,
         SyntaxTokenIndex? tokenIndex,
         int maxHits,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool includeDetails = true)
     {
         ArgumentNullException.ThrowIfNull(sourceSolution);
         ArgumentNullException.ThrowIfNull(symbol);
@@ -80,7 +84,7 @@ internal sealed class WorkingReferenceFinder
         var documents = await CandidateDocumentsAsync(sourceSolution, symbol, scopeProjectIds, tokenIndex, cancellationToken).ConfigureAwait(false);
         var references = await SymbolFinder.FindReferencesAsync(symbol, sourceSolution, documents, cancellationToken).ConfigureAwait(false);
         var hits = new List<ReferenceHit>();
-        var docCache = new Dictionary<DocumentId, (SourceText Text, SyntaxNode? Root)>();
+        Dictionary<DocumentId, (SourceText Text, SyntaxNode? Root)>? docCache = includeDetails ? new() : null;
         var total = 0;
         foreach (var reference in references)
         {
@@ -89,7 +93,13 @@ internal sealed class WorkingReferenceFinder
                 total++;
                 if (maxHits > 0 && hits.Count >= maxHits)
                     continue;
-                if (!docCache.TryGetValue(location.Document.Id, out var cached))
+                if (!includeDetails)
+                {
+                    hits.Add(new ReferenceHit(location.Document, location.Location.SourceSpan, 0, 0, "", ""));
+                    continue;
+                }
+
+                if (!docCache!.TryGetValue(location.Document.Id, out var cached))
                 {
                     var text = await location.Document.GetTextAsync(cancellationToken).ConfigureAwait(false);
                     var root = await location.Document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
@@ -101,7 +111,7 @@ internal sealed class WorkingReferenceFinder
             }
         }
 
-        return (Order(hits), total);
+        return (includeDetails ? Order(hits) : hits, total);
     }
 
     /// <summary>Every implementation and override of an interface or virtual member in the scoped projects.</summary>
@@ -304,50 +314,100 @@ internal sealed class WorkingReferenceFinder
         string typeName,
         CancellationToken cancellationToken)
     {
-        var aliases = new HashSet<string>(StringComparer.Ordinal);
+        HashSet<string>? aliases = null;
         foreach (var project in solution.Projects)
         {
             if (project.Language != LanguageNames.CSharp)
                 continue;
             if (scopeProjectIds.Count > 0 && !scopeProjectIds.Contains(project.Id))
                 continue;
-            foreach (var document in project.Documents)
+
+            if (!ProjectAliasCache.TryGetValue(project, out var projectMap))
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false) is not CompilationUnitSyntax root)
-                    continue;
-                CollectAliases(root.Usings, root.Members, typeName, aliases);
+                projectMap = await BuildProjectAliasMapAsync(project, cancellationToken).ConfigureAwait(false);
+                ProjectAliasCache.AddOrUpdate(project, projectMap);
+            }
+
+            if (projectMap.Count == 0 || !projectMap.TryGetValue(typeName, out var hits))
+                continue;
+
+            aliases ??= new HashSet<string>(StringComparer.Ordinal);
+            foreach (var alias in hits)
+                aliases.Add(alias);
+        }
+
+        return aliases is null ? [] : [.. aliases];
+    }
+
+    private static async Task<Dictionary<string, string[]>> BuildProjectAliasMapAsync(
+        Project project,
+        CancellationToken cancellationToken)
+    {
+        Dictionary<string, HashSet<string>>? grouped = null;
+        foreach (var document in project.Documents)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var tree = await document.GetSyntaxTreeAsync(cancellationToken).ConfigureAwait(false);
+            if (tree is null)
+                continue;
+
+            if (!TreeAliasCache.TryGetValue(tree, out var entries))
+            {
+                var root = await tree.GetRootAsync(cancellationToken).ConfigureAwait(false);
+                if (root is CompilationUnitSyntax cu)
+                {
+                    var collected = new List<(string Target, string Alias)>();
+                    CollectAllAliases(cu.Usings, cu.Members, collected);
+                    entries = collected.Count == 0 ? [] : [.. collected];
+                }
+                else
+                {
+                    entries = [];
+                }
+
+                TreeAliasCache.AddOrUpdate(tree, entries);
+            }
+
+            if (entries.Length == 0)
+                continue;
+
+            grouped ??= new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+            foreach (var (target, alias) in entries)
+            {
+                if (!grouped.TryGetValue(target, out var set))
+                    grouped[target] = set = new HashSet<string>(StringComparer.Ordinal);
+                set.Add(alias);
             }
         }
 
-        return [.. aliases];
+        if (grouped is null)
+            return [];
+
+        var result = new Dictionary<string, string[]>(grouped.Count, StringComparer.Ordinal);
+        foreach (var (target, set) in grouped)
+            result[target] = [.. set];
+        return result;
     }
 
-    /// <summary>Adds the alias names of one using list targeting <paramref name="typeName"/>, recursing into namespace members.</summary>
-    /// <param name="usings">The compilation-unit or namespace using directives to scan (held apart from its members).</param>
-    /// <param name="members">The compilation-unit or namespace members to scan for nested namespaces.</param>
-    /// <param name="typeName">The simple type name the alias targets.</param>
-    /// <param name="aliases">Collects the matching alias identifier names.</param>
-    private static void CollectAliases(
+    private static void CollectAllAliases(
         IEnumerable<UsingDirectiveSyntax> usings,
         IEnumerable<MemberDeclarationSyntax> members,
-        string typeName,
-        HashSet<string> aliases)
+        List<(string Target, string Alias)> into)
     {
         foreach (var usingDirective in usings)
         {
-            if (usingDirective.Alias is { } alias
-                && usingDirective.Name is { } targetName
-                && string.Equals(LastNameSegment(targetName), typeName, StringComparison.Ordinal))
+            if (usingDirective.Alias is { } alias && usingDirective.Name is { } targetName)
             {
-                aliases.Add(alias.Name.Identifier.Text);
+                var target = LastNameSegment(targetName);
+                if (target.Length > 0)
+                    into.Add((target, alias.Name.Identifier.Text));
             }
         }
 
         foreach (var member in members)
         {
             if (member is BaseNamespaceDeclarationSyntax namespaceDeclaration)
-                CollectAliases(namespaceDeclaration.Usings, namespaceDeclaration.Members, typeName, aliases);
+                CollectAllAliases(namespaceDeclaration.Usings, namespaceDeclaration.Members, into);
         }
     }
 

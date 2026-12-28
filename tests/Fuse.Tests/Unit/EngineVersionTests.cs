@@ -45,7 +45,7 @@ public class EngineVersionTests
     public void A_native_client_installed_as_a_tool_on_windows_runs_the_engine_from_its_package_in_the_store() =>
         InTempDirectory(directory =>
         {
-            var package = Path.Combine(directory, ".store", "fuse", "5.2.0", "litenova.fuse.win-x64", "5.2.0", "tools", "net10.0", "win-x64");
+            var package = Path.Combine(directory, ".store", "fuse", "5.2.0", "litenova.fuse.win-x64", "5.2.0", "tools", "net11.0", "win-x64");
             Directory.CreateDirectory(package);
             File.WriteAllText(Path.Combine(package, EngineVersion.ManagedAssembly), "");
 
@@ -56,10 +56,10 @@ public class EngineVersionTests
     public void A_native_client_finds_fuse_dll_anywhere_in_its_version_s_store_folder() =>
         InTempDirectory(directory =>
         {
-            var package = Path.Combine(directory, ".store", "fuse", "5.2.0", "fuse", "5.2.0", "tools", "net10.0", "any");
+            var package = Path.Combine(directory, ".store", "fuse", "5.2.0", "fuse", "5.2.0", "tools", "net11.0", "any");
             Directory.CreateDirectory(package);
             File.WriteAllText(Path.Combine(package, EngineVersion.ManagedAssembly), "");
-            var otherVersion = Path.Combine(directory, ".store", "fuse", "5.1.0", "fuse", "5.1.0", "tools", "net10.0", "any");
+            var otherVersion = Path.Combine(directory, ".store", "fuse", "5.1.0", "fuse", "5.1.0", "tools", "net11.0", "any");
             Directory.CreateDirectory(otherVersion);
             File.WriteAllText(Path.Combine(otherVersion, EngineVersion.ManagedAssembly), "");
 

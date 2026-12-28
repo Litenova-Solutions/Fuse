@@ -19,8 +19,10 @@ internal static class LspCommand
         var output = Console.OpenStandardOutput();
         await using var inputScope = input.ConfigureAwait(false);
         await using var outputScope = output.ConfigureAwait(false);
+        var transport = EngineClient.CreatePersistentTransport();
+        await using var transportScope = transport.ConfigureAwait(false);
 
-        using var server = new LspStdioServer(input, output, EngineClient.Default, initialRoot);
+        using var server = new LspStdioServer(input, output, transport, initialRoot);
         return await server.RunAsync(cancellationToken).ConfigureAwait(false);
     }
 }

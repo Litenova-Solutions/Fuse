@@ -17,37 +17,58 @@ internal sealed class MsBuildProjectEvaluator
         _nodeBuilder = new ProjectNodeBuilder();
     }
 
-    internal RepoGraph Evaluate(RepoRoot root, List<RepoPath> paths, IReadOnlyList<RepoPath> listedSources, IReadOnlyList<FrontendNode> frontendRoots, CancellationToken cancellationToken)
+    internal RepoGraph Evaluate(
+        RepoRoot root,
+        List<RepoPath> paths,
+        IReadOnlyList<RepoPath> listedSources,
+        IReadOnlyList<FrontendNode> frontendRoots,
+        CancellationToken cancellationToken,
+        IReadOnlyDictionary<RepoPath, ProjectNode>? salvaged = null)
     {
         // Evaluation is CPU-bound and independent per project. A ProjectCollection is not thread-safe, so each worker
         // evaluates with its own; results keep the input order so the graph is deterministic.
         var nodes = new ProjectNode?[paths.Count];
         var failures = new string?[paths.Count];
-        var collections = new System.Collections.Concurrent.ConcurrentBag<ProjectCollection>();
-        using var local = new ThreadLocal<ProjectCollection>(() =>
+        var toEvaluate = new List<int>(paths.Count);
+        for (var i = 0; i < paths.Count; i++)
         {
-            var collection = new ProjectCollection();
-            collections.Add(collection);
-            return collection;
-        });
-        try
-        {
-            Parallel.For(0, paths.Count, new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = cancellationToken }, i =>
-            {
-                try
-                {
-                    nodes[i] = EvaluateOne(root, local.Value ?? throw new InvalidOperationException("project collection is missing."), paths[i], listedSources);
-                }
-                catch (InvalidProjectFileException e)
-                {
-                    failures[i] = $"{paths[i].Relative}: {e.BaseMessage}";
-                }
-            });
+            if (salvaged is not null && salvaged.TryGetValue(paths[i], out var reused))
+                nodes[i] = reused;
+            else
+                toEvaluate.Add(i);
         }
-        finally
+
+        if (toEvaluate.Count > 0)
         {
-            foreach (var collection in collections)
-                collection.Dispose();
+            var collections = new System.Collections.Concurrent.ConcurrentBag<ProjectCollection>();
+            using var local = new ThreadLocal<ProjectCollection>(() =>
+            {
+                var collection = new ProjectCollection();
+                collections.Add(collection);
+                return collection;
+            });
+            try
+            {
+                Parallel.ForEach(
+                    toEvaluate,
+                    new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = cancellationToken },
+                    i =>
+                    {
+                        try
+                        {
+                            nodes[i] = EvaluateOne(root, local.Value ?? throw new InvalidOperationException("project collection is missing."), paths[i], listedSources);
+                        }
+                        catch (InvalidProjectFileException e)
+                        {
+                            failures[i] = $"{paths[i].Relative}: {e.BaseMessage}";
+                        }
+                    });
+            }
+            finally
+            {
+                foreach (var collection in collections)
+                    collection.Dispose();
+            }
         }
 
         return new RepoGraph([.. nodes.OfType<ProjectNode>()], [.. failures.OfType<string>()], frontendRoots);

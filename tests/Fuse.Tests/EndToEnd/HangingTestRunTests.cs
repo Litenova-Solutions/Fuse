@@ -16,7 +16,7 @@ public class HangingTestRunTests
         using var repo = CreateHangingRepo();
         var project = repo.Full("Hang.Tests/Hang.Tests.csproj");
         var run = new TestRun(project, "Hang.Tests", new TestRunMode.Build(), null, false, null, [], []);
-        var scope = new TestScopeArguments([project], ["-f", "net10.0"], false, null, "net10.0");
+        var scope = new TestScopeArguments([project], ["-f", "net11.0"], false, null, "net11.0");
 
         var started = Environment.TickCount64;
         var result = await TestOperation.RunPlanAsync(
@@ -26,7 +26,7 @@ public class HangingTestRunTests
         // The hanging test sleeps three minutes; the timeout kills the run long before it would finish.
         Assert.True(Environment.TickCount64 - started < 150_000, $"the run took {(Environment.TickCount64 - started) / 1000} s");
         Assert.Equal(Outcome.ProblemsFound, result.Outcome);
-        Assert.Contains("the test run of Hang.Tests (net10.0) timed out after 15 seconds without output", result.Text, StringComparison.Ordinal);
+        Assert.Contains("the test run of Hang.Tests (net11.0) timed out after 15 seconds without output", result.Text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -52,7 +52,7 @@ public class HangingTestRunTests
             ["Hang.Tests/Hang.Tests.csproj"] = """
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup>
-                    <TargetFramework>net10.0</TargetFramework>
+                    <TargetFramework>net11.0</TargetFramework>
                     <IsPackable>false</IsPackable>
                     <ImplicitUsings>enable</ImplicitUsings>
                     <Nullable>enable</Nullable>

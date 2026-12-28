@@ -81,6 +81,20 @@ internal sealed class LspResponseWriter
         return buffer.WrittenSpan.ToArray();
     }
 
+    internal byte[] WriteCodeLensRefresh(string requestId)
+    {
+        var buffer = new ArrayBufferWriter<byte>(128);
+        using var writer = new Utf8JsonWriter(buffer);
+        writer.WriteStartObject();
+        writer.WriteString("jsonrpc", "2.0");
+        writer.WriteString("id", requestId);
+        writer.WriteString("method", "workspace/codeLens/refresh");
+        writer.WriteNull("params");
+        writer.WriteEndObject();
+        writer.Flush();
+        return buffer.WrittenSpan.ToArray();
+    }
+
     internal byte[] WriteProgressBegin(string token, string title, string? message = null, int? percentage = null)
     {
         var buffer = new ArrayBufferWriter<byte>(256);
@@ -185,7 +199,7 @@ internal sealed class LspResponseWriter
 
         writer.WriteStartObject("textDocumentSync");
         writer.WriteBoolean("openClose", true);
-        writer.WriteNumber("change", 1); // Full text sync
+        writer.WriteNumber("change", 2); // Incremental text sync
         writer.WriteStartObject("save");
         writer.WriteBoolean("includeText", true);
         writer.WriteEndObject();
@@ -223,7 +237,9 @@ internal sealed class LspResponseWriter
             writer.WriteStringValue(modifier);
         writer.WriteEndArray();
         writer.WriteEndObject();
-        writer.WriteBoolean("full", true);
+        writer.WriteStartObject("full");
+        writer.WriteBoolean("delta", true);
+        writer.WriteEndObject();
         writer.WriteBoolean("range", true);
         writer.WriteEndObject();
 
@@ -303,12 +319,45 @@ internal sealed class LspResponseWriter
         writer.WriteEndArray();
     }
 
-    internal void WriteSemanticTokens(Utf8JsonWriter writer, int[] data)
+    internal void WriteSemanticTokens(Utf8JsonWriter writer, int[] data, string? resultId = null)
     {
         writer.WriteStartObject();
+        if (!string.IsNullOrEmpty(resultId))
+            writer.WriteString("resultId", resultId);
         writer.WriteStartArray("data");
         foreach (var value in data)
             writer.WriteNumberValue(value);
+        writer.WriteEndArray();
+        writer.WriteEndObject();
+    }
+
+    internal void WriteSemanticTokensDelta(
+        Utf8JsonWriter writer,
+        string resultId,
+        int start,
+        int deleteCount,
+        ReadOnlySpan<int> insertedData,
+        bool hasEdit)
+    {
+        writer.WriteStartObject();
+        writer.WriteString("resultId", resultId);
+        writer.WriteStartArray("edits");
+        if (hasEdit)
+        {
+            writer.WriteStartObject();
+            writer.WriteNumber("start", start);
+            writer.WriteNumber("deleteCount", deleteCount);
+            if (insertedData.Length > 0)
+            {
+                writer.WriteStartArray("data");
+                foreach (var value in insertedData)
+                    writer.WriteNumberValue(value);
+                writer.WriteEndArray();
+            }
+
+            writer.WriteEndObject();
+        }
+
         writer.WriteEndArray();
         writer.WriteEndObject();
     }

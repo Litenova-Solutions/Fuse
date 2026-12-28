@@ -23,10 +23,10 @@ internal sealed class LocationSymbolResolver
             var text = await document.GetTextAsync(cancellationToken).ConfigureAwait(false);
             if (line > text.Lines.Count)
                 continue;
-            var lineText = text.Lines[line - 1].ToString();
-            if (column > lineText.Length + 1)
+            var targetLine = text.Lines[line - 1];
+            if (column > targetLine.Span.Length + 1)
                 continue;
-            var position = text.Lines[line - 1].Start + column - 1;
+            var position = targetLine.Start + column - 1;
             var syntaxRoot = await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
             if (syntaxRoot is null)
                 continue;
@@ -34,12 +34,15 @@ internal sealed class LocationSymbolResolver
             if (token.RawKind == 0)
                 continue;
             var identifier = NearestIdentifier(token, position);
-            if (!identifier.IsKind(SyntaxKind.IdentifierToken))
+            var targetToken = identifier.IsKind(SyntaxKind.IdentifierToken)
+                ? identifier
+                : (token.Parent is PredefinedTypeSyntax && position >= token.SpanStart && position <= token.Span.End ? token : default);
+            if (targetToken.RawKind == 0)
                 continue;
             var model = await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false);
             if (model is null)
                 continue;
-            var symbol = DeclaredOrReferenced(model, identifier, cancellationToken);
+            var symbol = DeclaredOrReferenced(model, targetToken, cancellationToken);
             if (symbol is null || symbol.Kind == SymbolKind.ErrorType)
                 continue;
             if (symbol is IAliasSymbol alias && alias.Target is { } aliasTarget)
@@ -86,24 +89,26 @@ internal sealed class LocationSymbolResolver
     {
         if (token.IsKind(SyntaxKind.IdentifierToken) && position >= token.SpanStart && position <= token.Span.End)
             return token;
-        var neighbors = new[] { token.GetPreviousToken(), token.GetNextToken() };
+
         SyntaxToken? best = null;
         var bestDistance = int.MaxValue;
-        foreach (var neighbor in neighbors)
-        {
-            if (!neighbor.IsKind(SyntaxKind.IdentifierToken))
-                continue;
-            var distance = neighbor.Span.Contains(position)
-                ? 0
-                : Math.Min(Math.Abs(neighbor.SpanStart - position), Math.Abs(neighbor.Span.End - position));
-            if (distance <= 1 && distance < bestDistance)
-            {
-                best = neighbor;
-                bestDistance = distance;
-            }
-        }
-
+        CheckNeighbor(token.GetPreviousToken(), position, ref best, ref bestDistance);
+        CheckNeighbor(token.GetNextToken(), position, ref best, ref bestDistance);
         return best ?? default;
+    }
+
+    private static void CheckNeighbor(SyntaxToken neighbor, int position, ref SyntaxToken? best, ref int bestDistance)
+    {
+        if (!neighbor.IsKind(SyntaxKind.IdentifierToken))
+            return;
+        var distance = neighbor.Span.Contains(position)
+            ? 0
+            : Math.Min(Math.Abs(neighbor.SpanStart - position), Math.Abs(neighbor.Span.End - position));
+        if (distance <= 1 && distance < bestDistance)
+        {
+            best = neighbor;
+            bestDistance = distance;
+        }
     }
 
     /// <summary>The symbol an identifier declares, or the symbol its name refers to.</summary>
@@ -120,6 +125,8 @@ internal sealed class LocationSymbolResolver
             return info.Symbol;
         if (!info.CandidateSymbols.IsEmpty)
             return info.CandidateSymbols[0];
+        if (node is TypeSyntax typeSyntax && model.GetTypeInfo(typeSyntax, cancellationToken).Type is { } resolvedType)
+            return resolvedType;
         if (node.Parent is BaseNamespaceDeclarationSyntax ns && ns.Name.Span.Contains(identifier.Span))
             return model.GetDeclaredSymbol(ns, cancellationToken);
         return null;

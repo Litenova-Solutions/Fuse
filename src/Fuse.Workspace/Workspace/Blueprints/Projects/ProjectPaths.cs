@@ -12,4 +12,5 @@ internal sealed record ProjectPaths(
     IReadOnlyList<CompilationBlueprint.BlueprintDocument> AnalyzerConfigFiles,
     string? OutputPath,
     string? OutputRefPath,
-    string? CryptoKeyFile);
+    string? CryptoKeyFile,
+    int? AdditionalFilesSetId = null);

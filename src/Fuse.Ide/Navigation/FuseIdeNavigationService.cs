@@ -1,4 +1,5 @@
 using Fuse.Contracts.Abstractions;
+using Fuse.Graph;
 using Fuse.Ide.Support;
 using Fuse.Navigation;
 using Fuse.Navigation.Abstractions;
@@ -9,6 +10,7 @@ using Fuse.Workspace.Generations;
 using Fuse.Workspace.Indexing;
 using Fuse.Workspace.Indexing.Assets;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
 namespace Fuse.Ide.Navigation;
@@ -47,6 +49,7 @@ internal sealed class FuseIdeNavigationService
 
     internal async Task<IReadOnlyList<LspLocation>> ResolveLocationsAsync(
         RepoRoot root,
+        RepoGraph? graph,
         Solution solution,
         Document? document,
         RepoPath? path,
@@ -56,6 +59,7 @@ internal sealed class FuseIdeNavigationService
         bool includeDeclaration,
         IContractGraph? contractGraph,
         SyntaxTokenIndex? tokenIndex,
+        WorkspaceTypeIndex? typeIndex,
         CancellationToken cancellationToken)
     {
         var normalizedKind = (kind ?? "definition").Trim();
@@ -93,7 +97,7 @@ internal sealed class FuseIdeNavigationService
 
         if (string.Equals(normalizedKind, "definition", StringComparison.OrdinalIgnoreCase))
         {
-            return await ResolveDefinitionsAsync(solution, repoPath, line, character, cancellationToken).ConfigureAwait(false);
+            return await ResolveDefinitionsAsync(root, graph, solution, repoPath, line, character, typeIndex, cancellationToken).ConfigureAwait(false);
         }
 
         var resolved = await LocationSymbolResolver.ResolveAsync(solution, repoPath, line + 1, character + 1, cancellationToken).ConfigureAwait(false);
@@ -109,11 +113,14 @@ internal sealed class FuseIdeNavigationService
                 resolved.Symbol,
                 resolved.Document.Project,
                 _decompiler,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken,
+                root,
+                graph,
+                typeIndex).ConfigureAwait(false);
             if (baseLocations.Count > 0)
                 return baseLocations;
 
-            return await ResolveDefinitionsAsync(solution, repoPath, line, character, cancellationToken).ConfigureAwait(false);
+            return await ResolveDefinitionsAsync(root, graph, solution, repoPath, line, character, typeIndex, cancellationToken).ConfigureAwait(false);
         }
 
         var scopeProjectIds = SymbolInheritanceResolver.DependentProjectIds(solution, resolved.Symbol, resolved.Document.Project.Id);
@@ -124,7 +131,11 @@ internal sealed class FuseIdeNavigationService
                 resolved.Symbol,
                 scopeProjectIds,
                 tokenIndex,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken,
+                root,
+                graph,
+                typeIndex,
+                TimeSpan.FromSeconds(5)).ConfigureAwait(false);
             return entries.Select(static e => e.Location).ToList();
         }
 
@@ -140,12 +151,25 @@ internal sealed class FuseIdeNavigationService
                 }
             }
 
-            var hits = await WorkingReferenceFinder.FindReferencesAsync(solution, resolved.Symbol, scopeProjectIds, tokenIndex, cancellationToken).ConfigureAwait(false);
+            var (hits, _) = await WorkingReferenceFinder.FindReferencesCappedAsync(
+                solution,
+                resolved.Symbol,
+                scopeProjectIds,
+                tokenIndex,
+                maxHits: 0,
+                cancellationToken,
+                includeDetails: false).ConfigureAwait(false);
+            var hitTexts = new Dictionary<DocumentId, SourceText>();
             foreach (var hit in hits)
             {
                 if (hit.Document.FilePath is not { Length: > 0 } hitPath)
                     continue;
-                var hitText = await hit.Document.GetTextAsync(cancellationToken).ConfigureAwait(false);
+                if (!hitTexts.TryGetValue(hit.Document.Id, out var hitText))
+                {
+                    hitText = await hit.Document.GetTextAsync(cancellationToken).ConfigureAwait(false);
+                    hitTexts[hit.Document.Id] = hitText;
+                }
+
                 locations.Add(new LspLocation
                 {
                     FilePath = hitPath,
@@ -178,6 +202,19 @@ internal sealed class FuseIdeNavigationService
         return [];
     }
 
+    internal IReadOnlyList<LspSymbolItem> GetDocumentSymbolsFromSource(string text, string filePath, CancellationToken cancellationToken)
+    {
+        var sourceText = SourceText.From(text, System.Text.Encoding.UTF8);
+        var tree = CSharpSyntaxTree.ParseText(sourceText, path: filePath, cancellationToken: cancellationToken);
+        if (tree.GetRoot(cancellationToken) is not CompilationUnitSyntax compilationUnit)
+            return [];
+
+        var items = new List<LspSymbolItem>();
+        foreach (var member in compilationUnit.Members)
+            CollectMemberSymbols(member, sourceText, filePath: null, items);
+        return items;
+    }
+
     internal async Task<IReadOnlyList<LspSymbolItem>> GetDocumentSymbolsAsync(Document document, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(document);
@@ -191,6 +228,9 @@ internal sealed class FuseIdeNavigationService
             CollectMemberSymbols(member, text, filePath: null, items);
         return items;
     }
+
+    internal void WarmWorkspaceSymbols(RepoRoot root, Generation generation, WorkspaceAssetIndex? assetIndex) =>
+        _workspaceSymbols.WarmInBackground(root, generation, assetIndex);
 
     internal Task<IReadOnlyList<LspSymbolItem>> SearchWorkspaceSymbolsAsync(
         RepoRoot root,
@@ -267,10 +307,13 @@ internal sealed class FuseIdeNavigationService
     }
 
     private async Task<IReadOnlyList<LspLocation>> ResolveDefinitionsAsync(
+        RepoRoot root,
+        RepoGraph? graph,
         Solution solution,
         RepoPath path,
         int line,
         int character,
+        WorkspaceTypeIndex? typeIndex,
         CancellationToken cancellationToken)
     {
         var resolved = await LocationSymbolResolver.ResolveAsync(solution, path, line + 1, character + 1, cancellationToken).ConfigureAwait(false);
@@ -288,10 +331,32 @@ internal sealed class FuseIdeNavigationService
         if (sourceLocations.Count > 0)
             return DedupeLocations(sourceLocations);
 
-        // External metadata symbol (NuGet package or .NET BCL): decompile with ILSpy to cached read-only .cs file.
+        // In-repo summarized type fallback: jump straight to its source declaration via WorkspaceTypeIndex.
+        if (symbol is INamedTypeSymbol namedType && typeIndex is not null && graph is not null)
+        {
+            var snapshot = await typeIndex.TryGetSnapshotAsync(root, graph, TimeSpan.FromMilliseconds(100), cancellationToken).ConfigureAwait(false);
+            if (snapshot is not null)
+            {
+                var indexed = WorkspaceTypeIndex.FindTypeDeclarations(
+                    snapshot,
+                    namedType.Name,
+                    namedType.Arity,
+                    namedType.ContainingAssembly?.Name);
+                if (indexed.Count > 0)
+                    return indexed;
+            }
+        }
+
         var compilation = await resolved.Document.Project.GetCompilationAsync(cancellationToken).ConfigureAwait(false);
         if (compilation is null)
             return [];
+
+        // Local compiled assembly (for example a sibling-repo ProjectReference substituted as a DLL):
+        // resolve directly to the real on-disk C# source via its companion Portable PDB before ILSpy.
+        if (PortablePdbSourceLocator.TryResolve(symbol, compilation, cancellationToken) is { } pdbLocation)
+            return [pdbLocation];
+
+        // External metadata symbol (NuGet package or .NET BCL): decompile with ILSpy to cached read-only .cs file.
         var decompiled = await _decompiler.DecompileToCachedFileAsync(symbol, compilation, cancellationToken).ConfigureAwait(false);
         if (decompiled is null)
             return [];

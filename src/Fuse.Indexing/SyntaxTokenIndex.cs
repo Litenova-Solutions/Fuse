@@ -358,28 +358,35 @@ internal sealed class SyntaxTokenIndex : ISymbolTokenIndex
         var identifierList = identifiers as IReadOnlyCollection<string> ?? [.. identifiers];
         var baseList = baseTypeNames as IReadOnlyCollection<string> ?? [.. baseTypeNames];
 
-        var projects = scopeProjects is null
+        var projects = (scopeProjects is null
             ? solution.Projects
-            : solution.Projects.Where(p => scopeProjects.Contains(p.Id));
+            : solution.Projects.Where(p => scopeProjects.Contains(p.Id))).ToList();
         ReloadIfReleased();
-        var matchingPaths = CandidateRepoPaths(identifierList, baseList);
-        var builder = ImmutableHashSet.CreateBuilder<Document>();
-        foreach (var project in projects)
-        {
-            if (project.Language != LanguageNames.CSharp)
-                continue;
-            var preprocessorKey = PreprocessorKeyFor(project);
-            foreach (var document in project.Documents)
-            {
-                if (string.IsNullOrEmpty(document.FilePath))
-                {
-                    builder.Add(document);
-                    continue;
-                }
 
-                var path = NormalizePath(document.FilePath);
-                if (matchingPaths.Contains(path) || !IsIndexedAndCurrent(document, path, preprocessorKey))
-                    builder.Add(document);
+        var builder = ImmutableHashSet.CreateBuilder<Document>();
+        // Hold _lock across both CandidateRepoPathsLocked and IsIndexedAndCurrentLocked so a concurrent
+        // background EnsureIndexedAsync cannot insert a document after matchingPaths is computed and cause
+        // IsIndexedAndCurrentLocked to mistakenly treat the document as already scanned and excluded.
+        lock (_lock)
+        {
+            var matchingPaths = CandidateRepoPathsLocked(identifierList, baseList);
+            foreach (var project in projects)
+            {
+                if (project.Language != LanguageNames.CSharp)
+                    continue;
+                var preprocessorKey = PreprocessorKeyFor(project);
+                foreach (var document in project.Documents)
+                {
+                    if (string.IsNullOrEmpty(document.FilePath))
+                    {
+                        builder.Add(document);
+                        continue;
+                    }
+
+                    var path = NormalizePath(document.FilePath);
+                    if (matchingPaths.Contains(path) || !IsIndexedAndCurrentLocked(document, path, preprocessorKey))
+                        builder.Add(document);
+                }
             }
         }
 
@@ -391,18 +398,15 @@ internal sealed class SyntaxTokenIndex : ISymbolTokenIndex
     ///     and preprocessor entry exists, and the document's id links to it with its current text version. Same
     ///     version is same text, so only such a document narrows by token; anything else is searched fully.
     /// </summary>
-    private bool IsIndexedAndCurrent(Document document, RepoPath path, string preprocessorKey)
+    private bool IsIndexedAndCurrentLocked(Document document, RepoPath path, string preprocessorKey)
     {
         if (!document.TryGetTextVersion(out var version))
             return false;
-        lock (_lock)
-        {
-            return _entryLookup.TryGetValue((path, preprocessorKey), out var entryIndex)
-                && _entries[entryIndex] is not null
-                && _docVersions.TryGetValue(document.Id, out var known)
-                && known.EntryIndex == entryIndex
-                && known.Version == version;
-        }
+        return _entryLookup.TryGetValue((path, preprocessorKey), out var entryIndex)
+            && _entries[entryIndex] is not null
+            && _docVersions.TryGetValue(document.Id, out var known)
+            && known.EntryIndex == entryIndex
+            && known.Version == version;
     }
 
     /// <summary>
@@ -483,73 +487,76 @@ internal sealed class SyntaxTokenIndex : ISymbolTokenIndex
 
     private HashSet<RepoPath> CandidateRepoPaths(IEnumerable<string> identifiers, IEnumerable<string> baseTypeNames)
     {
-        var result = new HashSet<RepoPath>();
         lock (_lock)
+            return CandidateRepoPathsLocked(identifiers, baseTypeNames);
+    }
+
+    private HashSet<RepoPath> CandidateRepoPathsLocked(IEnumerable<string> identifiers, IEnumerable<string> baseTypeNames)
+    {
+        var result = new HashSet<RepoPath>();
+        var matchedEntries = new HashSet<int>();
+        var queryTokens = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var id in identifiers)
         {
-            var matchedEntries = new HashSet<int>();
-            var queryTokens = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var id in identifiers)
-            {
-                if (string.IsNullOrEmpty(id))
-                    continue;
-                queryTokens.Add(id);
-                if (id.Length > "Attribute".Length && id.EndsWith("Attribute", StringComparison.Ordinal))
-                    queryTokens.Add(id[..^"Attribute".Length]);
-                if (_globalAliases.TryGetValue(id, out var aliases))
-                    queryTokens.UnionWith(aliases);
-            }
+            if (string.IsNullOrEmpty(id))
+                continue;
+            queryTokens.Add(id);
+            if (id.Length > "Attribute".Length && id.EndsWith("Attribute", StringComparison.Ordinal))
+                queryTokens.Add(id[..^"Attribute".Length]);
+            if (_globalAliases.TryGetValue(id, out var aliases))
+                queryTokens.UnionWith(aliases);
+        }
 
-            foreach (var token in queryTokens)
-            {
-                if (_tokenToEntries.TryGetValue(token, out var entries))
-                    matchedEntries.UnionWith(entries);
-            }
+        foreach (var token in queryTokens)
+        {
+            if (_tokenToEntries.TryGetValue(token, out var entries))
+                matchedEntries.UnionWith(entries);
+        }
 
-            var queue = new Queue<string>();
-            var visitedTypes = new HashSet<string>(StringComparer.Ordinal);
-            void EnqueueType(string name)
+        var queue = new Queue<string>();
+        var visitedTypes = new HashSet<string>(StringComparer.Ordinal);
+        void EnqueueType(string name)
+        {
+            if (string.IsNullOrEmpty(name))
+                return;
+            if (visitedTypes.Add(name))
+                queue.Enqueue(name);
+            if (_globalAliases.TryGetValue(name, out var aliases))
             {
-                if (string.IsNullOrEmpty(name))
-                    return;
-                if (visitedTypes.Add(name))
-                    queue.Enqueue(name);
-                if (_globalAliases.TryGetValue(name, out var aliases))
+                foreach (var alias in aliases)
                 {
-                    foreach (var alias in aliases)
-                    {
-                        if (visitedTypes.Add(alias))
-                            queue.Enqueue(alias);
-                    }
+                    if (visitedTypes.Add(alias))
+                        queue.Enqueue(alias);
                 }
             }
+        }
 
-            foreach (var baseName in baseTypeNames)
-                EnqueueType(baseName);
+        foreach (var baseName in baseTypeNames)
+            EnqueueType(baseName);
 
-            while (queue.Count > 0)
+        while (queue.Count > 0)
+        {
+            var typeName = queue.Dequeue();
+            if (!_baseTypeToEntries.TryGetValue(typeName, out var derivedEntries))
+                continue;
+            foreach (var entryIndex in derivedEntries)
             {
-                var typeName = queue.Dequeue();
-                if (!_baseTypeToEntries.TryGetValue(typeName, out var derivedEntries))
+                matchedEntries.Add(entryIndex);
+                if (_entries[entryIndex] is not { } entry)
                     continue;
-                foreach (var entryIndex in derivedEntries)
+                foreach (var declared in entry.DeclaredTypes)
                 {
-                    matchedEntries.Add(entryIndex);
-                    if (_entries[entryIndex] is not { } entry)
-                        continue;
-                    foreach (var declared in entry.DeclaredTypes)
-                    {
-                        EnqueueType(declared);
-                        if (_typeNameToEntries.TryGetValue(declared, out var partialEntries))
-                            matchedEntries.UnionWith(partialEntries);
-                    }
+                    EnqueueType(declared);
+                    if (_typeNameToEntries.TryGetValue(declared, out var partialEntries))
+                        matchedEntries.UnionWith(partialEntries);
                 }
             }
+        }
 
-            foreach (var entryIndex in matchedEntries)
-            {
-                if (_entries[entryIndex] is { } entry)
-                    result.Add(entry.Path);
-            }
+        foreach (var entryIndex in matchedEntries)
+        {
+            if (_entries[entryIndex] is { } entry)
+                result.Add(entry.Path);
         }
 
         return result;

@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using Fuse.Check.Diagnostics;
 using Fuse.Check.Model;
 using Fuse.Ide.Support;
@@ -16,8 +17,11 @@ namespace Fuse.Ide.Diagnostics;
 /// </summary>
 internal sealed class FuseIdeDiagnosticService
 {
+    private static readonly TimeSpan InteractiveAnalyzerBudget = TimeSpan.FromMilliseconds(1500);
+
     private readonly IntroducedErrors _introduced;
     private readonly LspRangeMapper _rangeMapper;
+    private readonly ConditionalWeakTable<Compilation, CompilationWithAnalyzers> _analyzerCache = new();
 
     public FuseIdeDiagnosticService(IntroducedErrors introduced, LspRangeMapper rangeMapper)
     {
@@ -49,22 +53,38 @@ internal sealed class FuseIdeDiagnosticService
         }
 
         // Run project analyzers on this single open document so reviewers see style/quality analyzer feedback too.
+        // Cache CompilationWithAnalyzers per Compilation instance and bound execution so slow third-party
+        // analyzers (for example projects with thousands of AdditionalFiles) never stall editor opens.
         var analyzers = CollectAnalyzers(document.Project);
         if (!analyzers.IsDefaultOrEmpty)
         {
             var compilation = await document.Project.GetCompilationAsync(cancellationToken).ConfigureAwait(false);
             if (compilation is not null)
             {
+                using var analyzerBudget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                analyzerBudget.CancelAfter(InteractiveAnalyzerBudget);
                 try
                 {
-                    var withAnalyzers = compilation.WithAnalyzers(analyzers, document.Project.AnalyzerOptions);
-                    var semanticAnalyzerDiags = await withAnalyzers.GetAnalyzerSemanticDiagnosticsAsync(model, filterSpan: null, cancellationToken).ConfigureAwait(false);
-                    var syntaxAnalyzerDiags = await withAnalyzers.GetAnalyzerSyntaxDiagnosticsAsync(tree, cancellationToken).ConfigureAwait(false);
+                    var withAnalyzers = _analyzerCache.GetValue(
+                        compilation,
+                        comp => comp.WithAnalyzers(
+                            analyzers,
+                            new CompilationWithAnalyzersOptions(
+                                document.Project.AnalyzerOptions,
+                                onAnalyzerException: null,
+                                concurrentAnalysis: true,
+                                logAnalyzerExecutionTime: false)));
+                    var semanticAnalyzerDiags = await withAnalyzers.GetAnalyzerSemanticDiagnosticsAsync(model, filterSpan: null, analyzerBudget.Token).ConfigureAwait(false);
+                    var syntaxAnalyzerDiags = await withAnalyzers.GetAnalyzerSyntaxDiagnosticsAsync(tree, analyzerBudget.Token).ConfigureAwait(false);
                     foreach (var diag in semanticAnalyzerDiags.Concat(syntaxAnalyzerDiags))
                     {
                         if (IsReportable(diag))
                             allDiagnostics.Add((diag, "fuse-analyzer"));
                     }
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    // Analyzer budget expired; return compiler diagnostics without stalling interactive sync.
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
@@ -73,8 +93,11 @@ internal sealed class FuseIdeDiagnosticService
             }
         }
 
+        // Only query the HEAD baseline when the file actually has compiler/analyzer errors to classify;
+        // clean files skip baseline compilation completely.
+        var hasErrors = allDiagnostics.Any(static item => item.Diagnostic.Severity == DiagnosticSeverity.Error);
         Dictionary<(string Code, string Message), int>? baselineCounts = null;
-        if (path is { } repoPath && !string.IsNullOrEmpty(generation.Head))
+        if (hasErrors && path is { } repoPath && !string.IsNullOrEmpty(generation.Head))
         {
             try
             {

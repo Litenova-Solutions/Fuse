@@ -57,15 +57,57 @@ internal sealed class BlueprintWorkspace : IDisposable
             .GroupBy(p => targetRoot.PathOf(CompilationBlueprint.ResolvePath(targetRoot, p.Identity.ProjectPath)))
             .ToDictionary(g => g.Key, g => g.ToList());
 
-        var wanted = new List<(RepoPath Path, ProjectNode Node, CompilationBlueprint.BlueprintProject Blueprint)>();
+        var wanted = new List<(RepoPath Path, ProjectNode? Node, CompilationBlueprint.BlueprintProject Blueprint)>();
+        var queuedKeys = new HashSet<(RepoPath Path, string Name)>();
+        var expandQueue = new Queue<(RepoPath Path, ProjectNode? Node, CompilationBlueprint.BlueprintProject Blueprint)>();
+
+        void EnqueueVariant(RepoPath path, ProjectNode? node, CompilationBlueprint.BlueprintProject variant)
+        {
+            var key = (path, variant.Identity.Name);
+            if (_projectIds.ContainsKey(key) || !queuedKeys.Add(key))
+                return;
+            var item = (path, node, variant);
+            wanted.Add(item);
+            expandQueue.Enqueue(item);
+        }
+
         foreach (var node in closure)
         {
             if (!byPath.TryGetValue(node.Path, out var variants))
                 continue;
             foreach (var variant in variants)
+                EnqueueVariant(node.Path, node, variant);
+        }
+
+        // Also resolve transitive project references captured in the blueprint that live outside targetRoot
+        // (for example local sibling-repository ProjectReferences like LitePersist or LiteVerify). When the
+        // external project already has an up-to-date compiled assembly on disk, bind it as a shared
+        // PortableExecutableReference instead of loading and compiling its full C# source tree + analyzers;
+        // otherwise load it from source inside BlueprintWorkspace without falling back to MSBuildWorkspace.
+        var externalBinaryRefs = new Dictionary<(RepoPath Path, string Name), string>();
+        while (expandQueue.Count > 0)
+        {
+            var (_, _, currentBp) = expandQueue.Dequeue();
+            foreach (var pr in currentBp.References.Items)
             {
-                if (!_projectIds.ContainsKey((node.Path, variant.Identity.Name)))
-                    wanted.Add((node.Path, node, variant));
+                var resolvedTarget = CompilationBlueprint.ResolvePath(targetRoot, pr.TargetProjectPath);
+                var targetPath = targetRoot.PathOf(resolvedTarget);
+                if (!byPath.TryGetValue(targetPath, out var targetVariants) || targetVariants.Count == 0)
+                    continue;
+
+                var matched = targetVariants.FirstOrDefault(v => string.Equals(v.Identity.Name, pr.TargetProjectName, StringComparison.Ordinal))
+                    ?? targetVariants[0];
+
+                var targetNode = graph.Find(targetPath);
+                if (targetNode is null
+                    && !targetRoot.Contains(resolvedTarget)
+                    && TryResolveExternalCompiledAssembly(targetRoot, matched, out var dllPath))
+                {
+                    externalBinaryRefs[(targetPath, pr.TargetProjectName)] = dllPath;
+                    continue;
+                }
+
+                EnqueueVariant(targetPath, targetNode, matched);
             }
         }
 
@@ -78,19 +120,40 @@ internal sealed class BlueprintWorkspace : IDisposable
             pendingIds[(path, bp.Identity.Name)] = ProjectId.CreateNewId(debugName: bp.Identity.Name);
 
         var knownByPath = KnownSourcesByPath(targetRoot, byPath, blueprint);
-        var infos = new List<ProjectInfo>(ordered.Count);
+        var builtInfos = new ProjectInfo[ordered.Count];
+        var fileExistsCache = new System.Collections.Concurrent.ConcurrentDictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+
+        if (ordered.Count <= 2)
+        {
+            for (var i = 0; i < ordered.Count; i++)
+            {
+                var (path, node, bp) = ordered[i];
+                var id = pendingIds[(path, bp.Identity.Name)];
+                var known = knownByPath.TryGetValue(path, out var knownSet) ? knownSet : [];
+                builtInfos[i] = _builder.BuildProjectInfo(id, targetRoot, node, bp, blueprint.SourceRoot, pendingIds, head, dirtyPaths, known, _projectsByPath, externalBinaryRefs, fileExistsCache);
+            }
+        }
+        else
+        {
+            Parallel.For(0, ordered.Count, new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 2, 8) }, i =>
+            {
+                var (path, node, bp) = ordered[i];
+                var id = pendingIds[(path, bp.Identity.Name)];
+                var known = knownByPath.TryGetValue(path, out var knownSet) ? knownSet : [];
+                builtInfos[i] = _builder.BuildProjectInfo(id, targetRoot, node, bp, blueprint.SourceRoot, pendingIds, head, dirtyPaths, known, _projectsByPath, externalBinaryRefs, fileExistsCache);
+            });
+        }
+
         var addedByPath = new Dictionary<RepoPath, List<(string Name, ProjectId Id)>>();
-        foreach (var (path, node, bp) in ordered)
+        foreach (var (path, _, bp) in ordered)
         {
             var id = pendingIds[(path, bp.Identity.Name)];
-            var info = _builder.BuildProjectInfo(id, targetRoot, node, bp, blueprint.SourceRoot, pendingIds, head, dirtyPaths, knownByPath[path], _projectsByPath);
-            infos.Add(info);
             if (!addedByPath.TryGetValue(path, out var list))
                 addedByPath[path] = list = [];
             list.Add((bp.Identity.Name, id));
         }
 
-        var next = AddProjectsToSolution(_workspace.CurrentSolution, infos);
+        var next = AddProjectsToSolution(_workspace.CurrentSolution, builtInfos);
         if (!_workspace.TryApplyChanges(next))
             throw new InvalidOperationException("could not apply blueprint projects to AdhocWorkspace");
 
@@ -103,6 +166,48 @@ internal sealed class BlueprintWorkspace : IDisposable
                 _projectIds[(path, name)] = id;
                 ids.Add(id);
             }
+        }
+    }
+
+    private static bool TryResolveExternalCompiledAssembly(
+        RepoRoot targetRoot,
+        CompilationBlueprint.BlueprintProject externalProject,
+        out string assemblyPath)
+    {
+        assemblyPath = "";
+        // Prefer full OutputPath (bin/.../*.dll) over OutputRefPath so InternalsVisibleTo and all internal
+        // members remain visible when compiling referencing in-repo projects.
+        var candidate = !string.IsNullOrEmpty(externalProject.Paths.OutputPath)
+            ? CompilationBlueprint.ResolvePath(targetRoot, externalProject.Paths.OutputPath)
+            : (!string.IsNullOrEmpty(externalProject.Paths.OutputRefPath)
+                ? CompilationBlueprint.ResolvePath(targetRoot, externalProject.Paths.OutputRefPath)
+                : null);
+        if (string.IsNullOrEmpty(candidate) || !File.Exists(candidate))
+            return false;
+
+        try
+        {
+            var dllTicks = File.GetLastWriteTimeUtc(candidate).Ticks;
+            var csprojPath = CompilationBlueprint.ResolvePath(targetRoot, externalProject.Identity.ProjectPath);
+            if (File.Exists(csprojPath) && File.GetLastWriteTimeUtc(csprojPath).Ticks > dllTicks)
+                return false;
+
+            // Verify external sources are not newer than the compiled DLL so edits to a sibling repo never see stale metadata.
+            foreach (var doc in externalProject.Paths.Compile)
+            {
+                if (doc.InlineText is not null)
+                    continue;
+                var srcPath = CompilationBlueprint.ResolvePath(targetRoot, doc.Path);
+                if (File.Exists(srcPath) && File.GetLastWriteTimeUtc(srcPath).Ticks > dllTicks)
+                    return false;
+            }
+
+            assemblyPath = candidate;
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return false;
         }
     }
 
@@ -288,15 +393,15 @@ internal sealed class BlueprintWorkspace : IDisposable
         return list;
     }
 
-    private static List<(RepoPath Path, ProjectNode Node, CompilationBlueprint.BlueprintProject Blueprint)> OrderTopologically(
+    private static List<(RepoPath Path, ProjectNode? Node, CompilationBlueprint.BlueprintProject Blueprint)> OrderTopologically(
         RepoRoot root,
-        List<(RepoPath Path, ProjectNode Node, CompilationBlueprint.BlueprintProject Blueprint)> items)
+        List<(RepoPath Path, ProjectNode? Node, CompilationBlueprint.BlueprintProject Blueprint)> items)
     {
         var byKey = items.ToDictionary(i => (i.Path, i.Blueprint.Identity.Name));
         var visited = new HashSet<(RepoPath, string)>();
-        var ordered = new List<(RepoPath, ProjectNode, CompilationBlueprint.BlueprintProject)>(items.Count);
+        var ordered = new List<(RepoPath, ProjectNode?, CompilationBlueprint.BlueprintProject)>(items.Count);
 
-        void Visit((RepoPath Path, ProjectNode Node, CompilationBlueprint.BlueprintProject Blueprint) item)
+        void Visit((RepoPath Path, ProjectNode? Node, CompilationBlueprint.BlueprintProject Blueprint) item)
         {
             var key = (item.Path, item.Blueprint.Identity.Name);
             if (!visited.Add(key))

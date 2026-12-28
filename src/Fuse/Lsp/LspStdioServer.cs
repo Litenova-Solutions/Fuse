@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
@@ -11,12 +12,16 @@ namespace Fuse.Lsp;
 
 /// <summary>
 ///     NativeAOT-clean LSP 3.17 stdio bridge connecting an editor (such as Zed) to Fuse's shared warm
-///     <c>Fuse.Engine</c> daemon over <see cref="IEngineTransport"/>.
+///     <c>Fuse.Engine</c> daemon over <see cref="IEngineTransport"/>. Dispatches read requests concurrently,
+///     honors <c>$/cancelRequest</c>, supersedes stale hover/lens/action queries, and orders document syncs per file.
 /// </summary>
 internal sealed class LspStdioServer : IDisposable
 {
+    private const int RequestCancelledErrorCode = -32800;
+
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(120);
     private static readonly TimeSpan DelayedProgressThreshold = TimeSpan.FromMilliseconds(350);
+    private static readonly TimeSpan EditDiagnosticsDebounce = TimeSpan.FromMilliseconds(80);
 
     private readonly LspFrameTransport _transport;
     private readonly IEngineTransport _engine;
@@ -24,10 +29,22 @@ internal sealed class LspStdioServer : IDisposable
     private readonly LspResponseWriter _writer;
     private readonly string _clientId;
     private readonly CancellationTokenSource _sessionCancel = new();
+    private readonly ConcurrentDictionary<string, CancellationTokenSource> _inFlightRequests = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, CancellationTokenSource> _supersedable = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, CancellationTokenSource> _pendingDiagnostics = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, (string ResultId, int[] Data)> _lastSemanticTokens = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, Task> _docSyncChains = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, Task> _docMutationChains = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Lock _docSyncLock = new();
+    private readonly ConcurrentDictionary<long, Task> _activeTasks = new();
+    private long _taskSequence;
+    private long _semanticTokenSequence;
     private RepoRoot? _root;
     private bool _shutdownRequested;
     private bool _supportsWorkDoneProgress;
+    private bool _supportsCodeLensRefresh;
     private int _progressSequence;
+    private int _refreshSequence;
     private int _disposed;
     private volatile int _warmupActive;
     private Task? _warmupTask;
@@ -74,34 +91,60 @@ internal sealed class LspStdioServer : IDisposable
                     continue;
                 }
 
+                string? method;
+                bool hasId;
+                JsonElement clonedId = default;
+                JsonElement clonedParams = default;
                 using (doc)
                 {
                     var root = doc.RootElement;
                     if (root.ValueKind != JsonValueKind.Object)
                         continue;
 
-                    var method = root.TryGetProperty("method", out var methodProp) && methodProp.ValueKind == JsonValueKind.String
+                    method = root.TryGetProperty("method", out var methodProp) && methodProp.ValueKind == JsonValueKind.String
                         ? methodProp.GetString()
                         : null;
                     if (method is null)
                         continue;
 
-                    var hasId = root.TryGetProperty("id", out var idProp) && idProp.ValueKind != JsonValueKind.Undefined;
-                    var hasParams = root.TryGetProperty("params", out var paramsProp) && paramsProp.ValueKind == JsonValueKind.Object;
-
-                    if (string.Equals(method, "exit", StringComparison.Ordinal))
-                        return _shutdownRequested ? 0 : 1;
-
+                    hasId = root.TryGetProperty("id", out var idProp) && idProp.ValueKind != JsonValueKind.Undefined;
                     if (hasId)
-                        await HandleRequestAsync(idProp, method, hasParams ? paramsProp : default, cancellationToken).ConfigureAwait(false);
+                        clonedId = idProp.Clone();
+                    if (root.TryGetProperty("params", out var paramsProp) && paramsProp.ValueKind == JsonValueKind.Object)
+                        clonedParams = paramsProp.Clone();
+                }
+
+                if (string.Equals(method, "exit", StringComparison.Ordinal))
+                    return _shutdownRequested ? 0 : 1;
+
+                if (string.Equals(method, "$/cancelRequest", StringComparison.Ordinal))
+                {
+                    CancelInFlightRequest(clonedParams);
+                    continue;
+                }
+
+                if (hasId)
+                {
+                    if (string.Equals(method, "initialize", StringComparison.Ordinal)
+                        || string.Equals(method, "shutdown", StringComparison.Ordinal))
+                    {
+                        await HandleRequestAsync(clonedId, method, clonedParams, cancellationToken).ConfigureAwait(false);
+                    }
                     else
-                        await HandleNotificationAsync(method, hasParams ? paramsProp : default, cancellationToken).ConfigureAwait(false);
+                    {
+                        DispatchConcurrentRequest(clonedId, method, clonedParams, cancellationToken);
+                    }
+                }
+                else
+                {
+                    DispatchNotification(method, clonedParams, cancellationToken);
                 }
             }
         }
         finally
         {
             await _sessionCancel.CancelAsync().ConfigureAwait(false);
+            await DrainActiveTasksAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(false);
             if (_warmupTask is not null)
             {
                 try
@@ -120,6 +163,180 @@ internal sealed class LspStdioServer : IDisposable
         return _shutdownRequested ? 0 : 0;
     }
 
+    private void CancelInFlightRequest(JsonElement parameters)
+    {
+        if (parameters.ValueKind != JsonValueKind.Object || !parameters.TryGetProperty("id", out var idEl))
+            return;
+        var key = idEl.GetRawText();
+        if (_inFlightRequests.TryGetValue(key, out var cts))
+            cts.Cancel();
+    }
+
+    private void DispatchConcurrentRequest(JsonElement id, string method, JsonElement parameters, CancellationToken sessionToken)
+    {
+        var idKey = id.GetRawText();
+        var requestCts = CancellationTokenSource.CreateLinkedTokenSource(sessionToken, _sessionCancel.Token);
+        _inFlightRequests[idKey] = requestCts;
+
+        var supersedeKey = SupersedeKeyOf(method, parameters);
+        if (supersedeKey is not null)
+        {
+            if (_supersedable.TryGetValue(supersedeKey, out var previous) && !ReferenceEquals(previous, requestCts))
+                previous.Cancel();
+            _supersedable[supersedeKey] = requestCts;
+        }
+
+        var targetPath = ReadTextDocumentPath(parameters);
+        TrackBackgroundTask(Task.Run(async () =>
+        {
+            try
+            {
+                if (!string.IsNullOrEmpty(targetPath))
+                    await WaitForPendingDocumentMutationAsync(targetPath, requestCts.Token).ConfigureAwait(false);
+                await HandleRequestAsync(id, method, parameters, requestCts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!sessionToken.IsCancellationRequested && !_sessionCancel.IsCancellationRequested)
+            {
+                try
+                {
+                    await _transport.WriteMessageAsync(
+                        _writer.WriteError(id, RequestCancelledErrorCode, "Request cancelled"),
+                        sessionToken).ConfigureAwait(false);
+                }
+                catch (Exception)
+                {
+                    // Stream already closed.
+                }
+            }
+            finally
+            {
+                _inFlightRequests.TryRemove(new KeyValuePair<string, CancellationTokenSource>(idKey, requestCts));
+                if (supersedeKey is not null)
+                    _supersedable.TryRemove(new KeyValuePair<string, CancellationTokenSource>(supersedeKey, requestCts));
+                requestCts.Dispose();
+            }
+        }, CancellationToken.None));
+    }
+
+    private void DispatchNotification(string method, JsonElement parameters, CancellationToken sessionToken)
+    {
+        if (string.Equals(method, "initialized", StringComparison.Ordinal))
+        {
+            StartWarmupProgress(sessionToken);
+            return;
+        }
+
+        if (parameters.ValueKind != JsonValueKind.Object)
+            return;
+
+        if (method is "textDocument/didOpen" or "textDocument/didChange" or "textDocument/didSave" or "textDocument/didClose")
+        {
+            var filePath = parameters.TryGetProperty("textDocument", out var doc) && doc.ValueKind == JsonValueKind.Object
+                ? _uriMapper.ToFilePath(ReadString(doc, "uri"))
+                : "";
+            if (string.IsNullOrEmpty(filePath))
+                return;
+
+            var isMutation = method is "textDocument/didChange" or "textDocument/didSave" or "textDocument/didClose";
+            EnqueueDocumentNotification(filePath, isMutation, ct => HandleNotificationAsync(method, parameters, ct), sessionToken);
+            return;
+        }
+
+        TrackBackgroundTask(Task.Run(() => HandleNotificationAsync(method, parameters, _sessionCancel.Token), CancellationToken.None));
+    }
+
+    private void EnqueueDocumentNotification(
+        string filePath,
+        bool isMutation,
+        Func<CancellationToken, Task> work,
+        CancellationToken sessionToken)
+    {
+        Task next;
+        lock (_docSyncLock)
+        {
+            var previous = _docSyncChains.TryGetValue(filePath, out var existing) ? existing : Task.CompletedTask;
+            next = RunChainedAsync(previous, work, sessionToken);
+            _docSyncChains[filePath] = next;
+            if (isMutation)
+                _docMutationChains[filePath] = next;
+        }
+
+        TrackBackgroundTask(next);
+    }
+
+    private async Task RunChainedAsync(Task previous, Func<CancellationToken, Task> work, CancellationToken sessionToken)
+    {
+        try
+        {
+            await previous.ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // Prior notification failure must not stall subsequent edits.
+        }
+
+        if (sessionToken.IsCancellationRequested || _sessionCancel.IsCancellationRequested)
+            return;
+
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(sessionToken, _sessionCancel.Token);
+        try
+        {
+            await work(linked.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private Task WaitForPendingDocumentMutationAsync(string filePath, CancellationToken cancellationToken)
+    {
+        Task? pending;
+        lock (_docSyncLock)
+            _docMutationChains.TryGetValue(filePath, out pending);
+
+        if (pending is null || pending.IsCompleted)
+            return Task.CompletedTask;
+
+        return pending.WaitAsync(cancellationToken);
+    }
+
+    private string? SupersedeKeyOf(string method, JsonElement parameters) => method switch
+    {
+        "textDocument/hover" => "hover",
+        "textDocument/codeAction" => "codeAction",
+        "workspace/symbol" => "workspaceSymbol",
+        "textDocument/codeLens" => "codeLens|" + ReadTextDocumentPath(parameters),
+        "textDocument/semanticTokens/full" or "textDocument/semanticTokens/full/delta" or "textDocument/semanticTokens/range" => "semanticTokens|" + ReadTextDocumentPath(parameters),
+        "textDocument/inlayHint" => "inlayHint|" + ReadTextDocumentPath(parameters),
+        _ => null,
+    };
+
+    private void TrackBackgroundTask(Task task)
+    {
+        var taskId = Interlocked.Increment(ref _taskSequence);
+        _activeTasks[taskId] = task;
+        _ = task.ContinueWith(
+            t => _activeTasks.TryRemove(new KeyValuePair<long, Task>(taskId, t)),
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+    }
+
+    private async Task DrainActiveTasksAsync(TimeSpan timeout)
+    {
+        var tasks = _activeTasks.Values.ToArray();
+        if (tasks.Length == 0)
+            return;
+        try
+        {
+            await Task.WhenAll(tasks).WaitAsync(timeout, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // Bounded drain on shutdown or exit.
+        }
+    }
+
     private async Task HandleRequestAsync(
         JsonElement id,
         string method,
@@ -133,16 +350,19 @@ internal sealed class LspStdioServer : IDisposable
                 case "initialize":
                     ResolveRootFromInitialize(parameters);
                     _supportsWorkDoneProgress = ClientSupportsWorkDoneProgress(parameters);
+                    _supportsCodeLensRefresh = ClientSupportsCodeLensRefresh(parameters);
                     await _transport.WriteMessageAsync(
                         _writer.WriteResult(id, w => _writer.WriteInitializeResult(w, EngineVersion.Product)),
                         cancellationToken).ConfigureAwait(false);
                     await LogInfoAsync(
-                        string.Create(CultureInfo.InvariantCulture, $"initialized fuse {EngineVersion.Product} (root={_root?.Path ?? "pending"}, progress={_supportsWorkDoneProgress}, engineLog={(_root is null ? "pending" : Path.Combine(_root.StateDirectory, "engine.log"))})"),
+                        string.Create(CultureInfo.InvariantCulture, $"initialized fuse {EngineVersion.Product} (root={_root?.Path ?? "pending"}, progress={_supportsWorkDoneProgress}, codeLensRefresh={_supportsCodeLensRefresh}, engineLog={(_root is null ? "pending" : Path.Combine(_root.StateDirectory, "engine.log"))})"),
                         cancellationToken).ConfigureAwait(false);
                     return;
 
                 case "shutdown":
                     _shutdownRequested = true;
+                    await _sessionCancel.CancelAsync().ConfigureAwait(false);
+                    await DrainActiveTasksAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(false);
                     await CleanupOverlayAsync().ConfigureAwait(false);
                     await _transport.WriteMessageAsync(
                         _writer.WriteResult(id, static w => w.WriteNullValue()),
@@ -190,6 +410,10 @@ internal sealed class LspStdioServer : IDisposable
 
                 case "textDocument/semanticTokens/full":
                     await HandleSemanticTokensAsync(id, parameters, ranged: false, cancellationToken).ConfigureAwait(false);
+                    return;
+
+                case "textDocument/semanticTokens/full/delta":
+                    await HandleSemanticTokensDeltaAsync(id, parameters, cancellationToken).ConfigureAwait(false);
                     return;
 
                 case "textDocument/semanticTokens/range":
@@ -264,7 +488,8 @@ internal sealed class LspStdioServer : IDisposable
                     var filePath = _uriMapper.ToFilePath(ReadString(doc, "uri"));
                     var text = ReadString(doc, "text");
                     var version = ReadInt(doc, "version");
-                    await SyncAndPublishAsync(filePath, "open", text, version, cancellationToken).ConfigureAwait(false);
+                    await SyncOverlayOnlyAsync(filePath, "open", text, version, changes: null, cancellationToken).ConfigureAwait(false);
+                    ScheduleDiagnostics(filePath, version, debounce: TimeSpan.Zero);
                     break;
                 }
 
@@ -274,17 +499,43 @@ internal sealed class LspStdioServer : IDisposable
                         return;
                     var filePath = _uriMapper.ToFilePath(ReadString(doc, "uri"));
                     var version = ReadInt(doc, "version");
-                    string? text = null;
-                    if (parameters.TryGetProperty("contentChanges", out var changes) && changes.ValueKind == JsonValueKind.Array)
+                    string? fullText = null;
+                    List<LspTextEdit>? incremental = null;
+                    if (parameters.TryGetProperty("contentChanges", out var changesEl) && changesEl.ValueKind == JsonValueKind.Array)
                     {
-                        foreach (var change in changes.EnumerateArray())
+                        foreach (var change in changesEl.EnumerateArray())
                         {
-                            if (change.ValueKind == JsonValueKind.Object && change.TryGetProperty("text", out var textEl) && textEl.ValueKind == JsonValueKind.String)
-                                text = textEl.GetString();
+                            if (change.ValueKind != JsonValueKind.Object)
+                                continue;
+                            var changeText = change.TryGetProperty("text", out var textEl) && textEl.ValueKind == JsonValueKind.String
+                                ? textEl.GetString() ?? ""
+                                : "";
+                            if (change.TryGetProperty("range", out var rangeEl) && rangeEl.ValueKind == JsonValueKind.Object)
+                            {
+                                incremental ??= [];
+                                incremental.Add(new LspTextEdit
+                                {
+                                    Range = ReadRange(rangeEl),
+                                    NewText = changeText,
+                                });
+                            }
+                            else
+                            {
+                                // Full-document replacement resets any preceding incremental edits in this batch.
+                                fullText = changeText;
+                                incremental = null;
+                            }
                         }
                     }
 
-                    await SyncAndPublishAsync(filePath, "change", text, version, cancellationToken).ConfigureAwait(false);
+                    await SyncOverlayOnlyAsync(
+                        filePath,
+                        "change",
+                        fullText,
+                        version,
+                        incremental is { Count: > 0 } ? [.. incremental] : null,
+                        cancellationToken).ConfigureAwait(false);
+                    ScheduleDiagnostics(filePath, version, EditDiagnosticsDebounce);
                     break;
                 }
 
@@ -296,7 +547,8 @@ internal sealed class LspStdioServer : IDisposable
                     var text = parameters.TryGetProperty("text", out var textEl) && textEl.ValueKind == JsonValueKind.String
                         ? textEl.GetString()
                         : null;
-                    await SyncAndPublishAsync(filePath, "save", text, 0, cancellationToken).ConfigureAwait(false);
+                    await SyncOverlayOnlyAsync(filePath, "save", text, 0, changes: null, cancellationToken).ConfigureAwait(false);
+                    ScheduleDiagnostics(filePath, 0, debounce: TimeSpan.Zero);
                     break;
                 }
 
@@ -305,13 +557,24 @@ internal sealed class LspStdioServer : IDisposable
                     if (!parameters.TryGetProperty("textDocument", out var doc) || doc.ValueKind != JsonValueKind.Object)
                         return;
                     var filePath = _uriMapper.ToFilePath(ReadString(doc, "uri"));
-                    await SyncAndPublishAsync(filePath, "close", null, 0, cancellationToken).ConfigureAwait(false);
+                    CancelPendingDiagnostics(filePath);
+                    _lastSemanticTokens.TryRemove(filePath, out _);
+                    await SyncOverlayOnlyAsync(filePath, "close", null, 0, changes: null, cancellationToken).ConfigureAwait(false);
+                    await _transport.WriteMessageAsync(
+                        _writer.WritePublishDiagnostics(filePath, version: 0, []),
+                        cancellationToken).ConfigureAwait(false);
                     break;
                 }
         }
     }
 
-    private async Task SyncAndPublishAsync(string filePath, string action, string? text, int version, CancellationToken cancellationToken)
+    private async Task SyncOverlayOnlyAsync(
+        string filePath,
+        string action,
+        string? text,
+        int version,
+        LspTextEdit[]? changes,
+        CancellationToken cancellationToken)
     {
         var root = ResolveRoot(filePath);
         if (root is null || string.IsNullOrEmpty(filePath))
@@ -319,33 +582,88 @@ internal sealed class LspStdioServer : IDisposable
 
         try
         {
-            Task<EngineResponse> SendSync() => _engine.SendAsync(
+            _ = await _engine.SendAsync(
                 root,
-                new EngineRequest.LspSyncDocument(_clientId, filePath, action, text, version),
+                new EngineRequest.LspSyncDocument(_clientId, filePath, action, text, version, ComputeDiagnostics: false, Changes: changes),
                 RequestTimeout,
                 onBusy: null,
-                cancellationToken);
-
-            // During cold workspace warmup, let the single percentage warmup progress bar own the
-            // status bar instead of flashing "Indexing RandomClass.cs..." for whichever tab opened first.
-            var response = _warmupActive != 0
-                ? await SendSync().ConfigureAwait(false)
-                : await RunWithDelayedProgressAsync(
-                    "Fuse",
-                    "Analyzing " + Path.GetFileName(filePath) + "...",
-                    SendSync,
-                    cancellationToken).ConfigureAwait(false);
-            var diagnostics = response is EngineResponse.LspDiagnosticsAnswered answered
-                ? answered.Diagnostics
-                : [];
-            await _transport.WriteMessageAsync(
-                _writer.WritePublishDiagnostics(filePath, version, diagnostics),
                 cancellationToken).ConfigureAwait(false);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             // Keep the LSP notification stream alive even if the engine restarts transiently.
         }
+    }
+
+    private void CancelPendingDiagnostics(string filePath)
+    {
+        if (string.IsNullOrEmpty(filePath))
+            return;
+        if (_pendingDiagnostics.TryRemove(filePath, out var existing))
+        {
+            existing.Cancel();
+            existing.Dispose();
+        }
+    }
+
+    private void ScheduleDiagnostics(string filePath, int version, TimeSpan debounce)
+    {
+        var root = ResolveRoot(filePath);
+        if (root is null || string.IsNullOrEmpty(filePath))
+            return;
+
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(_sessionCancel.Token);
+        if (_pendingDiagnostics.TryGetValue(filePath, out var previous))
+            previous.Cancel();
+        _pendingDiagnostics[filePath] = cts;
+
+        TrackBackgroundTask(Task.Run(async () =>
+        {
+            try
+            {
+                if (debounce > TimeSpan.Zero)
+                    await Task.Delay(debounce, cts.Token).ConfigureAwait(false);
+
+                await WaitForPendingDocumentMutationAsync(filePath, cts.Token).ConfigureAwait(false);
+
+                Task<EngineResponse> SendDiag() => _engine.SendAsync(
+                    root,
+                    new EngineRequest.LspSyncDocument(_clientId, filePath, "diagnostics", Text: null, version, ComputeDiagnostics: true),
+                    RequestTimeout,
+                    onBusy: null,
+                    cts.Token);
+
+                var response = _warmupActive != 0
+                    ? await SendDiag().ConfigureAwait(false)
+                    : await RunWithDelayedProgressAsync(
+                        "Fuse",
+                        "Analyzing " + Path.GetFileName(filePath) + "...",
+                        SendDiag,
+                        cts.Token).ConfigureAwait(false);
+                if (cts.Token.IsCancellationRequested)
+                    return;
+
+                var diagnostics = response is EngineResponse.LspDiagnosticsAnswered answered
+                    ? answered.Diagnostics
+                    : [];
+                await _transport.WriteMessageAsync(
+                    _writer.WritePublishDiagnostics(filePath, version, diagnostics),
+                    cts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // Superseded by a newer edit or session shutdown.
+            }
+            catch (Exception)
+            {
+                // Keep the LSP notification stream alive even if the engine restarts transiently.
+            }
+            finally
+            {
+                _pendingDiagnostics.TryRemove(new KeyValuePair<string, CancellationTokenSource>(filePath, cts));
+                cts.Dispose();
+            }
+        }, CancellationToken.None));
     }
 
     private async Task HandleLocationsAsync(JsonElement id, string kind, JsonElement parameters, bool includeDeclaration, CancellationToken cancellationToken)
@@ -392,6 +710,8 @@ internal sealed class LspStdioServer : IDisposable
             RequestTimeout,
             onBusy: null,
             cancellationToken).ConfigureAwait(false);
+        if (response is EngineResponse.Unanswered unanswered)
+            await LogErrorAsync($"textDocument/hover refused ({unanswered.Code}): {unanswered.Message}", cancellationToken).ConfigureAwait(false);
         var hover = response is EngineResponse.LspHoverAnswered answered ? answered.Hover : null;
         await _transport.WriteMessageAsync(_writer.WriteResult(id, w => _writer.WriteHover(w, hover)), cancellationToken).ConfigureAwait(false);
     }
@@ -470,7 +790,69 @@ internal sealed class LspStdioServer : IDisposable
             onBusy: null,
             cancellationToken).ConfigureAwait(false);
         var data = response is EngineResponse.LspSemanticTokensAnswered answered ? answered.Data : [];
-        await _transport.WriteMessageAsync(_writer.WriteResult(id, w => _writer.WriteSemanticTokens(w, data)), cancellationToken).ConfigureAwait(false);
+        string? resultId = null;
+        if (!ranged)
+        {
+            resultId = Interlocked.Increment(ref _semanticTokenSequence).ToString(CultureInfo.InvariantCulture);
+            _lastSemanticTokens[filePath] = (resultId, data);
+        }
+
+        await _transport.WriteMessageAsync(_writer.WriteResult(id, w => _writer.WriteSemanticTokens(w, data, resultId)), cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task HandleSemanticTokensDeltaAsync(JsonElement id, JsonElement parameters, CancellationToken cancellationToken)
+    {
+        var filePath = ReadTextDocumentPath(parameters);
+        var root = ResolveRoot(filePath);
+        if (root is null || string.IsNullOrEmpty(filePath))
+        {
+            await _transport.WriteMessageAsync(_writer.WriteResult(id, w => _writer.WriteSemanticTokens(w, [])), cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        var previousResultId = ReadString(parameters, "previousResultId");
+        var response = await _engine.SendAsync(
+            root,
+            new EngineRequest.LspSemanticTokens(_clientId, filePath, StartLine: null, EndLine: null),
+            RequestTimeout,
+            onBusy: null,
+            cancellationToken).ConfigureAwait(false);
+        var nextData = response is EngineResponse.LspSemanticTokensAnswered answered ? answered.Data : [];
+        var nextResultId = Interlocked.Increment(ref _semanticTokenSequence).ToString(CultureInfo.InvariantCulture);
+        _lastSemanticTokens.TryGetValue(filePath, out var previous);
+        _lastSemanticTokens[filePath] = (nextResultId, nextData);
+
+        if (previous.Data is not null
+            && !string.IsNullOrEmpty(previousResultId)
+            && string.Equals(previous.ResultId, previousResultId, StringComparison.Ordinal))
+        {
+            var oldData = previous.Data;
+            var minLen = Math.Min(oldData.Length, nextData.Length);
+            var prefix = 0;
+            while (prefix < minLen && oldData[prefix] == nextData[prefix])
+                prefix++;
+
+            var suffix = 0;
+            var maxSuffix = minLen - prefix;
+            while (suffix < maxSuffix && oldData[oldData.Length - 1 - suffix] == nextData[nextData.Length - 1 - suffix])
+                suffix++;
+
+            var deleteCount = oldData.Length - prefix - suffix;
+            var insertCount = nextData.Length - prefix - suffix;
+            var hasEdit = deleteCount > 0 || insertCount > 0;
+            await _transport.WriteMessageAsync(
+                _writer.WriteResult(id, w => _writer.WriteSemanticTokensDelta(
+                    w,
+                    nextResultId,
+                    prefix,
+                    deleteCount,
+                    insertCount > 0 ? nextData.AsSpan(prefix, insertCount) : default,
+                    hasEdit)),
+                cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        await _transport.WriteMessageAsync(_writer.WriteResult(id, w => _writer.WriteSemanticTokens(w, nextData, nextResultId)), cancellationToken).ConfigureAwait(false);
     }
 
     private async Task HandleInlayHintsAsync(JsonElement id, JsonElement parameters, CancellationToken cancellationToken)
@@ -513,6 +895,8 @@ internal sealed class LspStdioServer : IDisposable
             RequestTimeout,
             onBusy: null,
             cancellationToken).ConfigureAwait(false);
+        if (response is EngineResponse.Unanswered unanswered)
+            await LogErrorAsync($"textDocument/codeLens refused ({unanswered.Code}): {unanswered.Message}", cancellationToken).ConfigureAwait(false);
         var lenses = response is EngineResponse.LspCodeLensesAnswered answered ? answered.Lenses : [];
         await _transport.WriteMessageAsync(_writer.WriteResult(id, w => _writer.WriteCodeLenses(w, lenses)), cancellationToken).ConfigureAwait(false);
     }
@@ -758,44 +1142,55 @@ internal sealed class LspStdioServer : IDisposable
             var token = NextProgressToken();
             var started = false;
             var sw = Stopwatch.StartNew();
+            var currentPct = 1;
             try
             {
-                await BeginProgressAsync(token, "Fuse", "Starting engine (5%)", percentage: 5, ct).ConfigureAwait(false);
+                // Omit message on warmup progress so Zed renders only "Fuse 21%" instead of duplicating
+                // the percentage and truncating phase labels in its narrow status bar slot.
+                await BeginProgressAsync(token, "Fuse", message: null, percentage: currentPct, ct).ConfigureAwait(false);
                 started = true;
 
-                // Initial Status waits for solution graph evaluation on a cold start; advance early-phase
-                // percentages gently while waiting so the status bar stays informative instead of frozen.
+                async Task StepSmoothlyToAsync(int targetPct, int totalDurationMs)
+                {
+                    targetPct = Math.Clamp(targetPct, currentPct, 100);
+                    var steps = targetPct - currentPct;
+                    if (steps <= 0)
+                        return;
+                    var delayMs = Math.Clamp(totalDurationMs / steps, 5, 35);
+                    while (currentPct < targetPct && !ct.IsCancellationRequested)
+                    {
+                        await Task.Delay(delayMs, ct).ConfigureAwait(false);
+                        currentPct++;
+                        await ReportProgressAsync(token, message: null, currentPct, ct).ConfigureAwait(false);
+                    }
+                }
+
+                // Initial Status waits for solution graph evaluation on a cold start; advance smoothly
+                // 1% at a time along an asymptotic curve toward 70% so progress never jumps or stalls.
                 var initialStatusTask = _engine.SendAsync(root, new EngineRequest.Status(), RequestTimeout, onBusy: null, ct);
-                var bootSteps = new (int Pct, string Message)[]
+                while (!initialStatusTask.IsCompleted && !ct.IsCancellationRequested)
                 {
-                    (10, "Evaluating solution graph (10%)"),
-                    (15, "Evaluating project references (15%)"),
-                    (20, "Preparing workspace (20%)"),
-                };
-                var stepIndex = 0;
-                while (!initialStatusTask.IsCompleted && stepIndex < bootSteps.Length)
-                {
-                    var delay = Task.Delay(450, ct);
+                    var delay = Task.Delay(50, ct);
                     if (await Task.WhenAny(initialStatusTask, delay).ConfigureAwait(false) == initialStatusTask)
                         break;
-                    var (pct, msg) = bootSteps[stepIndex++];
-                    await ReportProgressAsync(token, msg, pct, ct).ConfigureAwait(false);
+                    var elapsedSec = sw.Elapsed.TotalSeconds;
+                    var curveTarget = Math.Clamp(1 + (int)Math.Floor(69.0 * (1.0 - Math.Exp(-elapsedSec / 2.2))), 1, 70);
+                    if (curveTarget > currentPct)
+                    {
+                        currentPct++;
+                        await ReportProgressAsync(token, message: null, currentPct, ct).ConfigureAwait(false);
+                    }
                 }
 
                 var response = await initialStatusTask.ConfigureAwait(false);
-                var endMessage = "Ready (100%)";
                 if (response is EngineResponse.StatusAnswered { Engine: var status })
                 {
                     var lastLoaded = status.ProjectsLoaded;
                     var totalProjects = status.ProjectsEvaluated;
                     if (totalProjects > 0)
                     {
-                        var pct = ComputeWarmupPercentage(lastLoaded, totalProjects);
-                        await ReportProgressAsync(
-                            token,
-                            FormatProjectLoadMessage(lastLoaded, totalProjects, pct),
-                            pct,
-                            ct).ConfigureAwait(false);
+                        var pct = ComputeWarmupPercentage(lastLoaded, totalProjects, currentPct);
+                        await StepSmoothlyToAsync(pct, totalDurationMs: 120).ConfigureAwait(false);
 
                         // Poll while background project loading is actively advancing; stop immediately if
                         // the workspace is already idle (for example a clean repo awaiting first file open).
@@ -803,7 +1198,7 @@ internal sealed class LspStdioServer : IDisposable
                         var pollDeadline = sw.Elapsed + TimeSpan.FromSeconds(20);
                         while (lastLoaded < totalProjects && sw.Elapsed < pollDeadline && !ct.IsCancellationRequested)
                         {
-                            await Task.Delay(300, ct).ConfigureAwait(false);
+                            await Task.Delay(250, ct).ConfigureAwait(false);
                             var pollResponse = await _engine.SendAsync(root, new EngineRequest.Status(), RequestTimeout, onBusy: null, ct).ConfigureAwait(false);
                             if (pollResponse is not EngineResponse.StatusAnswered { Engine: var polled })
                                 break;
@@ -813,16 +1208,17 @@ internal sealed class LspStdioServer : IDisposable
                             {
                                 lastLoaded = polled.ProjectsLoaded;
                                 idlePolls = 0;
-                                var updatedPct = ComputeWarmupPercentage(lastLoaded, totalProjects);
-                                await ReportProgressAsync(
-                                    token,
-                                    FormatProjectLoadMessage(lastLoaded, totalProjects, updatedPct),
-                                    updatedPct,
-                                    ct).ConfigureAwait(false);
+                                var updatedPct = ComputeWarmupPercentage(lastLoaded, totalProjects, currentPct);
+                                await StepSmoothlyToAsync(updatedPct, totalDurationMs: 160).ConfigureAwait(false);
                             }
                             else if (polled.GateHolder is not null)
                             {
                                 idlePolls = 0;
+                                if (currentPct < 95)
+                                {
+                                    currentPct++;
+                                    await ReportProgressAsync(token, message: null, currentPct, ct).ConfigureAwait(false);
+                                }
                             }
                             else if (++idlePolls >= 2)
                             {
@@ -833,22 +1229,25 @@ internal sealed class LspStdioServer : IDisposable
                         }
                     }
 
-                    await ReportProgressAsync(token, "Workspace ready (100%)", 100, ct).ConfigureAwait(false);
-                    endMessage = status.ProjectsEvaluated > 0
-                        ? string.Create(CultureInfo.InvariantCulture, $"Ready ({status.ProjectsLoaded}/{status.ProjectsEvaluated} projects)")
-                        : "Ready";
+                    await StepSmoothlyToAsync(100, totalDurationMs: 300).ConfigureAwait(false);
                     await LogInfoAsync(
                         string.Create(CultureInfo.InvariantCulture, $"workspace ready in {sw.ElapsedMilliseconds} ms ({status.ProjectsEvaluated} projects evaluated, {status.ProjectsLoaded} loaded)"),
                         ct).ConfigureAwait(false);
                 }
+                else
+                {
+                    await StepSmoothlyToAsync(100, totalDurationMs: 250).ConfigureAwait(false);
+                }
 
-                await EndProgressAsync(token, endMessage, ct).ConfigureAwait(false);
+                await EndProgressAsync(token, message: null, ct).ConfigureAwait(false);
+                if (_supportsCodeLensRefresh)
+                    await RequestCodeLensRefreshAsync(ct).ConfigureAwait(false);
             }
             catch (Exception) when (started)
             {
                 try
                 {
-                    await EndProgressAsync(token, "Ready", CancellationToken.None).ConfigureAwait(false);
+                    await EndProgressAsync(token, message: null, CancellationToken.None).ConfigureAwait(false);
                 }
                 catch (Exception)
                 {
@@ -866,25 +1265,26 @@ internal sealed class LspStdioServer : IDisposable
         }, CancellationToken.None);
     }
 
-    private static int ComputeWarmupPercentage(int loaded, int total)
+    private static int ComputeWarmupPercentage(int loaded, int total, int floor)
     {
         if (total <= 0)
-            return 95;
+            return Math.Max(floor, 95);
         var ratio = Math.Clamp((double)loaded / total, 0.0, 1.0);
-        return Math.Clamp(25 + (int)Math.Round(70.0 * ratio), 25, 95);
+        return Math.Clamp(Math.Max(floor, 25 + (int)Math.Round(70.0 * ratio)), 25, 95);
     }
 
-    private static string FormatProjectLoadMessage(int loaded, int total, int percentage) =>
-        string.Create(CultureInfo.InvariantCulture, $"Loading projects {loaded}/{total} ({percentage}%)");
-
-    private static string FormatLocationProgressMessage(string kind) => kind.ToLowerInvariant() switch
+    private static string FormatLocationProgressMessage(string kind)
     {
-        "implementation" => "Finding derived types & implementations...",
-        "declaration" => "Finding base symbols...",
-        "references" => "Finding references...",
-        "typedefinition" => "Finding type definition...",
-        _ => "Finding definition...",
-    };
+        if (string.Equals(kind, "implementation", StringComparison.OrdinalIgnoreCase))
+            return "Finding derived types & implementations...";
+        if (string.Equals(kind, "declaration", StringComparison.OrdinalIgnoreCase))
+            return "Finding base symbols...";
+        if (string.Equals(kind, "references", StringComparison.OrdinalIgnoreCase))
+            return "Finding references...";
+        if (string.Equals(kind, "typedefinition", StringComparison.OrdinalIgnoreCase))
+            return "Finding type definition...";
+        return "Finding definition...";
+    }
 
     private async Task<T> RunWithDelayedProgressAsync<T>(
         string title,
@@ -928,7 +1328,7 @@ internal sealed class LspStdioServer : IDisposable
     private string NextProgressToken() =>
         string.Create(CultureInfo.InvariantCulture, $"fuse/progress-{Interlocked.Increment(ref _progressSequence)}");
 
-    private async Task BeginProgressAsync(string token, string title, string message, int? percentage, CancellationToken cancellationToken)
+    private async Task BeginProgressAsync(string token, string title, string? message, int? percentage, CancellationToken cancellationToken)
     {
         var reqId = "create-" + token;
         await _transport.WriteMessageAsync(_writer.WriteWorkDoneProgressCreate(reqId, token), cancellationToken).ConfigureAwait(false);
@@ -941,6 +1341,12 @@ internal sealed class LspStdioServer : IDisposable
     private Task EndProgressAsync(string token, string? message, CancellationToken cancellationToken) =>
         _transport.WriteMessageAsync(_writer.WriteProgressEnd(token, message), cancellationToken);
 
+    private Task RequestCodeLensRefreshAsync(CancellationToken cancellationToken)
+    {
+        var reqId = string.Create(CultureInfo.InvariantCulture, $"codelens-refresh-{Interlocked.Increment(ref _refreshSequence)}");
+        return _transport.WriteMessageAsync(_writer.WriteCodeLensRefresh(reqId), cancellationToken);
+    }
+
     private static bool ClientSupportsWorkDoneProgress(JsonElement initializeParams) =>
         initializeParams.ValueKind == JsonValueKind.Object
         && initializeParams.TryGetProperty("capabilities", out var caps)
@@ -948,6 +1354,17 @@ internal sealed class LspStdioServer : IDisposable
         && caps.TryGetProperty("window", out var window)
         && window.ValueKind == JsonValueKind.Object
         && window.TryGetProperty("workDoneProgress", out var flag)
+        && flag.ValueKind == JsonValueKind.True;
+
+    private static bool ClientSupportsCodeLensRefresh(JsonElement initializeParams) =>
+        initializeParams.ValueKind == JsonValueKind.Object
+        && initializeParams.TryGetProperty("capabilities", out var caps)
+        && caps.ValueKind == JsonValueKind.Object
+        && caps.TryGetProperty("workspace", out var workspace)
+        && workspace.ValueKind == JsonValueKind.Object
+        && workspace.TryGetProperty("codeLens", out var codeLens)
+        && codeLens.ValueKind == JsonValueKind.Object
+        && codeLens.TryGetProperty("refreshSupport", out var flag)
         && flag.ValueKind == JsonValueKind.True;
 
     private Task LogInfoAsync(string message, CancellationToken cancellationToken) =>

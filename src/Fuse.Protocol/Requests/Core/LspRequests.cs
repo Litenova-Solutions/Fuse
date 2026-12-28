@@ -3,8 +3,15 @@ namespace Fuse.Protocol.Requests;
 
 internal abstract partial record EngineRequest
 {
-    /// <summary>Applies an interactive LSP document lifecycle event (<c>open</c>, <c>change</c>, <c>save</c>, <c>close</c>) and returns current diagnostics.</summary>
-    public sealed record LspSyncDocument(string ClientId, string Path, string Action, string? Text = null, int Version = 0) : EngineRequest;
+    /// <summary>Applies an interactive LSP document lifecycle event (<c>open</c>, <c>change</c>, <c>save</c>, <c>close</c>, <c>diagnostics</c>) and optionally returns current diagnostics.</summary>
+    public sealed record LspSyncDocument(
+        string ClientId,
+        string Path,
+        string Action,
+        string? Text = null,
+        int Version = 0,
+        bool ComputeDiagnostics = true,
+        LspTextEdit[]? Changes = null) : EngineRequest;
 
     /// <summary>Resolves LSP navigation targets (<c>definition</c>, <c>declaration</c>, <c>typeDefinition</c>, <c>implementation</c>, or <c>references</c>).</summary>
     public sealed record LspLocations(string ClientId, string Kind, string Path, int Line, int Character, bool IncludeDeclaration = false) : EngineRequest;

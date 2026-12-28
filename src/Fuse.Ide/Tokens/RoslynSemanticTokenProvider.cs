@@ -1,3 +1,6 @@
+using System.Collections.Concurrent;
+using System.Collections.Frozen;
+using System.Runtime.CompilerServices;
 using Fuse.Protocol.Lsp.Payloads;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Classification;
@@ -13,7 +16,8 @@ internal sealed class RoslynSemanticTokenProvider
     private const int ModifierReadonly = 1 << 2;
     private const int ModifierStatic = 1 << 3;
 
-    private static readonly Dictionary<string, int> TypeIndexByName = BuildTypeIndex();
+    private static readonly FrozenDictionary<string, int> TypeIndexByName = BuildTypeIndex();
+    private readonly ConditionalWeakTable<Document, ConcurrentDictionary<(int Start, int End), int[]>> _cache = new();
 
     internal async Task<int[]> GetTokensAsync(
         Document document,
@@ -22,6 +26,11 @@ internal sealed class RoslynSemanticTokenProvider
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(document);
+        var cacheKey = (startLine ?? -1, endLine ?? -1);
+        var perDoc = _cache.GetOrCreateValue(document);
+        if (perDoc.TryGetValue(cacheKey, out var cached))
+            return cached;
+
         var text = await document.GetTextAsync(cancellationToken).ConfigureAwait(false);
         if (text.Length == 0 || text.Lines.Count == 0)
             return [];
@@ -108,7 +117,9 @@ internal sealed class RoslynSemanticTokenProvider
             lastEnd = start + length;
         }
 
-        return [.. data];
+        int[] encoded = [.. data];
+        perDoc[cacheKey] = encoded;
+        return encoded;
     }
 
     private static TextSpan ComputeSpan(SourceText text, int? startLine, int? endLine)
@@ -192,11 +203,11 @@ internal sealed class RoslynSemanticTokenProvider
         return "field";
     }
 
-    private static Dictionary<string, int> BuildTypeIndex()
+    private static FrozenDictionary<string, int> BuildTypeIndex()
     {
         var map = new Dictionary<string, int>(LspSemanticTokenLegend.TokenTypes.Length, StringComparer.Ordinal);
         for (var i = 0; i < LspSemanticTokenLegend.TokenTypes.Length; i++)
             map[LspSemanticTokenLegend.TokenTypes[i]] = i;
-        return map;
+        return map.ToFrozenDictionary(StringComparer.Ordinal);
     }
 }

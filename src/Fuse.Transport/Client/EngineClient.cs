@@ -30,6 +30,9 @@ internal sealed class EngineClient : IEngineTransport
     /// <summary>The transport that talks to the engine over its pipe, for a type that takes an <see cref="IEngineTransport"/>.</summary>
     public static IEngineTransport Default { get; } = new EngineClient();
 
+    /// <summary>Creates a persistent multiplexed transport reusing one pipe session per repository root.</summary>
+    public static PersistentEngineTransport CreatePersistentTransport() => new();
+
     /// <inheritdoc/>
     Task<EngineResponse> IEngineTransport.SendAsync(RepoRoot root, EngineRequest request, TimeSpan timeout, Action<EngineResponse.Busy>? onBusy, CancellationToken cancellationToken) =>
         SendAsync(root, request, timeout, cancellationToken, onBusy);
@@ -61,6 +64,7 @@ internal sealed class EngineClient : IEngineTransport
     public static async Task<EngineResponse> SendAsync(RepoRoot root, EngineRequest request, TimeSpan timeout, CancellationToken cancellationToken, Action<EngineResponse.Busy>? onBusy = null)
     {
         var sendStarted = Environment.TickCount64;
+        EngineResponse.Busy? lastBusy = null;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(timeout);
         try
@@ -139,6 +143,7 @@ internal sealed class EngineClient : IEngineTransport
                     // after the staggered estimate, within this request's own wait; past the wait the answer is Busy,
                     // which the command line prints and a hook leaves silent, as it leaves every answer but a missing
                     // restore and introduced errors.
+                    lastBusy = busy;
                     var remainingMs = timeout.TotalMilliseconds - (Environment.TickCount64 - sendStarted);
                     if (remainingMs <= 0)
                         return new EngineResponse.Unanswered(ErrorCode.Busy, ErrorMessages.Busy(busy.Position, busy.EstimatedWaitMs));
@@ -170,6 +175,8 @@ internal sealed class EngineClient : IEngineTransport
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
+            if (lastBusy is not null)
+                return new EngineResponse.Unanswered(ErrorCode.Busy, ErrorMessages.Busy(lastBusy.Position, lastBusy.EstimatedWaitMs));
             return new EngineResponse.Unanswered(ErrorCode.Timeout, $"the Fuse engine did not answer within {timeout.TotalSeconds:0} s");
         }
         catch (FuseException e)
@@ -575,7 +582,7 @@ internal sealed class EngineClient : IEngineTransport
     ///     reconnect is serialized so two sends never open two connections. When the engine closes the connection
     ///     after a single answer, as it does for a one-request client, the next send reconnects.
     /// </summary>
-    private sealed class PipeSession : IAsyncDisposable
+    internal sealed class PipeSession : IAsyncDisposable
     {
         private readonly RepoRoot _root;
         private readonly SemaphoreSlim _connectLock = new(1, 1);

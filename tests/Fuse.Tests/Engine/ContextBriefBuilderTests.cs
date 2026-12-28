@@ -24,7 +24,7 @@ public class ContextBriefBuilderTests
 
         Assert.Equal(["App/Program.cs"], brief.OwnedFiles);
         Assert.Equal(["App"], brief.OwningProjects);
-        Assert.Contains("App: net10.0", brief.TargetFrameworks);
+        Assert.Contains("App: net11.0", brief.TargetFrameworks);
         Assert.Contains("Lib", brief.ProjectReferences);
         Assert.Contains("Lib", brief.AllowedDependencies);
         Assert.Contains("Lib.Tests", brief.DisallowedDependencies);

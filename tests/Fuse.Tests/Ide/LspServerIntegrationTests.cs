@@ -106,7 +106,8 @@ public class LspServerIntegrationTests
         Assert.True(caps.GetProperty("inlayHintProvider").GetBoolean());
         Assert.True(caps.GetProperty("callHierarchyProvider").GetBoolean());
         Assert.True(caps.GetProperty("codeActionProvider").GetBoolean());
-        Assert.True(caps.GetProperty("semanticTokensProvider").GetProperty("full").GetBoolean());
+        Assert.True(caps.GetProperty("semanticTokensProvider").GetProperty("full").GetProperty("delta").GetBoolean());
+        Assert.Equal(2, caps.GetProperty("textDocumentSync").GetProperty("change").GetInt32());
 
         await rpc.NotifyAsync("initialized", new { }, ct);
 
@@ -178,11 +179,23 @@ public class LspServerIntegrationTests
         var wsSyms = wsSymResp.RootElement.GetProperty("result");
         Assert.Contains(wsSyms.EnumerateArray(), s => s.GetProperty("name").GetString() == "CountryGreeter");
 
-        // 12. semanticTokens/full
+        // 12. semanticTokens/full + semanticTokens/full/delta
         using var tokResp = await rpc.RequestAsync("textDocument/semanticTokens/full", new { textDocument = new { uri = fileUri } }, ct);
-        var tokData = tokResp.RootElement.GetProperty("result").GetProperty("data");
+        var tokResult = tokResp.RootElement.GetProperty("result");
+        var tokData = tokResult.GetProperty("data");
+        var tokResultId = tokResult.GetProperty("resultId").GetString();
+        Assert.False(string.IsNullOrEmpty(tokResultId));
         Assert.True(tokData.GetArrayLength() > 20);
         Assert.Equal(0, tokData.GetArrayLength() % 5);
+
+        using var tokDeltaResp = await rpc.RequestAsync("textDocument/semanticTokens/full/delta", new
+        {
+            textDocument = new { uri = fileUri },
+            previousResultId = tokResultId,
+        }, ct);
+        var tokDeltaResult = tokDeltaResp.RootElement.GetProperty("result");
+        Assert.False(string.IsNullOrEmpty(tokDeltaResult.GetProperty("resultId").GetString()));
+        Assert.Equal(0, tokDeltaResult.GetProperty("edits").GetArrayLength());
 
         // 13. inlayHint
         using var hintResp = await rpc.RequestAsync("textDocument/inlayHint", new
@@ -259,13 +272,78 @@ public class LspServerIntegrationTests
         Assert.True(actions.GetArrayLength() >= 1);
         Assert.Equal("quickfix", actions[0].GetProperty("kind").GetString());
 
-        // 19. shutdown & exit
+        // 19. hover on predefined keyword `bool` resolves System.Boolean
+        var (boolLine, boolChar) = FindPosition(ideCode, "bool uppercase");
+        using var boolHoverResp = await rpc.RequestAsync("textDocument/hover", PosParams(fileUri, boolLine, boolChar), ct);
+        Assert.Contains("bool", boolHoverResp.RootElement.GetProperty("result").GetProperty("contents").GetProperty("value").GetString() ?? "", StringComparison.OrdinalIgnoreCase);
+
+        // 20. codeAction on clean non-using line takes fast path and returns empty list
+        var (cleanLine, cleanChar) = FindPosition(ideCode, "public sealed class CountryGreeter");
+        using var cleanActionResp = await rpc.RequestAsync("textDocument/codeAction", new
+        {
+            textDocument = new { uri = fileUri },
+            range = new { start = new { line = cleanLine, character = cleanChar }, end = new { line = cleanLine, character = cleanChar } },
+            context = new { diagnostics = Array.Empty<object>() },
+        }, ct);
+        Assert.Equal(0, cleanActionResp.RootElement.GetProperty("result").GetArrayLength());
+
+        // 21. shutdown & exit
         using var shutdownResp = await rpc.RequestAsync("shutdown", new { }, ct);
         Assert.Equal(JsonValueKind.Null, shutdownResp.RootElement.GetProperty("result").ValueKind);
         await rpc.NotifyAsync("exit", new { }, ct);
 
         var exitCode = await serverTask;
         Assert.Equal(0, exitCode);
+    }
+
+    [Fact]
+    public async Task Lsp_server_handles_concurrent_requests_and_cancel_request()
+    {
+        using var repo = FixtureRepo.CreateStandard();
+        await using var router = await InProcessRequestRouter.StartAsync(repo, InProcessRequestRouter.NeverShedding());
+        var clientToServer = new Pipe();
+        var serverToClient = new Pipe();
+        var slowStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var slowCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var transport = new CancellableRouterEngineTransport(router, slowStarted, slowCancelled);
+
+        using var server = new LspStdioServer(
+            clientToServer.Reader.AsStream(),
+            serverToClient.Writer.AsStream(),
+            transport,
+            repo.Root,
+            clientId: "test-concurrent-client");
+
+        var ct = TestContext.Current.CancellationToken;
+        var serverTask = Task.Run(() => server.RunAsync(ct), ct);
+
+        await using var clientOut = clientToServer.Writer.AsStream();
+        await using var clientIn = serverToClient.Reader.AsStream();
+        using var rpc = new LspTestClient(clientOut, clientIn);
+
+        var rootUri = new Uri(repo.Root.Path).AbsoluteUri;
+        var fileUri = new Uri(repo.Full("Lib/Calc.cs")).AbsoluteUri;
+
+        using var initResp = await rpc.RequestAsync("initialize", new { processId = 1, rootUri, capabilities = new { } }, ct);
+        await rpc.NotifyAsync("initialized", new { }, ct);
+
+        // Send a deliberately slow workspace/symbol request (id = 2) WITHOUT awaiting it yet.
+        var slowId = await rpc.SendRequestOnlyAsync("workspace/symbol", new { query = "__SLOW__" }, ct);
+        await slowStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+
+        // While the slow request is in flight, a concurrent hover must complete immediately without head-of-line blocking.
+        using var fastDocSym = await rpc.RequestAsync("textDocument/documentSymbol", new { textDocument = new { uri = fileUri } }, ct);
+        Assert.True(fastDocSym.RootElement.GetProperty("result").GetArrayLength() >= 1);
+
+        // Cancel the slow request via $/cancelRequest and confirm it cancels cleanly with -32800.
+        await rpc.NotifyAsync("$/cancelRequest", new { id = slowId }, ct);
+        await slowCancelled.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+        using var cancelResp = await rpc.ReadResponseForIdAsync(slowId, ct);
+        Assert.Equal(-32800, cancelResp.RootElement.GetProperty("error").GetProperty("code").GetInt32());
+
+        using var shutdownResp = await rpc.RequestAsync("shutdown", new { }, ct);
+        await rpc.NotifyAsync("exit", new { }, ct);
+        Assert.Equal(0, await serverTask);
     }
 
     [Fact]
@@ -345,21 +423,36 @@ public class LspServerIntegrationTests
 
         await rpc.NotifyAsync("initialized", new { }, ct);
 
-        // Read progress notifications until end (expecting numeric percentages)
+        // Read progress notifications until end (expecting smooth +1% increments and no redundant message text)
         var sawProgressBeginPct = false;
         var sawProgressEnd = false;
+        var lastPct = 0;
         while (!sawProgressEnd)
         {
             using var prog = await rpc.ReadNotificationAsync("$/progress", ct);
             var val = prog.RootElement.GetProperty("params").GetProperty("value");
             var kind = val.GetProperty("kind").GetString();
-            if (kind == "begin" && val.TryGetProperty("percentage", out var pctEl) && pctEl.GetInt32() > 0)
+            Assert.False(val.TryGetProperty("message", out _));
+            if (kind == "begin" && val.TryGetProperty("percentage", out var pctEl))
+            {
+                lastPct = pctEl.GetInt32();
+                Assert.Equal(1, lastPct);
                 sawProgressBeginPct = true;
-            if (kind == "end")
+            }
+            else if (kind == "report" && val.TryGetProperty("percentage", out var reportPctEl))
+            {
+                var nextPct = reportPctEl.GetInt32();
+                Assert.Equal(lastPct + 1, nextPct);
+                lastPct = nextPct;
+            }
+            else if (kind == "end")
+            {
                 sawProgressEnd = true;
+            }
         }
 
         Assert.True(sawProgressBeginPct);
+        Assert.Equal(100, lastPct);
 
         // 2. didOpen
         await rpc.NotifyAsync("textDocument/didOpen", new
@@ -446,6 +539,185 @@ public class LspServerIntegrationTests
         Assert.Equal(0, exitCode);
     }
 
+    [Fact]
+    public async Task Derived_types_include_dependent_projects_and_skip_object_override_reference_lens()
+    {
+        using var repo = FixtureRepo.CreateStandard();
+        const string libEntityCode = """
+            using System;
+            namespace Lib;
+
+            public abstract class AggregateRoot<TId>
+            {
+                public TId Id { get; init; } = default!;
+            }
+            """;
+        const string appOrderCode = """
+            using System;
+            using Lib;
+            namespace App;
+
+            public sealed class AppOrder : AggregateRoot<Guid>
+            {
+                public override string ToString() => Id.ToString();
+            }
+            """;
+
+        repo.Write("Lib/AggregateRoot.cs", libEntityCode);
+        repo.Write("App/AppOrder.cs", appOrderCode);
+        repo.Commit("add cross-project aggregate root and object override");
+
+        await using var router = await InProcessRequestRouter.StartAsync(repo, InProcessRequestRouter.NeverShedding());
+        var clientToServer = new Pipe();
+        var serverToClient = new Pipe();
+        var transport = new RouterEngineTransport(router);
+
+        using var server = new LspStdioServer(
+            clientToServer.Reader.AsStream(),
+            serverToClient.Writer.AsStream(),
+            transport,
+            repo.Root,
+            clientId: "test-cross-project-client");
+
+        var ct = TestContext.Current.CancellationToken;
+        var serverTask = Task.Run(() => server.RunAsync(ct), ct);
+
+        await using var clientOut = clientToServer.Writer.AsStream();
+        await using var clientIn = serverToClient.Reader.AsStream();
+        using var rpc = new LspTestClient(clientOut, clientIn);
+
+        var rootUri = new Uri(repo.Root.Path).AbsoluteUri;
+        var libUri = new Uri(repo.Full("Lib/AggregateRoot.cs")).AbsoluteUri;
+        var appUri = new Uri(repo.Full("App/AppOrder.cs")).AbsoluteUri;
+
+        using var initResp = await rpc.RequestAsync("initialize", new { processId = 1, rootUri, capabilities = new { } }, ct);
+        await rpc.NotifyAsync("initialized", new { }, ct);
+
+        var (aggLine, aggChar) = FindPosition(libEntityCode, "AggregateRoot<TId>");
+        using var implResp = await rpc.RequestAsync("textDocument/implementation", PosParams(libUri, aggLine, aggChar), ct);
+        var impls = implResp.RootElement.GetProperty("result");
+        Assert.Contains(impls.EnumerateArray(), loc => string.Equals(loc.GetProperty("uri").GetString(), appUri, StringComparison.OrdinalIgnoreCase));
+
+        using var libLensResp = await rpc.RequestAsync("textDocument/codeLens", new { textDocument = new { uri = libUri } }, ct);
+        Assert.Contains(
+            libLensResp.RootElement.GetProperty("result").EnumerateArray(),
+            l => (l.GetProperty("command").GetProperty("title").GetString() ?? "") == "1 derived type");
+
+        // On AppOrder.cs, override ToString() must not trigger a noisy System.Object.ToString() reference lens.
+        var (toStringLine, _) = FindPosition(appOrderCode, "override string ToString()");
+        using var appLensResp = await rpc.RequestAsync("textDocument/codeLens", new { textDocument = new { uri = appUri } }, ct);
+        var toStringLenses = appLensResp.RootElement.GetProperty("result").EnumerateArray()
+            .Where(l => l.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32() == toStringLine)
+            .Select(l => l.GetProperty("command").GetProperty("title").GetString() ?? "")
+            .ToList();
+        Assert.DoesNotContain(toStringLenses, t => t.Contains("reference", StringComparison.OrdinalIgnoreCase));
+
+        using var shutdownResp = await rpc.RequestAsync("shutdown", new { }, ct);
+        await rpc.NotifyAsync("exit", new { }, ct);
+        Assert.Equal(0, await serverTask);
+    }
+
+    [Fact]
+    public async Task Incremental_ranged_didChange_updates_hover_immediately_and_publishes_debounced_diagnostics()
+    {
+        using var repo = FixtureRepo.CreateStandard();
+        const string initialCode = """
+            namespace Lib;
+
+            public sealed class Counter
+            {
+                public int CurrentValue => 1;
+
+                public int Compute()
+                {
+                    return CurrentValue;
+                }
+            }
+            """;
+
+        repo.Write("Lib/Counter.cs", initialCode);
+        repo.Commit("add Counter for incremental didChange test");
+
+        await using var router = await InProcessRequestRouter.StartAsync(repo, InProcessRequestRouter.NeverShedding());
+        var clientToServer = new Pipe();
+        var serverToClient = new Pipe();
+        var transport = new RouterEngineTransport(router);
+
+        using var server = new LspStdioServer(
+            clientToServer.Reader.AsStream(),
+            serverToClient.Writer.AsStream(),
+            transport,
+            repo.Root,
+            clientId: "test-incremental-client");
+
+        var ct = TestContext.Current.CancellationToken;
+        var serverTask = Task.Run(() => server.RunAsync(ct), ct);
+
+        await using var clientOut = clientToServer.Writer.AsStream();
+        await using var clientIn = serverToClient.Reader.AsStream();
+        using var rpc = new LspTestClient(clientOut, clientIn);
+
+        var rootUri = new Uri(repo.Root.Path).AbsoluteUri;
+        var fileUri = new Uri(repo.Full("Lib/Counter.cs")).AbsoluteUri;
+
+        using var initResp = await rpc.RequestAsync("initialize", new { processId = 1, rootUri, capabilities = new { } }, ct);
+        await rpc.NotifyAsync("initialized", new { }, ct);
+
+        await rpc.NotifyAsync("textDocument/didOpen", new
+        {
+            textDocument = new { uri = fileUri, languageId = "csharp", version = 1, text = initialCode },
+        }, ct);
+        using var openDiag = await rpc.ReadNotificationAsync("textDocument/publishDiagnostics", ct);
+
+        // Fetch baseline semanticTokens resultId before ranged edit.
+        using var tokBefore = await rpc.RequestAsync("textDocument/semanticTokens/full", new { textDocument = new { uri = fileUri } }, ct);
+        var prevResultId = tokBefore.RootElement.GetProperty("result").GetProperty("resultId").GetString();
+        Assert.False(string.IsNullOrEmpty(prevResultId));
+
+        // Apply a ranged incremental edit replacing `CurrentValue` on line 8 (`return CurrentValue;`) with `MissingSymbol`.
+        var (retLine, retChar) = FindPosition(initialCode, "CurrentValue;");
+        await rpc.NotifyAsync("textDocument/didChange", new
+        {
+            textDocument = new { uri = fileUri, version = 2 },
+            contentChanges = new[]
+            {
+                new
+                {
+                    range = new
+                    {
+                        start = new { line = retLine, character = retChar },
+                        end = new { line = retLine, character = retChar + "CurrentValue".Length },
+                    },
+                    text = "MissingSymbol",
+                },
+            },
+        }, ct);
+
+        // Hover on `Compute` immediately after ranged didChange sees the overlaid document without waiting on diagnostics.
+        var (compLine, compChar) = FindPosition(initialCode, "Compute()");
+        using var hoverResp = await rpc.RequestAsync("textDocument/hover", PosParams(fileUri, compLine, compChar), ct);
+        var hoverText = hoverResp.RootElement.GetProperty("result").GetProperty("contents").GetProperty("value").GetString() ?? "";
+        Assert.Contains("Compute", hoverText, StringComparison.Ordinal);
+
+        // Semantic tokens delta returns minimal edits rather than resending the full token array.
+        using var tokAfterDelta = await rpc.RequestAsync("textDocument/semanticTokens/full/delta", new
+        {
+            textDocument = new { uri = fileUri },
+            previousResultId = prevResultId,
+        }, ct);
+        Assert.True(tokAfterDelta.RootElement.GetProperty("result").GetProperty("edits").GetArrayLength() >= 1);
+
+        // Debounced publishDiagnostics reports CS0103 for MissingSymbol from the ranged edit.
+        using var editDiag = await rpc.ReadNotificationAsync("textDocument/publishDiagnostics", ct);
+        Assert.Contains(
+            editDiag.RootElement.GetProperty("params").GetProperty("diagnostics").EnumerateArray(),
+            d => d.GetProperty("code").GetString() == "CS0103");
+
+        using var shutdownResp = await rpc.RequestAsync("shutdown", new { }, ct);
+        await rpc.NotifyAsync("exit", new { }, ct);
+        Assert.Equal(0, await serverTask);
+    }
+
     private static object PosParams(string uri, int line, int character) => new
     {
         textDocument = new { uri },
@@ -489,10 +761,53 @@ public class LspServerIntegrationTests
             _router.SendAsync(request, cancellationToken);
     }
 
+    private sealed class CancellableRouterEngineTransport : IEngineTransport
+    {
+        private readonly InProcessRequestRouter _router;
+        private readonly TaskCompletionSource _slowStarted;
+        private readonly TaskCompletionSource _slowCancelled;
+
+        public CancellableRouterEngineTransport(
+            InProcessRequestRouter router,
+            TaskCompletionSource slowStarted,
+            TaskCompletionSource slowCancelled)
+        {
+            _router = router;
+            _slowStarted = slowStarted;
+            _slowCancelled = slowCancelled;
+        }
+
+        public async Task<EngineResponse> SendAsync(
+            RepoRoot root,
+            EngineRequest request,
+            TimeSpan timeout,
+            Action<EngineResponse.Busy>? onBusy,
+            CancellationToken cancellationToken)
+        {
+            if (request is EngineRequest.LspWorkspaceSymbol ws && ws.Query == "__SLOW__")
+            {
+                _slowStarted.TrySetResult();
+                try
+                {
+                    await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    _slowCancelled.TrySetResult();
+                    throw;
+                }
+            }
+
+            return await _router.SendAsync(request, cancellationToken);
+        }
+    }
+
     private sealed class LspTestClient : IDisposable
     {
         private readonly Stream _output;
         private readonly Stream _input;
+        private readonly Dictionary<int, JsonDocument> _bufferedResponses = [];
+        private readonly List<JsonDocument> _bufferedNotifications = [];
         private int _nextId = 1;
 
         public LspTestClient(Stream output, Stream input)
@@ -501,20 +816,44 @@ public class LspServerIntegrationTests
             _input = input;
         }
 
-        public async Task<JsonDocument> RequestAsync(string method, object parameters, CancellationToken ct)
+        public async Task<int> SendRequestOnlyAsync(string method, object parameters, CancellationToken ct)
         {
             var id = _nextId++;
             var json = JsonSerializer.Serialize(new { jsonrpc = "2.0", id, method, @params = parameters });
             await SendFrameAsync(json, ct);
+            return id;
+        }
+
+        public async Task<JsonDocument> RequestAsync(string method, object parameters, CancellationToken ct)
+        {
+            var id = await SendRequestOnlyAsync(method, parameters, ct);
+            return await ReadResponseForIdAsync(id, ct);
+        }
+
+        public async Task<JsonDocument> ReadResponseForIdAsync(int id, CancellationToken ct)
+        {
+            if (_bufferedResponses.Remove(id, out var buffered))
+                return buffered;
 
             while (true)
             {
                 var doc = await ReadFrameAsync(ct);
                 if (doc.RootElement.TryGetProperty("id", out var respId)
-                    && respId.ValueKind == JsonValueKind.Number
-                    && respId.GetInt32() == id)
+                    && respId.ValueKind == JsonValueKind.Number)
                 {
-                    return doc;
+                    var respIdValue = respId.GetInt32();
+                    if (respIdValue == id)
+                        return doc;
+
+                    _bufferedResponses[respIdValue] = doc;
+                    continue;
+                }
+
+                if (doc.RootElement.TryGetProperty("method", out var m)
+                    && m.GetString() is "textDocument/publishDiagnostics" or "$/progress")
+                {
+                    _bufferedNotifications.Add(doc);
+                    continue;
                 }
 
                 doc.Dispose();
@@ -529,11 +868,37 @@ public class LspServerIntegrationTests
 
         public async Task<JsonDocument> ReadNotificationAsync(string expectedMethod, CancellationToken ct)
         {
+            for (var i = 0; i < _bufferedNotifications.Count; i++)
+            {
+                var buffered = _bufferedNotifications[i];
+                if (buffered.RootElement.TryGetProperty("method", out var bm) && bm.GetString() == expectedMethod)
+                {
+                    _bufferedNotifications.RemoveAt(i);
+                    return buffered;
+                }
+            }
+
             while (true)
             {
                 var doc = await ReadFrameAsync(ct);
-                if (doc.RootElement.TryGetProperty("method", out var m) && m.GetString() == expectedMethod)
-                    return doc;
+                if (doc.RootElement.TryGetProperty("method", out var m))
+                {
+                    var methodName = m.GetString();
+                    if (methodName == expectedMethod)
+                        return doc;
+                    if (methodName is "textDocument/publishDiagnostics" or "$/progress")
+                    {
+                        _bufferedNotifications.Add(doc);
+                        continue;
+                    }
+                }
+
+                if (doc.RootElement.TryGetProperty("id", out var respId) && respId.ValueKind == JsonValueKind.Number)
+                {
+                    _bufferedResponses[respId.GetInt32()] = doc;
+                    continue;
+                }
+
                 doc.Dispose();
             }
         }
@@ -588,6 +953,12 @@ public class LspServerIntegrationTests
 
         public void Dispose()
         {
+            foreach (var doc in _bufferedResponses.Values)
+                doc.Dispose();
+            _bufferedResponses.Clear();
+            foreach (var doc in _bufferedNotifications)
+                doc.Dispose();
+            _bufferedNotifications.Clear();
         }
     }
 }

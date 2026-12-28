@@ -82,6 +82,7 @@ internal abstract partial record EngineRequest
     ///     A line without it reads as empty rather than null: the source-generated reader assigns every init-only property,
     ///     a missing one as null, which would override an initializer. The same holds for <see cref="RequestId"/>.
     /// </remarks>
+    [JsonPropertyOrder(-100)]
     public string BuildId
     {
         get => _buildId;

@@ -89,13 +89,17 @@ internal sealed class GeneratedClientIndexer
 
         var generated = facts.Values.Where(f => f.IsGenerated).Select(f => f.Relative).OrderBy(p => p, StringComparer.Ordinal).ToArray();
         var generatedSet = generated.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var knownPaths = new Dictionary<string, string>(facts.Count, StringComparer.OrdinalIgnoreCase);
+        foreach (var key in facts.Keys)
+            knownPaths[key] = key;
+
         var resolved = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
         foreach (var fact in facts.Values)
         {
             var targets = new List<string>();
             foreach (var specifier in fact.Imports)
             {
-                if (ResolveImport(specifier, fact.Relative, generation.Graph, facts.Keys) is { } target && !targets.Contains(target, StringComparer.OrdinalIgnoreCase))
+                if (ResolveImport(specifier, fact.Relative, generation.Graph, knownPaths) is { } target && !targets.Contains(target, StringComparer.OrdinalIgnoreCase))
                     targets.Add(target);
             }
 
@@ -326,7 +330,7 @@ internal sealed class GeneratedClientIndexer
         }
     }
 
-    private static string? ResolveImport(string specifier, string importerRelative, RepoGraph graph, IEnumerable<string> knownFiles)
+    private static string? ResolveImport(string specifier, string importerRelative, RepoGraph graph, Dictionary<string, string> knownPaths)
     {
         string? baseRelative;
         if (specifier.StartsWith('.'))
@@ -352,19 +356,18 @@ internal sealed class GeneratedClientIndexer
 
         if (baseRelative is null)
             return null;
-        var known = knownFiles as HashSet<string> ?? new HashSet<string>(knownFiles, StringComparer.OrdinalIgnoreCase);
-        var candidates = new List<string> { baseRelative };
+        if (knownPaths.TryGetValue(baseRelative, out var exact))
+            return exact;
         foreach (var extension in SourceExtensions)
-            candidates.Add(baseRelative + extension);
-        foreach (var extension in SourceExtensions)
-            candidates.Add(baseRelative + "/index" + extension);
-        foreach (var candidate in candidates)
         {
-            foreach (var file in known)
-            {
-                if (string.Equals(file, candidate, StringComparison.OrdinalIgnoreCase))
-                    return file;
-            }
+            if (knownPaths.TryGetValue(baseRelative + extension, out var withExt))
+                return withExt;
+        }
+
+        foreach (var extension in SourceExtensions)
+        {
+            if (knownPaths.TryGetValue(baseRelative + "/index" + extension, out var withIndex))
+                return withIndex;
         }
 
         return null;

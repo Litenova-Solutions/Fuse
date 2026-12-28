@@ -1,7 +1,10 @@
+using System.Collections.Concurrent;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Xml.Linq;
 using Fuse.Contracts.Abstractions;
+using Fuse.Graph;
 using Fuse.Ide.Navigation;
 using Fuse.Ide.Support;
 using Fuse.Navigation;
@@ -11,7 +14,6 @@ using Fuse.Protocol.Lsp;
 using Fuse.Protocol.Lsp.Payloads;
 using Fuse.Workspace.Indexing;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 namespace Fuse.Ide.Hover;
 
 /// <summary>
@@ -41,8 +43,11 @@ internal sealed class FuseHoverProvider
             | SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier
             | SymbolDisplayMiscellaneousOptions.EscapeKeywordIdentifiers);
 
+    private static readonly TimeSpan EnrichmentBudget = TimeSpan.FromMilliseconds(200);
+
     private readonly LspRangeMapper _rangeMapper;
     private readonly SymbolInheritanceResolver _inheritance;
+    private readonly ConditionalWeakTable<Document, ConcurrentDictionary<(int Line, int Character, int ProjectCount, bool TypeIndexReady, bool HasContracts), LspHoverPayload?>> _cache = new();
 
     public FuseHoverProvider(LspRangeMapper rangeMapper)
     {
@@ -53,6 +58,7 @@ internal sealed class FuseHoverProvider
 
     internal async Task<LspHoverPayload?> GetHoverAsync(
         RepoRoot root,
+        RepoGraph? graph,
         Solution solution,
         Document document,
         RepoPath path,
@@ -60,15 +66,24 @@ internal sealed class FuseHoverProvider
         int character,
         IContractGraph? contractGraph,
         SyntaxTokenIndex? tokenIndex,
+        WorkspaceTypeIndex? typeIndex,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(root);
         ArgumentNullException.ThrowIfNull(solution);
         ArgumentNullException.ThrowIfNull(document);
 
+        var cacheKey = (line, character, solution.ProjectIds.Count, typeIndex?.IsReady ?? false, contractGraph is not null);
+        var perDoc = _cache.GetOrCreateValue(document);
+        if (perDoc.TryGetValue(cacheKey, out var cachedHover))
+            return cachedHover;
+
         var resolved = await LocationSymbolResolver.ResolveAsync(solution, path, line + 1, character + 1, cancellationToken).ConfigureAwait(false);
         if (resolved is null)
+        {
+            perDoc[cacheKey] = null;
             return null;
+        }
 
         var symbol = resolved.Symbol;
         var text = await document.GetTextAsync(cancellationToken).ConfigureAwait(false);
@@ -119,38 +134,55 @@ internal sealed class FuseHoverProvider
             metaParts.Add("Assembly: `" + assembly.Name + "`");
         }
 
+        var enrichmentTimedOut = false;
         IReadOnlyList<SymbolInheritanceResolver.DerivedEntry> derivedEntries = [];
         if (sourceLocation is not null
-            && symbol is INamedTypeSymbol or IMethodSymbol or IPropertySymbol or IEventSymbol)
+            && symbol is INamedTypeSymbol or IMethodSymbol or IPropertySymbol or IEventSymbol
+            && !SymbolInheritanceResolver.IsObjectBaseOverride(symbol))
         {
             var scopeIds = SymbolInheritanceResolver.DependentProjectIds(solution, symbol, declaringProjectId ?? document.Project.Id);
-            var (refHits, totalRefs) = await WorkingReferenceFinder.FindReferencesCappedAsync(
-                solution,
-                symbol,
-                scopeIds,
-                tokenIndex,
-                maxHits: 128,
-                cancellationToken).ConfigureAwait(false);
-            var testRefs = refHits.Count(hit => IsTestProject(hit.Document.Project.Name));
-
-            if (SymbolInheritanceResolver.CanHaveDerivedOrImplementations(symbol))
+            using var budgetCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            budgetCts.CancelAfter(EnrichmentBudget);
+            try
             {
-                derivedEntries = await _inheritance.FindDerivedAndImplementationsAsync(
+                if (SymbolInheritanceResolver.CanHaveDerivedOrImplementations(symbol))
+                {
+                    derivedEntries = await _inheritance.FindDerivedAndImplementationsAsync(
+                        solution,
+                        symbol,
+                        scopeIds,
+                        tokenIndex,
+                        budgetCts.Token,
+                        root,
+                        graph,
+                        typeIndex,
+                        TimeSpan.FromMilliseconds(100)).ConfigureAwait(false);
+                    if (derivedEntries.Count > 0)
+                    {
+                        var derivedLabel = FormatDerivedLabel(symbol, derivedEntries.Count);
+                        metaParts.Add(derivedLabel);
+                    }
+                }
+
+                var (refHits, totalRefs) = await WorkingReferenceFinder.FindReferencesCappedAsync(
                     solution,
                     symbol,
                     scopeIds,
                     tokenIndex,
-                    cancellationToken).ConfigureAwait(false);
-                if (derivedEntries.Count > 0)
-                {
-                    var derivedLabel = FormatDerivedLabel(symbol, derivedEntries.Count);
-                    metaParts.Add(derivedLabel);
-                }
-            }
+                    maxHits: 128,
+                    budgetCts.Token,
+                    includeDetails: false).ConfigureAwait(false);
+                var testRefs = refHits.Count(hit => SymbolInheritanceResolver.IsTestProject(root, graph, hit.Document.Project));
 
-            metaParts.Add(string.Create(CultureInfo.InvariantCulture, $"{totalRefs} {(totalRefs == 1 ? "reference" : "references")}"));
-            if (testRefs > 0)
-                metaParts.Add(string.Create(CultureInfo.InvariantCulture, $"{testRefs} {(testRefs == 1 ? "test" : "tests")}"));
+                metaParts.Add(string.Create(CultureInfo.InvariantCulture, $"{totalRefs} {(totalRefs == 1 ? "reference" : "references")}"));
+                if (testRefs > 0)
+                    metaParts.Add(string.Create(CultureInfo.InvariantCulture, $"{testRefs} {(testRefs == 1 ? "test" : "tests")}"));
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                // Enrichment budget expired; return signature + docs immediately without stalling hover.
+                enrichmentTimedOut = true;
+            }
         }
 
         if (metaParts.Count > 0)
@@ -197,11 +229,14 @@ internal sealed class FuseHoverProvider
             }
         }
 
-        return new LspHoverPayload
+        var payload = new LspHoverPayload
         {
             Markdown = builder.ToString().TrimEnd(),
             Range = highlightRange,
         };
+        if (!enrichmentTimedOut)
+            perDoc[cacheKey] = payload;
+        return payload;
     }
 
     private static string FormatDerivedLabel(ISymbol symbol, int count) => symbol switch
@@ -215,12 +250,6 @@ internal sealed class FuseHoverProvider
         _ =>
             string.Create(CultureInfo.InvariantCulture, $"{count} {(count == 1 ? "override" : "overrides")}"),
     };
-
-    private static bool IsTestProject(string projectName) =>
-        projectName.EndsWith(".Tests", StringComparison.OrdinalIgnoreCase)
-        || projectName.EndsWith(".Test", StringComparison.OrdinalIgnoreCase)
-        || projectName.Contains(".Tests.", StringComparison.OrdinalIgnoreCase)
-        || projectName.EndsWith("Tests", StringComparison.OrdinalIgnoreCase);
 
     private static string? FormatXmlDocumentation(string? xml)
     {

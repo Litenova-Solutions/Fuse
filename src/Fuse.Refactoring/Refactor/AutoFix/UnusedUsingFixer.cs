@@ -94,12 +94,45 @@ internal static class UnusedUsingFixer
         return ids;
     }
 
-    /// <summary>The error counts of the document's project compilation, keyed by diagnostic id and message.</summary>
-    /// <param name="document">The document whose project compilation to count.</param>
+    /// <summary>
+    /// The error counts relevant to pruning usings in <paramref name="document"/>, keyed by diagnostic id and message.
+    /// Non-global using directives can only affect the declaring file, so single-tree diagnostics suffice unless the
+    /// file contains a <c>global using</c> directive.
+    /// </summary>
+    /// <param name="document">The document whose diagnostics to count.</param>
     /// <param name="cancellationToken">Stops waiting for Roslyn.</param>
     private static async Task<Dictionary<string, int>> ErrorCountsOfAsync(Document document, CancellationToken cancellationToken)
     {
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        var hasGlobalUsing = false;
+        if (await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false) is Microsoft.CodeAnalysis.CSharp.Syntax.CompilationUnitSyntax cu)
+        {
+            foreach (var u in cu.Usings)
+            {
+                if (!u.GlobalKeyword.IsKind(Microsoft.CodeAnalysis.CSharp.SyntaxKind.None))
+                {
+                    hasGlobalUsing = true;
+                    break;
+                }
+            }
+        }
+
+        if (!hasGlobalUsing)
+        {
+            var model = await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false);
+            if (model is null)
+                return counts;
+            foreach (var diagnostic in model.GetDiagnostics(cancellationToken: cancellationToken))
+            {
+                if (diagnostic.Severity != DiagnosticSeverity.Error)
+                    continue;
+                var key = diagnostic.Id + " " + diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture);
+                counts[key] = counts.TryGetValue(key, out var count) ? count + 1 : 1;
+            }
+
+            return counts;
+        }
+
         var compilation = await document.Project.GetCompilationAsync(cancellationToken).ConfigureAwait(false);
         if (compilation is null)
             return counts;

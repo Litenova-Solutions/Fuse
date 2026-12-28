@@ -7,7 +7,6 @@ using Fuse.Protocol.Requests;
 using Fuse.Telemetry;
 using Fuse.Workspace.Generations;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 namespace Fuse.Engine.Routing;
 
 /// <summary>

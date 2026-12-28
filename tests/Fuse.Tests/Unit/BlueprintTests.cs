@@ -3,11 +3,14 @@ using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 using Fuse.Client;
 using Fuse.Graph;
+using Fuse.Ide.Support;
 using Fuse.Paths;
 using Fuse.Tests.Fixtures;
 using Fuse.Workspace.Blueprints;
 using Fuse.Workspace.Blueprints.Projects;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Emit;
 namespace Fuse.Tests.Unit;
 
 public class BlueprintTests
@@ -392,6 +395,255 @@ public class BlueprintTests
         var thrown = Assert.Throws<InvalidOperationException>(() =>
             workspace.LoadProjects(engine.Repo.Root, graph, blueprint, [app], head: null));
         Assert.Contains("outside the repository", thrown.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Blueprint_v5_deduplicates_shared_additional_files_and_loads_captured_external_project_references()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        using var repo = FixtureRepo.CreateStandard();
+        var graph = await RepoGraph.EvaluateAsync(repo.Root, cancellationToken);
+        var app = graph.Projects.Single(p => p.Name == "App");
+
+        var externalDir = Path.Combine(Path.GetTempPath(), "fuse-ext-captured-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(externalDir);
+        try
+        {
+            var externalCsproj = Path.Combine(externalDir, "Outside.csproj");
+            var externalSource = Path.Combine(externalDir, "ExternalType.cs");
+            File.WriteAllText(externalCsproj, "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>");
+            File.WriteAllText(externalSource, "namespace Outside; public sealed class ExternalType { }\n");
+
+            var sharedDocs = Enumerable.Range(0, 20)
+                .Select(i => new CompilationBlueprint.BlueprintDocument($"specs/spec-{i}.yaml", [], InlineText: null))
+                .ToList();
+
+            static CompilerSettings EmptySettings() => new(
+                [],
+                "Default",
+                nameof(OutputKind.DynamicallyLinkedLibrary),
+                nameof(NullableContextOptions.Disable),
+                false,
+                new Dictionary<string, string>(StringComparer.Ordinal),
+                "Default",
+                4,
+                false,
+                true,
+                "AnyCpu",
+                "Debug",
+                "Public",
+                "Parse",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
+
+            var externalProject = new CompilationBlueprint.BlueprintProject(
+                new ProjectIdentity(externalCsproj, "Outside", "Outside", "net10.0", false, default),
+                EmptySettings(),
+                new ProjectPaths([new CompilationBlueprint.BlueprintDocument(externalSource, [], InlineText: null)], [], [], sharedDocs, [], null, null, null),
+                new ProjectReferences([]));
+            var appProject = new CompilationBlueprint.BlueprintProject(
+                new ProjectIdentity(app.Path.Relative, "App", "App", "net10.0", false, default),
+                EmptySettings(),
+                new ProjectPaths([], [], [], sharedDocs, [], null, null, null),
+                new ProjectReferences([new CompilationBlueprint.BlueprintProjectReference(externalCsproj, "Outside", [], EmbedInteropTypes: false)]));
+
+            var blueprint = new CompilationBlueprint(
+                CompilationBlueprint.FormatVersion,
+                CompilationBlueprint.CurrentBuild,
+                "SHAREDEXT",
+                repo.Root.Path,
+                new Dictionary<string, string>(StringComparer.Ordinal),
+                new Dictionary<string, string>(StringComparer.Ordinal),
+                [appProject, externalProject]);
+
+            var bpFile = CompilationBlueprint.FileFor(externalDir, blueprint.Key);
+            Assert.True(blueprint.TryWrite(bpFile));
+
+            // On disk, shared AdditionalFiles are deduplicated into AdditionalFileSets instead of repeated per project.
+            var rawJson = File.ReadAllText(bpFile);
+            Assert.Contains("\"AdditionalFileSets\"", rawJson, StringComparison.Ordinal);
+            Assert.Contains("\"AdditionalFilesSetId\":0", rawJson, StringComparison.Ordinal);
+
+            // Stale-format blueprint files are rejected by header peek and cleaned up by Prune.
+            var legacyFile = CompilationBlueprint.FileFor(externalDir, "LEGACY_V4");
+            File.WriteAllText(legacyFile, "{\"Version\":4,\"Build\":\"8.0.0.0|4.0.0.0\",\"Key\":\"LEGACY_V4\"}");
+            File.SetLastWriteTimeUtc(legacyFile, DateTime.UtcNow.AddMinutes(-10));
+            Assert.Null(CompilationBlueprint.TryReadFile(legacyFile));
+            CompilationBlueprint.Prune(externalDir);
+            Assert.False(File.Exists(legacyFile));
+            Assert.True(File.Exists(bpFile));
+
+            var reloaded = CompilationBlueprint.TryReadFile(bpFile);
+            Assert.NotNull(reloaded);
+            Assert.Equal(20, reloaded.Projects[0].AdditionalFiles.Count);
+            Assert.Equal(20, reloaded.Projects[1].AdditionalFiles.Count);
+
+            // BlueprintWorkspace loads both App and the captured external project without falling back to MSBuild.
+            using var workspace = new BlueprintWorkspace();
+            workspace.LoadProjects(repo.Root, graph, reloaded, [app], head: null);
+            Assert.Contains(workspace.Solution.Projects, p => p.Name == "App");
+            Assert.Contains(workspace.Solution.Projects, p => p.Name == "Outside");
+        }
+        finally
+        {
+            if (Directory.Exists(externalDir))
+                Directory.Delete(externalDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task BlueprintWorkspace_substitutes_fresh_external_dll_with_xml_docs_and_pdb_source_and_falls_back_when_stale()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        using var repo = FixtureRepo.CreateStandard();
+        var graph = await RepoGraph.EvaluateAsync(repo.Root, cancellationToken);
+        var app = graph.Projects.Single(p => p.Name == "App");
+
+        var externalDir = Path.Combine(Path.GetTempPath(), "fuse-ext-bin-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(externalDir);
+        try
+        {
+            var externalCsproj = Path.Combine(externalDir, "OutsideBin.csproj");
+            var externalSource = Path.Combine(externalDir, "ExternalWidget.cs");
+            var externalDll = Path.Combine(externalDir, "OutsideBin.dll");
+            var externalPdb = Path.Combine(externalDir, "OutsideBin.pdb");
+            var externalXml = Path.Combine(externalDir, "OutsideBin.xml");
+
+            const string externalCode = """
+                namespace OutsideBin;
+
+                /// <summary>External widget with XML docs.</summary>
+                public sealed class ExternalWidget
+                {
+                    public int Compute(int x)
+                    {
+                        return x + 1;
+                    }
+                }
+                """;
+            File.WriteAllText(externalCsproj, "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup></Project>");
+            File.WriteAllText(externalSource, externalCode);
+
+            // Compile OutsideBin.dll + Portable PDB + XML docs in-process with Roslyn.
+            var syntaxTree = CSharpSyntaxTree.ParseText(
+                Microsoft.CodeAnalysis.Text.SourceText.From(externalCode, System.Text.Encoding.UTF8),
+                path: externalSource,
+                cancellationToken: cancellationToken);
+            var compilation = CSharpCompilation.Create(
+                "OutsideBin",
+                [syntaxTree],
+                [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)],
+                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+            using (var peStream = File.Create(externalDll))
+            using (var pdbStream = File.Create(externalPdb))
+            using (var xmlStream = File.Create(externalXml))
+            {
+                var emitResult = compilation.Emit(
+                    peStream,
+                    pdbStream,
+                    xmlStream,
+                    options: new EmitOptions(debugInformationFormat: DebugInformationFormat.PortablePdb),
+                    cancellationToken: cancellationToken);
+                Assert.True(emitResult.Success);
+            }
+
+            // Ensure compiled DLL timestamp is strictly newer than source & csproj.
+            var futureTime = DateTime.UtcNow.AddSeconds(5);
+            File.SetLastWriteTimeUtc(externalDll, futureTime);
+            File.SetLastWriteTimeUtc(externalPdb, futureTime);
+            File.SetLastWriteTimeUtc(externalXml, futureTime);
+
+            static CompilerSettings EmptySettings() => new(
+                [],
+                "Default",
+                nameof(OutputKind.DynamicallyLinkedLibrary),
+                nameof(NullableContextOptions.Disable),
+                false,
+                new Dictionary<string, string>(StringComparer.Ordinal),
+                "Default",
+                4,
+                false,
+                true,
+                "AnyCpu",
+                "Debug",
+                "Public",
+                "Parse",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
+
+            var externalProject = new CompilationBlueprint.BlueprintProject(
+                new ProjectIdentity(externalCsproj, "OutsideBin", "OutsideBin", "net11.0", false, default),
+                EmptySettings(),
+                new ProjectPaths([new CompilationBlueprint.BlueprintDocument(externalSource, [], InlineText: null)], [], [], [], [], externalDll, null, null),
+                new ProjectReferences([]));
+            var appProject = new CompilationBlueprint.BlueprintProject(
+                new ProjectIdentity(app.Path.Relative, "App", "App", "net11.0", false, default),
+                EmptySettings(),
+                new ProjectPaths([], [typeof(object).Assembly.Location], [], [], [], null, null, null),
+                new ProjectReferences([new CompilationBlueprint.BlueprintProjectReference(externalCsproj, "OutsideBin", [], EmbedInteropTypes: false)]));
+            var blueprint = new CompilationBlueprint(
+                CompilationBlueprint.FormatVersion,
+                CompilationBlueprint.CurrentBuild,
+                "EXTBIN",
+                repo.Root.Path,
+                new Dictionary<string, string>(StringComparer.Ordinal),
+                new Dictionary<string, string>(StringComparer.Ordinal),
+                [appProject, externalProject]);
+
+            // 1. Fresh DLL: OutsideBin is bound as MetadataReference (NOT loaded as a source project),
+            // carries XML docs, and PortablePdbSourceLocator resolves ExternalWidget & Compute back to ExternalWidget.cs!
+            using (var freshWorkspace = new BlueprintWorkspace())
+            {
+                freshWorkspace.LoadProjects(repo.Root, graph, blueprint, [app], head: null);
+                Assert.DoesNotContain(freshWorkspace.Solution.Projects, p => p.Name == "OutsideBin");
+                var loadedApp = freshWorkspace.Solution.Projects.Single(p => p.Name == "App");
+                Assert.Contains(loadedApp.MetadataReferences, r => r is PortableExecutableReference pe && string.Equals(pe.FilePath, externalDll, StringComparison.OrdinalIgnoreCase));
+
+                var appComp = await loadedApp.GetCompilationAsync(cancellationToken);
+                Assert.NotNull(appComp);
+                var widgetType = appComp.GetTypeByMetadataName("OutsideBin.ExternalWidget");
+                Assert.NotNull(widgetType);
+                Assert.Contains("External widget with XML docs.", widgetType.GetDocumentationCommentXml(cancellationToken: cancellationToken) ?? "", StringComparison.Ordinal);
+
+                var typeLoc = PortablePdbSourceLocator.TryResolve(widgetType, appComp, cancellationToken);
+                Assert.NotNull(typeLoc);
+                Assert.Equal(externalSource, typeLoc.FilePath);
+                Assert.Equal(3, typeLoc.Range.StartLine);
+
+                var computeMethod = widgetType.GetMembers("Compute").Single();
+                var methodLoc = PortablePdbSourceLocator.TryResolve(computeMethod, appComp, cancellationToken);
+                Assert.NotNull(methodLoc);
+                Assert.Equal(externalSource, methodLoc.FilePath);
+                Assert.Equal(5, methodLoc.Range.StartLine);
+            }
+
+            // 2. Stale DLL (source newer than DLL): falls back to loading OutsideBin from source.
+            File.SetLastWriteTimeUtc(externalSource, futureTime.AddSeconds(10));
+            using (var staleWorkspace = new BlueprintWorkspace())
+            {
+                staleWorkspace.LoadProjects(repo.Root, graph, blueprint, [app], head: null);
+                Assert.Contains(staleWorkspace.Solution.Projects, p => p.Name == "OutsideBin");
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(externalDir))
+                Directory.Delete(externalDir, recursive: true);
+        }
     }
 
     [Fact]

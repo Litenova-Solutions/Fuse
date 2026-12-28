@@ -45,7 +45,7 @@ internal static class FixtureTemplate
               <Project Path="Strict/Strict.csproj" />
             </Solution>
             """,
-        ["Lib/Lib.csproj"] = Project("<TargetFramework>net10.0</TargetFramework>"),
+        ["Lib/Lib.csproj"] = Project("<TargetFramework>net11.0</TargetFramework>"),
         ["Lib/Calc.cs"] = """
             namespace Lib;
 
@@ -77,7 +77,7 @@ internal static class FixtureTemplate
                 public static string Format(int value) => value.ToString(System.Globalization.CultureInfo.InvariantCulture);
             }
             """,
-        ["App/App.csproj"] = Project("<OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework>", "<ProjectReference Include=\"../Lib/Lib.csproj\" />"),
+        ["App/App.csproj"] = Project("<OutputType>Exe</OutputType><TargetFramework>net11.0</TargetFramework>", "<ProjectReference Include=\"../Lib/Lib.csproj\" />"),
         ["App/Program.cs"] = """
             var calc = new Lib.Calc();
             Lib.IGreeter greeter = new Lib.Greeter();
@@ -91,7 +91,7 @@ internal static class FixtureTemplate
                 public static string Line(int value) => "value=" + Lib.Formatter.Format(value);
             }
             """,
-        ["Lib.Tests/Lib.Tests.csproj"] = Project("<TargetFramework>net10.0</TargetFramework><IsPackable>false</IsPackable>", "<ProjectReference Include=\"../Lib/Lib.csproj\" />", TestPackages),
+        ["Lib.Tests/Lib.Tests.csproj"] = Project("<TargetFramework>net11.0</TargetFramework><IsPackable>false</IsPackable>", "<ProjectReference Include=\"../Lib/Lib.csproj\" />", TestPackages),
         ["Lib.Tests/CalcTests.cs"] = """
             using Lib;
 
@@ -123,7 +123,7 @@ internal static class FixtureTemplate
                 }
             }
             """,
-        ["App.Tests/App.Tests.csproj"] = Project("<TargetFramework>net10.0</TargetFramework><IsPackable>false</IsPackable>", "<ProjectReference Include=\"../App/App.csproj\" />", TestPackages),
+        ["App.Tests/App.Tests.csproj"] = Project("<TargetFramework>net11.0</TargetFramework><IsPackable>false</IsPackable>", "<ProjectReference Include=\"../App/App.csproj\" />", TestPackages),
         ["App.Tests/ReportTests.cs"] = """
             namespace App.Tests;
 
@@ -142,7 +142,7 @@ internal static class FixtureTemplate
                 public static int Sides(int count) => count;
             }
             """,
-        ["Strict/Strict.csproj"] = Project("<TargetFramework>net10.0</TargetFramework><TreatWarningsAsErrors>true</TreatWarningsAsErrors>"),
+        ["Strict/Strict.csproj"] = Project("<TargetFramework>net11.0</TargetFramework><TreatWarningsAsErrors>true</TreatWarningsAsErrors>"),
         ["Strict/.editorconfig"] = """
             [*.cs]
             dotnet_diagnostic.CA1825.severity = error
@@ -266,7 +266,7 @@ internal static class FixtureTemplate
                   <Project Path="Tests/Tests.csproj" />
                 </Solution>
                 """,
-            ["Lib/Lib.csproj"] = Project("<TargetFramework>net10.0</TargetFramework>"),
+            ["Lib/Lib.csproj"] = Project("<TargetFramework>net11.0</TargetFramework>"),
             ["Lib/Calc.cs"] = """
                 namespace Lib;
 
@@ -288,19 +288,19 @@ internal static class FixtureTemplate
     private static string PlatformTestProject(string framework) => framework switch
     {
         "xunit-v3" => Project(
-            "<OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><IsPackable>false</IsPackable>",
+            "<OutputType>Exe</OutputType><TargetFramework>net11.0</TargetFramework><IsPackable>false</IsPackable>",
             "<ProjectReference Include=\"../Lib/Lib.csproj\" />",
             XUnitV3Packages),
         "mstest" => Project(
-            "<OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><IsPackable>false</IsPackable><EnableMSTestRunner>true</EnableMSTestRunner>",
+            "<OutputType>Exe</OutputType><TargetFramework>net11.0</TargetFramework><IsPackable>false</IsPackable><EnableMSTestRunner>true</EnableMSTestRunner>",
             "<ProjectReference Include=\"../Lib/Lib.csproj\" />",
             MSTestPackages),
         "nunit" => Project(
-            "<OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><IsPackable>false</IsPackable><EnableNUnitRunner>true</EnableNUnitRunner>",
+            "<OutputType>Exe</OutputType><TargetFramework>net11.0</TargetFramework><IsPackable>false</IsPackable><EnableNUnitRunner>true</EnableNUnitRunner>",
             "<ProjectReference Include=\"../Lib/Lib.csproj\" />",
             NUnitPackages),
         "tunit" => Project(
-            "<OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><IsPackable>false</IsPackable>",
+            "<OutputType>Exe</OutputType><TargetFramework>net11.0</TargetFramework><IsPackable>false</IsPackable>",
             "<ProjectReference Include=\"../Lib/Lib.csproj\" />",
             TUnitPackages),
         _ => throw new ArgumentOutOfRangeException(nameof(framework), framework, null),

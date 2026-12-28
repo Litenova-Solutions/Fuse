@@ -10,7 +10,6 @@ using Fuse.Workspace.Generations;
 using Fuse.Workspace.Indexing;
 using Fuse.Workspace.Views;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 namespace Fuse.Engine.Routing;
 
 /// <summary>

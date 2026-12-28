@@ -4,7 +4,7 @@ namespace Fuse.Cli;
 internal static class CommandUsage
 {
     internal const string Top = """
-        fuse - faster .NET build and test loop for AI coding agents
+        fuse - warm .NET and frontend workspace engine for AI coding agents and editors
 
           fuse init [--instructions]  register Fuse's hooks with the agent harnesses this repository uses
                                     (--instructions: also add a Fuse section to AGENTS.md)

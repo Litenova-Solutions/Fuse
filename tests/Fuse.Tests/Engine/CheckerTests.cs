@@ -262,7 +262,7 @@ public class CheckerTests
         engine.Repo.Replace("Lib/Calc.cs", "public int Mul(", "#if FUSE_FLAG\n    public int Broken => missingSymbol;\n#endif\n\n    public int Mul(");
         Assert.Empty((await engine.CheckAsync("Lib/Calc.cs")).Errors);
 
-        engine.Repo.Replace("Lib/Lib.csproj", "<TargetFramework>net10.0</TargetFramework>", "<TargetFramework>net10.0</TargetFramework><DefineConstants>$(DefineConstants);FUSE_FLAG</DefineConstants>");
+        engine.Repo.Replace("Lib/Lib.csproj", "<TargetFramework>net11.0</TargetFramework>", "<TargetFramework>net11.0</TargetFramework><DefineConstants>$(DefineConstants);FUSE_FLAG</DefineConstants>");
         await Task.Delay(600, TestContext.Current.CancellationToken);
         var report = await engine.CheckAsync("Lib/Calc.cs");
         Assert.Contains(report.Errors, e => e.Error.Message.Contains("missingSymbol", StringComparison.Ordinal));

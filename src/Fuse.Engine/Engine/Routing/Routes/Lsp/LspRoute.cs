@@ -51,7 +51,7 @@ internal sealed class LspRoute
     internal async Task<EngineResponse> HandleAsync(EngineRequest request, CancellationToken cancellationToken) => request switch
     {
         EngineRequest.LspSyncDocument sync => new EngineResponse.LspDiagnosticsAnswered(
-            [.. await _ide.SyncDocumentAsync(sync.ClientId, sync.Path, sync.Action, sync.Text, sync.Version, cancellationToken).ConfigureAwait(false)]),
+            [.. await _ide.SyncDocumentAsync(sync.ClientId, sync.Path, sync.Action, sync.Text, sync.Version, cancellationToken, sync.ComputeDiagnostics, sync.Changes).ConfigureAwait(false)]),
         EngineRequest.LspLocations locations => new EngineResponse.LspLocationsAnswered(
             [.. await _ide.ResolveLocationsAsync(locations.ClientId, locations.Kind, locations.Path, locations.Line, locations.Character, locations.IncludeDeclaration, cancellationToken).ConfigureAwait(false)]),
         EngineRequest.LspHover hover => new EngineResponse.LspHoverAnswered(

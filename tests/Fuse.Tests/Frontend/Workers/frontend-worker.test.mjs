@@ -13,9 +13,9 @@ import * as readline from "node:readline";
 import { fileURLToPath } from "node:url";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { scanSource, mergeThreeWay, expandLeafTsconfigs } from "../../../../src/Fuse/Languages/Frontend/Workers/ts-ast-scanner.mjs";
+import { scanSource, mergeThreeWay, expandLeafTsconfigs } from "../../../../src/Fuse.Frontend/Languages/Frontend/Workers/ts-ast-scanner.mjs";
 
-const WORKER = fileURLToPath(new URL("../../../../src/Fuse/Languages/Frontend/Workers/frontend-worker.mjs", import.meta.url));
+const WORKER = fileURLToPath(new URL("../../../../src/Fuse.Frontend/Languages/Frontend/Workers/frontend-worker.mjs", import.meta.url));
 
 function makeProject(t) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "fuse-worker-test-")));

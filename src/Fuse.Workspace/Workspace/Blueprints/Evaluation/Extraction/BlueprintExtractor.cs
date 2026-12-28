@@ -68,7 +68,10 @@ internal sealed class BlueprintExtractor
             var outcome = await _runner.ExtractAsync(root, graph, toExtract, salvage, inputs, cancellationToken).ConfigureAwait(false);
             outcome = await RetryTransientAsync(root, graph, toExtract, outcome, inputs, log, cancellationToken).ConfigureAwait(false);
             if (outcome.Blueprint is not null && outcome.Failures.Count == 0 && outcome.TransientFailure is null && outcome.MissingVariantPaths is not { Count: > 0 } && inputs is not null)
-                outcome.Blueprint.TryWrite(CompilationBlueprint.FileFor(root.SharedStateDirectory, outcome.Blueprint.Key));
+            {
+                if (outcome.Blueprint.TryWrite(CompilationBlueprint.FileFor(root.SharedStateDirectory, outcome.Blueprint.Key)))
+                    CompilationBlueprint.Prune(root.SharedStateDirectory);
+            }
             log($"blueprint evaluated {toExtract.Count} project(s) in {Environment.TickCount64 - started} ms ({outcome.Failures.Count} failed)");
             return outcome;
         }

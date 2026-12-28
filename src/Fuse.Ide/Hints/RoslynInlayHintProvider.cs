@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using Fuse.Protocol.Lsp;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -14,6 +16,8 @@ internal sealed class RoslynInlayHintProvider
     private const int TypeHintKind = 1;
     private const int ParameterHintKind = 2;
 
+    private readonly ConditionalWeakTable<Document, ConcurrentDictionary<(int Start, int End), IReadOnlyList<LspInlayHintItem>>> _cache = new();
+
     internal async Task<IReadOnlyList<LspInlayHintItem>> GetHintsAsync(
         Document document,
         int startLine,
@@ -21,6 +25,11 @@ internal sealed class RoslynInlayHintProvider
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(document);
+        var perDoc = _cache.GetOrCreateValue(document);
+        var key = (startLine, endLine);
+        if (perDoc.TryGetValue(key, out var cached))
+            return cached;
+
         var text = await document.GetTextAsync(cancellationToken).ConfigureAwait(false);
         if (text.Lines.Count == 0)
             return [];
@@ -67,6 +76,7 @@ internal sealed class RoslynInlayHintProvider
             var lineCmp = left.Line.CompareTo(right.Line);
             return lineCmp != 0 ? lineCmp : left.Character.CompareTo(right.Character);
         });
+        perDoc[key] = hints;
         return hints;
     }
 

@@ -19,7 +19,7 @@ namespace Fuse.Workspace.Blueprints;
 /// </summary>
 internal sealed partial class CompilationBlueprint
 {
-    internal const int FormatVersion = 4;
+    internal const int FormatVersion = 5;
 
     private const string RootTokenNative = "${FUSE_REPO_ROOT}";
     private const string RootTokenForward = "${FUSE_REPO_ROOT_FWD}";
@@ -53,7 +53,8 @@ internal sealed partial class CompilationBlueprint
         Dictionary<string, string> assetsHashes,
         List<BlueprintProject> projects,
         Dictionary<string, List<string>>? knownSources = null,
-        Dictionary<string, string>? entryHashes = null)
+        Dictionary<string, string>? entryHashes = null,
+        List<List<BlueprintDocument>>? additionalFileSets = null)
     {
         Version = version;
         Build = build;
@@ -64,6 +65,7 @@ internal sealed partial class CompilationBlueprint
         Projects = projects;
         KnownSources = knownSources ?? new Dictionary<string, List<string>>(StringComparer.Ordinal);
         EntryHashes = entryHashes ?? new Dictionary<string, string>(StringComparer.Ordinal);
+        AdditionalFileSets = additionalFileSets;
     }
 
     /// <summary>Schema version of this blueprint file.</summary>
@@ -108,6 +110,9 @@ internal sealed partial class CompilationBlueprint
     ///     before entries carried a hash hold an empty map, and every entry of theirs re-evaluates once.
     /// </summary>
     public Dictionary<string, string> EntryHashes { get; }
+
+    /// <summary>Deduplicated shared <c>AdditionalFiles</c> sets referenced by <see cref="ProjectPaths.AdditionalFilesSetId"/>.</summary>
+    public List<List<BlueprintDocument>>? AdditionalFileSets { get; }
 
     /// <summary>Key naming one blueprint variant: its stored project path and target framework, empty when the variant names none.</summary>
     internal static string VariantKey(string projectPath, string? targetFramework) =>
@@ -220,12 +225,15 @@ internal sealed partial class CompilationBlueprint
                 && BlueprintFiles.IsSettled(info.LastWriteTimeUtc))
                 return cached.Blueprint;
             var stamp = (info.Length, info.LastWriteTimeUtc);
+            if (!HasMatchingHeader(filePath))
+                return null;
             var json = BlueprintFiles.ReadText(filePath);
             var blueprint = JsonSerializer.Deserialize(json, BlueprintJson.Default.CompilationBlueprint);
             if (blueprint is null || blueprint.Version != FormatVersion || !string.Equals(blueprint.Build, CurrentBuild, StringComparison.Ordinal))
                 return null;
             if (blueprint.Projects is null || blueprint.InputHashes is null || blueprint.AssetsHashes is null || string.IsNullOrEmpty(blueprint.SourceRoot))
                 return null;
+            blueprint = ExpandSharedAdditionalFiles(blueprint);
             info.Refresh();
             if (info.Exists && info.Length == stamp.Length && info.LastWriteTimeUtc == stamp.LastWriteTimeUtc)
                 _fileCache[directory] = new BlueprintFileCacheEntry(filePath, stamp.Length, stamp.LastWriteTimeUtc, blueprint);
@@ -284,8 +292,13 @@ internal sealed partial class CompilationBlueprint
             var directory = DirectoryFor(sharedStateDirectory);
             if (!Directory.Exists(directory))
                 return null;
+            var inspected = 0;
             foreach (var file in Directory.EnumerateFiles(directory, "*.json").OrderByDescending(File.GetLastWriteTimeUtc))
             {
+                if (++inspected > 256)
+                    break;
+                if (!HasMatchingHeader(file))
+                    continue;
                 if (TryReadFile(file) is { } blueprint)
                     return blueprint;
             }
@@ -429,7 +442,8 @@ internal sealed partial class CompilationBlueprint
             if (directory is null)
                 throw new ArgumentException("File path has no directory.", nameof(filePath));
             Directory.CreateDirectory(directory);
-            var json = JsonSerializer.Serialize(this, BlueprintJson.Default.CompilationBlueprint);
+            var compacted = CompactSharedAdditionalFiles(this);
+            var json = JsonSerializer.Serialize(compacted, BlueprintJson.Default.CompilationBlueprint);
             File.WriteAllText(staging, json);
             using var locked = BlueprintFiles.AcquireWriteLock(directory);
             if (locked is null)
@@ -458,7 +472,7 @@ internal sealed partial class CompilationBlueprint
         }
     }
 
-    /// <summary>Deletes older cached blueprints under <paramref name="sharedStateDirectory"/>, keeping the 4 newest.</summary>
+    /// <summary>Deletes older cached blueprints under <paramref name="sharedStateDirectory"/>, keeping the 4 newest current-format ones.</summary>
     public static void Prune(string sharedStateDirectory)
     {
         try
@@ -466,16 +480,48 @@ internal sealed partial class CompilationBlueprint
             var directory = DirectoryFor(sharedStateDirectory);
             if (!Directory.Exists(directory))
                 return;
+            var staleCutoff = DateTime.UtcNow.AddMinutes(-1);
+            var currentFormatKept = 0;
             foreach (var file in Directory.EnumerateFiles(directory, "*.json")
                 .OrderByDescending(File.GetLastWriteTimeUtc)
-                .Skip(4)
                 .ToList())
             {
+                if (HasMatchingHeader(file))
+                {
+                    if (++currentFormatKept <= 4)
+                        continue;
+                }
+                else if (File.GetLastWriteTimeUtc(file) >= staleCutoff)
+                {
+                    continue;
+                }
+
                 BlueprintFiles.TryDelete(file);
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
+        }
+    }
+
+    private static bool HasMatchingHeader(string filePath)
+    {
+        try
+        {
+            using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            Span<byte> buffer = stackalloc byte[512];
+            var read = stream.Read(buffer);
+            if (read <= 0)
+                return false;
+            var head = Encoding.UTF8.GetString(buffer[..read]);
+            var expectedVersion = $"\"Version\":{FormatVersion},";
+            var expectedBuild = $"\"Build\":\"{CurrentBuild}\"";
+            return head.Contains(expectedVersion, StringComparison.Ordinal)
+                && head.Contains(expectedBuild, StringComparison.Ordinal);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return false;
         }
     }
 
@@ -529,6 +575,119 @@ internal sealed partial class CompilationBlueprint
         {
             return null;
         }
+    }
+
+    private static CompilationBlueprint CompactSharedAdditionalFiles(CompilationBlueprint source)
+    {
+        var sets = new List<List<BlueprintDocument>>();
+        var idsByHash = new Dictionary<string, int>(StringComparer.Ordinal);
+        var compactedProjects = new List<BlueprintProject>(source.Projects.Count);
+        var anyCompacted = false;
+
+        foreach (var project in source.Projects)
+        {
+            var additional = project.Paths.AdditionalFiles;
+            if (additional.Count > 0 && additional.All(static d => d.InlineText is null))
+            {
+                var hash = HashBlueprintDocuments(additional);
+                if (!idsByHash.TryGetValue(hash, out var id))
+                {
+                    id = sets.Count;
+                    sets.Add([.. additional]);
+                    idsByHash[hash] = id;
+                }
+
+                compactedProjects.Add(project with
+                {
+                    Paths = project.Paths with
+                    {
+                        AdditionalFiles = [],
+                        AdditionalFilesSetId = id,
+                    },
+                });
+                anyCompacted = true;
+            }
+            else
+            {
+                compactedProjects.Add(project);
+            }
+        }
+
+        if (!anyCompacted)
+            return source;
+
+        return new CompilationBlueprint(
+            source.Version,
+            source.Build,
+            source.Key,
+            source.SourceRoot,
+            source.InputHashes,
+            source.AssetsHashes,
+            compactedProjects,
+            source.KnownSources,
+            source.EntryHashes,
+            sets);
+    }
+
+    private static CompilationBlueprint ExpandSharedAdditionalFiles(CompilationBlueprint loaded)
+    {
+        if (loaded.AdditionalFileSets is not { Count: > 0 } sets)
+            return loaded;
+
+        var expanded = new List<BlueprintProject>(loaded.Projects.Count);
+        var changed = false;
+        foreach (var project in loaded.Projects)
+        {
+            if (project.Paths.AdditionalFilesSetId is { } setId && setId >= 0 && setId < sets.Count)
+            {
+                expanded.Add(project with
+                {
+                    Paths = project.Paths with
+                    {
+                        AdditionalFiles = sets[setId],
+                        AdditionalFilesSetId = null,
+                    },
+                });
+                changed = true;
+            }
+            else
+            {
+                expanded.Add(project);
+            }
+        }
+
+        if (!changed)
+            return loaded;
+
+        return new CompilationBlueprint(
+            loaded.Version,
+            loaded.Build,
+            loaded.Key,
+            loaded.SourceRoot,
+            loaded.InputHashes,
+            loaded.AssetsHashes,
+            expanded,
+            loaded.KnownSources,
+            loaded.EntryHashes);
+    }
+
+    private static string HashBlueprintDocuments(IReadOnlyList<BlueprintDocument> docs)
+    {
+        using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        foreach (var doc in docs)
+        {
+            hasher.AppendData(Encoding.UTF8.GetBytes(doc.Path));
+            hasher.AppendData("|"u8);
+            foreach (var folder in doc.Folders)
+            {
+                hasher.AppendData(Encoding.UTF8.GetBytes(folder));
+                hasher.AppendData("/"u8);
+            }
+
+            hasher.AppendData("\n"u8);
+        }
+
+        return Convert.ToHexString(hasher.GetHashAndReset());
     }
 
     /// <summary>One document entry in a project blueprint, optionally carrying masked inline text for <c>obj/</c> files.</summary>

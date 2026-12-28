@@ -1,0 +1,23 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+<BaseLayout
+  title="Page Not Found | Fuse"
+  description="The page you asked for is not at this address."
+  canonical="https://fuse.codes/404"
+>
+  <main id="main" class="landing-wrap" tabindex="-1" style="padding: 4rem 1.25rem 5rem;">
+    <p class="section-kicker">404</p>
+    <h1 style="margin: 0 0 0.75rem; font-size: clamp(1.8rem, 3vw, 2.4rem);">Page Not Found</h1>
+    <p style="color: var(--muted); max-width: 52ch; margin: 0 0 1.5rem;">
+      Nothing lives at this address. Pages that moved in Fuse 9.0 (such as <code>/docs/parallel-agents</code> and <code>/docs/planning</code>) redirect to their new location automatically.
+    </p>
+    <div style="display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center;">
+      <a class="btn-subtle" href="/">Home</a>
+      <a class="btn-subtle" href="/docs/">Documentation</a>
+      <a class="btn-subtle" href="/docs/editor">Editor and LSP (Zed)</a>
+      <a class="btn-subtle" href="/docs/benchmarks">Benchmarks</a>
+      <button type="button" class="btn-subtle" data-search-open>Search Docs</button>
+    </div>
+  </main>
+</BaseLayout>

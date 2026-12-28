@@ -1,0 +1,570 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import {
+  FIXTURE_BENCHMARKS,
+  PROVENANCE,
+  REPO_BENCHMARKS,
+  SUMMARY,
+  fmtInt,
+  fmtMb,
+  fmtMs,
+  fmtMsPrecise,
+  fmtPct,
+  fmtSeconds,
+  fmtTimes,
+} from '../data/benchmarks';
+
+const title = 'Fuse: One Warm .NET and Frontend Engine for Agents and Editors';
+const description = `One warm Roslyn, frontend, and contract engine shared by AI coding agents and editors (fuse lsp for Zed). ${fmtTimes(SUMMARY.checkSpeedupMin)} to ${fmtTimes(SUMMARY.checkSpeedupMax)} faster checks on .NET 11, ${fmtSeconds(SUMMARY.orchardWarmRestartSec)} warm-cache LSP restarts on 263-project OrchardCore (${fmtTimes(SUMMARY.orchardRestartSpeedup)} faster than csharp-ls), affected shadow tests, and parallel swarms.`;
+
+const standardCheckRepos = REPO_BENCHMARKS.filter((r) => r.meta.name !== 'OrchardCore');
+const orchard = REPO_BENCHMARKS.find((r) => r.meta.name === 'OrchardCore')!;
+const testRepos = REPO_BENCHMARKS.filter((r) => r.selection !== null);
+
+const jellyfinDotnet = SUMMARY.jellyfinCheckDotnetSec.toFixed(2);
+const jellyfinFuse = SUMMARY.jellyfinCheckFuseSec.toFixed(2);
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'Organization',
+      '@id': 'https://fuse.codes/#publisher',
+      name: 'LiteNova Solutions',
+      url: 'https://github.com/Litenova-Solutions',
+      sameAs: ['https://github.com/Litenova-Solutions'],
+    },
+    {
+      '@type': 'WebSite',
+      '@id': 'https://fuse.codes/#website',
+      url: 'https://fuse.codes/',
+      name: 'Fuse',
+      description,
+      inLanguage: 'en',
+      publisher: { '@id': 'https://fuse.codes/#publisher' },
+    },
+    {
+      '@type': 'SoftwareApplication',
+      '@id': 'https://fuse.codes/#software',
+      name: 'Fuse',
+      url: 'https://fuse.codes/',
+      description,
+      applicationCategory: 'DeveloperApplication',
+      applicationSubCategory: 'Full-stack workspace engine and LSP language server',
+      softwareVersion: PROVENANCE.version,
+      releaseNotes: 'https://fuse.codes/docs/changelog#v9-0-0',
+      installUrl: 'https://www.nuget.org/packages/Fuse',
+      operatingSystem: 'Windows, Linux, macOS',
+      softwareRequirements: '.NET 11 SDK; Node.js 20 or later when checking TypeScript or Svelte code',
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+      license: 'https://www.apache.org/licenses/LICENSE-2.0',
+      image: 'https://fuse.codes/assets/og.png',
+      sameAs: [
+        'https://github.com/Litenova-Solutions/Fuse',
+        'https://www.nuget.org/packages/Fuse',
+      ],
+      author: { '@id': 'https://fuse.codes/#publisher' },
+      publisher: { '@id': 'https://fuse.codes/#publisher' },
+    },
+  ],
+};
+---
+<BaseLayout
+  title={title}
+  description={description}
+  canonical="https://fuse.codes/"
+  ogType="website"
+  activeNav="home"
+  jsonLd={jsonLd}
+>
+  <main id="main" tabindex="-1" data-pagefind-body>
+    <div class="landing-wrap">
+      <section class="hero">
+        <div class="hero-grid">
+          <div>
+            <p class="hero-meta">
+              <a href="/docs/changelog#v9-0-0">Fuse {PROVENANCE.version}</a>
+              <span>.NET 11 &amp; Frontend</span>
+              <span>LSP 3.17</span>
+              <span>Apache-2.0</span>
+            </p>
+            <h1>One Warm .NET and Frontend Engine for Your Agents and Your Editor.</h1>
+            <p class="hero-lead">
+              Fuse keeps your solution, TypeScript and Svelte packages, symbol graph, and API contracts loaded in one background engine per repository. Your AI agents get <strong>only introduced errors</strong> and affected tests, while Zed and LSP editors connect to the <strong>same warm engine PID</strong> with zero duplicate Roslyn load.
+            </p>
+
+            <div class="quickstart" data-tabs>
+              <div class="tablist-wrap">
+                <div class="tablist" role="tablist" aria-label="Quickstart mode">
+                  <button type="button" role="tab" id="tab-qs-agent" aria-selected="true" tabindex="0">For AI Agents</button>
+                  <button type="button" role="tab" id="tab-qs-editor" aria-selected="false" tabindex="-1">For Zed Editor (LSP)</button>
+                </div>
+              </div>
+              <div class="tabpanels">
+                <div role="tabpanel" aria-labelledby="tab-qs-agent">
+                  <div class="tabpanel-body">
+                    <div class="cmd-box">
+                      <span class="cmd-text"><span class="cmd-prompt">$</span>dotnet tool install -g Fuse</span>
+                      <button type="button" class="copy-btn" data-copy="dotnet tool install -g Fuse" aria-label="Copy dotnet tool install -g Fuse">Copy</button>
+                    </div>
+                    <div class="cmd-box">
+                      <span class="cmd-text"><span class="cmd-prompt">$</span>fuse init</span>
+                      <button type="button" class="copy-btn" data-copy="fuse init" aria-label="Copy fuse init">Copy</button>
+                    </div>
+                    <p class="install-note">
+                      Requires the .NET 11 SDK (and Node.js 20+ for TypeScript/Svelte). Connects Claude Code, Cursor, Codex, Gemini CLI, Copilot CLI, OpenCode, Muse Code, and MCP hosts. <a href="/docs/getting-started">Getting started</a>.
+                    </p>
+                  </div>
+                </div>
+                <div role="tabpanel" aria-labelledby="tab-qs-editor" hidden="until-found">
+                  <div class="tabpanel-body">
+                    <div class="cmd-box">
+                      <span class="cmd-text"><span class="cmd-prompt">$</span>dotnet tool install -g Fuse</span>
+                      <button type="button" class="copy-btn" data-copy="dotnet tool install -g Fuse" aria-label="Copy dotnet tool install -g Fuse">Copy</button>
+                    </div>
+                    <div class="cmd-box">
+                      <span class="cmd-text"><span class="cmd-prompt">$</span>fuse lsp</span>
+                      <button type="button" class="copy-btn" data-copy="fuse lsp" aria-label="Copy fuse lsp">Copy</button>
+                    </div>
+                    <p class="install-note">
+                      Install <code>extensions/zed-fuse</code> in Zed to replace stock Roslyn/OmniSharp/csharp-ls with clickable CodeLens, inheritance navigation, ILSpy decompilation, and <code>[introduced]</code> HEAD-delta diagnostics. <a href="/docs/editor">Editor and LSP guide</a>.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <aside class="hero-ledger" aria-label="Measured Fuse 9.0.0 metrics on .NET 11">
+            <p class="hero-ledger-title">Measured on .NET {PROVENANCE.dotnetSdk} ({PROVENANCE.date})</p>
+            <ul class="metric-rows">
+              <li>
+                <span class="metric-label">Incremental C# check (median)</span>
+                <span class="metric-val">{fmtTimes(SUMMARY.checkSpeedupMin)}-{fmtTimes(SUMMARY.checkSpeedupMax)} faster</span>
+              </li>
+              <li>
+                <span class="metric-label">OrchardCore LSP restart (263 proj)</span>
+                <span class="metric-val">{fmtSeconds(SUMMARY.orchardWarmRestartSec)} vs {fmtSeconds(SUMMARY.orchardBaselineSec)}</span>
+              </li>
+              <li>
+                <span class="metric-label">OrchardCore {SUMMARY.orchardImplCount} derived types</span>
+                <span class="metric-val">{fmtMsPrecise(SUMMARY.orchardImplMs)} P50</span>
+              </li>
+              <li>
+                <span class="metric-label">OrchardCore idle engine RAM</span>
+                <span class="metric-val">{fmtMb(SUMMARY.orchardIdleMb)} vs {fmtMb(SUMMARY.orchardBaselineMb)}</span>
+              </li>
+              <li>
+                <span class="metric-label">False greens / false reds</span>
+                <span class="metric-val">{SUMMARY.totalFalseGreen} / {SUMMARY.totalFalseRed} in {SUMMARY.totalCorrectnessCases} cases</span>
+              </li>
+              <li>
+                <span class="metric-label">Workspace stack</span>
+                <span class="metric-val">.NET 11, TS, Svelte</span>
+              </li>
+            </ul>
+            <p class="metric-foot">
+              Controlled workstation runs across NodaTime, Polly, Jellyfin and OrchardCore vs <code>dotnet build</code>, <code>dotnet test</code>, and <code>csharp-ls 0.30.0</code>. <a href="/docs/benchmarks">All numbers and JSON files</a>.
+            </p>
+          </aside>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <p class="section-kicker">What Agents and Editors See</p>
+          <h2 id="output-heading">Signal Without Build Noise or Duplicate Roslyn Processes</h2>
+          <p>Fuse subtracts every pre-existing error and warning at <code>HEAD</code>, pins breaks to the declaration or contract change that caused them, and serves your editor from the same running engine.</p>
+        </div>
+
+        <div data-tabs>
+          <div class="tablist-wrap">
+            <div class="tablist" role="tablist" aria-label="Fuse workflow demonstrations">
+              <button type="button" role="tab" id="tab-demo-check" aria-selected="true" tabindex="0">C# cross-project check</button>
+              <button type="button" role="tab" id="tab-demo-lsp" aria-selected="false" tabindex="-1">Zed LSP (shared engine)</button>
+              <button type="button" role="tab" id="tab-demo-contract" aria-selected="false" tabindex="-1">Full-stack contract break</button>
+              <button type="button" role="tab" id="tab-demo-intel" aria-selected="false" tabindex="-1">Code intelligence and path</button>
+            </div>
+          </div>
+
+          <div class="tabpanels">
+            <div role="tabpanel" aria-labelledby="tab-demo-check">
+              <div class="tabpanel-body">
+                <div class="race-grid" id="race-demo">
+                  <div class="term" data-total={jellyfinDotnet}>
+                    <div class="term-bar"><span>With <code>dotnet build</code></span><span class="term-clock">{jellyfinDotnet} s</span></div>
+                    <pre><code><span class="ln"><span class="dim">$ </span>dotnet build</span><span class="ln" data-at="0.15">  Determining projects to restore...</span><span class="ln" data-at="0.48">  All projects are up-to-date for restore.</span><span class="ln warn" data-at="1.15">/repo/Lib/Legacy.cs(12,9): warning CS0618: 'Calc.Sum()' is obsolete</span><span class="ln" data-at="1.65">  Lib -&gt; /repo/Lib/bin/Debug/net11.0/Lib.dll</span><span class="ln err" data-at="2.45">/repo/App/Program.cs(3,30): error CS1061: 'Calc' does not contain 'Add'</span><span class="ln err" data-at="2.70">/repo/Lib.Tests/CalcTests.cs(6,54): error CS1061: 'Calc' does not contain 'Add'</span><span class="ln err" data-at={jellyfinDotnet}>Build FAILED.  1 Warning(s), 2 Error(s)</span></code></pre>
+                  </div>
+                  <div class="term term-fuse" data-total={jellyfinFuse}>
+                    <div class="term-bar"><span>With <code>fuse check</code></span><span class="term-clock">{jellyfinFuse} s</span></div>
+                    <pre><code><span class="ln"><span class="dim">$ </span>fuse check</span><span class="ln accent" data-at={jellyfinFuse}>removed: public int Add(int a, int b) (2 error(s))</span><span class="ln err" data-at={jellyfinFuse}>App/Program.cs(3,30): error CS1061: 'Calc' does not contain 'Add'</span><span class="ln err" data-at={jellyfinFuse}>Lib.Tests/CalcTests.cs(6,54): error CS1061: 'Calc' does not contain 'Add'</span><span class="ln ok" data-at={jellyfinFuse}>fuse: 2 error(s) introduced in 2 file(s) (App, Lib.Tests) in {jellyfinFuse} s; Lib declarations changed, 2 dependent project(s) checked</span></code></pre>
+                  </div>
+                </div>
+                <div class="race-controls">
+                  <span>Real-speed playback using Fuse 9.0.0 median check times on Jellyfin (41 projects): {jellyfinFuse} s vs {jellyfinDotnet} s.</span>
+                  <div class="race-btns">
+                    <button type="button" class="btn-subtle" data-race-pause>Pause</button>
+                    <button type="button" class="btn-subtle" data-race-replay>Replay</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div role="tabpanel" aria-labelledby="tab-demo-lsp" hidden="until-found">
+              <div class="tabpanel-body">
+                <div class="race-grid">
+                  <div class="term">
+                    <div class="term-bar"><span>Separate editor LSP + agent builds</span><span class="term-clock">2x RAM</span></div>
+                    <pre><code><span class="ln dim"># Editor runs standalone csharp-ls / Roslyn server:</span><span class="ln">OrchardCore (263 projects): 51.8 s cold load, 2,179 MB RSS</span><span class="ln warn"># No CodeLens, no HEAD-delta tags, no cross-stack links.</span><span class="ln"> </span><span class="ln dim"># AI agent runs separate builds &amp; checks in parallel:</span><span class="ln err"># Competes for CPU/RAM and locks bin/obj while you review.</span></code></pre>
+                  </div>
+                  <div class="term term-fuse">
+                    <div class="term-bar"><span>Zed + Agents on one <code>Fuse.Engine</code></span><span class="term-clock">1 PID</span></div>
+                    <pre><code><span class="ln accent">413 derived types | base: StartupBase | 18 references | 4 tests</span><span class="ln">public class Startup : StartupBase</span><span class="ln"> </span><span class="ln err">Diagnostics: [introduced] CS1061: 'Order' does not contain 'Total'</span><span class="ln ok"># OrchardCore warm-cache LSP restart: {fmtSeconds(SUMMARY.orchardWarmRestartSec)} ({fmtMb(SUMMARY.orchardIdleMb)} idle)</span><span class="ln ok"># Agent fuse check hits the exact same engine PID in 45 ms.</span></code></pre>
+                  </div>
+                </div>
+                <p class="race-controls"><span>The Interactive scheduler lane prioritizes your editor over background warming and agent tasks, while <code>IOpenDocumentOverlay</code> isolates unsaved editor buffers from disk-backed agent sessions.</span></p>
+              </div>
+            </div>
+
+            <div role="tabpanel" aria-labelledby="tab-demo-contract" hidden="until-found">
+              <div class="tabpanel-body">
+                <div class="race-grid">
+                  <div class="term">
+                    <div class="term-bar"><span>Disconnected backend and frontend checks</span><span class="term-clock">Stale client</span></div>
+                    <pre><code><span class="ln"><span class="dim">$ </span>dotnet build Api/Api.csproj &amp;&amp; npm --prefix web run check</span><span class="ln">  Build succeeded. 0 Error(s)</span><span class="ln warn">web/src/lib/LegacyBanner.svelte:4:1 Warn: Unused CSS (at HEAD)</span><span class="ln err">web/src/routes/orders/+page.svelte:14:22 Error: Property 'totalCents' does not exist on type 'OrderDto'.</span><span class="ln dim"># Api/Orders/OrderDto.cs changed, OpenAPI &amp; TS client went stale.</span></code></pre>
+                  </div>
+                  <div class="term term-fuse">
+                    <div class="term-bar"><span>With <code>fuse check</code> and <code>fuse judge</code></span><span class="term-clock">Contract linked</span></div>
+                    <pre><code><span class="ln"><span class="dim">$ </span>fuse check</span><span class="ln err">web/src/routes/orders/+page.svelte(14,22): error TS2339: Property 'totalCents' does not exist on type 'OrderDto'.</span><span class="ln ok">fuse: 1 error(s) introduced in 1 file(s) (web) in 0.11 s</span><span class="ln"> </span><span class="ln"><span class="dim">$ </span>fuse judge --combine slot-api slot-web</span><span class="ln err">  conflict: stale contract artifact (openapi/orders.json)</span><span class="ln err">  conflict: stale generated client (web/src/api/client.gen.ts)</span></code></pre>
+                  </div>
+                </div>
+                <p class="race-controls"><span>ASP.NET Core endpoints, committed OpenAPI documents, and generated TypeScript clients stay linked in one contract graph.</span></p>
+              </div>
+            </div>
+
+            <div role="tabpanel" aria-labelledby="tab-demo-intel" hidden="until-found">
+              <div class="tabpanel-body">
+                <div class="race-grid">
+                  <div class="term">
+                    <div class="term-bar"><span>Manual grep and file reads</span><span class="term-clock">4+ turns</span></div>
+                    <pre><code><span class="ln"><span class="dim">$ </span>rg OrderService</span><span class="ln">src/Api/OrderController.cs:14: private readonly IOrderService _orders;</span><span class="ln">tests/OrderServiceTests.cs:8: // 140+ noisy hits across mocks &amp; comments</span><span class="ln dim"># Agent reads 6 full files to follow OrderController -&gt; IOrderService -&gt; Order,</span><span class="ln dim"># and misses openapi/orders.yaml and migrations/004_orders.sql.</span></code></pre>
+                  </div>
+                  <div class="term term-fuse">
+                    <div class="term-bar"><span>With <code>fuse find --all</code> and <code>fuse path</code></span><span class="term-clock">Indexed</span></div>
+                    <pre><code><span class="ln"><span class="dim">$ </span>fuse find OrderService --all</span><span class="ln">class    Domain.OrderService            src/Domain/OrderService.cs:12</span><span class="ln">spec     openapi:/orders                openapi/orders.yaml:18</span><span class="ln">sql      table orders                   migrations/004_orders.sql:4</span><span class="ln"> </span><span class="ln"><span class="dim">$ </span>fuse path Api.OrderController.Create Domain.Order.Submit</span><span class="ln ok">path 1 (3 hops): OrderController.Create -[call]-&gt; IOrderService.Submit</span><span class="ln ok">  -[implementation]-&gt; OrderService.Submit -[call]-&gt; Order.Submit</span></code></pre>
+                  </div>
+                </div>
+                <p class="race-controls"><span>Syntax, symbol-edge, and non-C# asset indexes stay warm in the same daemon and persist across restarts.</span></p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <p class="section-kicker">One Shared Architecture</p>
+          <h2 id="architecture-heading">NativeAOT Client, Shared ReadyToRun Engine</h2>
+          <p>The short-lived <code>fuse</code> client compiles ahead of time with zero Roslyn or MSBuild dependencies and connects over a named pipe to one persistent <code>fuse-engine.dll</code> daemon per repository.</p>
+        </div>
+
+        <ul class="pillar-grid">
+          <li class="pillar">
+            <span class="pillar-tag">AI Agents</span>
+            <h3>Hooks, CLI, and 12 MCP Tools</h3>
+            <p>Post-edit, pre-shell, and stop hooks check every edit automatically, rewrite <code>dotnet build</code> and <code>dotnet test</code>, and enforce per-session error attribution across up to 512 sessions and 256 workers.</p>
+            <span class="pillar-foot">fuse check, fuse test, fuse gate, fuse mcp</span>
+          </li>
+          <li class="pillar">
+            <span class="pillar-tag">Your Editor</span>
+            <h3>Review-First LSP 3.17 (<code>fuse lsp</code>)</h3>
+            <p>Semantic tokens, inlay hints, individually clickable CodeLens, downward and upward inheritance navigation, ILSpy metadata-as-source decompilation, cross-stack frontend links, and <code>[introduced]</code> HEAD-delta diagnostics.</p>
+            <span class="pillar-foot">extensions/zed-fuse, Zed, any LSP 3.17 client</span>
+          </li>
+          <li class="pillar">
+            <span class="pillar-tag">Full-Stack &amp; Contracts</span>
+            <h3>.NET 11, TypeScript, and Svelte 5</h3>
+            <p>Warm Node.js sidecars host TypeScript language services, <code>svelte.compile</code>, flat-config ESLint, and Vitest beside Roslyn. Pure .NET repos start zero Node.js processes; frontend-only repos need zero <code>.csproj</code> files.</p>
+            <span class="pillar-foot">C# 14, TS, Svelte 5, OpenAPI, Vitest</span>
+          </li>
+        </ul>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <p class="section-kicker">Measured on .NET {PROVENANCE.dotnetSdk}</p>
+          <h2 id="benchmarks-heading">Benchmarks Across Four Open-Source .NET Repositories</h2>
+          <p>Every number on this site is loaded at build time from committed JSON files in <code>evals/results/</code>, measured sequentially on a controlled {PROVENANCE.host} with the {PROVENANCE.client}.</p>
+        </div>
+
+        <div data-tabs>
+          <div class="tablist-wrap">
+            <div class="tablist" role="tablist" aria-label="Fuse 9.0.0 benchmark categories">
+              <button type="button" role="tab" id="tab-b-ide" aria-selected="true" tabindex="0">IDE / LSP vs csharp-ls</button>
+              <button type="button" role="tab" id="tab-b-check" aria-selected="false" tabindex="-1">Check an edit (fuse check)</button>
+              <button type="button" role="tab" id="tab-b-test" aria-selected="false" tabindex="-1">Run affected tests (fuse test)</button>
+              <button type="button" role="tab" id="tab-b-swarm" aria-selected="false" tabindex="-1">Swarms and code intelligence</button>
+            </div>
+          </div>
+
+          <div class="tabpanels">
+            <div role="tabpanel" aria-labelledby="tab-b-ide">
+              <div class="tabpanel-body">
+                <div class="table-scroll" role="region" aria-label="IDE language server comparison against csharp-ls" tabindex="0">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th scope="col">Repository</th>
+                        <th scope="col" class="num">Proj</th>
+                        <th scope="col" class="num">Warm Restart</th>
+                        <th scope="col" class="num">Hover / Lens</th>
+                        <th scope="col" class="num">Implementations</th>
+                        <th scope="col" class="num">Symbol Search</th>
+                        <th scope="col" class="num">Idle RAM</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {REPO_BENCHMARKS.map(({ meta, ide }) => {
+                        const d = ide.data;
+                        const b = d.baselineLsp;
+                        return (
+                          <tr>
+                            <th scope="row"><a href={meta.url}>{meta.name}</a></th>
+                            <td class="num">{d.projects}</td>
+                            <td class="num">
+                              <span class="num-good">{fmtSeconds(d.warmCacheReadyMs / 1000)}</span> vs {b ? fmtSeconds(b.coldReadyMs / 1000) : 'n/a'}
+                            </td>
+                            <td class="num">{fmtMsPrecise(d.hover.p50)} / {fmtMsPrecise(d.codeLens.p50)}</td>
+                            <td class="num">
+                              {fmtMsPrecise(d.implementation.p50)} ({d.implementationCount}) vs {b ? fmtMsPrecise(b.implementation.p50) : 'n/a'}
+                            </td>
+                            <td class="num">
+                              <span class="num-good">{fmtMsPrecise(d.workspaceSymbol.p50)}</span> vs {b ? fmtMsPrecise(b.workspaceSymbol.p50) : 'n/a'}
+                            </td>
+                            <td class="num">
+                              {fmtMb(d.engineIdleWorkingSetMb)} vs {b ? fmtMb(b.workingSetMb) : 'n/a'}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                <p class="sources-note">
+                  Comparison cells show <strong>Fuse 9.0.0</strong> vs <code>csharp-ls 0.30.0</code>, which supports neither CodeLens nor <code>[introduced]</code> HEAD-delta diagnostics. On every repository, <code>fuse check</code> shared the exact running LSP daemon PID in 42 to 48 ms while the editor session stayed open. <a href="/docs/benchmarks#ide-lsp">Full IDE / LSP breakdown</a>.
+                </p>
+              </div>
+            </div>
+
+            <div role="tabpanel" aria-labelledby="tab-b-check" hidden="until-found">
+              <div class="tabpanel-body">
+                <div class="bench-grid">
+                  {standardCheckRepos.map(({ meta, correctness }) => {
+                    const c = correctness.data;
+                    const ratio = c.dotnetStats.median / c.fuseStats.median;
+                    const pct = Math.max(4, Math.min(100, (c.fuseStats.median / c.dotnetStats.median) * 100));
+                    return (
+                      <div class="bench-card">
+                        <div class="bench-card-head">
+                          <h3><a href={meta.url}>{meta.name}</a></h3>
+                          <span class="bench-meta">{meta.projects} projects, {c.cases} cases</span>
+                        </div>
+                        <div class="bar-row is-fuse">
+                          <span class="bar-label">fuse check</span>
+                          <span class="bar-track" aria-hidden="true"><span class="bar-fill" style={`width:${pct.toFixed(1)}%`}></span></span>
+                          <span class="bar-time">{fmtSeconds(c.fuseStats.median)}</span>
+                        </div>
+                        <div class="bar-row">
+                          <span class="bar-label">dotnet build</span>
+                          <span class="bar-track" aria-hidden="true"><span class="bar-fill" style="width:100%"></span></span>
+                          <span class="bar-time">{fmtSeconds(c.dotnetStats.median)}</span>
+                        </div>
+                        <p class="bench-summary">
+                          <span><strong>{fmtTimes(ratio)}</strong> faster at the median</span>
+                          <span>Total: {fmtSeconds(c.fuseStats.total)} vs {fmtSeconds(c.dotnetStats.total)}</span>
+                        </p>
+                      </div>
+                    );
+                  })}
+
+                  <div class="bench-card">
+                    <div class="bench-card-head">
+                      <h3><a href={orchard.meta.url}>{orchard.meta.name}</a></h3>
+                      <span class="bench-meta">{orchard.meta.projects} projects</span>
+                    </div>
+                    <div class="bar-row is-fuse">
+                      <span class="bar-label">warm body</span>
+                      <span class="bar-track" aria-hidden="true"><span class="bar-fill" style="width:6%"></span></span>
+                      <span class="bar-time">{fmtMs(orchard.latency.data.bodyEdit.p50)}</span>
+                    </div>
+                    <div class="bar-row">
+                      <span class="bar-label">clean build</span>
+                      <span class="bar-track" aria-hidden="true"><span class="bar-fill" style="width:100%"></span></span>
+                      <span class="bar-time">89.6 s</span>
+                    </div>
+                    <p class="bench-summary">
+                      <span>Unchanged P50: <strong>{fmtMs(orchard.latency.data.warmUnchanged.p50)}</strong></span>
+                      <span>Cold 10-case breaking median: {fmtSeconds(orchard.correctness.data.fuseStats.median)}</span>
+                    </p>
+                  </div>
+                </div>
+                <p class="sources-note">
+                  Across all {SUMMARY.totalCorrectnessCases} correctness cases ({REPO_BENCHMARKS.map((r) => r.meta.name).join(', ')}), Fuse reported <strong>{SUMMARY.totalFalseGreen}</strong> false greens and <strong>{SUMMARY.totalFalseRed}</strong> false reds. On 263-project OrchardCore, cold breaking abstraction edits load up to 150+ dependent projects into memory while MSBuild stops at the first broken upstream project; once warm, body edits take {fmtMs(orchard.latency.data.bodyEdit.p50)}. <a href="/docs/benchmarks#speed-and-accuracy">Full accuracy and spread tables</a>.
+                </p>
+              </div>
+            </div>
+
+            <div role="tabpanel" aria-labelledby="tab-b-test" hidden="until-found">
+              <div class="tabpanel-body">
+                <div class="bench-grid">
+                  {testRepos.map(({ meta, selection }) => {
+                    const s = selection!.data;
+                    const ratio = s.dotnetStats.median / s.fuseStats.median;
+                    const faster = ratio >= 1;
+                    const fusePct = Math.max(4, Math.min(100, (s.fuseStats.median / Math.max(s.dotnetStats.median, s.fuseStats.median)) * 100));
+                    const dotnetPct = Math.max(4, Math.min(100, (s.dotnetStats.median / Math.max(s.dotnetStats.median, s.fuseStats.median)) * 100));
+                    return (
+                      <div class="bench-card">
+                        <div class="bench-card-head">
+                          <h3><a href={meta.url}>{meta.name}</a></h3>
+                          <span class="bench-meta">{fmtInt(s.totalTests)} tests, {fmtPct(s.meanRunFraction)} run</span>
+                        </div>
+                        <div class="bar-row is-fuse">
+                          <span class="bar-label">fuse test</span>
+                          <span class="bar-track" aria-hidden="true"><span class="bar-fill" style={`width:${fusePct.toFixed(1)}%`}></span></span>
+                          <span class="bar-time">{fmtSeconds(s.fuseStats.median)}</span>
+                        </div>
+                        <div class="bar-row">
+                          <span class="bar-label">dotnet test</span>
+                          <span class="bar-track" aria-hidden="true"><span class="bar-fill" style={`width:${dotnetPct.toFixed(1)}%`}></span></span>
+                          <span class="bar-time">{fmtSeconds(s.dotnetStats.median)}</span>
+                        </div>
+                        <p class="bench-summary">
+                          <span>
+                            {faster
+                              ? <><strong>{fmtTimes(ratio)}</strong> faster at the median</>
+                              : <>Median parity; mean <strong>{fmtSeconds(s.fuseStats.mean)}</strong> vs {fmtSeconds(s.dotnetStats.mean)}</>}
+                          </span>
+                          <span>Missed failures: {s.missedCases} of {s.withFailures}</span>
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+                <p class="sources-note">
+                  Across all {SUMMARY.totalSelectionCases} selection cases, Fuse missed <strong>{SUMMARY.totalMissedSelection}</strong> failing tests. On NodaTime, most edits touch core date types used by one large test assembly, so median run time matches <code>dotnet test</code> while mean time drops to {fmtSeconds(REPO_BENCHMARKS[0].selection!.data.fuseStats.mean)} vs {fmtSeconds(REPO_BENCHMARKS[0].selection!.data.dotnetStats.mean)} on isolated edits.
+                </p>
+              </div>
+            </div>
+
+            <div role="tabpanel" aria-labelledby="tab-b-swarm" hidden="until-found">
+              <div class="tabpanel-body">
+                <div class="table-scroll" role="region" aria-label="Swarm hypervisor, concurrency and code intelligence summary" tabindex="0">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th scope="col">Repository</th>
+                        <th scope="col" class="num">Shared-engine worktrees</th>
+                        <th scope="col" class="num">50 callers (timeouts / Busy)</th>
+                        <th scope="col" class="num">outline --types (compression)</th>
+                        <th scope="col" class="num">fuse refs P50</th>
+                        <th scope="col" class="num">fuse path P50</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {REPO_BENCHMARKS.map(({ meta, swarm, concurrency, refactor }) => {
+                        const wtCount = swarm.data.worktrees.secondaryWorktrees + 1;
+                        const l50 = concurrency.data.levels.find((l) => l.callers === 50)!;
+                        return (
+                          <tr>
+                            <th scope="row">{meta.name}</th>
+                            <td class="num">{wtCount} wt in {swarm.data.worktrees.sharedEnginePidCount} PID ({fmtMb(swarm.data.worktrees.multiWorktreeWorkingSetMb)})</td>
+                            <td class="num">{l50.timeouts} / {l50.busyAnswers} (q {fmtMs(l50.queue.p50)})</td>
+                            <td class="num">{fmtMs(refactor.data.outline.types.wallLatency.p50)} ({fmtTimes(refactor.data.outline.types.compressionRatio)})</td>
+                            <td class="num">{fmtMs(refactor.data.refs.wallLatency.p50)}</td>
+                            <td class="num">{refactor.data.path ? fmtMs(refactor.data.path.wallLatency.p50) : 'n/a'}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                <p class="sources-note">
+                  Plus all 6 fixture gates passed: frontend ({FIXTURE_BENCHMARKS.frontend.data.cases.length} cases), cross-stack contracts, 8-candidate delta bisection ({fmtMs(FIXTURE_BENCHMARKS.bisect.data.wall.p50)} P50), compilation-wide analyzer detection ({fmtMs(FIXTURE_BENCHMARKS.analyzers.data.postEditHook.p50)} hook P50), stale-drop verification (0 stale delivered), and 1,500-file scale check ({fmtSeconds(FIXTURE_BENCHMARKS.scale.data.checkMs / 1000)}).
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <p class="section-kicker">Multi-Agent Swarms</p>
+          <h2 id="swarms-heading">Plan, Run, Verify, and Land Up to 256 Workers</h2>
+          <p>One engine serves every session and managed git worktree under machine-wide memory and build admission control.</p>
+        </div>
+
+        <ol class="step-grid">
+          <li class="step-card">
+            <span class="step-num">01 / Plan</span>
+            <h3>Partition Waves</h3>
+            <code class="step-cmd">fuse plan compile</code>
+            <p>Cuts C# and frontend scopes into conflict-free dependency waves, lifting shared API contracts into wave 0.</p>
+          </li>
+          <li class="step-card">
+            <span class="step-num">02 / Execute</span>
+            <h3>Run DAG Workers</h3>
+            <code class="step-cmd">fuse swarm run</code>
+            <p>Claims ready slices into managed worktree slots with token-budgeted briefs, live RAM gating, and automatic rework loops.</p>
+          </li>
+          <li class="step-card">
+            <span class="step-num">03 / Verify</span>
+            <h3>Judge in Memory</h3>
+            <code class="step-cmd">fuse swarm verify</code>
+            <p>Three-way merges C# and TypeScript slices in memory, checks contract freshness, and runs affected shadow tests.</p>
+          </li>
+          <li class="step-card">
+            <span class="step-num">04 / Land</span>
+            <h3>Preview Then Apply</h3>
+            <code class="step-cmd">fuse swarm land</code>
+            <p>Commits verified waves on a preview ref first and writes atomically to your main working tree only with <code>--apply</code>.</p>
+          </li>
+        </ol>
+        <p class="install-note" style="margin-top: 1.15rem;">
+          Bringing your own orchestrator? Use <code>fuse session</code>, <code>fuse gate</code>, <code>fuse watch --all --json</code>, and <code>fuse judge --combine</code> directly. See <a href="/docs/swarms">Parallel Agents and Swarms</a>.
+        </p>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <p class="section-kicker">Integrations</p>
+          <h2 id="integrations-heading">Works Where Your Agents and Editor Already Run</h2>
+          <p>Run <code>fuse init</code> once to wire hooks for every agent harness in the repository, or point Zed and any LSP 3.17 editor at <code>fuse lsp</code>.</p>
+        </div>
+
+        <div class="table-scroll" role="region" aria-label="Supported agent harnesses and editors" tabindex="0">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Tool</th>
+                <th scope="col">Integration</th>
+                <th scope="col">What It Uses</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Zed Editor</th><td>Native extension (<code>extensions/zed-fuse</code>)</td><td><code>fuse lsp</code> over stdio (replaces stock Roslyn, OmniSharp, and csharp-ls)</td></tr>
+              <tr><th scope="row">Any LSP 3.17 Editor</th><td>Standard stdio server</td><td><code>fuse lsp [--stdio]</code> sharing the repository daemon</td></tr>
+              <tr><th scope="row">Claude Code, Cursor, Gemini CLI, Codex, Copilot CLI</th><td>Hooks via <code>fuse init</code></td><td><code>post-edit</code>, <code>pre-shell</code>, and <code>stop</code> hooks (plus <code>SubagentStop</code> on Claude Code)</td></tr>
+              <tr><th scope="row">OpenCode and Muse Code</th><td>Plugin via <code>fuse init</code></td><td>JS plugin (OpenCode) or project plugin bundle (Muse Code)</td></tr>
+              <tr><th scope="row">VS Code Agent Mode and MCP Hosts</th><td>MCP server (<code>fuse mcp</code>)</td><td>12 tools split strictly by effect (6 read-only, 6 mutating)</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="install-note">
+          Ready to set up Fuse? Start with <a href="/docs/getting-started">Getting Started</a>, <a href="/docs/editor">Editor and LSP (Zed)</a>, or <a href="/docs/harnesses">Connect Your Agent</a>.
+        </p>
+      </section>
+    </div>
+  </main>
+</BaseLayout>

@@ -7,6 +7,9 @@ obj/
 TestResults/
 evals/.work/
 .wrangler/
+site/node_modules/
+site/dist/
+site/.astro/
 
 # Local notes that stay out of the repository
 .agents/feedback/

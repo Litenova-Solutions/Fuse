@@ -3,7 +3,7 @@
   "name": "fuse-site",
   "compatibility_date": "2026-09-29",
   "assets": {
-    "directory": "./site",
+    "directory": "./site/dist",
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page"
   },

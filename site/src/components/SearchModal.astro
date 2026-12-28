@@ -1,0 +1,27 @@
+---
+// Static Pagefind search inside a native <dialog closedby="any"> with Safari backdrop fallback.
+---
+<dialog id="search-dialog" class="search-dialog" closedby="any" aria-labelledby="search-dialog-title">
+  <div class="search-dialog-head">
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.5-3.5" />
+    </svg>
+    <h2 id="search-dialog-title" class="sr-only">Search Fuse documentation</h2>
+    <input
+      id="search-input"
+      type="search"
+      placeholder="Search commands, flags, Zed LSP, benchmarks..."
+      autocomplete="off"
+      spellcheck="false"
+      aria-label="Search Fuse documentation"
+    />
+    <button type="button" class="search-dialog-close" data-search-close aria-label="Close search">Esc</button>
+  </div>
+  <div class="search-dialog-body">
+    <p id="search-status" class="search-status" role="status" aria-live="polite">
+      Type to search all Fuse documentation.
+    </p>
+    <ul id="search-results" class="search-results"></ul>
+  </div>
+</dialog>

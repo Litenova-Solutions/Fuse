@@ -1,0 +1,178 @@
+---
+import BaseLayout from './BaseLayout.astro';
+import { DOC_SECTIONS, getCanonicalDocUrl, getPager, getSectionTitle } from '../data/navigation';
+
+export interface HeadingItem {
+  depth: number;
+  slug: string;
+  text: string;
+}
+
+export interface Props {
+  slug: string;
+  title: string;
+  pageTitle?: string;
+  description: string;
+  intro: string;
+  audienceFor: string;
+  audienceAfter: string;
+  dateModified?: string;
+  keyPoints?: string[];
+  headings?: HeadingItem[];
+  wide?: boolean;
+  extraJsonLd?: Record<string, unknown>[];
+}
+
+const {
+  slug,
+  title,
+  pageTitle,
+  description,
+  intro,
+  audienceFor,
+  audienceAfter,
+  dateModified = '2026-12-28',
+  keyPoints,
+  headings = [],
+  wide = false,
+  extraJsonLd = [],
+} = Astro.props;
+
+const canonical = getCanonicalDocUrl(slug);
+const section = getSectionTitle(slug);
+const pager = getPager(slug);
+const fullTitle = `${pageTitle ?? title} | Fuse`;
+const tocHeadings = headings.filter((h) => h.depth === 2 || h.depth === 3);
+
+const activeNav = slug === 'benchmarks' ? 'benchmarks' : slug === 'editor' ? 'editor' : 'docs';
+
+const breadcrumbItems = [
+  { '@type': 'ListItem', position: 1, name: 'Fuse', item: 'https://fuse.codes/' },
+  { '@type': 'ListItem', position: 2, name: 'Documentation', item: 'https://fuse.codes/docs/' },
+];
+if (slug !== 'index') {
+  breadcrumbItems.push({ '@type': 'ListItem', position: 3, name: title, item: canonical });
+}
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'TechArticle',
+      '@id': `${canonical}#article`,
+      headline: pageTitle ?? title,
+      description,
+      url: canonical,
+      mainEntityOfPage: canonical,
+      inLanguage: 'en',
+      dateModified,
+      image: 'https://fuse.codes/assets/og.png',
+      isPartOf: { '@type': 'WebSite', name: 'Fuse', url: 'https://fuse.codes/' },
+      about: { '@type': 'SoftwareApplication', name: 'Fuse', url: 'https://fuse.codes/' },
+      author: { '@type': 'Organization', name: 'LiteNova Solutions', url: 'https://github.com/Litenova-Solutions' },
+      publisher: { '@type': 'Organization', name: 'LiteNova Solutions', url: 'https://github.com/Litenova-Solutions' },
+    },
+    {
+      '@type': 'BreadcrumbList',
+      itemListElement: breadcrumbItems,
+    },
+    ...extraJsonLd,
+  ],
+};
+---
+<BaseLayout
+  title={fullTitle}
+  description={description}
+  canonical={canonical}
+  ogType="article"
+  activeNav={activeNav}
+  jsonLd={jsonLd}
+>
+  <div class="mobile-nav-bar">
+    <button type="button" class="mobile-nav-btn" data-mobile-nav aria-expanded="false" aria-controls="docs-nav">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <path d="M4 7h16M4 12h16M4 17h16" />
+      </svg>
+      <span>Documentation Menu</span>
+    </button>
+  </div>
+
+  <div class="docs-shell">
+    <nav class="docs-sidebar" id="docs-nav" aria-label="Documentation">
+      {DOC_SECTIONS.map((group) => (
+        <div class="sidebar-group">
+          <h2>{group.title}</h2>
+          <ul>
+            {group.items.map((item) => (
+              <li>
+                <a
+                  href={item.href}
+                  class={item.external ? 'is-ext' : undefined}
+                  aria-current={!item.external && item.slug === slug ? 'page' : undefined}
+                >
+                  {item.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </nav>
+
+    <main id="main" class:list={['docs-main', wide && 'is-wide']} tabindex="-1" data-pagefind-body>
+      {slug !== 'index' && (
+        <p class="crumbs">
+          <a href="/docs/">Docs</a> / {section}
+        </p>
+      )}
+      <h1>{title}</h1>
+      <p class="docs-intro">{intro}</p>
+
+      <div class="audience-box">
+        <p><strong>This page is for</strong> {audienceFor}</p>
+        <p><strong>After reading it</strong> {audienceAfter}</p>
+      </div>
+
+      {keyPoints && keyPoints.length > 0 && (
+        <div class="key-box">
+          <p class="key-box-title">In Short</p>
+          <ul>
+            {keyPoints.map((point) => <li>{point}</li>)}
+          </ul>
+        </div>
+      )}
+
+      <div class="prose">
+        <slot />
+      </div>
+
+      <nav class="docs-pager" aria-label="Previous and next page" data-pagefind-ignore>
+        {pager.prev && (
+          <a class="pager-link" href={pager.prev.href}>
+            <span class="pager-dir">Previous</span>
+            <span class="pager-label">{pager.prev.label}</span>
+          </a>
+        )}
+        {pager.next && (
+          <a class="pager-link is-next" href={pager.next.href}>
+            <span class="pager-dir">Next</span>
+            <span class="pager-label">{pager.next.label}</span>
+          </a>
+        )}
+      </nav>
+    </main>
+
+    {tocHeadings.length > 0 && (
+      <aside class="docs-toc" aria-label="On this page" data-pagefind-ignore>
+        <p class="docs-toc-title">On This Page</p>
+        <ul>
+          {tocHeadings.map((h) => (
+            <li class={`toc-depth-${h.depth}`}>
+              <a href={`#${h.slug}`}>{h.text}</a>
+            </li>
+          ))}
+        </ul>
+      </aside>
+    )}
+  </div>
+</BaseLayout>

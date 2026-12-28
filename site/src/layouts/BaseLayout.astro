@@ -1,0 +1,488 @@
+---
+import '../styles/global.css';
+import SearchModal from '../components/SearchModal.astro';
+import ThemeToggle from '../components/ThemeToggle.astro';
+
+export interface Props {
+  title: string;
+  description: string;
+  canonical: string;
+  ogType?: 'website' | 'article';
+  activeNav?: 'home' | 'docs' | 'editor' | 'benchmarks';
+  jsonLd?: Record<string, unknown>;
+}
+
+const {
+  title,
+  description,
+  canonical,
+  ogType = 'website',
+  activeNav = 'home',
+  jsonLd,
+} = Astro.props;
+
+const ogImage = 'https://fuse.codes/assets/og.png';
+const ogAlt = 'Fuse by LiteNova Solutions: One warm .NET and frontend engine for your agents and your editor.';
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#fcfcfb" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0d1320" media="(prefers-color-scheme: dark)" />
+    <script is:inline>
+      (() => {
+        try {
+          const saved = localStorage.getItem('fuse-theme');
+          if (saved === 'light' || saved === 'dark') {
+            const meta = document.querySelector('meta[name="color-scheme"]');
+            if (meta) meta.setAttribute('content', saved);
+          }
+        } catch {}
+      })();
+    </script>
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <meta name="author" content="LiteNova Solutions" />
+    <meta property="og:type" content={ogType} />
+    <meta property="og:site_name" content="Fuse" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={ogAlt} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImage} />
+    <meta name="twitter:image:alt" content={ogAlt} />
+    <link rel="icon" href="/assets/favicon.png" type="image/png" sizes="48x48" />
+    <link rel="icon" href="/assets/fuse-icon.svg" type="image/svg+xml" sizes="any" />
+    <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+    <link rel="sitemap" type="application/xml" href="/sitemap.xml" />
+    <link rel="alternate" type="text/plain" title="llms.txt" href="/llms.txt" />
+    {jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />}
+    <noscript>
+      <style>
+        .copy-btn,
+        .tablist-wrap,
+        .search-trigger,
+        .theme-toggle,
+        .race-btns {
+          display: none !important;
+        }
+        [role='tabpanel'][hidden] {
+          display: block !important;
+          content-visibility: visible !important;
+        }
+        [role='tabpanel'] + [role='tabpanel'] .tabpanel-body {
+          margin-top: 2rem;
+        }
+      </style>
+    </noscript>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to main content</a>
+    <header class="site-header">
+      <div class="header-inner">
+        <a class="brand" href="/" aria-current={activeNav === 'home' ? 'page' : undefined}>
+          <img src="/assets/fuse-icon.svg" alt="" width="26" height="26" />
+          <span>Fuse</span>
+          <span class="brand-ver">v9.0</span>
+        </a>
+        <nav class="header-nav" aria-label="Main">
+          <div class="header-links">
+            <a href="/docs/" aria-current={activeNav === 'docs' ? 'page' : undefined}>Docs</a>
+            <a href="/docs/editor" data-hide-xs aria-current={activeNav === 'editor' ? 'page' : undefined}>Editor</a>
+            <a href="/docs/benchmarks" aria-current={activeNav === 'benchmarks' ? 'page' : undefined}>Benchmarks</a>
+          </div>
+          <div class="header-actions">
+            <button type="button" class="search-trigger" data-search-open aria-label="Search documentation">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-3.5-3.5" />
+              </svg>
+              <span class="search-label">Search</span>
+              <kbd>Ctrl+K</kbd>
+            </button>
+            <ThemeToggle />
+            <a class="icon-btn" href="https://github.com/Litenova-Solutions/Fuse" aria-label="Fuse on GitHub" title="Fuse on GitHub">
+              <svg viewBox="0 0 16 16" width="18" height="18" fill="currentColor" aria-hidden="true">
+                <path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z" />
+              </svg>
+            </a>
+          </div>
+        </nav>
+      </div>
+    </header>
+
+    <slot />
+
+    <footer class="site-footer">
+      <div class="footer-inner">
+        <a class="maker" href="https://www.litenova.solutions">
+          <img src="/assets/litenova-mark.svg" alt="" width="20" height="20" />
+          <span>Built by LiteNova Solutions</span>
+        </a>
+        <nav class="footer-nav" aria-label="Footer">
+          <a href="/docs/">Docs</a>
+          <a href="/docs/editor">Editor (Zed)</a>
+          <a href="/docs/benchmarks">Benchmarks</a>
+          <a href="/docs/changelog">Changelog</a>
+          <a href="/llms.txt">llms.txt</a>
+          <a href="https://www.nuget.org/packages/Fuse">NuGet</a>
+          <a href="https://github.com/Litenova-Solutions/Fuse">GitHub</a>
+        </nav>
+      </div>
+    </footer>
+
+    <SearchModal />
+
+    <script>
+      // 1. Two-state dark-mode toggle (modern-web-guidance: dark-mode-toggle)
+      const colorMeta = document.querySelector('meta[name="color-scheme"]');
+      const darkMedia = window.matchMedia('(prefers-color-scheme: dark)');
+
+      function getEffectiveTheme(): 'light' | 'dark' {
+        const content = colorMeta?.getAttribute('content');
+        if (content === 'dark' || content === 'light') return content;
+        return darkMedia.matches ? 'dark' : 'light';
+      }
+
+      function updateThemeButton() {
+        const btn = document.querySelector<HTMLButtonElement>('[data-theme-toggle]');
+        if (!btn) return;
+        const effective = getEffectiveTheme();
+        const next = effective === 'dark' ? 'light' : 'dark';
+        btn.setAttribute('aria-label', `Switch to ${next} mode`);
+        btn.setAttribute('title', `Switch to ${next} mode`);
+      }
+
+      document.querySelector('[data-theme-toggle]')?.addEventListener('click', () => {
+        const effective = getEffectiveTheme();
+        const next: 'light' | 'dark' = effective === 'dark' ? 'light' : 'dark';
+        const osTheme: 'light' | 'dark' = darkMedia.matches ? 'dark' : 'light';
+        if (next === osTheme) {
+          try {
+            localStorage.removeItem('fuse-theme');
+          } catch {}
+          colorMeta?.setAttribute('content', 'light dark');
+        } else {
+          try {
+            localStorage.setItem('fuse-theme', next);
+          } catch {}
+          colorMeta?.setAttribute('content', next);
+        }
+        updateThemeButton();
+      });
+
+      darkMedia.addEventListener('change', () => updateThemeButton());
+      updateThemeButton();
+
+      // 2. Light-dismiss Search Dialog + lazy Pagefind loader (modern-web-guidance: light-dismiss-a-dialog)
+      const searchDialog = document.getElementById('search-dialog') as HTMLDialogElement | null;
+      const searchInput = document.getElementById('search-input') as HTMLInputElement | null;
+      const searchStatus = document.getElementById('search-status');
+      const searchResults = document.getElementById('search-results');
+
+      interface PagefindResultData {
+        url: string;
+        excerpt: string;
+        meta?: { title?: string };
+      }
+      interface PagefindModule {
+        init?: () => Promise<void>;
+        search: (q: string) => Promise<{ results: Array<{ data: () => Promise<PagefindResultData> }> }>;
+      }
+
+      let pagefindPromise: Promise<PagefindModule | null> | null = null;
+
+      function loadPagefind(): Promise<PagefindModule | null> {
+        if (!pagefindPromise) {
+          const pfPath = '/pagefind/pagefind.js';
+          pagefindPromise = import(/* @vite-ignore */ pfPath)
+            .then(async (mod: PagefindModule) => {
+              if (typeof mod.init === 'function') await mod.init();
+              return mod;
+            })
+            .catch(() => null);
+        }
+        return pagefindPromise;
+      }
+
+      function normalizeResultUrl(raw: string): string {
+        if (raw.endsWith('/index.html')) return raw.slice(0, -'index.html'.length);
+        if (raw.endsWith('.html')) return raw.slice(0, -'.html'.length);
+        return raw;
+      }
+
+      function openSearch() {
+        if (!searchDialog || searchDialog.open) return;
+        searchDialog.showModal();
+        searchInput?.focus();
+        void loadPagefind();
+      }
+
+      document.querySelectorAll('[data-search-open]').forEach((btn) => {
+        btn.addEventListener('click', openSearch);
+      });
+
+      document.querySelector('[data-search-close]')?.addEventListener('click', () => {
+        searchDialog?.close();
+      });
+
+      // Mandatory Safari backdrop light-dismiss fallback
+      searchDialog?.addEventListener('click', (event) => {
+        if (event.target !== searchDialog) return;
+        const rect = searchDialog.getBoundingClientRect();
+        const inside =
+          event.clientX >= rect.left &&
+          event.clientX <= rect.right &&
+          event.clientY >= rect.top &&
+          event.clientY <= rect.bottom;
+        if (!inside) searchDialog.close();
+      });
+
+      document.addEventListener('keydown', (event) => {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+          event.preventDefault();
+          if (searchDialog?.open) searchDialog.close();
+          else openSearch();
+        }
+      });
+
+      searchInput?.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          searchDialog?.close();
+        }
+      });
+
+      let searchSeq = 0;
+      searchInput?.addEventListener('input', async () => {
+        if (!searchResults || !searchStatus) return;
+        const query = searchInput.value.trim();
+        const seq = ++searchSeq;
+        if (!query) {
+          searchStatus.textContent = 'Type to search all Fuse documentation.';
+          searchResults.replaceChildren();
+          return;
+        }
+        const pf = await loadPagefind();
+        if (seq !== searchSeq) return;
+        if (!pf) {
+          searchStatus.textContent = 'Search index is built during production build.';
+          searchResults.replaceChildren();
+          return;
+        }
+        const res = await pf.search(query);
+        if (seq !== searchSeq) return;
+        const top = await Promise.all(res.results.slice(0, 10).map((r) => r.data()));
+        if (seq !== searchSeq) return;
+        searchResults.replaceChildren();
+        if (top.length === 0) {
+          searchStatus.textContent = `No matches for "${query}".`;
+          return;
+        }
+        searchStatus.textContent = `${res.results.length} result${res.results.length === 1 ? '' : 's'} for "${query}"`;
+        for (const item of top) {
+          const li = document.createElement('li');
+          const a = document.createElement('a');
+          a.className = 'search-result-link';
+          a.href = normalizeResultUrl(item.url);
+          const title = document.createElement('span');
+          title.className = 'search-result-title';
+          title.textContent = item.meta?.title || normalizeResultUrl(item.url);
+          const excerpt = document.createElement('span');
+          excerpt.className = 'search-result-excerpt';
+          excerpt.innerHTML = item.excerpt;
+          a.append(title, excerpt);
+          a.addEventListener('click', () => searchDialog?.close());
+          li.append(a);
+          searchResults.append(li);
+        }
+      });
+
+      // 3. Accessible Tabs with hidden="until-found" and beforematch (modern-web-guidance: tabs, search-hidden-content)
+      document.querySelectorAll<HTMLElement>('[data-tabs]').forEach((group) => {
+        const tabs = Array.from(group.querySelectorAll<HTMLButtonElement>(':scope > .tablist-wrap [role="tab"]'));
+        const panels = Array.from(group.querySelectorAll<HTMLElement>(':scope > .tabpanels > [role="tabpanel"]'));
+
+        function activate(index: number, focusTab = false) {
+          tabs.forEach((tab, i) => {
+            const active = i === index;
+            tab.setAttribute('aria-selected', active ? 'true' : 'false');
+            tab.tabIndex = active ? 0 : -1;
+            if (active && focusTab) {
+              tab.focus();
+              tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            }
+          });
+          panels.forEach((panel, i) => {
+            if (i === index) {
+              panel.removeAttribute('hidden');
+            } else {
+              panel.setAttribute('hidden', 'until-found');
+            }
+          });
+        }
+
+        tabs.forEach((tab, i) => {
+          tab.addEventListener('click', () => activate(i, false));
+          tab.addEventListener('keydown', (e) => {
+            let next = -1;
+            if (e.key === 'ArrowRight') next = (i + 1) % tabs.length;
+            else if (e.key === 'ArrowLeft') next = (i - 1 + tabs.length) % tabs.length;
+            else if (e.key === 'Home') next = 0;
+            else if (e.key === 'End') next = tabs.length - 1;
+            if (next >= 0) {
+              e.preventDefault();
+              activate(next, true);
+            }
+          });
+        });
+
+        panels.forEach((panel, i) => {
+          panel.addEventListener('beforematch', () => activate(i, false));
+        });
+      });
+
+      // 4. Copy command buttons
+      document.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const text = btn.getAttribute('data-copy') || '';
+          try {
+            await navigator.clipboard.writeText(text);
+            const prev = btn.textContent;
+            btn.textContent = 'Copied';
+            setTimeout(() => {
+              btn.textContent = prev || 'Copy';
+            }, 1500);
+          } catch {}
+        });
+      });
+
+      // 5. Mobile sidebar drawer toggle
+      const mobileBtn = document.querySelector<HTMLButtonElement>('[data-mobile-nav]');
+      const sidebar = document.getElementById('docs-nav');
+      mobileBtn?.addEventListener('click', () => {
+        if (!sidebar) return;
+        const open = sidebar.classList.toggle('is-open');
+        mobileBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+
+      // 6. Right-hand TOC scrollspy
+      const tocLinks = Array.from(document.querySelectorAll<HTMLAnchorElement>('.docs-toc a[href^="#"]'));
+      if (tocLinks.length > 0 && 'IntersectionObserver' in window) {
+        const headingMap = new Map<Element, HTMLAnchorElement>();
+        for (const link of tocLinks) {
+          const id = link.getAttribute('href')?.slice(1);
+          if (!id) continue;
+          const el = document.getElementById(id);
+          if (el) headingMap.set(el, link);
+        }
+        const observer = new IntersectionObserver(
+          (entries) => {
+            for (const entry of entries) {
+              if (!entry.isIntersecting) continue;
+              const activeLink = headingMap.get(entry.target);
+              if (!activeLink) continue;
+              tocLinks.forEach((l) => l.classList.remove('is-active'));
+              activeLink.classList.add('is-active');
+            }
+          },
+          { rootMargin: '-80px 0px -70% 0px', threshold: 0 },
+        );
+        headingMap.forEach((_, heading) => observer.observe(heading));
+      }
+
+      // 7. Real-speed terminal race (respects prefers-reduced-motion; includes Pause and Replay buttons)
+      const raceRoot = document.getElementById('race-demo');
+      if (raceRoot) {
+        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const terms = Array.from(raceRoot.querySelectorAll<HTMLElement>('.term[data-total]'));
+        const pauseBtn = document.querySelector<HTMLButtonElement>('[data-race-pause]');
+        const replayBtn = document.querySelector<HTMLButtonElement>('[data-race-replay]');
+        let rafId = 0;
+        let running = false;
+        let elapsed = 0;
+        let lastFrame = 0;
+        const maxTotal = Math.max(...terms.map((t) => Number(t.dataset.total || '0')));
+
+        function renderRace(sec: number) {
+          for (const term of terms) {
+            const total = Number(term.dataset.total || '0');
+            const clamped = Math.min(sec, total);
+            const clock = term.querySelector<HTMLElement>('.term-clock');
+            if (clock) clock.textContent = `${clamped.toFixed(2)} s`;
+            term.querySelectorAll<HTMLElement>('.ln[data-at]').forEach((ln) => {
+              const at = Number(ln.dataset.at || '0');
+              ln.classList.toggle('is-hidden', clamped + 0.001 < at);
+            });
+          }
+        }
+
+        function tick(now: number) {
+          if (!running) return;
+          elapsed += (now - lastFrame) / 1000;
+          lastFrame = now;
+          renderRace(elapsed);
+          if (elapsed < maxTotal) {
+            rafId = requestAnimationFrame(tick);
+          } else {
+            running = false;
+            if (pauseBtn) pauseBtn.textContent = 'Play';
+          }
+        }
+
+        function startRace(fromZero: boolean) {
+          cancelAnimationFrame(rafId);
+          if (fromZero) elapsed = 0;
+          running = true;
+          lastFrame = performance.now();
+          if (pauseBtn) pauseBtn.textContent = 'Pause';
+          rafId = requestAnimationFrame(tick);
+        }
+
+        pauseBtn?.addEventListener('click', () => {
+          if (running) {
+            running = false;
+            cancelAnimationFrame(rafId);
+            pauseBtn.textContent = 'Play';
+          } else {
+            startRace(elapsed >= maxTotal);
+          }
+        });
+
+        replayBtn?.addEventListener('click', () => startRace(true));
+
+        if (!reducedMotion && 'IntersectionObserver' in window) {
+          let playedOnce = false;
+          const raceObserver = new IntersectionObserver(
+            (entries) => {
+              if (playedOnce) return;
+              if (entries.some((e) => e.isIntersecting)) {
+                playedOnce = true;
+                startRace(true);
+                raceObserver.disconnect();
+              }
+            },
+            { threshold: 0.25 },
+          );
+          raceObserver.observe(raceRoot);
+        } else {
+          renderRace(maxTotal);
+          if (pauseBtn) pauseBtn.textContent = 'Play';
+        }
+      }
+    </script>
+  </body>
+</html>

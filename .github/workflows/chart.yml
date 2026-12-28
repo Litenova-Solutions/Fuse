@@ -1,8 +1,8 @@
 name: Chart
 
-# Renders site/assets/benefits.svg from the result files in evals/results, so the chart is drawn on a runner, never on a
+# Renders site/public/assets/benefits.svg from the result files in evals/results, so the chart is drawn on a runner, never on a
 # developer's machine. It runs on every push that changes evals/results, or from the Actions tab; commit the
-# benefits-svg artifact as site/assets/benefits.svg.
+# benefits-svg artifact as site/public/assets/benefits.svg.
 
 on:
   push:
@@ -30,4 +30,4 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: benefits-svg
-          path: site/assets/benefits.svg
+          path: site/public/assets/benefits.svg

@@ -37,8 +37,8 @@ on:
           - net11-compare
         default: custom
       repos:
-        description: Repositories to measure, as a JSON array (FluentValidation, NodaTime, Jellyfin, Polly, or fixture for the generated solution).
-        default: '["FluentValidation", "NodaTime", "Jellyfin", "Polly"]'
+        description: Repositories to measure, as a JSON array (NodaTime, Polly, Jellyfin, OrchardCore, or fixture for the generated solution).
+        default: '["NodaTime", "Polly", "Jellyfin", "OrchardCore"]'
         required: true
       suites:
         description: Suites to run, as a JSON array (correctness, selection, latency, attribution, analyzers, scale, concurrency, swarm, refactor, bisect, frontend, cross-stack).
@@ -52,9 +52,9 @@ on:
         description: Target .NET SDK for measured repositories (ignored by net11-compare, which runs both).
         type: choice
         options:
-          - 10.0.x
           - 11.0.x
-        default: 10.0.x
+          - 10.0.x
+        default: 11.0.x
       msbuild-mt:
         description: Pass -mt to dotnet build during truth runs (.NET 11+).
         type: boolean
@@ -74,7 +74,7 @@ permissions:
 env:
   DOTNET_NOLOGO: '1'
   DOTNET_CLI_TELEMETRY_OPTOUT: '1'
-  EVALS: dotnet evals/Fuse.Evals/bin/Release/net10.0/Fuse.Evals.dll
+  EVALS: dotnet evals/Fuse.Evals/bin/Release/net11.0/Fuse.Evals.dll
   FUSE_EVAL_MSBUILD_MT: ${{ inputs.msbuild-mt && '1' || '0' }}
 
 jobs:
@@ -102,15 +102,15 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           PRESET: ${{ inputs.preset || 'custom' }}
-          REPOS: ${{ inputs.repos || '["FluentValidation", "NodaTime", "Jellyfin", "Polly"]' }}
+          REPOS: ${{ inputs.repos || '["NodaTime", "Polly", "Jellyfin", "OrchardCore"]' }}
           SUITES: ${{ inputs.suites || '["latency", "analyzers", "swarm"]' }}
-          SDK: ${{ inputs.sdk || '10.0.x' }}
+          SDK: ${{ inputs.sdk || '11.0.x' }}
           LATENCY_PARTS: ${{ inputs.latency_parts || '["main", "agents"]' }}
         run: |
           import json, os
 
           def sdk_entry(ver):
-              if ver == "10.0.x":
+              if ver == "11.0.x":
                   return {"version": ver, "tag": ""}
               major = ver.split(".")[0]
               return {"version": ver, "tag": f"-net{major}"}
@@ -118,17 +118,17 @@ jobs:
           event = os.environ["EVENT_NAME"]
           preset = os.environ["PRESET"]
           if event != "workflow_dispatch":
-              repos = ["FluentValidation", "NodaTime", "Jellyfin", "Polly"]
+              repos = ["NodaTime", "Polly", "Jellyfin"]
               suites = ["latency", "analyzers", "swarm", "refactor", "bisect", "frontend", "cross-stack"]
-              sdks = [sdk_entry("10.0.x")]
+              sdks = [sdk_entry("11.0.x")]
               latency_parts = ["main", "agents"]
           elif preset == "quick":
-              repos = ["fixture", "FluentValidation"]
+              repos = ["fixture", "NodaTime"]
               suites = ["latency", "analyzers", "swarm", "bisect", "frontend", "cross-stack"]
               sdks = [sdk_entry(os.environ["SDK"])]
               latency_parts = ["main"]
           elif preset == "release":
-              repos = ["FluentValidation", "NodaTime", "Jellyfin", "Polly"]
+              repos = ["NodaTime", "Polly", "Jellyfin", "OrchardCore"]
               suites = ["correctness", "selection", "latency", "attribution", "analyzers", "scale", "concurrency", "swarm", "refactor", "bisect", "frontend", "cross-stack"]
               sdks = [sdk_entry(os.environ["SDK"])]
               latency_parts = ["main", "agents"]
@@ -213,13 +213,15 @@ jobs:
         run: dotnet build Fuse.slnx -c Release
       - name: Publish the native client
         run: dotnet publish src/Fuse/Fuse.csproj -c Release -r win-x64 -o artifacts/native
+      - name: Publish the managed client
+        run: dotnet publish src/Fuse/Fuse.csproj -c Release -p:PublishAot=false -o artifacts/managed
       - uses: actions/upload-artifact@v7
         with:
           name: build
           path: |
-            src/Fuse/bin/Release/
             evals/Fuse.Evals/bin/Release/
             artifacts/native/
+            artifacts/managed/
           if-no-files-found: error
           retention-days: 3
 
@@ -251,7 +253,7 @@ jobs:
             9.0.x
           global-json-file: global.json
       - name: Install target .NET SDK (${{ matrix.sdk.version }})
-        if: ${{ matrix.sdk.version != '10.0.x' }}
+        if: ${{ matrix.sdk.version != '11.0.x' }}
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: ${{ matrix.sdk.version }}
@@ -283,7 +285,7 @@ jobs:
       - name: Run the checks with the managed client
         if: matrix.part == 'main'
         run: |
-          $EVALS latency "${{ matrix.repo }}" --part checks --fuse "$(cygpath -w "$PWD/src/Fuse/bin/Release/net10.0/fuse.exe")"
+          $EVALS latency "${{ matrix.repo }}" --part checks --fuse "$(cygpath -w "$PWD/artifacts/managed/fuse.exe")"
           mkdir -p out/managed
           git ls-files --others --exclude-standard evals/results | xargs -I{} mv {} out/managed/
       - &runner
@@ -341,7 +343,7 @@ jobs:
             9.0.x
           global-json-file: global.json
       - name: Install target .NET SDK (${{ matrix.sdk.version }})
-        if: ${{ matrix.sdk.version != '10.0.x' }}
+        if: ${{ matrix.sdk.version != '11.0.x' }}
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: ${{ matrix.sdk.version }}
@@ -400,7 +402,7 @@ jobs:
             9.0.x
           global-json-file: global.json
       - name: Install target .NET SDK (${{ matrix.sdk.version }})
-        if: ${{ matrix.sdk.version != '10.0.x' }}
+        if: ${{ matrix.sdk.version != '11.0.x' }}
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: ${{ matrix.sdk.version }}
@@ -444,7 +446,7 @@ jobs:
         with:
           global-json-file: global.json
       - name: Install target .NET SDK (${{ matrix.sdk.version }})
-        if: ${{ matrix.sdk.version != '10.0.x' }}
+        if: ${{ matrix.sdk.version != '11.0.x' }}
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: ${{ matrix.sdk.version }}
@@ -486,7 +488,7 @@ jobs:
         with:
           global-json-file: global.json
       - name: Install target .NET SDK (${{ matrix.sdk.version }})
-        if: ${{ matrix.sdk.version != '10.0.x' }}
+        if: ${{ matrix.sdk.version != '11.0.x' }}
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: ${{ matrix.sdk.version }}
@@ -534,7 +536,7 @@ jobs:
             9.0.x
           global-json-file: global.json
       - name: Install target .NET SDK (${{ matrix.sdk.version }})
-        if: ${{ matrix.sdk.version != '10.0.x' }}
+        if: ${{ matrix.sdk.version != '11.0.x' }}
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: ${{ matrix.sdk.version }}
@@ -595,7 +597,7 @@ jobs:
             9.0.x
           global-json-file: global.json
       - name: Install target .NET SDK (${{ matrix.sdk.version }})
-        if: ${{ matrix.sdk.version != '10.0.x' }}
+        if: ${{ matrix.sdk.version != '11.0.x' }}
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: ${{ matrix.sdk.version }}

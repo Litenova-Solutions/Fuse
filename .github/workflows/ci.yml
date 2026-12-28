@@ -141,7 +141,7 @@ jobs:
         run: cat TestResults/*_hang.log 2>/dev/null || true
 
   net11-compat:
-    name: Validate .NET 11 SDK compatibility (ubuntu-latest)
+    name: Validate .NET 11 language features (ubuntu-latest)
     needs: [format]
     if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
@@ -152,13 +152,6 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
-
-      - name: Install .NET 11 SDK
-        id: setup-net11
-        continue-on-error: true
-        uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: '11.0.x'
 
       - name: Cache NuGet packages
         uses: actions/cache@v6
@@ -173,22 +166,18 @@ jobs:
           git config --global user.email "ci@fuse.invalid"
           git config --global user.name "Fuse CI"
 
-      - name: Build and verify .NET 11 compatibility
+      - name: Publish and verify .NET 11 union and SDK flows
         shell: bash
         run: |
           set -euo pipefail
-          if ! dotnet --list-sdks | grep -q '^11\.'; then
-            echo "::notice::.NET 11 SDK is not available on this runner; skipping .NET 11 compatibility checks."
-            exit 0
-          fi
-
           dotnet build Fuse.slnx -c Release
           dotnet test --solution Fuse.slnx -c Release --no-build --hangdump --hangdump-timeout 15m \
             --filter-class Fuse.Tests.Unit.GlobalJsonTests \
             --filter-class Fuse.Tests.Architecture.NamespaceDependencyTests \
             --filter-class Fuse.Tests.EndToEnd.EngineProcessTests
 
-          fuse_bin="$PWD/src/Fuse/bin/Release/net10.0/fuse"
+          dotnet publish src/Fuse/Fuse.csproj -c Release -p:PublishAot=false -o artifacts/ci-managed
+          fuse_bin="$PWD/artifacts/ci-managed/fuse"
           net11_repo=$(mktemp -d)
           trap 'rm -rf "$net11_repo"' EXIT
           cd "$net11_repo"
@@ -282,7 +271,7 @@ jobs:
 
       - uses: actions/setup-node@v6
         with:
-          node-version: '22'
+          node-version: '24'
 
       - name: Cache NuGet packages
         uses: actions/cache@v6
@@ -300,6 +289,13 @@ jobs:
 
       - name: Frontend worker unit tests
         run: node --test tests/Fuse.Tests/Frontend/Workers/*.test.mjs
+
+      - name: Build and verify Astro site
+        run: |
+          npm --prefix site ci
+          npm --prefix site run check
+          npm --prefix site run build
+          npm --prefix site run verify
 
       # On a format failure, the fix as a patch, so it applies with git apply without running dotnet format locally.
       - name: Format patch

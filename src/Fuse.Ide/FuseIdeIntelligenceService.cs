@@ -42,6 +42,9 @@ internal sealed class FuseIdeIntelligenceService : IIdeIntelligenceService
     private readonly IFrontendBackend? _frontend;
     private readonly SyntaxTokenIndex? _tokenIndex;
     private readonly WorkspaceAssetIndex? _assetIndex;
+    private readonly Lock _contractLock = new();
+    private long _cachedContractGeneration = -1;
+    private IContractGraph? _cachedContractGraph;
 
     public FuseIdeIntelligenceService(
         RepoWorkspace workspace,
@@ -161,7 +164,7 @@ internal sealed class FuseIdeIntelligenceService : IIdeIntelligenceService
         int character,
         CancellationToken cancellationToken)
     {
-        var (_, solution, document, repoPath) = await _loader.LoadDocumentAsync(
+        var (generation, solution, document, repoPath) = await _loader.LoadDocumentAsync(
             clientId,
             filePath,
             includeDependents: false,
@@ -169,6 +172,7 @@ internal sealed class FuseIdeIntelligenceService : IIdeIntelligenceService
         if (document is null || repoPath is not { } path)
             return null;
 
+        var contractGraph = await GetCachedContractGraphAsync(generation, cancellationToken).ConfigureAwait(false);
         return await _hover.GetHoverAsync(
             _loader.Root,
             solution,
@@ -176,7 +180,7 @@ internal sealed class FuseIdeIntelligenceService : IIdeIntelligenceService
             path,
             line,
             character,
-            contractGraph: null,
+            contractGraph,
             _tokenIndex,
             cancellationToken).ConfigureAwait(false);
     }
@@ -251,20 +255,21 @@ internal sealed class FuseIdeIntelligenceService : IIdeIntelligenceService
         string filePath,
         CancellationToken cancellationToken)
     {
-        var (_, solution, document, repoPath) = await _loader.LoadDocumentAsync(
+        var (generation, solution, document, repoPath) = await _loader.LoadDocumentAsync(
             clientId,
             filePath,
-            includeDependents: false,
+            includeDependents: true,
             cancellationToken).ConfigureAwait(false);
         if (document is null)
             return [];
 
+        var contractGraph = await GetCachedContractGraphAsync(generation, cancellationToken).ConfigureAwait(false);
         return await _codeLens.GetLensesAsync(
             _loader.Root,
             solution,
             document,
             repoPath,
-            contractGraph: null,
+            contractGraph,
             _tokenIndex,
             cancellationToken).ConfigureAwait(false);
     }
@@ -344,6 +349,24 @@ internal sealed class FuseIdeIntelligenceService : IIdeIntelligenceService
             return [];
 
         return await _refactor.GetCodeActionsAsync(_loader.Root, solution, document, path, range, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<IContractGraph?> GetCachedContractGraphAsync(Generation generation, CancellationToken cancellationToken)
+    {
+        lock (_contractLock)
+        {
+            if (_cachedContractGeneration == generation.Number)
+                return _cachedContractGraph;
+        }
+
+        var built = await TryBuildContractGraphAsync(generation, cancellationToken).ConfigureAwait(false);
+        lock (_contractLock)
+        {
+            _cachedContractGeneration = generation.Number;
+            _cachedContractGraph = built;
+        }
+
+        return built;
     }
 
     private async Task<IContractGraph?> TryBuildContractGraphAsync(Generation generation, CancellationToken cancellationToken)

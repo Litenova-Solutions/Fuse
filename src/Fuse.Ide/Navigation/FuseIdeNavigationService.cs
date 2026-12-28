@@ -25,6 +25,7 @@ internal sealed class FuseIdeNavigationService
     private readonly LspRangeMapper _rangeMapper;
     private readonly IdeSymbolKindMapper _kindMapper;
     private readonly WorkspaceSymbolCatalog _workspaceSymbols;
+    private readonly SymbolInheritanceResolver _inheritance;
 
     public FuseIdeNavigationService(
         ISymbolNavigator navigator,
@@ -41,6 +42,7 @@ internal sealed class FuseIdeNavigationService
         _rangeMapper = rangeMapper;
         _kindMapper = kindMapper;
         _workspaceSymbols = new WorkspaceSymbolCatalog(rangeMapper, kindMapper);
+        _inheritance = new SymbolInheritanceResolver(rangeMapper);
     }
 
     internal async Task<IReadOnlyList<LspLocation>> ResolveLocationsAsync(
@@ -89,8 +91,7 @@ internal sealed class FuseIdeNavigationService
             ];
         }
 
-        if (string.Equals(normalizedKind, "definition", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(normalizedKind, "declaration", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(normalizedKind, "definition", StringComparison.OrdinalIgnoreCase))
         {
             return await ResolveDefinitionsAsync(solution, repoPath, line, character, cancellationToken).ConfigureAwait(false);
         }
@@ -99,24 +100,32 @@ internal sealed class FuseIdeNavigationService
         if (resolved is null)
             return [];
 
-        var scopeProjectIds = DependentProjectIds(solution, resolved.Symbol, resolved.Document.Project.Id);
+        if (string.Equals(normalizedKind, "declaration", StringComparison.OrdinalIgnoreCase))
+        {
+            // Go to Base Symbols (ReSharper Alt+Home): base class, implemented interfaces,
+            // or overridden/interface base member; fall back to definition when at a root symbol.
+            var baseLocations = await _inheritance.ResolveBaseLocationsAsync(
+                solution,
+                resolved.Symbol,
+                resolved.Document.Project,
+                _decompiler,
+                cancellationToken).ConfigureAwait(false);
+            if (baseLocations.Count > 0)
+                return baseLocations;
+
+            return await ResolveDefinitionsAsync(solution, repoPath, line, character, cancellationToken).ConfigureAwait(false);
+        }
+
+        var scopeProjectIds = SymbolInheritanceResolver.DependentProjectIds(solution, resolved.Symbol, resolved.Document.Project.Id);
         if (string.Equals(normalizedKind, "implementation", StringComparison.OrdinalIgnoreCase))
         {
-            var hits = await WorkingReferenceFinder.FindImplementationsAsync(solution, resolved.Symbol, scopeProjectIds, cancellationToken).ConfigureAwait(false);
-            var locations = new List<LspLocation>(hits.Count);
-            foreach (var hit in hits)
-            {
-                if (hit.Document.FilePath is not { Length: > 0 } hitPath)
-                    continue;
-                var hitText = await hit.Document.GetTextAsync(cancellationToken).ConfigureAwait(false);
-                locations.Add(new LspLocation
-                {
-                    FilePath = hitPath,
-                    Range = _rangeMapper.FromSpan(hitText, hit.Span),
-                });
-            }
-
-            return DedupeLocations(locations);
+            var entries = await _inheritance.FindDerivedAndImplementationsAsync(
+                solution,
+                resolved.Symbol,
+                scopeProjectIds,
+                tokenIndex,
+                cancellationToken).ConfigureAwait(false);
+            return entries.Select(static e => e.Location).ToList();
         }
 
         if (string.Equals(normalizedKind, "references", StringComparison.OrdinalIgnoreCase))
@@ -450,36 +459,6 @@ internal sealed class FuseIdeNavigationService
         }
     }
 
-    private static HashSet<ProjectId> DependentProjectIds(Solution solution, ISymbol symbol, ProjectId fallbackProjectId)
-    {
-        var declaringIds = new HashSet<ProjectId>();
-        foreach (var location in symbol.Locations)
-        {
-            if (location.IsInSource && location.SourceTree is { } tree && solution.GetDocument(tree) is { } doc)
-                declaringIds.Add(doc.Project.Id);
-        }
-
-        if (declaringIds.Count == 0)
-            declaringIds.Add(fallbackProjectId);
-
-        var depGraph = solution.GetProjectDependencyGraph();
-        var scope = new HashSet<ProjectId>(declaringIds);
-        foreach (var declaringId in declaringIds)
-            scope.UnionWith(depGraph.GetProjectsThatTransitivelyDependOnThisProject(declaringId));
-        return scope;
-    }
-
-    private static List<LspLocation> DedupeLocations(List<LspLocation> locations)
-    {
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var unique = new List<LspLocation>(locations.Count);
-        foreach (var loc in locations)
-        {
-            var key = loc.FilePath + "|" + loc.Range.StartLine + ":" + loc.Range.StartCharacter;
-            if (seen.Add(key))
-                unique.Add(loc);
-        }
-
-        return unique;
-    }
+    private static List<LspLocation> DedupeLocations(List<LspLocation> locations) =>
+        SymbolInheritanceResolver.DedupeLocations(locations);
 }

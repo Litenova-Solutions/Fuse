@@ -10,19 +10,24 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace Fuse.Ide.Navigation;
 
 /// <summary>
-///     Emits Code Lenses above C# types, interfaces, methods, and ASP.NET Core endpoints
-///     reporting implementation counts, semantic reference counts, and cross-stack frontend caller counts.
+///     Emits separate, individually clickable Code Lenses above C# types, interfaces, enums, methods, and
+///     ASP.NET Core endpoints using LSP <c>editor.action.showReferences</c> so Zed opens its native multi-location
+///     preview for derived types, implementations/overrides, base symbols, references, tests, and frontend callers.
 /// </summary>
 internal sealed class FuseCodeLensProvider
 {
     private const int MaxDeclarationsPerFile = 64;
+    private const int MaxLocationsPerLens = 200;
+    private const string ShowReferencesCommand = "editor.action.showReferences";
 
     private readonly LspRangeMapper _rangeMapper;
+    private readonly SymbolInheritanceResolver _inheritance;
 
     public FuseCodeLensProvider(LspRangeMapper rangeMapper)
     {
         ArgumentNullException.ThrowIfNull(rangeMapper);
         _rangeMapper = rangeMapper;
+        _inheritance = new SymbolInheritanceResolver(rangeMapper);
     }
 
     internal async Task<IReadOnlyList<LspCodeLensItem>> GetLensesAsync(
@@ -44,17 +49,13 @@ internal sealed class FuseCodeLensProvider
         if (syntaxRoot is null || model is null)
             return [];
 
-        var owningProjectId = document.Project.Id;
-        var scopeProjectIds = solution.Projects
-            .Where(p => p.Id == owningProjectId || p.ProjectReferences.Any(pr => pr.ProjectId == owningProjectId))
-            .Select(p => p.Id)
-            .ToHashSet();
+        var documentFilePath = document.FilePath ?? path?.Absolute ?? "";
         var declarations = syntaxRoot.DescendantNodes()
             .Where(static node => node is TypeDeclarationSyntax or EnumDeclarationSyntax or MethodDeclarationSyntax)
             .Take(MaxDeclarationsPerFile)
             .ToList();
 
-        var lenses = new List<LspCodeLensItem>(declarations.Count);
+        var lenses = new List<LspCodeLensItem>(declarations.Count * 2);
         foreach (var decl in declarations)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -72,48 +73,164 @@ internal sealed class FuseCodeLensProvider
                 continue;
 
             var range = _rangeMapper.FromSpan(text, identifierToken.Span);
-            var (_, refCount) = await WorkingReferenceFinder.FindReferencesCappedAsync(
+            var scopeProjectIds = SymbolInheritanceResolver.DependentProjectIds(solution, symbol, document.Project.Id);
+
+            // 1. Downward inheritance: derived types / implementations / overrides
+            if (SymbolInheritanceResolver.CanHaveDerivedOrImplementations(symbol))
+            {
+                var derived = await _inheritance.FindDerivedAndImplementationsAsync(
+                    solution,
+                    symbol,
+                    scopeProjectIds,
+                    tokenIndex,
+                    cancellationToken).ConfigureAwait(false);
+                if (derived.Count > 0)
+                {
+                    var derivedLocations = derived.Take(MaxLocationsPerLens).Select(static e => e.Location).ToArray();
+                    lenses.Add(new LspCodeLensItem
+                    {
+                        Range = range,
+                        Title = FormatDownwardTitle(symbol, derived.Count),
+                        Command = ShowReferencesCommand,
+                        FilePath = documentFilePath,
+                        Locations = derivedLocations,
+                    });
+                }
+            }
+
+            // 2. Upward inheritance: base class / implemented interfaces / overridden base member
+            var baseSymbols = SymbolInheritanceResolver.FindBaseSymbols(symbol);
+            if (baseSymbols.Count > 0)
+            {
+                var baseLocations = await _inheritance.ResolveBaseLocationsAsync(
+                    solution,
+                    symbol,
+                    document.Project,
+                    decompiler: null,
+                    cancellationToken).ConfigureAwait(false);
+                if (baseLocations.Count > 0)
+                {
+                    lenses.Add(new LspCodeLensItem
+                    {
+                        Range = range,
+                        Title = FormatUpwardTitle(symbol, baseSymbols),
+                        Command = ShowReferencesCommand,
+                        FilePath = documentFilePath,
+                        Locations = baseLocations.Take(MaxLocationsPerLens).ToArray(),
+                    });
+                }
+            }
+
+            // 3. Semantic references (including 0 references for dead-code review) + test project references
+            var (refHits, totalRefs) = await WorkingReferenceFinder.FindReferencesCappedAsync(
                 solution,
                 symbol,
                 scopeProjectIds,
                 tokenIndex,
-                maxHits: 1,
+                maxHits: MaxLocationsPerLens,
                 cancellationToken).ConfigureAwait(false);
 
-            var parts = new List<string>(3);
-            if (CanHaveImplementations(symbol))
+            var allRefLocations = new List<LspLocation>(refHits.Count);
+            var testRefLocations = new List<LspLocation>();
+            foreach (var hit in refHits)
             {
-                var impls = await WorkingReferenceFinder.FindImplementationsAsync(solution, symbol, scopeProjectIds, cancellationToken).ConfigureAwait(false);
-                if (impls.Count > 0)
-                    parts.Add(string.Create(CultureInfo.InvariantCulture, $"{impls.Count} {(impls.Count == 1 ? "implementation" : "implementations")}"));
+                if (hit.Document.FilePath is not { Length: > 0 } hitPath)
+                    continue;
+                var hitText = await hit.Document.GetTextAsync(cancellationToken).ConfigureAwait(false);
+                var loc = new LspLocation
+                {
+                    FilePath = hitPath,
+                    Range = _rangeMapper.FromSpan(hitText, hit.Span),
+                };
+                allRefLocations.Add(loc);
+                if (IsTestProject(hit.Document.Project.Name))
+                    testRefLocations.Add(loc);
             }
 
-            parts.Add(string.Create(CultureInfo.InvariantCulture, $"{refCount} {(refCount == 1 ? "reference" : "references")}"));
+            var dedupedRefs = SymbolInheritanceResolver.DedupeLocations(allRefLocations);
+            lenses.Add(new LspCodeLensItem
+            {
+                Range = range,
+                Title = string.Create(CultureInfo.InvariantCulture, $"{totalRefs} {(totalRefs == 1 ? "reference" : "references")}"),
+                Command = dedupedRefs.Count > 0 ? ShowReferencesCommand : "",
+                FilePath = documentFilePath,
+                Locations = dedupedRefs.Count > 0 ? [.. dedupedRefs] : [],
+            });
 
+            if (testRefLocations.Count > 0)
+            {
+                var dedupedTests = SymbolInheritanceResolver.DedupeLocations(testRefLocations);
+                lenses.Add(new LspCodeLensItem
+                {
+                    Range = range,
+                    Title = string.Create(CultureInfo.InvariantCulture, $"{dedupedTests.Count} {(dedupedTests.Count == 1 ? "test" : "tests")}"),
+                    Command = ShowReferencesCommand,
+                    FilePath = documentFilePath,
+                    Locations = [.. dedupedTests],
+                });
+            }
+
+            // 4. Cross-stack Svelte / TypeScript frontend callers
             if (contractGraph is not null && path is { } repoPath)
             {
                 var oneBasedLine = range.StartLine + 1;
                 var frontendCallers = contractGraph.FindFrontendConsumersForBackendFile(repoPath, oneBasedLine);
                 if (frontendCallers.Count > 0)
-                    parts.Add(string.Create(CultureInfo.InvariantCulture, $"{frontendCallers.Count} {(frontendCallers.Count == 1 ? "frontend caller" : "frontend callers")}"));
+                {
+                    var callerLocations = frontendCallers
+                        .Take(MaxLocationsPerLens)
+                        .Select(consumer => new LspLocation
+                        {
+                            FilePath = consumer.Path.Absolute,
+                            Range = _rangeMapper.FromOneBasedPoint(consumer.Line, 1),
+                        })
+                        .ToArray();
+                    lenses.Add(new LspCodeLensItem
+                    {
+                        Range = range,
+                        Title = string.Create(CultureInfo.InvariantCulture, $"{frontendCallers.Count} {(frontendCallers.Count == 1 ? "frontend caller" : "frontend callers")}"),
+                        Command = ShowReferencesCommand,
+                        FilePath = documentFilePath,
+                        Locations = callerLocations,
+                    });
+                }
             }
-
-            lenses.Add(new LspCodeLensItem
-            {
-                Range = range,
-                Title = string.Join(" | ", parts),
-            });
         }
 
         return lenses;
     }
 
-    private static bool CanHaveImplementations(ISymbol symbol) => symbol switch
+    private static string FormatDownwardTitle(ISymbol symbol, int count) => symbol switch
     {
-        INamedTypeSymbol { TypeKind: TypeKind.Interface } => true,
-        INamedTypeSymbol { IsAbstract: true } => true,
-        INamedTypeSymbol { TypeKind: TypeKind.Class, IsSealed: false } => true,
-        IMethodSymbol { IsAbstract: true } or IMethodSymbol { IsVirtual: true } or IMethodSymbol { ContainingType.TypeKind: TypeKind.Interface } => true,
-        _ => false,
+        INamedTypeSymbol { TypeKind: TypeKind.Interface } =>
+            string.Create(CultureInfo.InvariantCulture, $"{count} {(count == 1 ? "implementation" : "implementations")}"),
+        INamedTypeSymbol =>
+            string.Create(CultureInfo.InvariantCulture, $"{count} {(count == 1 ? "derived type" : "derived types")}"),
+        IMethodSymbol { ContainingType.TypeKind: TypeKind.Interface } =>
+            string.Create(CultureInfo.InvariantCulture, $"{count} {(count == 1 ? "implementation" : "implementations")}"),
+        _ =>
+            string.Create(CultureInfo.InvariantCulture, $"{count} {(count == 1 ? "override" : "overrides")}"),
     };
+
+    private static string FormatUpwardTitle(ISymbol symbol, IReadOnlyList<ISymbol> baseSymbols)
+    {
+        var first = baseSymbols[0];
+        var suffix = baseSymbols.Count > 1
+            ? string.Create(CultureInfo.InvariantCulture, $" +{baseSymbols.Count - 1}")
+            : "";
+
+        if (symbol is INamedTypeSymbol)
+            return "base: " + first.Name + suffix;
+
+        if (symbol is IMethodSymbol { IsOverride: true })
+            return "overrides " + (first.ContainingType?.Name is { Length: > 0 } owner ? owner + "." + first.Name : first.Name) + suffix;
+
+        return "implements " + (first.ContainingType?.Name is { Length: > 0 } iface ? iface + "." + first.Name : first.Name) + suffix;
+    }
+
+    private static bool IsTestProject(string projectName) =>
+        projectName.EndsWith(".Tests", StringComparison.OrdinalIgnoreCase)
+        || projectName.EndsWith(".Test", StringComparison.OrdinalIgnoreCase)
+        || projectName.Contains(".Tests.", StringComparison.OrdinalIgnoreCase)
+        || projectName.EndsWith("Tests", StringComparison.OrdinalIgnoreCase);
 }

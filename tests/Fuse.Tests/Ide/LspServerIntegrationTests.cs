@@ -268,6 +268,184 @@ public class LspServerIntegrationTests
         Assert.Equal(0, exitCode);
     }
 
+    [Fact]
+    public async Task Derived_types_base_symbols_clickable_codelens_and_percentage_progress_work_end_to_end()
+    {
+        using var repo = FixtureRepo.CreateStandard();
+        const string hierarchyCode = """
+            using System;
+            namespace Lib;
+
+            public interface IAuditable
+            {
+                DateTimeOffset CreatedAt { get; }
+            }
+
+            public interface IExtendedAuditable : IAuditable
+            {
+                string CreatedBy { get; }
+            }
+
+            public abstract class Entity<TId>
+            {
+                public TId Id { get; init; } = default!;
+
+                public virtual string Describe() => typeof(TId).Name;
+            }
+
+            public class Order : Entity<Guid>, IAuditable
+            {
+                public DateTimeOffset CreatedAt { get; } = DateTimeOffset.UtcNow;
+
+                public override string Describe() => "Order";
+            }
+
+            public sealed class PriorityOrder : Order, IExtendedAuditable
+            {
+                public string CreatedBy => "system";
+            }
+
+            public sealed class UnusedHelper
+            {
+            }
+            """;
+
+        repo.Write("Lib/Entities.cs", hierarchyCode);
+        repo.Commit("add entity inheritance hierarchy for IDE LSP tests");
+
+        await using var router = await InProcessRequestRouter.StartAsync(repo, InProcessRequestRouter.NeverShedding());
+        var clientToServer = new Pipe();
+        var serverToClient = new Pipe();
+        var transport = new RouterEngineTransport(router);
+
+        using var server = new LspStdioServer(
+            clientToServer.Reader.AsStream(),
+            serverToClient.Writer.AsStream(),
+            transport,
+            repo.Root,
+            clientId: "test-hierarchy-client");
+
+        var ct = TestContext.Current.CancellationToken;
+        var serverTask = Task.Run(() => server.RunAsync(ct), ct);
+
+        await using var clientOut = clientToServer.Writer.AsStream();
+        await using var clientIn = serverToClient.Reader.AsStream();
+        using var rpc = new LspTestClient(clientOut, clientIn);
+
+        var rootUri = new Uri(repo.Root.Path).AbsoluteUri;
+        var filePath = repo.Full("Lib/Entities.cs");
+        var fileUri = new Uri(filePath).AbsoluteUri;
+
+        // 1. Initialize with workDoneProgress enabled to verify percentage progress reporting
+        using var initResp = await rpc.RequestAsync(
+            "initialize",
+            new { processId = 1, rootUri, capabilities = new { window = new { workDoneProgress = true } } },
+            ct);
+        Assert.True(initResp.RootElement.GetProperty("result").GetProperty("capabilities").GetProperty("implementationProvider").GetBoolean());
+
+        await rpc.NotifyAsync("initialized", new { }, ct);
+
+        // Read progress notifications until end (expecting numeric percentages)
+        var sawProgressBeginPct = false;
+        var sawProgressEnd = false;
+        while (!sawProgressEnd)
+        {
+            using var prog = await rpc.ReadNotificationAsync("$/progress", ct);
+            var val = prog.RootElement.GetProperty("params").GetProperty("value");
+            var kind = val.GetProperty("kind").GetString();
+            if (kind == "begin" && val.TryGetProperty("percentage", out var pctEl) && pctEl.GetInt32() > 0)
+                sawProgressBeginPct = true;
+            if (kind == "end")
+                sawProgressEnd = true;
+        }
+
+        Assert.True(sawProgressBeginPct);
+
+        // 2. didOpen
+        await rpc.NotifyAsync("textDocument/didOpen", new
+        {
+            textDocument = new { uri = fileUri, languageId = "csharp", version = 1, text = hierarchyCode },
+        }, ct);
+        using var openDiag = await rpc.ReadNotificationAsync("textDocument/publishDiagnostics", ct);
+
+        // 3. textDocument/implementation on generic base class Entity<TId> -> finds BOTH Order and PriorityOrder
+        var (entityLine, entityChar) = FindPosition(hierarchyCode, "Entity<TId>");
+        var (orderLine, _) = FindPosition(hierarchyCode, "class Order :");
+        var (priorityLine, _) = FindPosition(hierarchyCode, "class PriorityOrder :");
+        using var entityImplResp = await rpc.RequestAsync("textDocument/implementation", PosParams(fileUri, entityLine, entityChar), ct);
+        var entityImpls = entityImplResp.RootElement.GetProperty("result");
+        Assert.Contains(entityImpls.EnumerateArray(), loc => loc.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32() == orderLine);
+        Assert.Contains(entityImpls.EnumerateArray(), loc => loc.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32() == priorityLine);
+
+        // 4. textDocument/implementation on IAuditable -> finds derived interface IExtendedAuditable + Order + PriorityOrder
+        var (auditableLine, auditableChar) = FindPosition(hierarchyCode, "IAuditable\n");
+        var (extAuditableLine, _) = FindPosition(hierarchyCode, "IExtendedAuditable :");
+        using var ifaceImplResp = await rpc.RequestAsync("textDocument/implementation", PosParams(fileUri, auditableLine, auditableChar), ct);
+        var ifaceImpls = ifaceImplResp.RootElement.GetProperty("result");
+        Assert.Contains(ifaceImpls.EnumerateArray(), loc => loc.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32() == extAuditableLine);
+        Assert.Contains(ifaceImpls.EnumerateArray(), loc => loc.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32() == orderLine);
+
+        // 5. textDocument/declaration (Go to Base Symbols) on Order -> jumps upward to Entity<TId> and IAuditable
+        var (orderTypeLine, orderTypeChar) = FindPosition(hierarchyCode, "Order : Entity<Guid>");
+        using var baseTypeResp = await rpc.RequestAsync("textDocument/declaration", PosParams(fileUri, orderTypeLine, orderTypeChar), ct);
+        var baseTypes = baseTypeResp.RootElement.GetProperty("result");
+        Assert.Contains(baseTypes.EnumerateArray(), loc => loc.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32() == entityLine);
+        Assert.Contains(baseTypes.EnumerateArray(), loc => loc.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32() == auditableLine);
+
+        // 6. textDocument/declaration on overridden Order.Describe() -> jumps upward to Entity<TId>.Describe()
+        var (baseDescribeLine, _) = FindPosition(hierarchyCode, "virtual string Describe()");
+        var (overrideDescribeLine, overrideDescribeChar) = FindPosition(hierarchyCode, "override string Describe()");
+        overrideDescribeChar += "override string ".Length;
+        using var baseMethodResp = await rpc.RequestAsync("textDocument/declaration", PosParams(fileUri, overrideDescribeLine, overrideDescribeChar), ct);
+        var baseMethods = baseMethodResp.RootElement.GetProperty("result");
+        Assert.Contains(baseMethods.EnumerateArray(), loc => loc.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32() == baseDescribeLine);
+
+        // 7. Hover on Entity<TId> shows derived types count + sample names; Hover on Order shows Inherits
+        using var entityHoverResp = await rpc.RequestAsync("textDocument/hover", PosParams(fileUri, entityLine, entityChar), ct);
+        var entityHover = entityHoverResp.RootElement.GetProperty("result").GetProperty("contents").GetProperty("value").GetString() ?? "";
+        Assert.Contains("2 derived types", entityHover, StringComparison.Ordinal);
+        Assert.Contains("Order", entityHover, StringComparison.Ordinal);
+        Assert.Contains("PriorityOrder", entityHover, StringComparison.Ordinal);
+
+        using var orderHoverResp = await rpc.RequestAsync("textDocument/hover", PosParams(fileUri, orderTypeLine, orderTypeChar), ct);
+        var orderHover = orderHoverResp.RootElement.GetProperty("result").GetProperty("contents").GetProperty("value").GetString() ?? "";
+        Assert.Contains("**Inherits:**", orderHover, StringComparison.Ordinal);
+        Assert.Contains("Entity<TId>", orderHover, StringComparison.Ordinal);
+
+        // 8. CodeLens emits separate clickable lenses with editor.action.showReferences + [uri, position, locations[]]
+        using var lensResp = await rpc.RequestAsync("textDocument/codeLens", new { textDocument = new { uri = fileUri } }, ct);
+        var lenses = lensResp.RootElement.GetProperty("result").EnumerateArray().ToList();
+
+        var derivedLens = lenses.FirstOrDefault(l =>
+            (l.GetProperty("command").GetProperty("title").GetString() ?? "") == "2 derived types");
+        Assert.NotEqual(default, derivedLens);
+        var derivedCmd = derivedLens.GetProperty("command");
+        Assert.Equal("editor.action.showReferences", derivedCmd.GetProperty("command").GetString());
+        var derivedArgs = derivedCmd.GetProperty("arguments");
+        Assert.Equal(3, derivedArgs.GetArrayLength());
+        Assert.Equal(fileUri, derivedArgs[0].GetString());
+        Assert.Equal(2, derivedArgs[2].GetArrayLength());
+
+        Assert.Contains(lenses, l =>
+            (l.GetProperty("command").GetProperty("title").GetString() ?? "").StartsWith("base: Entity", StringComparison.Ordinal)
+            && l.GetProperty("command").GetProperty("command").GetString() == "editor.action.showReferences");
+
+        Assert.Contains(lenses, l =>
+            (l.GetProperty("command").GetProperty("title").GetString() ?? "") == "overrides Entity.Describe"
+            && l.GetProperty("command").GetProperty("command").GetString() == "editor.action.showReferences");
+
+        Assert.Contains(lenses, l =>
+            (l.GetProperty("command").GetProperty("title").GetString() ?? "") == "0 references");
+
+        // 9. shutdown & exit
+        using var shutdownResp = await rpc.RequestAsync("shutdown", new { }, ct);
+        Assert.Equal(JsonValueKind.Null, shutdownResp.RootElement.GetProperty("result").ValueKind);
+        await rpc.NotifyAsync("exit", new { }, ct);
+
+        var exitCode = await serverTask;
+        Assert.Equal(0, exitCode);
+    }
+
     private static object PosParams(string uri, int line, int character) => new
     {
         textDocument = new { uri },
@@ -332,8 +510,13 @@ public class LspServerIntegrationTests
             while (true)
             {
                 var doc = await ReadFrameAsync(ct);
-                if (doc.RootElement.TryGetProperty("id", out var respId) && respId.GetInt32() == id)
+                if (doc.RootElement.TryGetProperty("id", out var respId)
+                    && respId.ValueKind == JsonValueKind.Number
+                    && respId.GetInt32() == id)
+                {
                     return doc;
+                }
+
                 doc.Dispose();
             }
         }

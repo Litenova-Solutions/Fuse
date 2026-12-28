@@ -29,6 +29,7 @@ internal sealed class LspStdioServer : IDisposable
     private bool _supportsWorkDoneProgress;
     private int _progressSequence;
     private int _disposed;
+    private volatile int _warmupActive;
     private Task? _warmupTask;
 
     public LspStdioServer(
@@ -318,17 +319,22 @@ internal sealed class LspStdioServer : IDisposable
 
         try
         {
-            var fileName = Path.GetFileName(filePath);
-            var response = await RunWithDelayedProgressAsync(
-                "Fuse",
-                "Indexing " + fileName + "...",
-                () => _engine.SendAsync(
-                    root,
-                    new EngineRequest.LspSyncDocument(_clientId, filePath, action, text, version),
-                    RequestTimeout,
-                    onBusy: null,
-                    cancellationToken),
-                cancellationToken).ConfigureAwait(false);
+            Task<EngineResponse> SendSync() => _engine.SendAsync(
+                root,
+                new EngineRequest.LspSyncDocument(_clientId, filePath, action, text, version),
+                RequestTimeout,
+                onBusy: null,
+                cancellationToken);
+
+            // During cold workspace warmup, let the single percentage warmup progress bar own the
+            // status bar instead of flashing "Indexing RandomClass.cs..." for whichever tab opened first.
+            var response = _warmupActive != 0
+                ? await SendSync().ConfigureAwait(false)
+                : await RunWithDelayedProgressAsync(
+                    "Fuse",
+                    "Analyzing " + Path.GetFileName(filePath) + "...",
+                    SendSync,
+                    cancellationToken).ConfigureAwait(false);
             var diagnostics = response is EngineResponse.LspDiagnosticsAnswered answered
                 ? answered.Diagnostics
                 : [];
@@ -355,7 +361,7 @@ internal sealed class LspStdioServer : IDisposable
 
         var response = await RunWithDelayedProgressAsync(
             "Fuse",
-            "Resolving " + kind + " in " + Path.GetFileName(filePath) + "...",
+            FormatLocationProgressMessage(kind),
             () => _engine.SendAsync(
                 root,
                 new EngineRequest.LspLocations(_clientId, kind, filePath, line, character, includeDeclaration),
@@ -744,6 +750,7 @@ internal sealed class LspStdioServer : IDisposable
         if (root is null)
             return;
 
+        _warmupActive = 1;
         _warmupTask = Task.Run(async () =>
         {
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _sessionCancel.Token);
@@ -753,15 +760,82 @@ internal sealed class LspStdioServer : IDisposable
             var sw = Stopwatch.StartNew();
             try
             {
-                await BeginProgressAsync(token, "Fuse", "Indexing workspace...", percentage: 10, ct).ConfigureAwait(false);
+                await BeginProgressAsync(token, "Fuse", "Starting engine (5%)", percentage: 5, ct).ConfigureAwait(false);
                 started = true;
 
-                var response = await _engine.SendAsync(root, new EngineRequest.Status(), RequestTimeout, onBusy: null, ct).ConfigureAwait(false);
-                var endMessage = "Ready";
+                // Initial Status waits for solution graph evaluation on a cold start; advance early-phase
+                // percentages gently while waiting so the status bar stays informative instead of frozen.
+                var initialStatusTask = _engine.SendAsync(root, new EngineRequest.Status(), RequestTimeout, onBusy: null, ct);
+                var bootSteps = new (int Pct, string Message)[]
+                {
+                    (10, "Evaluating solution graph (10%)"),
+                    (15, "Evaluating project references (15%)"),
+                    (20, "Preparing workspace (20%)"),
+                };
+                var stepIndex = 0;
+                while (!initialStatusTask.IsCompleted && stepIndex < bootSteps.Length)
+                {
+                    var delay = Task.Delay(450, ct);
+                    if (await Task.WhenAny(initialStatusTask, delay).ConfigureAwait(false) == initialStatusTask)
+                        break;
+                    var (pct, msg) = bootSteps[stepIndex++];
+                    await ReportProgressAsync(token, msg, pct, ct).ConfigureAwait(false);
+                }
+
+                var response = await initialStatusTask.ConfigureAwait(false);
+                var endMessage = "Ready (100%)";
                 if (response is EngineResponse.StatusAnswered { Engine: var status })
                 {
+                    var lastLoaded = status.ProjectsLoaded;
+                    var totalProjects = status.ProjectsEvaluated;
+                    if (totalProjects > 0)
+                    {
+                        var pct = ComputeWarmupPercentage(lastLoaded, totalProjects);
+                        await ReportProgressAsync(
+                            token,
+                            FormatProjectLoadMessage(lastLoaded, totalProjects, pct),
+                            pct,
+                            ct).ConfigureAwait(false);
+
+                        // Poll while background project loading is actively advancing; stop immediately if
+                        // the workspace is already idle (for example a clean repo awaiting first file open).
+                        var idlePolls = 0;
+                        var pollDeadline = sw.Elapsed + TimeSpan.FromSeconds(20);
+                        while (lastLoaded < totalProjects && sw.Elapsed < pollDeadline && !ct.IsCancellationRequested)
+                        {
+                            await Task.Delay(300, ct).ConfigureAwait(false);
+                            var pollResponse = await _engine.SendAsync(root, new EngineRequest.Status(), RequestTimeout, onBusy: null, ct).ConfigureAwait(false);
+                            if (pollResponse is not EngineResponse.StatusAnswered { Engine: var polled })
+                                break;
+
+                            totalProjects = Math.Max(totalProjects, polled.ProjectsEvaluated);
+                            if (polled.ProjectsLoaded > lastLoaded)
+                            {
+                                lastLoaded = polled.ProjectsLoaded;
+                                idlePolls = 0;
+                                var updatedPct = ComputeWarmupPercentage(lastLoaded, totalProjects);
+                                await ReportProgressAsync(
+                                    token,
+                                    FormatProjectLoadMessage(lastLoaded, totalProjects, updatedPct),
+                                    updatedPct,
+                                    ct).ConfigureAwait(false);
+                            }
+                            else if (polled.GateHolder is not null)
+                            {
+                                idlePolls = 0;
+                            }
+                            else if (++idlePolls >= 2)
+                            {
+                                break;
+                            }
+
+                            status = polled;
+                        }
+                    }
+
+                    await ReportProgressAsync(token, "Workspace ready (100%)", 100, ct).ConfigureAwait(false);
                     endMessage = status.ProjectsEvaluated > 0
-                        ? string.Create(CultureInfo.InvariantCulture, $"Ready ({status.ProjectsEvaluated} projects, {status.ProjectsLoaded} loaded)")
+                        ? string.Create(CultureInfo.InvariantCulture, $"Ready ({status.ProjectsLoaded}/{status.ProjectsEvaluated} projects)")
                         : "Ready";
                     await LogInfoAsync(
                         string.Create(CultureInfo.InvariantCulture, $"workspace ready in {sw.ElapsedMilliseconds} ms ({status.ProjectsEvaluated} projects evaluated, {status.ProjectsLoaded} loaded)"),
@@ -785,8 +859,32 @@ internal sealed class LspStdioServer : IDisposable
             {
                 // Best-effort warmup indicator.
             }
+            finally
+            {
+                _warmupActive = 0;
+            }
         }, CancellationToken.None);
     }
+
+    private static int ComputeWarmupPercentage(int loaded, int total)
+    {
+        if (total <= 0)
+            return 95;
+        var ratio = Math.Clamp((double)loaded / total, 0.0, 1.0);
+        return Math.Clamp(25 + (int)Math.Round(70.0 * ratio), 25, 95);
+    }
+
+    private static string FormatProjectLoadMessage(int loaded, int total, int percentage) =>
+        string.Create(CultureInfo.InvariantCulture, $"Loading projects {loaded}/{total} ({percentage}%)");
+
+    private static string FormatLocationProgressMessage(string kind) => kind.ToLowerInvariant() switch
+    {
+        "implementation" => "Finding derived types & implementations...",
+        "declaration" => "Finding base symbols...",
+        "references" => "Finding references...",
+        "typedefinition" => "Finding type definition...",
+        _ => "Finding definition...",
+    };
 
     private async Task<T> RunWithDelayedProgressAsync<T>(
         string title,
@@ -836,6 +934,9 @@ internal sealed class LspStdioServer : IDisposable
         await _transport.WriteMessageAsync(_writer.WriteWorkDoneProgressCreate(reqId, token), cancellationToken).ConfigureAwait(false);
         await _transport.WriteMessageAsync(_writer.WriteProgressBegin(token, title, message, percentage), cancellationToken).ConfigureAwait(false);
     }
+
+    private Task ReportProgressAsync(string token, string? message, int? percentage, CancellationToken cancellationToken) =>
+        _transport.WriteMessageAsync(_writer.WriteProgressReport(token, message, percentage), cancellationToken);
 
     private Task EndProgressAsync(string token, string? message, CancellationToken cancellationToken) =>
         _transport.WriteMessageAsync(_writer.WriteProgressEnd(token, message), cancellationToken);

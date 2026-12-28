@@ -344,6 +344,18 @@ internal sealed class LspResponseWriter
             writer.WriteStartObject("command");
             writer.WriteString("title", lens.Title);
             writer.WriteString("command", lens.Command);
+            if (!string.IsNullOrEmpty(lens.Command) && lens.Locations.Length > 0)
+            {
+                writer.WriteStartArray("arguments");
+                writer.WriteStringValue(_uriMapper.ToUri(string.IsNullOrEmpty(lens.FilePath) ? lens.Locations[0].FilePath : lens.FilePath));
+                writer.WriteStartObject();
+                writer.WriteNumber("line", lens.Range.StartLine);
+                writer.WriteNumber("character", lens.Range.StartCharacter);
+                writer.WriteEndObject();
+                WriteLocations(writer, lens.Locations);
+                writer.WriteEndArray();
+            }
+
             writer.WriteEndObject();
             writer.WriteEndObject();
         }

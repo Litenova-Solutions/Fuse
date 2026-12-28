@@ -74,11 +74,11 @@ internal sealed class IdeDocumentLoader
                         toLoad.Add(owner);
                 }
 
-                // On small/medium repositories (<= 16 projects), synchronously load unloaded dependents so
-                // cross-project implementations and references are immediately complete. On huge monorepos
-                // (for example 80+ projects), avoid stalling interactive clicks on cold MSBuild loads and
-                // query the owning project plus every already-loaded project in the warm solution.
-                if (generation.Graph.Projects.Count <= 16)
+                // On small/medium repositories (<= 48 projects), synchronously load unloaded dependents so
+                // cross-project derived types, implementations, and references are immediately complete. On huge
+                // monorepos (for example 80+ projects), avoid stalling interactive clicks on cold MSBuild loads
+                // and query the owning project plus every already-loaded project in the warm solution.
+                if (generation.Graph.Projects.Count <= 48)
                 {
                     foreach (var owner in owners)
                     {

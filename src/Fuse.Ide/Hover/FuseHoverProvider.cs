@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Xml.Linq;
 using Fuse.Contracts.Abstractions;
+using Fuse.Ide.Navigation;
 using Fuse.Ide.Support;
 using Fuse.Navigation;
 using Fuse.Navigation.Resolution;
@@ -41,11 +42,13 @@ internal sealed class FuseHoverProvider
             | SymbolDisplayMiscellaneousOptions.EscapeKeywordIdentifiers);
 
     private readonly LspRangeMapper _rangeMapper;
+    private readonly SymbolInheritanceResolver _inheritance;
 
     public FuseHoverProvider(LspRangeMapper rangeMapper)
     {
         ArgumentNullException.ThrowIfNull(rangeMapper);
         _rangeMapper = rangeMapper;
+        _inheritance = new SymbolInheritanceResolver(rangeMapper);
     }
 
     internal async Task<LspHoverPayload?> GetHoverAsync(
@@ -92,10 +95,23 @@ internal sealed class FuseHoverProvider
             builder.AppendLine(xmlDocs);
         }
 
+        var baseSymbols = SymbolInheritanceResolver.FindBaseSymbols(symbol);
+        if (baseSymbols.Count > 0)
+        {
+            var label = symbol is INamedTypeSymbol ? "**Inherits:** " : "**Overrides / Implements:** ";
+            var formatted = baseSymbols
+                .Take(6)
+                .Select(static s => "`" + s.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat) + "`");
+            builder.AppendLine();
+            builder.AppendLine(label + string.Join(", ", formatted));
+        }
+
         var metaParts = new List<string>();
         var sourceLocation = symbol.Locations.FirstOrDefault(loc => loc.IsInSource && loc.SourceTree is not null);
+        ProjectId? declaringProjectId = null;
         if (sourceLocation?.SourceTree is { } tree && solution.GetDocument(tree) is { } declaringDoc)
         {
+            declaringProjectId = declaringDoc.Project.Id;
             metaParts.Add("Project: `" + declaringDoc.Project.Name + "`");
         }
         else if (symbol.ContainingAssembly is { Name.Length: > 0 } assembly)
@@ -103,32 +119,63 @@ internal sealed class FuseHoverProvider
             metaParts.Add("Assembly: `" + assembly.Name + "`");
         }
 
+        IReadOnlyList<SymbolInheritanceResolver.DerivedEntry> derivedEntries = [];
         if (sourceLocation is not null
-            && symbol is INamedTypeSymbol or IMethodSymbol or IPropertySymbol or IEventSymbol
-            && solution.Projects.Count() <= 16)
+            && symbol is INamedTypeSymbol or IMethodSymbol or IPropertySymbol or IEventSymbol)
         {
-            var scopeIds = solution.Projects.Select(p => p.Id).ToHashSet();
-            var (_, totalRefs) = await WorkingReferenceFinder.FindReferencesCappedAsync(
+            var scopeIds = SymbolInheritanceResolver.DependentProjectIds(solution, symbol, declaringProjectId ?? document.Project.Id);
+            var (refHits, totalRefs) = await WorkingReferenceFinder.FindReferencesCappedAsync(
                 solution,
                 symbol,
                 scopeIds,
                 tokenIndex,
-                maxHits: 1,
+                maxHits: 128,
                 cancellationToken).ConfigureAwait(false);
-            metaParts.Add(string.Create(CultureInfo.InvariantCulture, $"{totalRefs} {(totalRefs == 1 ? "reference" : "references")}"));
+            var testRefs = refHits.Count(hit => IsTestProject(hit.Document.Project.Name));
 
-            if (CanHaveImplementations(symbol))
+            if (SymbolInheritanceResolver.CanHaveDerivedOrImplementations(symbol))
             {
-                var impls = await WorkingReferenceFinder.FindImplementationsAsync(solution, symbol, scopeIds, cancellationToken).ConfigureAwait(false);
-                if (impls.Count > 0)
-                    metaParts.Add(string.Create(CultureInfo.InvariantCulture, $"{impls.Count} {(impls.Count == 1 ? "implementation" : "implementations")}"));
+                derivedEntries = await _inheritance.FindDerivedAndImplementationsAsync(
+                    solution,
+                    symbol,
+                    scopeIds,
+                    tokenIndex,
+                    cancellationToken).ConfigureAwait(false);
+                if (derivedEntries.Count > 0)
+                {
+                    var derivedLabel = FormatDerivedLabel(symbol, derivedEntries.Count);
+                    metaParts.Add(derivedLabel);
+                }
             }
+
+            metaParts.Add(string.Create(CultureInfo.InvariantCulture, $"{totalRefs} {(totalRefs == 1 ? "reference" : "references")}"));
+            if (testRefs > 0)
+                metaParts.Add(string.Create(CultureInfo.InvariantCulture, $"{testRefs} {(testRefs == 1 ? "test" : "tests")}"));
         }
 
         if (metaParts.Count > 0)
         {
             builder.AppendLine();
             builder.AppendLine(string.Join(" | ", metaParts));
+        }
+
+        if (derivedEntries.Count > 0 && symbol is INamedTypeSymbol)
+        {
+            var sample = derivedEntries
+                .Select(static e => e.DisplayName)
+                .Where(static n => !string.IsNullOrWhiteSpace(n))
+                .Distinct(StringComparer.Ordinal)
+                .Take(6)
+                .Select(static n => "`" + n + "`")
+                .ToList();
+            if (sample.Count > 0)
+            {
+                var suffix = derivedEntries.Count > sample.Count
+                    ? string.Create(CultureInfo.InvariantCulture, $" (+{derivedEntries.Count - sample.Count} more)")
+                    : "";
+                builder.AppendLine();
+                builder.AppendLine("**Derived / Implementations:** " + string.Join(", ", sample) + suffix);
+            }
         }
 
         if (contractGraph is not null && sourceLocation?.SourceTree?.FilePath is { Length: > 0 } sourceFilePath
@@ -157,15 +204,23 @@ internal sealed class FuseHoverProvider
         };
     }
 
-    private static bool CanHaveImplementations(ISymbol symbol) => symbol switch
+    private static string FormatDerivedLabel(ISymbol symbol, int count) => symbol switch
     {
-        INamedTypeSymbol { TypeKind: TypeKind.Interface } => true,
-        INamedTypeSymbol { IsAbstract: true } => true,
-        INamedTypeSymbol { TypeKind: TypeKind.Class, IsSealed: false } => true,
-        IMethodSymbol { IsAbstract: true } or IMethodSymbol { IsVirtual: true } or IMethodSymbol { ContainingType.TypeKind: TypeKind.Interface } => true,
-        IPropertySymbol { IsAbstract: true } or IPropertySymbol { IsVirtual: true } or IPropertySymbol { ContainingType.TypeKind: TypeKind.Interface } => true,
-        _ => false,
+        INamedTypeSymbol { TypeKind: TypeKind.Interface } =>
+            string.Create(CultureInfo.InvariantCulture, $"{count} {(count == 1 ? "implementation" : "implementations")}"),
+        INamedTypeSymbol =>
+            string.Create(CultureInfo.InvariantCulture, $"{count} {(count == 1 ? "derived type" : "derived types")}"),
+        IMethodSymbol { ContainingType.TypeKind: TypeKind.Interface } or IPropertySymbol { ContainingType.TypeKind: TypeKind.Interface } =>
+            string.Create(CultureInfo.InvariantCulture, $"{count} {(count == 1 ? "implementation" : "implementations")}"),
+        _ =>
+            string.Create(CultureInfo.InvariantCulture, $"{count} {(count == 1 ? "override" : "overrides")}"),
     };
+
+    private static bool IsTestProject(string projectName) =>
+        projectName.EndsWith(".Tests", StringComparison.OrdinalIgnoreCase)
+        || projectName.EndsWith(".Test", StringComparison.OrdinalIgnoreCase)
+        || projectName.Contains(".Tests.", StringComparison.OrdinalIgnoreCase)
+        || projectName.EndsWith("Tests", StringComparison.OrdinalIgnoreCase);
 
     private static string? FormatXmlDocumentation(string? xml)
     {

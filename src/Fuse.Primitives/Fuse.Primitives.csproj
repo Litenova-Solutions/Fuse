@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
+    <EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Fuse.Protocol" />
+    <InternalsVisibleTo Include="Fuse.Repository.Abstractions" />
+    <InternalsVisibleTo Include="Fuse.Repository" />
+    <InternalsVisibleTo Include="Fuse.Transport.Abstractions" />
+    <InternalsVisibleTo Include="Fuse.Transport" />
+    <InternalsVisibleTo Include="Fuse.Workspace.Abstractions" />
+    <InternalsVisibleTo Include="Fuse.Workspace" />
+    <InternalsVisibleTo Include="Fuse.Indexing.Abstractions" />
+    <InternalsVisibleTo Include="Fuse.Indexing" />
+    <InternalsVisibleTo Include="Fuse.Frontend.Abstractions" />
+    <InternalsVisibleTo Include="Fuse.Frontend" />
+    <InternalsVisibleTo Include="Fuse.Contracts.Abstractions" />
+    <InternalsVisibleTo Include="Fuse.Contracts" />
+    <InternalsVisibleTo Include="Fuse.Diagnostics.Abstractions" />
+    <InternalsVisibleTo Include="Fuse.Diagnostics" />
+    <InternalsVisibleTo Include="Fuse.Navigation.Abstractions" />
+    <InternalsVisibleTo Include="Fuse.Navigation" />
+    <InternalsVisibleTo Include="Fuse.Refactoring.Abstractions" />
+    <InternalsVisibleTo Include="Fuse.Refactoring" />
+    <InternalsVisibleTo Include="Fuse.Testing.Abstractions" />
+    <InternalsVisibleTo Include="Fuse.Testing" />
+    <InternalsVisibleTo Include="Fuse.Swarm.Abstractions" />
+    <InternalsVisibleTo Include="Fuse.Swarm" />
+    <InternalsVisibleTo Include="Fuse.Ide.Abstractions" />
+    <InternalsVisibleTo Include="Fuse.Ide" />
+    <InternalsVisibleTo Include="fuse-engine" />
+    <InternalsVisibleTo Include="fuse" />
+    <InternalsVisibleTo Include="Fuse.Tests" />
+    <InternalsVisibleTo Include="Fuse.Evals" />
+  </ItemGroup>
+
+</Project>

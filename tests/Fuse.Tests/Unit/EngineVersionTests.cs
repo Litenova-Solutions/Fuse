@@ -20,7 +20,11 @@ public class EngineVersionTests
     public void A_managed_client_s_build_is_its_version_and_module_id_and_it_runs_the_engine_from_its_own_directory()
     {
         Assert.False(EngineVersion.IsNativeClient);
-        Assert.Equal($"{EngineVersion.Product}/{typeof(EngineVersion).Assembly.ManifestModule.ModuleVersionId:N}", EngineVersion.Build);
+        var enginePath = Path.Combine(AppContext.BaseDirectory, EngineVersion.ManagedAssembly);
+        var expectedModuleId = File.Exists(enginePath)
+            ? EngineVersion.ModuleIdOf(enginePath)
+            : typeof(EngineVersion).Assembly.ManifestModule.ModuleVersionId;
+        Assert.Equal($"{EngineVersion.Product}/{expectedModuleId:N}", EngineVersion.Build);
         Assert.Equal(AppContext.BaseDirectory, EngineVersion.ManagedDirectory);
     }
 

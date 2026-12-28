@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Fuse.Primitives/Fuse.Primitives.csproj" />
+    <ProjectReference Include="../../src/Fuse.Protocol/Fuse.Protocol.csproj" />
+    <ProjectReference Include="../../src/Fuse.Repository.Abstractions/Fuse.Repository.Abstractions.csproj" />
+    <ProjectReference Include="../../src/Fuse.Repository/Fuse.Repository.csproj" />
+    <ProjectReference Include="../../src/Fuse.Transport.Abstractions/Fuse.Transport.Abstractions.csproj" />
+    <ProjectReference Include="../../src/Fuse.Transport/Fuse.Transport.csproj" />
+  </ItemGroup>
+
+</Project>

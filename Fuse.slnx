@@ -1,6 +1,16 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Fuse.Primitives/Fuse.Primitives.csproj" />
+    <Project Path="src/Fuse.Protocol/Fuse.Protocol.csproj" />
+    <Project Path="src/Fuse.Repository.Abstractions/Fuse.Repository.Abstractions.csproj" />
+    <Project Path="src/Fuse.Repository/Fuse.Repository.csproj" />
+    <Project Path="src/Fuse.Transport.Abstractions/Fuse.Transport.Abstractions.csproj" />
+    <Project Path="src/Fuse.Transport/Fuse.Transport.csproj" />
+    <Project Path="src/Fuse.Engine/Fuse.Engine.csproj" />
     <Project Path="src/Fuse/Fuse.csproj" />
+  </Folder>
+  <Folder Name="/smoke/">
+    <Project Path="smoke/Fuse.Smoke.Aot/Fuse.Smoke.Aot.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Fuse.Tests/Fuse.Tests.csproj" />

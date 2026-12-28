@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>fuse-engine</AssemblyName>
+    <UseAppHost>false</UseAppHost>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <PredefinedCulturesOnly>false</PredefinedCulturesOnly>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <IsPackable>false</IsPackable>
+    <!-- Roslyn 5.12 asks for Microsoft.Build.Framework 18.7.1, while Fuse compiles against 18.0 and runs on the SDK's MSBuild through MSBuildLocator. -->
+    <NoWarn>$(NoWarn);NU1605</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Fuse.Primitives/Fuse.Primitives.csproj" />
+    <ProjectReference Include="../Fuse.Protocol/Fuse.Protocol.csproj" />
+    <ProjectReference Include="../Fuse.Repository.Abstractions/Fuse.Repository.Abstractions.csproj" />
+    <ProjectReference Include="../Fuse.Repository/Fuse.Repository.csproj" />
+    <ProjectReference Include="../Fuse.Transport.Abstractions/Fuse.Transport.Abstractions.csproj" />
+    <ProjectReference Include="../Fuse.Transport/Fuse.Transport.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Build" ExcludeAssets="runtime" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Build.Framework" ExcludeAssets="runtime" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Build.Locator" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Workspaces.MSBuild" />
+    <PackageReference Include="ICSharpCode.Decompiler" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Languages/Frontend/Workers/frontend-worker.mjs" LogicalName="Fuse.Languages.Frontend.Workers.frontend-worker.mjs" />
+    <EmbeddedResource Include="Languages/Frontend/Workers/ts-ast-scanner.mjs" LogicalName="Fuse.Languages.Frontend.Workers.ts-ast-scanner.mjs" />
+    <EmbeddedResource Include="Languages/Frontend/Workers/eslint-runner.mjs" LogicalName="Fuse.Languages.Frontend.Workers.eslint-runner.mjs" />
+    <EmbeddedResource Include="Languages/Frontend/Workers/vitest-runner.mjs" LogicalName="Fuse.Languages.Frontend.Workers.vitest-runner.mjs" />
+    <InternalsVisibleTo Include="Fuse.Tests" />
+    <InternalsVisibleTo Include="Fuse.Evals" />
+  </ItemGroup>
+
+</Project>

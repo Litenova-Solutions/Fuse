@@ -15,9 +15,9 @@ namespace Fuse.Tests.Architecture;
 /// </remarks>
 public class PathComparisonTests
 {
-    private const string Paths = "src/Fuse/Paths/";
-    private const string RepoPath = "src/Fuse/Paths/RepoPath.cs";
-    private const string Protocol = "src/Fuse/Protocol/";
+    private const string Paths = "src/Fuse.Primitives/Paths/";
+    private const string RepoPath = "src/Fuse.Primitives/Paths/RepoPath.cs";
+    private const string Protocol = "src/Fuse.Protocol/";
 
     private static readonly Lazy<IReadOnlyList<(string Path, CompilationUnitSyntax Root)>> Files = new(Read);
 
@@ -189,7 +189,7 @@ public class PathComparisonTests
     private static List<(string Path, CompilationUnitSyntax Root)> Read()
     {
         var repository = RepositoryRoot();
-        var source = Path.Combine(repository, "src", "Fuse");
+        var source = Path.Combine(repository, "src");
         var options = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
         return Directory.EnumerateFiles(source, "*.cs", SearchOption.AllDirectories)
             .Where(f => !Path.GetRelativePath(source, f).Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Any(s => s is "bin" or "obj"))

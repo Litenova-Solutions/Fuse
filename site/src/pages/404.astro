@@ -5,18 +5,19 @@ import BaseLayout from '../layouts/BaseLayout.astro';
   title="Page Not Found | Fuse"
   description="The page you asked for is not at this address."
   canonical="https://fuse.codes/404"
+  robots="noindex, follow"
 >
-  <main id="main" class="page" tabindex="-1">
+  <main id="main" class="container standalone-page page" tabindex="-1">
     <h1>Page Not Found</h1>
     <p class="intro">
       Nothing lives at this address. Pages that moved in Fuse 9.0 (such as <code>/docs/parallel-agents</code> and <code>/docs/planning</code>) redirect to their new location automatically.
     </p>
-    <p style="margin-top: 1.5rem;">
-      <a href="/">Home</a> &middot;
-      <a href="/docs/">Documentation</a> &middot;
-      <a href="/docs/editor">Editor and LSP (Zed)</a> &middot;
-      <a href="/docs/benchmarks">Benchmarks</a> &middot;
-      <button type="button" class="replay" data-search-open style="margin-left: 0.2rem;">Search docs</button>
+    <p style="margin-top: 1.75rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.65rem;">
+      <a class="btn btn-primary" href="/">Home</a>
+      <a class="btn btn-outline" href="/docs/">Documentation</a>
+      <a class="btn btn-outline" href="/docs/editor">Editor (Zed LSP)</a>
+      <a class="btn btn-outline" href="/docs/benchmarks">Benchmarks</a>
+      <button type="button" class="btn btn-outline" data-search-open>Search Docs</button>
     </p>
   </main>
 </BaseLayout>

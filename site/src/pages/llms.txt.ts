@@ -10,16 +10,18 @@ export const GET: APIRoute = async () => {
   const lines: string[] = [
     '# Fuse',
     '',
-    `> One warm .NET and frontend workspace engine for AI coding agents and editors (Fuse ${PROVENANCE.version}, .NET ${PROVENANCE.dotnetSdk}, Apache-2.0).`,
+    `> One shared .NET 11 and frontend workspace engine for AI coding agents and editors (Fuse ${PROVENANCE.version}, .NET ${PROVENANCE.dotnetSdk}, Apache-2.0).`,
     '',
-    'Fuse keeps a repository compiled in one background process (`fuse-engine.dll`) shared across CLI commands, agent hooks, 12 MCP tools, git worktrees, and a review-first LSP 3.17 language server (`fuse lsp` for Zed and other editors). It compares the working tree with HEAD to report only introduced errors across C#, TypeScript, Svelte 5, SvelteKit and ESLint, runs affected tests without MSBuild when only C# changed, traces multi-hop call paths and cross-stack ASP.NET Core to TypeScript contracts, and orchestrates parallel agent swarms.',
+    'Fuse keeps a repository compiled in one background process (`fuse-engine.dll`) shared across its NativeAOT CLI client (`fuse`), agent hooks, 12 MCP tools, git worktrees, and an LSP 3.17 language server (`fuse lsp` for Zed and other editors). It compares the working tree with HEAD to report only introduced errors across C#, TypeScript, Svelte 5, SvelteKit, and ESLint, runs affected tests without MSBuild when only C# changed, traces multi-hop call paths and cross-stack ASP.NET Core to TypeScript contracts, and coordinates parallel agent swarms.',
     '',
     '## Quick Facts',
     '',
     `- Version: ${PROVENANCE.version} (.NET 11 SDK required; Node.js 20+ for frontend packages)`,
     '- Install: `dotnet tool install -g Fuse`, then `fuse init` for agents or `fuse lsp` (with `extensions/zed-fuse`) for Zed',
-    `- Benchmarks (${PROVENANCE.date}): ${fmtTimes(SUMMARY.checkSpeedupMin)} to ${fmtTimes(SUMMARY.checkSpeedupMax)} faster median checks on NodaTime, Polly and Jellyfin; ${fmtSeconds(SUMMARY.orchardWarmRestartSec)} warm-cache LSP restart vs ${fmtSeconds(SUMMARY.orchardBaselineSec)} for csharp-ls on 263-project OrchardCore (${fmtTimes(SUMMARY.orchardRestartSpeedup)} faster, ${fmtMb(SUMMARY.orchardIdleMb)} idle vs ${fmtMb(SUMMARY.orchardBaselineMb)}); ${SUMMARY.orchardImplCount} derived types in ${fmtMsPrecise(SUMMARY.orchardImplMs)}; ${SUMMARY.totalFalseGreen} false greens across ${SUMMARY.totalCorrectnessCases} correctness cases`,
-    '- Full documentation bundle for LLMs: https://fuse.codes/llms-full.txt',
+    `- Benchmarks (${PROVENANCE.date}): ${fmtTimes(SUMMARY.checkSpeedupMin)} to ${fmtTimes(SUMMARY.checkSpeedupMax)} faster median checks on NodaTime, Polly, and Jellyfin; ${fmtSeconds(SUMMARY.orchardWarmRestartSec)} warm-cache LSP restart vs ${fmtSeconds(SUMMARY.orchardBaselineSec)} for csharp-ls on 263-project OrchardCore (${fmtTimes(SUMMARY.orchardRestartSpeedup)} faster, ${fmtMb(SUMMARY.orchardIdleMb)} idle vs ${fmtMb(SUMMARY.orchardBaselineMb)}); ${SUMMARY.orchardImplCount} derived types in ${fmtMsPrecise(SUMMARY.orchardImplMs)}; ${SUMMARY.totalFalseGreen} false greens across ${SUMMARY.totalCorrectnessCases} correctness cases`,
+    '- Full documentation bundle: https://fuse.codes/llms-full.txt',
+    '- Sitemap: https://fuse.codes/sitemap.xml',
+    '- Crawler policy: https://fuse.codes/robots.txt',
     '',
   ];
 

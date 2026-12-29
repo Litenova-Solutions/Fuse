@@ -1,24 +1,39 @@
 ---
 title: Code Intelligence and Refactoring
-pageTitle: Code Intelligence, Discovery and Verified Refactoring
-description: "Search C# symbols and non-C# assets with fuse find, outline declarations with fuse outline, trace transitive callers and multi-hop call paths with fuse refs and fuse path, measure symbol blast radius with fuse impact, and apply compiler-verified refactorings and auto-fixes."
+pageTitle: Code Intelligence, Navigation, and Verified Refactoring
+description: "Search C# symbols and assets with fuse find, outline types, trace callers and paths with fuse refs and fuse path, and run verified refactorings."
 section: Workflows
-intro: Agents burn context reading full source files and running blind grep loops. Fuse keeps syntax, semantic-edge, and workspace-asset indexes warm in the same daemon that powers fuse check and fuse lsp, so agents can locate symbols, trace multi-hop paths across interfaces, and verify refactorings in memory before touching disk.
-audienceFor: developers and agent orchestrators who want fast, compiler-accurate navigation and safe refactoring from the CLI or MCP.
-audienceAfter: you know when to use fuse find, fuse outline, fuse refs, fuse path, fuse impact, fuse refactor, and fuse fix, and how preview-first safety works.
+intro: Fuse keeps syntax, symbol-edge, and workspace-asset indexes warm in the shared engine daemon. Agents query symbols, trace call paths, and verify refactorings in memory before editing disk.
+audienceFor: developers and agent orchestrators who need compiler-accurate navigation and refactoring from the CLI or MCP.
+audienceAfter: you know when to use fuse find, fuse outline, fuse refs, fuse path, fuse impact, fuse refactor, and fuse fix.
 dateModified: "2026-12-28"
 ---
 
-## Find C# Symbols and Non-C# Assets (`fuse find`)
+## Command Summary
 
-`fuse find` searches Fuse's syntax and workspace-asset indexes without compiling, answering in milliseconds even while the working tree has broken code or unloaded projects.
+| Command | Requires Compile | Purpose |
+| --- | --- | --- |
+| `fuse find` | No | Search C# declarations and non-C# workspace assets. |
+| `fuse outline` | No | Print signatures and 1-based line numbers without bodies. |
+| `fuse refs` | Yes (Roslyn) | Find definitions, implementations, overrides, and transitive callers. |
+| `fuse path` | Edge index | Trace shortest cycle-free call and dependency paths between two symbols. |
+| `fuse impact` | Yes (Roslyn + assets) | List affected projects, files, symbols, tests, and cross-asset references. |
+| `fuse graph` | Yes | Print the project DAG, frontend roots, coupling clusters, and test ownership. |
+| `fuse refactor` | Yes (Roslyn) | Preview or apply `rename`, `move`, `adjust-namespaces`, `fix-usings`, and `batch`. |
+| `fuse fix` | Yes (Roslyn / ESLint) | Preview or apply deterministic fixes for introduced errors. |
+
+All read-only inspection commands (`find`, `outline`, `refs`, `path`, `graph`, `impact`, `brief`, `partition`) are also available through the `fuse_inspect` MCP tool. See [Commands](/docs/commands#fuse-mcp) for schemas.
+
+## Search Symbols and Assets (`fuse find`)
+
+`fuse find` queries syntax and workspace-asset indexes without compiling, even when the working tree has errors.
 
 ```bash
 fuse find "*Repository" --types
 fuse find --derived IRepository --project Billing
 ```
 
-Pass `--all` to search C# declarations alongside TypeScript/Svelte exports and routes, YAML/OpenAPI specs, Markdown headings, and SQL tables/views/indexes in one grouped response, or filter to specific asset categories with `--assets <kind>`, `--frontend`, `--specs`, `--docs`, or `--sql`:
+Pass `--all` to search C# declarations alongside TypeScript/Svelte exports and routes, YAML/OpenAPI specs, Markdown headings, and SQL tables, views, and indexes. Filter by asset category with `--assets <kind>`, `--frontend`, `--specs`, `--docs`, or `--sql`:
 
 ```bash
 fuse find OrderLedger --all
@@ -26,11 +41,11 @@ fuse find billing.order_ledger --sql
 fuse find UC-ORDER --specs
 ```
 
-The asset index updates incrementally, respects `.gitignore` and `.fuseignore`, skips `bin/`, `obj/`, `node_modules/`, and lockfiles, and drops transient maps on idle or via `fuse slim`.
+The index updates incrementally, honors `.gitignore` and `.fuseignore`, and skips `bin/`, `obj/`, `node_modules/`, and lockfiles. Run `fuse slim` to drop transient index maps before heavy external builds.
 
-## Read Declarations Without Bodies (`fuse outline`)
+## Outline Declarations (`fuse outline`)
 
-`fuse outline` prints namespaces, attributes, XML doc summaries, signatures, and 1-based line numbers for C#, TypeScript, and Svelte files without method bodies. Pass `--types` for one line per top-level type when scanning a folder or project:
+`fuse outline` prints namespaces, attributes, XML doc summaries, signatures, and 1-based line numbers for C#, TypeScript, and Svelte files without method bodies. Add `--types` for one line per top-level type:
 
 ```bash
 fuse outline src/Billing --types
@@ -38,11 +53,11 @@ fuse outline src/Billing/OrderService.cs
 fuse outline --project Billing --types
 ```
 
-Skeleton mode covers up to 200 files per call; `--types` covers up to 1,000 files and compresses raw source bytes by 13.5x to 54.5x across the Fuse 9.0.0 benchmark repositories ([Benchmarks](/docs/benchmarks#code-intelligence-and-refactoring)).
+Skeleton mode covers up to 200 files per call; `--types` covers up to 1,000 files. See [Benchmarks](/docs/benchmarks#code-intelligence-and-refactoring) for measured byte-reduction ratios.
 
-## Find Definitions, Implementations, and Transitive Callers (`fuse refs`)
+## Trace References and Call Paths (`fuse refs`, `fuse path`)
 
-`fuse refs` resolves a symbol by qualified name (`--symbol`) or 1-based location (`--at path:line:col`) against the unsummarized source compilation so cross-project references are never hidden.
+`fuse refs` resolves a symbol by `--symbol` or `--at path:line:col` against the full Roslyn compilation:
 
 ```bash
 fuse refs --symbol Billing.IPaymentPort.Charge --implementations
@@ -50,46 +65,44 @@ fuse refs --symbol Billing.LedgerWriter.Commit --callers --depth 4
 fuse refs --at src/Billing/OrderService.cs:42:18 --kind call
 ```
 
-- `--implementations` expands interface implementations, member overrides, and derived classes.
-- `--callers --depth <n>` (1 to 8) walks the persistent symbol-edge index backward across `call`, `implementation`, and `override` edges with cycle detection.
+- `--implementations` lists interface implementations, member overrides, and derived classes.
+- `--callers --depth <n>` (1 to 8) walks backward across `call`, `implementation`, and `override` edges with cycle detection.
 - `--kind <kind>` filters to `call`, `read`, `write`, `type`, `base`, `attribute`, `using`, or `cref`.
 
-## Trace Multi-Hop Call Paths (`fuse path`)
-
-`fuse path <from-symbol> <to-symbol>` computes shortest cycle-free call and dependency paths across project and interface boundaries via bounded breadth-first search over the incremental symbol-edge index:
+`fuse path <from-symbol> <to-symbol>` finds shortest cycle-free paths across project and interface boundaries via bounded breadth-first search:
 
 ```bash
 fuse path App.OrderController.Place Billing.LedgerWriter.Commit --max-depth 6 --max-paths 5
 ```
 
-Each hop prints its edge kind (`call`, `implementation`, `override`, `type`, `read`, `write`, `attribute`), confidence (`semantic` from Roslyn or `syntax` fallback for unloaded projects), and file location. Filter edges with `--kinds <list>` and request structured output with `--json`.
+Each hop prints its edge kind, confidence (`semantic` from Roslyn or `syntax` fallback for unloaded projects), and location. Filter edges with `--kinds <list>` and add `--json` for structured output.
 
-## Measure Blast Radius (`fuse impact` and `fuse graph`)
+## Measure Blast Radius (`fuse impact`, `fuse graph`)
 
-`fuse impact` computes owning projects, transitive dependents, candidate files, affected symbols, and owning test projects before an agent starts editing:
+Run `fuse impact` before editing to see owning projects, transitive dependents, affected symbols, and owning test projects:
 
 ```bash
 fuse impact src/Billing/OrderLedger.cs
 fuse impact --symbol Billing.LedgerWriter.Commit
 ```
 
-Non-C# references in YAML specs, Markdown docs, SQL migrations, and frontend files appear as advisory `text-ref` entries beside semantic cross-stack contract links. Use `fuse graph --json` to inspect the full project DAG, frontend roots, coupling clusters, and test ownership map.
+Non-C# matches in YAML specs, Markdown docs, SQL migrations, and frontend files appear as advisory `text-ref` entries beside cross-stack contract links. Run `fuse graph --json` for the full project DAG and coupling clusters.
 
 ## Verified Refactorings (`fuse refactor`)
 
-`fuse refactor` plans `rename`, `move`, `adjust-namespaces`, `fix-usings`, and multi-step `batch` transactions in memory and verifies the transformed solution with Roslyn and analyzers before writing a single byte to disk:
+`fuse refactor` plans `rename`, `move`, `adjust-namespaces`, `fix-usings`, and `batch` edits in memory. Roslyn and analyzers verify the transformed solution before anything is written:
 
 ```bash
 fuse refactor rename --symbol Billing.OrderService --to OrderCoordinator --diff
 fuse refactor rename --symbol Billing.OrderService --to OrderCoordinator --apply
 ```
 
-- **Preview is the default.** Add `--diff` for a unified git diff (including rename headers); pass `--apply` to write atomically from the client with SHA-256 disk-match checks and full rollback on write failure.
-- **Hard conflict refusal.** Plans that edit files owned exclusively by another live session, modify declarations under a frozen surface guard, create ambiguous usings, or lack a project reference are refused cleanly; `--allow-errors` never bypasses conflicts.
-- **Non-C# advisories.** Mentions in `.yaml`, `.json`, `.md`, `.ts`, `.svelte`, and `.csproj` files are listed as advisories and never edited automatically.
+- **Preview by default:** pass `--diff` for a unified git diff. Pass `--apply` to write atomically from the client with SHA-256 disk-match checks and rollback on failure.
+- **Conflict refusal:** plans that touch files owned by another live session, violate a frozen surface guard, create ambiguous usings, or lack a project reference are refused. `--allow-errors` never bypasses conflicts.
+- **Advisories:** mentions in `.yaml`, `.json`, `.md`, `.ts`, `.svelte`, and `.csproj` files are reported only and never edited.
 
 ## Deterministic Auto-Fixes (`fuse fix`)
 
-`fuse fix [paths...]` plans deterministic Roslyn and flat-config ESLint fixes (missing/unused usings, `CS0535` interface stubs, unambiguous distance-1 member typos, and `async` signatures), proves strict error reduction in memory, previews by default, and writes only with `--apply`. Workers can combine checking, auto-fixing, and affected tests in one call with `fuse gate --session <name> --autofix --test`.
+`fuse fix [paths...]` plans deterministic Roslyn and flat-config ESLint fixes: missing or unused usings, `CS0535` interface stubs, unambiguous distance-1 member typos, and `async` signatures. It proves error reduction in memory, previews by default, and writes only with `--apply`.
 
-Every read-only inspection verb (`find`, `outline`, `refs`, `path`, `graph`, `impact`, `brief`, `partition`) is also exposed under the single read-only MCP tool `fuse_inspect`. See [Commands](/docs/commands#fuse-mcp) for all flags and schemas.
+Combine checking, auto-fixing, and affected tests in one call with `fuse gate --session <name> --autofix --test`.

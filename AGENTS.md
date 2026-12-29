@@ -67,6 +67,19 @@ Tests generate real git repositories and restore them, so the first run needs Nu
 - A commit an agent helped write carries an `Assisted-by:` trailer, and its `Signed-off-by:` line is the person's, as [site/src/content/docs/ai-policy.md](site/src/content/docs/ai-policy.md) says.
 - Every documentation page shares `DocsLayout.astro`, sidebar navigation in `site/src/data/navigation.ts`, auto-generated `/sitemap.xml`, `/llms.txt`, and `/llms-full.txt`, and Pagefind indexing. Pages link each other by canonical address without `.html` (`/docs/commands#fuse-check`, `/docs/`), which fuse.codes serves directly. Each release gets a section with upgrade steps in [site/src/content/docs/changelog.md](site/src/content/docs/changelog.md) synchronized with [CHANGELOG.md](CHANGELOG.md).
 
+## Documentation Tone and Style
+
+Fuse documentation reads like an experienced engineer explaining the tool to a colleague: plain, literal, present-tense, and direct.
+
+- **Describe the current system, not its history.** Version comparisons (`Fuse 9.0 adds...`, `Earlier versions focused...`, `new ide suite`) belong only in [site/src/content/docs/changelog.md](site/src/content/docs/changelog.md).
+- **One idea per sentence; lead with the point.** Put the action or result first. Aim for under 25 words per sentence and split nested parentheticals into separate sentences or list items.
+- **Plain verbs over adjective stacks.** Cut filler and promotional terms (`review-first`, `zero-*`, `seamless`, `sharply`, `strictly`, `gracefully`, `robust`, `lightweight`, `modern`). Write `"sends no telemetry"` instead of `"zero telemetry"`, `"no config file required"` instead of `"zero configuration"`, and list LSP features directly instead of `"review-first"`.
+- **Explain each mechanism once and link to it.** Keep one authoritative page per topic and link to it instead of repeating the daemon, 3-lane scheduler, `.zst` caches, or `IOpenDocumentOverlay` across pages.
+- **Keep benchmark numbers on `/docs/benchmarks` and `/`.** Prose guides describe behavior and trade-offs and link to `/docs/benchmarks` for exact timings and memory figures so numbers never drift across files.
+- **Format for scanning.** Keep paragraphs to 3 lines or fewer. Turn multi-condition rules and limits into GFM tables, put caveats into GitHub-style alerts (`> [!NOTE]`, `> [!TIP]`, `> [!IMPORTANT]`, `> [!WARNING]`, `> [!CAUTION]`), and use numbered lists for ordered steps.
+- **Active voice and "you".** Address the reader directly (`Run fuse build after editing .csproj files`) and name exact commands, flags, exit codes, class names, and thresholds (`150 ms`, `60 s`, exit `2`) instead of `"fast"`, `"quickly"`, or `"large"`.
+- **Keyboard ASCII only in prose.** Use literal Title Case headings and never write em/en dashes, arrows, curly quotes, ellipsis glyphs, or emojis in prose.
+
 ## Releases
 
 The version lives in `Directory.Build.props`. A release is a `vX.Y.Z` tag matching it; the publish workflow checks the match. A release description is scoped to one baseline, named in the text: a major and its first preview carry the full changelog for that major, and every later release compares against the immediately previous version only. [CHANGELOG.md](CHANGELOG.md) keeps the cumulative history, and the release workflow reads its section as the release notes. Each release also gets a section with its upgrade steps in [site/src/content/docs/changelog.md](site/src/content/docs/changelog.md), and its row in that page's supported versions table, in the same change.

@@ -161,6 +161,27 @@ for (const cssFile of allFiles.filter((f) => f.endsWith('.css'))) {
   }
 }
 
+// 7. Verify 404.html is noindex and llms bundles are clean and up to date
+const html404 = fs.readFileSync(path.join(DIST_DIR, '404.html'), 'utf8');
+if (!/<meta\s+name="robots"\s+content="noindex/i.test(html404)) {
+  errors.push('404.html must carry <meta name="robots" content="noindex, ...">');
+}
+for (const llmsFile of ['llms.txt', 'llms-full.txt']) {
+  const text = fs.readFileSync(path.join(DIST_DIR, llmsFile), 'utf8');
+  const banned = llmsFile === 'llms.txt' ? /review-first|Fuse 8\.1\.0|--worker-cmd|#6d4aff/i : /review-first|--worker-cmd|#6d4aff/i;
+  if (banned.test(text)) {
+    errors.push(`${llmsFile}: contains stale or banned term`);
+  }
+  if (llmsFile === 'llms-full.txt') {
+    if (/<svg\b/i.test(text)) {
+      errors.push('llms-full.txt: contains raw <svg> markup (should be stripped to text summary)');
+    }
+    if (!text.includes('## Benchmarks')) {
+      errors.push('llms-full.txt: missing Benchmarks summary section');
+    }
+  }
+}
+
 if (errors.length > 0) {
   console.error(`site verification failed with ${errors.length} error(s):`);
   for (const e of errors) console.error(`  - ${e}`);

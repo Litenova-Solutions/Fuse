@@ -5,86 +5,322 @@ import {
   PROVENANCE,
   REPO_BENCHMARKS,
   SUMMARY,
-  fmtInt,
   fmtMb,
   fmtMs,
   fmtMsPrecise,
   fmtSeconds,
   fmtTimes,
+  roundHalfUp,
 } from '../data/benchmarks';
 
-const title = 'Fuse: Warm Workspace, Verification and IDE Engine for Agents and Editors';
-const description = `Fuse keeps .NET 11, TypeScript and Svelte repositories warm in one shared engine for AI coding agents and LSP editors: ${fmtTimes(SUMMARY.checkSpeedupMin)} to ${fmtTimes(SUMMARY.checkSpeedupMax)} faster incremental C# checks, ${fmtTimes(SUMMARY.orchardRestartSpeedup)} faster warm LSP restart on 263-project OrchardCore, affected tests, code intelligence, and parallel swarms.`;
+const byName = (name: 'NodaTime' | 'Polly' | 'Jellyfin' | 'OrchardCore') =>
+  REPO_BENCHMARKS.find((r) => r.meta.name === name)!;
 
-const jellyfinFuse = SUMMARY.jellyfinCheckFuseSec.toFixed(2);
-const jellyfinDotnet = SUMMARY.jellyfinCheckDotnetSec.toFixed(2);
-const standardCheckRepos = REPO_BENCHMARKS.filter((r) => r.meta.name !== 'OrchardCore');
-const orchard = REPO_BENCHMARKS.find((r) => r.meta.name === 'OrchardCore')!;
-const testRepos = REPO_BENCHMARKS.filter((r) => r.selection !== null);
-const idleMbs = REPO_BENCHMARKS.map((r) => r.ide.data.engineIdleWorkingSetMb);
-const minIdleMb = Math.min(...idleMbs);
-const maxIdleMb = Math.max(...idleMbs);
-const peakMbs = REPO_BENCHMARKS.map((r) => r.ide.data.enginePeakWorkingSetMb);
-const maxPeakMb = Math.max(...peakMbs);
-const feCase = (name: string) => FIXTURE_BENCHMARKS.frontend.data.cases.find((c) => c.name === name)?.fuseMilliseconds ?? 0;
-const csProbe = (name: string) => FIXTURE_BENCHMARKS.crossStack.data.probes.find((p) => p.name === name)?.milliseconds ?? 0;
+const polly = byName('Polly');
+const jellyfin = byName('Jellyfin');
+const nodatime = byName('NodaTime');
+const orchard = byName('OrchardCore');
+
+const jellyfinFuseNum = roundHalfUp(SUMMARY.jellyfinCheckFuseSec, 2).toFixed(2);
+const jellyfinDotnetNum = roundHalfUp(SUMMARY.jellyfinCheckDotnetSec, 2).toFixed(2);
+const jellyfinFuseBarPct = `${Math.max(4, Math.min(100, (SUMMARY.jellyfinCheckFuseSec / SUMMARY.jellyfinCheckDotnetSec) * 100)).toFixed(1)}%`;
+const orchardRamRatio = fmtTimes(SUMMARY.orchardBaselineMb / SUMMARY.orchardIdleMb);
+const orchardRamPct = `${Math.max(4, Math.min(100, (SUMMARY.orchardIdleMb / SUMMARY.orchardBaselineMb) * 100)).toFixed(1)}%`;
+
+const feCase = (name: string) =>
+  FIXTURE_BENCHMARKS.frontend.data.cases.find((c) => c.name === name)?.fuseMilliseconds ?? 0;
+
+const pctOf = (a: number, b: number) => `${Math.max(5, Math.min(100, (a / Math.max(a, b)) * 100)).toFixed(1)}%`;
+
+interface PairedRow {
+  label: string;
+  badge: string;
+  fuseName: string;
+  baseName: string;
+  fuseVal: string;
+  baseVal: string;
+  fusePct: string;
+  basePct: string;
+}
+
+const checkRows: PairedRow[] = [polly, jellyfin, nodatime].map((r) => {
+  const c = r.correctness.data;
+  const maxVal = Math.max(c.fuseStats.median, c.dotnetStats.median);
+  const ratio = c.dotnetStats.median / c.fuseStats.median;
+  return {
+    label: r.meta.name,
+    badge: `${fmtTimes(ratio)} faster`,
+    fuseName: 'fuse check',
+    baseName: 'dotnet build',
+    fuseVal: fmtSeconds(c.fuseStats.median),
+    baseVal: fmtSeconds(c.dotnetStats.median),
+    fusePct: pctOf(c.fuseStats.median, maxVal),
+    basePct: pctOf(c.dotnetStats.median, maxVal),
+  };
+});
+
+const orchardIde = orchard.ide.data;
+const orchardBase = orchardIde.baselineLsp!;
+const lspRows: PairedRow[] = [
+  {
+    label: 'Warm Startup',
+    badge: `${fmtTimes(SUMMARY.orchardRestartSpeedup)} faster`,
+    fuseName: 'fuse lsp',
+    baseName: 'csharp-ls',
+    fuseVal: fmtSeconds(SUMMARY.orchardWarmRestartSec),
+    baseVal: fmtSeconds(SUMMARY.orchardBaselineSec),
+    fusePct: pctOf(SUMMARY.orchardWarmRestartSec, SUMMARY.orchardBaselineSec),
+    basePct: '100%',
+  },
+  {
+    label: 'Idle Memory',
+    badge: `${orchardRamRatio} less RAM`,
+    fuseName: 'fuse lsp',
+    baseName: 'csharp-ls',
+    fuseVal: fmtMb(SUMMARY.orchardIdleMb),
+    baseVal: fmtMb(SUMMARY.orchardBaselineMb),
+    fusePct: pctOf(SUMMARY.orchardIdleMb, SUMMARY.orchardBaselineMb),
+    basePct: '100%',
+  },
+  {
+    label: 'Workspace Symbols',
+    badge: `${fmtTimes(orchardBase.workspaceSymbol.p50 / orchardIde.workspaceSymbol.p50)} faster`,
+    fuseName: 'fuse lsp',
+    baseName: 'csharp-ls',
+    fuseVal: fmtMsPrecise(orchardIde.workspaceSymbol.p50),
+    baseVal: fmtMsPrecise(orchardBase.workspaceSymbol.p50),
+    fusePct: pctOf(orchardIde.workspaceSymbol.p50, orchardBase.workspaceSymbol.p50),
+    basePct: '100%',
+  },
+];
+
+const testRows: PairedRow[] = [polly, jellyfin, nodatime].map((r) => {
+  const s = r.selection!.data;
+  const maxVal = Math.max(s.fuseStats.median, s.dotnetStats.median);
+  const ratio = s.dotnetStats.median / s.fuseStats.median;
+  return {
+    label: r.meta.name,
+    badge: ratio >= 1.05 ? `${fmtTimes(ratio)} faster` : '1.0x, 0 missed',
+    fuseName: 'fuse test',
+    baseName: 'dotnet test',
+    fuseVal: fmtSeconds(s.fuseStats.median),
+    baseVal: fmtSeconds(s.dotnetStats.median),
+    fusePct: pctOf(s.fuseStats.median, maxVal),
+    basePct: pctOf(s.dotnetStats.median, maxVal),
+  };
+});
+
+const feEditMs = feCase('body-edit');
+
+const heroItems = [
+  {
+    metric: `${fmtTimes(SUMMARY.checkSpeedupMin)} to ${fmtTimes(SUMMARY.checkSpeedupMax)}`,
+    title: 'Faster .NET builds',
+    detail: 'Shows only new errors',
+    href: '/docs/how-it-works',
+    accent: true,
+  },
+  {
+    metric: `Up to ${fmtTimes(SUMMARY.testSpeedupMax)}`,
+    title: 'Affected unit tests',
+    detail: 'Skips MSBuild and file locks',
+    href: '/docs/getting-started',
+    accent: true,
+  },
+  {
+    metric: `${orchardRamRatio} less RAM`,
+    title: 'Low-memory .NET LSP',
+    detail: `${fmtMb(SUMMARY.orchardIdleMb)} vs ${fmtMb(SUMMARY.orchardBaselineMb)} idle`,
+    href: '/docs/editor',
+    accent: true,
+  },
+  {
+    metric: `${fmtTimes(SUMMARY.orchardRestartSpeedup)} faster`,
+    title: 'Warm Zed startup',
+    detail: `${fmtSeconds(SUMMARY.orchardWarmRestartSec)} vs ${fmtSeconds(SUMMARY.orchardBaselineSec)} ready`,
+    href: '/docs/editor',
+    accent: true,
+  },
+  {
+    metric: `${fmtMsPrecise(SUMMARY.orchardImplMs)} to ${fmtMsPrecise(orchardIde.workspaceSymbol.p50)}`,
+    title: 'Symbol and call search',
+    detail: 'Across C#, SQL, and OpenAPI',
+    href: '/docs/code-intelligence',
+    accent: false,
+  },
+  {
+    metric: '12 MCP tools',
+    title: 'Safe C# refactoring',
+    detail: 'Renames and fixes in memory',
+    href: '/docs/code-intelligence',
+    accent: false,
+  },
+  {
+    metric: fmtMs(feEditMs),
+    title: 'Web contract sync',
+    detail: 'From ASP.NET to TS and Svelte',
+    href: '/docs/frontend',
+    accent: false,
+  },
+  {
+    metric: '64 worktrees',
+    title: 'Parallel agents',
+    detail: 'Isolated with capped memory',
+    href: '/docs/swarms',
+    accent: false,
+  },
+];
+
+const featureGroups = [
+  {
+    title: 'Build and Test',
+    items: [
+      {
+        title: 'Incremental Error Checks',
+        cmd: 'fuse check',
+        body: 'Reports only new C#, TS, and Svelte errors.',
+        href: '/docs/how-it-works',
+        icon: '<path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/>',
+      },
+      {
+        title: 'Affected Tests Only',
+        cmd: 'fuse test',
+        body: 'Runs only impacted C# and Vitest tests.',
+        href: '/docs/getting-started',
+        icon: '<path d="M9 3h6M10 3v5l-4.5 8.5A2 2 0 0 0 7.2 19h9.6a2 2 0 0 0 1.7-2.5L14 8V3"/>',
+      },
+      {
+        title: 'Fast Builds and Auto-Fix',
+        cmd: 'fuse build / fix',
+        body: 'Checks builds in Roslyn and fixes common errors.',
+        href: '/docs/commands#fuse-fix',
+        icon: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-2.5 2.5-2.5Z"/>',
+      },
+      {
+        title: 'File Skeletons and Briefs',
+        cmd: 'fuse outline / brief',
+        body: 'Shows signatures only to save agent tokens.',
+        href: '/docs/code-intelligence',
+        icon: '<path d="M4 6h16M4 12h10M4 18h14"/>',
+      },
+    ],
+  },
+  {
+    title: 'Editor and Frontend',
+    items: [
+      {
+        title: 'Low-Memory .NET LSP',
+        cmd: 'fuse lsp',
+        body: 'Shares one process with Zed and agents.',
+        href: '/docs/editor',
+        icon: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7.5 10l2.5 2-2.5 2M12.5 14h4"/>',
+      },
+      {
+        title: 'Navigation and CodeLens',
+        cmd: 'fuse lsp',
+        body: 'Shows refs, inlays, inheritance, and NuGet source.',
+        href: '/docs/editor',
+        icon: '<path d="M8 6l-5 6 5 6M16 6l5 6-5 6"/>',
+      },
+      {
+        title: 'TS, Svelte 5, and ESLint',
+        cmd: 'fuse check',
+        body: 'Checks frontend code alongside C# in one run.',
+        href: '/docs/frontend',
+        icon: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/>',
+      },
+      {
+        title: 'API-to-Web Drift Checks',
+        cmd: 'fuse impact',
+        body: 'Catches stale OpenAPI specs and TS clients.',
+        href: '/docs/frontend',
+        icon: '<path d="M10 13a4 4 0 0 0 5.7 0l2.3-2.3a4 4 0 0 0-5.7-5.7L11 6.3"/><path d="M14 11a4 4 0 0 0-5.7 0L6 13.3a4 4 0 0 0 5.7 5.7L13 17.7"/>',
+      },
+    ],
+  },
+  {
+    title: 'Search and Agents',
+    items: [
+      {
+        title: 'Symbol, SQL, and Call Search',
+        cmd: 'fuse find / path',
+        body: 'Searches code, SQL, OpenAPI, and call chains.',
+        href: '/docs/code-intelligence',
+        icon: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
+      },
+      {
+        title: 'Safe Rename and Move',
+        cmd: 'fuse refactor',
+        body: 'Verifies renames and moves in Roslyn first.',
+        href: '/docs/code-intelligence',
+        icon: '<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5Z"/>',
+      },
+      {
+        title: 'AI Hooks and 12 MCP Tools',
+        cmd: 'fuse init / mcp',
+        body: 'Wires into 7 coding agents automatically.',
+        href: '/docs/harnesses',
+        icon: '<path d="M9 3v4M15 3v4M6 7h12v3a6 6 0 0 1-12 0V7ZM12 16v5"/>',
+      },
+      {
+        title: 'Parallel Worktree Runner',
+        cmd: 'fuse swarm',
+        body: 'Runs, merges, and bisects up to 64 worktrees.',
+        href: '/docs/swarms',
+        icon: '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M6 8.5V11a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3V8.5M12 14v1.5"/>',
+      },
+    ],
+  },
+];
+
+const benchCols = [
+  {
+    title: 'Faster .NET Builds',
+    vs: 'vs dotnet build',
+    stat: `${fmtTimes(SUMMARY.checkSpeedupMin)} to ${fmtTimes(SUMMARY.checkSpeedupMax)}`,
+    unit: 'Median C# check speedup',
+    rows: checkRows,
+  },
+  {
+    title: 'Low-Memory .NET LSP',
+    vs: 'vs csharp-ls',
+    stat: fmtTimes(SUMMARY.orchardRestartSpeedup),
+    unit: 'OrchardCore warm startup speedup',
+    rows: lspRows,
+  },
+  {
+    title: 'Affected Unit Tests',
+    vs: 'vs dotnet test',
+    stat: `Up to ${fmtTimes(SUMMARY.testSpeedupMax)}`,
+    unit: 'Median affected-test speedup',
+    rows: testRows,
+  },
+];
+
+const title = 'Fuse: One Fast Engine for .NET Builds, Tests, Zed LSP, and AI Agents';
+const description = `Loads Roslyn, TypeScript, Svelte, and OpenAPI once per repository. Get ${fmtTimes(SUMMARY.checkSpeedupMin)} to ${fmtTimes(SUMMARY.checkSpeedupMax)} faster .NET checks using ${orchardRamRatio} less memory.`;
 
 const jsonLd = {
   '@context': 'https://schema.org',
   '@graph': [
     {
-      '@type': 'Organization',
-      '@id': 'https://fuse.codes/#publisher',
-      name: 'LiteNova Solutions',
-      url: 'https://github.com/Litenova-Solutions',
-      sameAs: ['https://github.com/Litenova-Solutions'],
+      '@type': 'SoftwareApplication',
+      name: 'Fuse',
+      applicationCategory: 'DeveloperApplication',
+      operatingSystem: 'Windows, Linux, macOS',
+      softwareVersion: PROVENANCE.version,
+      url: 'https://fuse.codes/',
+      description,
+      license: 'https://www.apache.org/licenses/LICENSE-2.0',
+      isAccessibleForFree: true,
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+      codeRepository: 'https://github.com/Litenova-Solutions/Fuse',
+      author: { '@type': 'Organization', name: 'LiteNova Solutions', url: 'https://www.litenova.solutions' },
     },
     {
       '@type': 'WebSite',
-      '@id': 'https://fuse.codes/#website',
-      url: 'https://fuse.codes/',
-      name: 'Fuse',
-      description: 'Warm workspace, verification, code-intelligence, swarm, and LSP 3.17 IDE engine for AI coding agents and editors.',
-      inLanguage: 'en',
-      publisher: { '@id': 'https://fuse.codes/#publisher' },
-    },
-    {
-      '@type': 'WebPage',
-      '@id': 'https://fuse.codes/#webpage',
-      url: 'https://fuse.codes/',
-      name: title,
-      description,
-      isPartOf: { '@id': 'https://fuse.codes/#website' },
-      about: { '@id': 'https://fuse.codes/#software' },
-      primaryImageOfPage: {
-        '@type': 'ImageObject',
-        url: 'https://fuse.codes/assets/og.png',
-        width: 1200,
-        height: 630,
-      },
-      inLanguage: 'en',
-      dateModified: PROVENANCE.date,
-    },
-    {
-      '@type': 'SoftwareApplication',
-      '@id': 'https://fuse.codes/#software',
       name: 'Fuse',
       url: 'https://fuse.codes/',
-      description,
-      applicationCategory: 'DeveloperApplication',
-      applicationSubCategory: 'Full-stack developer tool and language server',
-      softwareVersion: PROVENANCE.version,
-      releaseNotes: 'https://fuse.codes/docs/changelog#v9-0-0',
-      installUrl: 'https://www.nuget.org/packages/Fuse',
-      operatingSystem: 'Windows, Linux, macOS',
-      softwareRequirements: '.NET 11 SDK; Node.js 20 or later when checking TypeScript or Svelte code',
-      offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
-      license: 'https://www.apache.org/licenses/LICENSE-2.0',
-      downloadUrl: 'https://www.nuget.org/packages/Fuse',
-      image: 'https://fuse.codes/assets/og.png',
-      sameAs: ['https://github.com/Litenova-Solutions/Fuse', 'https://www.nuget.org/packages/Fuse'],
-      author: { '@id': 'https://fuse.codes/#publisher' },
-      publisher: { '@id': 'https://fuse.codes/#publisher' },
     },
   ],
 };
@@ -96,569 +332,1643 @@ const jsonLd = {
   activeNav="home"
   jsonLd={jsonLd}
 >
-  <main id="main" tabindex="-1" data-pagefind-body>
-    <section class="hero">
-      <a class="release" href="/docs/changelog#v9-0-0">
-        <b>v{PROVENANCE.version}</b>
-        <span>.NET 11, NativeAOT client, LSP 3.17 IDE engine and Zed extension</span>
-      </a>
-      <h1>Warm Workspace, Verification and IDE Engine for Agents and Editors</h1>
-      <ul class="tags" role="list" aria-label="Supported stack and license">
-        <li>C# and .NET 11</li>
-        <li>TypeScript and Svelte</li>
-        <li>LSP 3.17 and Zed</li>
-        <li>Swarm Runner</li>
-        <li>Apache-2.0</li>
-      </ul>
-      <p>
-        Fuse keeps your .NET projects, TypeScript or Svelte packages, symbol graph and workspace assets warm in one background engine per repository. Your agents get <b>only the errors an edit introduced</b> and affected tests, while Zed and LSP editors connect to the <b>same running engine PID</b> with zero duplicate Roslyn load.
-      </p>
-      <div class="install">
-        <p class="label">Install the tool:</p>
-        <div class="cmd">
-          <span><span class="dim">$ </span>dotnet tool install -g Fuse</span>
-          <button type="button" data-copy="dotnet tool install -g Fuse" aria-label="Copy dotnet tool install -g Fuse">Copy</button>
+  <main id="main" tabindex="-1">
+    <!-- SECTION 1: HERO -->
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="container">
+        <div class="hero-top">
+          <div class="hero-copy">
+            <a class="version-badge" href="/docs/changelog#v9-0-0">
+              <span class="vb-ver">v{PROVENANCE.version}</span>
+              <span class="vb-text">.NET 11, Zed LSP 3.17<span class="vb-extra">, and one shared engine</span></span>
+              <svg class="vb-arrow" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 8h10M9 4l4 4-4 4" />
+              </svg>
+            </a>
+            <h1 id="hero-title">
+              One Fast Engine for .NET Builds, Tests, Zed LSP, and AI Agents
+            </h1>
+            <p class="hero-sub">
+              Loads Roslyn, TypeScript, Svelte, and OpenAPI once per repository. Get{' '}
+              <b class="nowrap">{fmtTimes(SUMMARY.checkSpeedupMin)} to {fmtTimes(SUMMARY.checkSpeedupMax)} faster</b> .NET checks using{' '}
+              <b class="nowrap">{orchardRamRatio} less memory</b>.
+            </p>
+
+            <div class="hero-cta">
+              <a class="btn btn-primary btn-lg" href="/docs/getting-started">Get Started</a>
+              <a class="btn btn-outline btn-lg" href="/docs/editor">Zed LSP Setup</a>
+              <div class="install-bar">
+                <code><span class="prompt">$</span>dotnet tool install -g Fuse &amp;&amp; fuse init</code>
+                <button
+                  type="button"
+                  class="copy-btn"
+                  data-copy="dotnet tool install -g Fuse && fuse init"
+                  aria-label="Copy install command"
+                >
+                  <span class="copy-label">Copy</span>
+                  <svg class="copy-check" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 8.5 6.5 12 13 4.5" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <p class="hero-meta">
+              <span>.NET 11 SDK</span>
+              <span>Linux, macOS, Windows</span>
+              <span>Apache-2.0</span>
+            </p>
+          </div>
+
+          <div class="hero-mark" aria-hidden="true">
+            <img class="mark-light" src="/assets/fuse-mark-on-light.svg" alt="" width="176" height="176" />
+            <img class="mark-dark" src="/assets/fuse-mark-on-dark.svg" alt="" width="176" height="176" />
+          </div>
         </div>
-        <p class="label">In your repository (or run <code>fuse lsp</code> from Zed):</p>
-        <div class="cmd">
-          <span><span class="dim">$ </span>fuse init</span>
-          <button type="button" data-copy="fuse init" aria-label="Copy fuse init">Copy</button>
-        </div>
-        <p class="install-note">
-          Requires the .NET 11 SDK, plus Node.js 20+ when checking frontend code. <a href="/docs/getting-started">Getting started</a> covers agent hooks; <a href="/docs/editor">Editor and LSP (Zed)</a> configures <code>fuse lsp</code>.
-        </p>
+
+        <ul class="hero-metrics" role="list" aria-label="Key performance and capability highlights">
+          {heroItems.map((item) => (
+            <li class="hm-item">
+              <a class="hm-link" href={item.href}>
+                <span class:list={['hm-val', item.accent && 'is-accent']}>{item.metric}</span>
+                <span class="hm-title">{item.title}</span>
+                <span class="hm-detail">{item.detail}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
       </div>
     </section>
 
-    <section class="section">
-      <div class="section-head">
-        <p class="kicker">What Agents and Editors See</p>
-        <h2 id="agents-heading">Only the Errors to Fix</h2>
-        <p>
-          Fuse subtracts every warning and error already present at <code>HEAD</code>, attributes breaks to the declaration or contract change that caused them, and serves your editor from the same engine.
-        </p>
-      </div>
-      <div class="tab-group" data-tabs>
-        <div class="tablist-wrap">
-          <div class="tablist" role="tablist" aria-label="Agent and editor comparisons">
-            <button type="button" role="tab" id="tab-demo-dotnet" aria-selected="true" tabindex="0">C# cross-project break</button>
-            <button type="button" role="tab" id="tab-demo-lsp" aria-selected="false" tabindex="-1">Zed LSP (shared engine)</button>
-            <button type="button" role="tab" id="tab-demo-fullstack" aria-selected="false" tabindex="-1">Full-stack contract break</button>
-            <button type="button" role="tab" id="tab-demo-intel" aria-selected="false" tabindex="-1">Code intelligence and path</button>
-          </div>
+    <!-- SECTION 2: IN PRACTICE -->
+    <section class="section bt" aria-labelledby="practice-title">
+      <div class="container">
+        <div class="section-head">
+          <h2 id="practice-title">In Practice</h2>
+          <p class="section-lead">
+            Compare cold builds and standalone language servers to one shared Fuse process.
+          </p>
         </div>
-        <div class="tabpanels">
-          <div role="tabpanel" aria-labelledby="tab-demo-dotnet">
-            <div class="tabpanel-body">
+
+        <div class="showcase" data-tabs>
+          <div class="tablist" role="tablist" aria-label="Fuse workflow comparisons">
+            <button type="button" role="tab" id="tab-hero-check" aria-selected="true" tabindex="0">
+              Faster .NET Builds
+            </button>
+            <button type="button" role="tab" id="tab-hero-lsp" aria-selected="false" tabindex="-1">
+              Low-Memory .NET LSP (Zed)
+            </button>
+            <button type="button" role="tab" id="tab-hero-contracts" aria-selected="false" tabindex="-1">
+              ASP.NET to Web Contracts
+            </button>
+            <button type="button" role="tab" id="tab-hero-swarms" aria-selected="false" tabindex="-1">
+              Search and Parallel Agents
+            </button>
+            <span class="tab-ink" aria-hidden="true"></span>
+          </div>
+
+          <div class="tabpanels">
+            <div role="tabpanel" aria-labelledby="tab-hero-check">
               <div class="race" id="race-demo">
-                <div class="term" data-total={jellyfinDotnet}>
-                  <div class="term-bar"><span>With <code>dotnet build</code></span><span class="clock">{jellyfinDotnet} s</span></div>
-                  <pre><code><span class="ln"><span class="dim">$ </span>dotnet build</span><span class="ln" data-at="0.12">  Determining projects to restore...</span><span class="ln" data-at="0.45">  All projects are up-to-date for restore.</span><span class="ln warn" data-at="1.15">/repo/Lib/Legacy.cs(12,9): warning CS0618: 'Calc.Sum()' is obsolete [/repo/Lib/Lib.csproj]</span><span class="ln" data-at="1.65">  Lib -&gt; /repo/Lib/bin/Debug/net11.0/Lib.dll</span><span class="ln err" data-at="2.45">/repo/App/Program.cs(3,30): error CS1061: 'Calc' does not contain a definition for 'Add' [/repo/App/App.csproj]</span><span class="ln err" data-at="2.70">/repo/Lib.Tests/CalcTests.cs(6,54): error CS1061: 'Calc' does not contain a definition for 'Add' [/repo/Lib.Tests/Lib.Tests.csproj]</span><span class="ln" data-at={jellyfinDotnet}> </span><span class="ln err" data-at={jellyfinDotnet}>Build FAILED.  1 Warning(s), 2 Error(s)</span></code></pre>
+                <div class="term" data-total={jellyfinDotnetNum}>
+                  <div class="term-bar">
+                    <span class="term-title">
+                      <b>dotnet build</b>
+                      <span class="term-sub">Cold MSBuild with old warnings</span>
+                    </span>
+                    <span class="term-right">
+                      <span class="done-tag" aria-hidden="true">done</span>
+                      <span class="clock">{jellyfinDotnetNum} s</span>
+                    </span>
+                    <span class="term-progress" aria-hidden="true"><i data-prog="dotnet" style="width:100%"></i></span>
+                  </div>
+                  <pre><code><span class="ln"><span class="dim">$</span> dotnet build</span><span class="ln muted" data-at="0.18">  Determining projects to restore...</span><span class="ln muted" data-at="0.62">  All projects are up-to-date for restore.</span><span class="ln warn" data-at="1.35">Legacy.cs(12): warning CS0618: 'Calc.Sum' obsolete</span><span class="ln muted" data-at="1.95">  Lib -&gt; Lib/bin/Debug/net11.0/Lib.dll</span><span class="ln err" data-at="2.55">Program.cs(3): error CS1061: missing 'Add'</span><span class="ln err" data-at="2.80">CalcTests.cs(6): error CS1061: missing 'Add'</span><span class="ln err-strong" data-at={jellyfinDotnetNum}>Build FAILED. 1 Warning(s), 2 Error(s)</span><span class="term-cursor" aria-hidden="true"></span></code></pre>
                 </div>
-                <div class="term fuse-term" data-total={jellyfinFuse}>
-                  <div class="term-bar"><span>With <code>fuse check</code></span><span class="clock">{jellyfinFuse} s</span></div>
-                  <pre><code><span class="ln"><span class="dim">$ </span>fuse check</span><span class="ln" data-at={jellyfinFuse}>removed: public int Add(int a, int b) (2 error(s))</span><span class="ln err" data-at={jellyfinFuse}>App/Program.cs(3,30): error CS1061: 'Calc' does not contain a definition for 'Add'</span><span class="ln err" data-at={jellyfinFuse}>Lib.Tests/CalcTests.cs(6,54): error CS1061: 'Calc' does not contain a definition for 'Add'</span><span class="ln sum" data-at={jellyfinFuse}>fuse: 2 error(s) introduced in 2 file(s) (App, Lib.Tests) in {jellyfinFuse} s; Lib declarations changed, 2 dependent project(s) checked</span></code></pre>
-                </div>
-              </div>
-              <p class="race-note">
-                Both terminals play at real speed using Fuse {PROVENANCE.version} median check times on Jellyfin (41 projects): {jellyfinFuse} s vs {jellyfinDotnet} s.
-                <button type="button" class="replay" data-race-pause>Pause</button>
-                <button type="button" class="replay" data-race-replay>Replay</button>
-              </p>
-            </div>
-          </div>
 
-          <div role="tabpanel" aria-labelledby="tab-demo-lsp" hidden="until-found">
-            <div class="tabpanel-body">
-              <div class="race">
-                <div class="term">
-                  <div class="term-bar"><span>Separate editor LSP + agent builds</span><span class="clock">2x RAM</span></div>
-                  <pre><code><span class="ln cause"># Standalone csharp-ls / Roslyn server in your editor:</span><span class="ln">OrchardCore (263 projects): {fmtSeconds(SUMMARY.orchardBaselineSec)} load, {fmtMb(SUMMARY.orchardBaselineMb)} RSS</span><span class="ln warn"># No CodeLens, no [introduced] HEAD-delta tags, no cross-stack links.</span><span class="ln"> </span><span class="ln cause"># AI agent runs separate builds and checks in parallel:</span><span class="ln err"># Competes for CPU/RAM and locks bin/obj while you review.</span></code></pre>
-                </div>
-                <div class="term fuse-term">
-                  <div class="term-bar"><span>Zed + agents on one <code>Fuse.Engine</code></span><span class="clock">1 PID</span></div>
-                  <pre><code><span class="ln sum">413 derived types | base: StartupBase | 18 references | 4 tests</span><span class="ln">public class Startup : StartupBase</span><span class="ln"> </span><span class="ln err">[introduced] CS1061: 'Order' does not contain 'Total'</span><span class="ln ok"># OrchardCore warm restart: {fmtSeconds(SUMMARY.orchardWarmRestartSec)} ({fmtMb(SUMMARY.orchardIdleMb)} idle)</span><span class="ln ok"># Agent fuse check hits the exact same PID in 45 ms.</span></code></pre>
+                <div class="term is-fuse" data-total={jellyfinFuseNum}>
+                  <div class="term-bar">
+                    <span class="term-title">
+                      <b>fuse check</b>
+                      <span class="term-sub">Warm Roslyn, only new errors</span>
+                    </span>
+                    <span class="term-right">
+                      <span class="done-tag is-saffron" aria-hidden="true">done</span>
+                      <span class="clock">{jellyfinFuseNum} s</span>
+                    </span>
+                    <span class="term-progress is-saffron" aria-hidden="true"><i data-prog="fuse" style={`width:${jellyfinFuseBarPct}`}></i></span>
+                  </div>
+                  <pre><code><span class="ln"><span class="prompt">$</span> fuse check</span><span class="ln cause" data-at={jellyfinFuseNum}>causedBy: removed Calc.Add(int a, int b)</span><span class="ln err" data-at={jellyfinFuseNum}>Program.cs(3): error CS1061: missing 'Add'</span><span class="ln err" data-at={jellyfinFuseNum}>CalcTests.cs(6): error CS1061: missing 'Add'</span><span class="ln sum" data-at={jellyfinFuseNum}>2 new errors in 2 dependent projects ({jellyfinFuseNum} s)</span><span class="term-cursor is-saffron" aria-hidden="true"></span></code></pre>
                 </div>
               </div>
-              <p class="race-note">
-                The Interactive scheduler lane prioritizes your editor over agent warming, while <code>IOpenDocumentOverlay</code> isolates unsaved buffers from disk-backed agent checks.
-              </p>
+              <div class="race-caption">
+                <span>Median check across 41 Jellyfin projects: <b>{jellyfinFuseNum} s</b> vs {jellyfinDotnetNum} s.</span>
+                <button type="button" class="replay-btn" data-race-replay>Replay</button>
+              </div>
             </div>
-          </div>
 
-          <div role="tabpanel" aria-labelledby="tab-demo-fullstack" hidden="until-found">
-            <div class="tabpanel-body">
+            <div role="tabpanel" aria-labelledby="tab-hero-lsp" hidden="until-found">
               <div class="race">
-                <div class="term">
-                  <div class="term-bar"><span>Separate build and check</span><span class="clock">Stale client</span></div>
-                  <pre><code><span class="ln"><span class="dim">$ </span>dotnet build Api/Api.csproj &amp;&amp; npm --prefix web run check</span><span class="ln">  Build succeeded. 0 Error(s)</span><span class="ln"> </span><span class="ln warn">web/src/lib/LegacyBanner.svelte:4:1 Warn: Unused CSS selector (at HEAD)</span><span class="ln err">web/src/routes/orders/+page.svelte:14:22 Error: Property 'totalCents' does not exist on type 'OrderDto'.</span><span class="ln cause"># Api/Orders/OrderDto.cs changed, OpenAPI and TS client stayed stale.</span></code></pre>
+                <div class="term is-done">
+                  <div class="term-bar">
+                    <span class="term-title">
+                      <b>Standalone LSP + Agent Builds</b>
+                      <span class="term-sub">Loads Roslyn twice</span>
+                    </span>
+                    <span class="term-right">
+                      <span class="clock">{fmtMb(SUMMARY.orchardBaselineMb)}</span>
+                    </span>
+                    <span class="term-progress" aria-hidden="true"><i style="width:100%"></i></span>
+                  </div>
+                  <pre><code><span class="ln muted"># csharp-ls on OrchardCore (263 projects):</span><span class="ln">Ready in {fmtSeconds(SUMMARY.orchardBaselineSec)} ({fmtMb(SUMMARY.orchardBaselineMb)} idle RSS)</span><span class="ln warn"># No CodeLens or [introduced] HEAD tags</span><span class="ln"> </span><span class="ln muted"># Agent spawns separate dotnet builds:</span><span class="ln err">error MSB2012: bin/Debug locked by process</span></code></pre>
                 </div>
-                <div class="term fuse-term">
-                  <div class="term-bar"><span>With <code>fuse check</code> and <code>fuse judge</code></span><span class="clock">Contract linked</span></div>
-                  <pre><code><span class="ln"><span class="dim">$ </span>fuse check</span><span class="ln err">web/src/routes/orders/+page.svelte(14,22): error TS2339: Property 'totalCents' does not exist on type 'OrderDto'.</span><span class="ln sum">fuse: 1 error(s) introduced in 1 file(s) (web) in 0.11 s</span><span class="ln"> </span><span class="ln"><span class="dim">$ </span>fuse judge --combine slot-api slot-web</span><span class="ln err">  conflict: stale contract artifact (openapi/orders.json)</span><span class="ln err">  conflict: stale generated client (web/src/api/client.gen.ts)</span></code></pre>
+
+                <div class="term is-fuse is-done">
+                  <div class="term-bar">
+                    <span class="term-title">
+                      <b>fuse lsp + Agent CLI</b>
+                      <span class="term-sub">One shared process</span>
+                    </span>
+                    <span class="term-right">
+                      <span class="clock">{fmtMb(SUMMARY.orchardIdleMb)}</span>
+                    </span>
+                    <span class="term-progress is-saffron" aria-hidden="true"><i style={`width:${orchardRamPct}`}></i></span>
+                  </div>
+                  <pre><code><span class="ln cause">413 derived / base: StartupBase / 18 refs / 4 tests</span><span class="ln">public class Startup : StartupBase</span><span class="ln err">[introduced] CS1061: missing 'Order.Total'</span><span class="ln"> </span><span class="ln ok">Warm ready: {fmtSeconds(SUMMARY.orchardWarmRestartSec)} ({orchardRamRatio} less RAM)</span><span class="ln sum">Agent fuse check on same PID: {fmtMs(orchardIde.cliCheckWhileLspOpenMs)}</span></code></pre>
                 </div>
               </div>
-              <p class="race-note">
-                Warm TypeScript and Svelte checks report only introduced errors, while contract indexing catches stale OpenAPI documents and generated clients before a wave lands.
-              </p>
+              <div class="race-caption">
+                <span>Zed reads your unsaved buffers while agents check files on disk.</span>
+              </div>
             </div>
-          </div>
 
-          <div role="tabpanel" aria-labelledby="tab-demo-intel" hidden="until-found">
-            <div class="tabpanel-body">
+            <div role="tabpanel" aria-labelledby="tab-hero-contracts" hidden="until-found">
               <div class="race">
-                <div class="term">
-                  <div class="term-bar"><span>Manual grep and file reads</span><span class="clock">4+ round trips</span></div>
-                  <pre><code><span class="ln"><span class="dim">$ </span>rg OrderService</span><span class="ln">src/Api/Controllers/OrderController.cs:14: private readonly IOrderService _orders;</span><span class="ln">src/Domain/Orders/OrderService.cs:12: public sealed class OrderService : IOrderService</span><span class="ln">tests/OrderServiceTests.cs:8: // 140+ noisy matches across mocks and fixtures...</span><span class="ln cause"># Agent opens 6 files to trace OrderController.Create -&gt; Order.Submit,</span><span class="ln cause"># and misses openapi/orders.yaml and migrations/004_orders.sql.</span></code></pre>
+                <div class="term is-done">
+                  <div class="term-bar">
+                    <span class="term-title">
+                      <b>Separate Backend and Web</b>
+                      <span class="term-sub">OpenAPI spec out of sync</span>
+                    </span>
+                    <span class="term-right">
+                      <span class="clock">Stale client</span>
+                    </span>
+                    <span class="term-progress" aria-hidden="true"><i style="width:100%"></i></span>
+                  </div>
+                  <pre><code><span class="ln"><span class="dim">$</span> dotnet build Api &amp;&amp; npm run check</span><span class="ln muted">  Api -&gt; bin/Debug/net11.0/Api.dll (0 Errors)</span><span class="ln warn">Banner.svelte(4): unused CSS selector (old)</span><span class="ln err">+page.svelte(14): 'totalCents' missing</span><span class="ln"> </span><span class="ln muted"># OrderDto changed; openapi.json stayed stale</span></code></pre>
                 </div>
-                <div class="term fuse-term">
-                  <div class="term-bar"><span>With <code>fuse find --all</code> and <code>fuse path</code></span><span class="clock">Indexed graph</span></div>
-                  <pre><code><span class="ln"><span class="dim">$ </span>fuse find OrderService --all</span><span class="ln">class    Domain.OrderService              src/Domain/Orders/OrderService.cs:12</span><span class="ln">spec     openapi:/orders (OrderService)   openapi/orders.yaml:18</span><span class="ln">sql      table orders                     migrations/004_orders.sql:4</span><span class="ln"> </span><span class="ln"><span class="dim">$ </span>fuse path Api.OrderController.Create Domain.Order.Submit</span><span class="ln ok">path 1 (3 hops): OrderController.Create -[calls]-&gt; IOrderService.Submit</span><span class="ln ok">  -[implements]-&gt; OrderService.Submit -[calls]-&gt; Order.Submit</span></code></pre>
+
+                <div class="term is-fuse is-done">
+                  <div class="term-bar">
+                    <span class="term-title">
+                      <b>fuse check + fuse judge</b>
+                      <span class="term-sub">ASP.NET to Svelte 5</span>
+                    </span>
+                    <span class="term-right">
+                      <span class="clock">0.11 s</span>
+                    </span>
+                    <span class="term-progress is-saffron" aria-hidden="true"><i style="width:18%"></i></span>
+                  </div>
+                  <pre><code><span class="ln"><span class="prompt">$</span> fuse check</span><span class="ln err">+page.svelte(14): error TS2339: 'totalCents'</span><span class="ln sum">1 new error in web (0.11 s, 0 old warnings)</span><span class="ln"> </span><span class="ln"><span class="prompt">$</span> fuse judge --combine slot-api slot-web</span><span class="ln cause">conflict: stale OrderDto -&gt; openapi.json -&gt; TS client</span></code></pre>
                 </div>
               </div>
-              <p class="race-note">
-                Syntax and asset indexes answer <code>fuse find --all</code> without compiling, and the incremental edge graph traces multi-hop call and interface paths in tens of milliseconds.
-              </p>
+              <div class="race-caption">
+                <span>Links ASP.NET Core endpoints, OpenAPI specs, and generated TypeScript clients in one graph.</span>
+              </div>
+            </div>
+
+            <div role="tabpanel" aria-labelledby="tab-hero-swarms" hidden="until-found">
+              <div class="race">
+                <div class="term is-done">
+                  <div class="term-bar">
+                    <span class="term-title">
+                      <b>Grep + Shared Working Tree</b>
+                      <span class="term-sub">Unindexed files</span>
+                    </span>
+                    <span class="term-right">
+                      <span class="clock">6+ reads</span>
+                    </span>
+                    <span class="term-progress" aria-hidden="true"><i style="width:100%"></i></span>
+                  </div>
+                  <pre><code><span class="ln"><span class="dim">$</span> rg OrderService</span><span class="ln muted">142 matches across mocks and comments...</span><span class="ln warn"># Misses openapi/orders.yaml and 004_orders.sql</span><span class="ln"> </span><span class="ln muted"># Parallel agents edit the same branch:</span><span class="ln err"># Colliding edits and interleaved errors</span></code></pre>
+                </div>
+
+                <div class="term is-fuse is-done">
+                  <div class="term-bar">
+                    <span class="term-title">
+                      <b>fuse find + path + swarm</b>
+                      <span class="term-sub">One index for 64 worktrees</span>
+                    </span>
+                    <span class="term-right">
+                      <span class="clock">{fmtMs(FIXTURE_BENCHMARKS.bisect.data.wall.p50)} bisect</span>
+                    </span>
+                    <span class="term-progress is-saffron" aria-hidden="true"><i style="width:20%"></i></span>
+                  </div>
+                  <pre><code><span class="ln"><span class="prompt">$</span> fuse find OrderService --all</span><span class="ln">class OrderService / openapi:/orders / sql orders</span><span class="ln ok">path: Controller.Create -&gt; IOrderService -&gt; Order</span><span class="ln"> </span><span class="ln"><span class="prompt">$</span> fuse swarm verify plan-01</span><span class="ln sum">8 slices merged in memory, tests green, ready</span></code></pre>
+                </div>
+              </div>
+              <div class="race-caption">
+                <span>Up to 64 git worktrees share one process and merge changes in memory first.</span>
+              </div>
             </div>
           </div>
         </div>
       </div>
     </section>
 
-    <section class="section">
-      <div class="section-head">
-        <p class="kicker">Across the Stack</p>
-        <h2 id="stack-heading">One Warm Engine for Agents, Editors and Contracts</h2>
-        <p>
-          Whether your repository holds C#, TypeScript and Svelte, or both together, one NativeAOT client and shared ReadyToRun engine serve your agents and your editor with zero configuration.
-        </p>
-      </div>
-      <ul class="stack-grid" role="list">
-        <li class="stack-card">
-          <div class="stack-card-head">
-            <span class="ficon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 2.5 3.5 7v10L12 21.5l8.5-4.5V7z" />
-                <path d="M3.5 7 12 11.5 20.5 7M12 11.5v10" />
-              </svg>
-            </span>
-            <h3>.NET 11, Roslyn and LSP 3.17</h3>
+    <!-- SECTION 3: BENCHMARKS -->
+    <section class="section bt" aria-labelledby="benchmarks-title">
+      <div class="container">
+        <div class="section-head">
+          <h2 id="benchmarks-title">Benchmarks</h2>
+          <div class="bench-head-right">
+            <div class="bench-legend" aria-label="Chart legend">
+              <span><i class="lg-swatch is-fuse"></i>Fuse {PROVENANCE.version}</span>
+              <span><i class="lg-swatch is-base"></i>Baseline tool</span>
+            </div>
+            <a class="btn btn-outline" href="/docs/benchmarks">View Full Benchmarks</a>
           </div>
-          <p>
-            Keeps your solution compiled in one <code>fuse-engine.dll</code> daemon. Serves body-only checks, dependent checks, shadow-copy tests, and review-first <code>fuse lsp</code> with CodeLens, inheritance navigation, and ILSpy decompilation.
+          <p class="section-lead">
+            Measured with .NET {PROVENANCE.dotnetSdk} on Linux (AMD Threadripper PRO) against dotnet build, csharp-ls, and dotnet test.
           </p>
-          <span class="stack-meta">C# 14, fuse lsp, Zed extension, shadow tests</span>
-        </li>
-        <li class="stack-card">
-          <div class="stack-card-head">
-            <span class="ficon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="3" y="4" width="18" height="16" rx="2" />
-                <path d="M3 9h18M8 14l2 2-2 2M13 18h3" />
-              </svg>
-            </span>
-            <h3>TypeScript, Svelte 5 and SvelteKit</h3>
-          </div>
-          <p>
-            Hosts warm TypeScript language services per leaf <code>tsconfig</code>, <code>svelte.compile</code> and rune modules, flat-config ESLint, and warm Vitest workers. Pure .NET repos start no Node.js process; frontend-only repos need no <code>.csproj</code>.
-          </p>
-          <span class="stack-meta">TS/JS, Svelte 5, ESLint v9/v10, Vitest</span>
-        </li>
-        <li class="stack-card">
-          <div class="stack-card-head">
-            <span class="ficon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M10 13a5 5 0 0 0 7.54.54l2.5-2.5a5 5 0 0 0-7.07-7.07L11.5 5.4" />
-                <path d="M14 11a5 5 0 0 0-7.54-.54l-2.5 2.5a5 5 0 0 0 7.07 7.07l1.47-1.47" />
-              </svg>
-            </span>
-            <h3>Cross-Stack Contracts</h3>
-          </div>
-          <p>
-            Indexes ASP.NET Core controllers and minimal APIs, committed OpenAPI documents, and generated TypeScript clients. Surfaces cross-stack callers in hover, CodeLens, <code>fuse impact</code>, and <code>fuse brief</code>, and blocks stale contract triples.
-          </p>
-          <span class="stack-meta">ASP.NET Core, OpenAPI, generated TS clients</span>
-        </li>
-      </ul>
-    </section>
-
-    <section class="section">
-      <div class="section-head">
-        <p class="kicker">Parallel Agents and Swarms</p>
-        <h2 id="swarms-heading">Plan, Isolate, Verify and Land Up to 256 Workers</h2>
-        <p>
-          One engine serves every session and git worktree under machine-wide memory and build containment, turning multi-agent orchestration into four verified steps.
-        </p>
-      </div>
-      <ol class="landing-flow" role="list">
-        <li>
-          <div class="step-top"><b>Plan</b></div>
-          <code class="step-cmd">fuse plan compile</code>
-          <span>Partitions C# and frontend files into conflict-free dependency waves, lifting shared API contracts into wave 0.</span>
-        </li>
-        <li>
-          <div class="step-top"><b>Run</b></div>
-          <code class="step-cmd">fuse swarm run</code>
-          <span>Drives the compiled DAG across managed worktree slots with live RAM-gated dispatch, structured prompts and automatic rework rounds.</span>
-        </li>
-        <li>
-          <div class="step-top"><b>Verify</b></div>
-          <code class="step-cmd">fuse swarm verify</code>
-          <span>Three-way merges C# and TypeScript slices in memory, runs affected shadow tests and contract gates, and queues only failures for rework.</span>
-        </li>
-        <li>
-          <div class="step-top"><b>Land</b></div>
-          <code class="step-cmd">fuse swarm land</code>
-          <span>Commits verified waves to a preview ref first, writing atomically to your main working tree only when you pass <code>--apply</code>.</span>
-        </li>
-      </ol>
-      <p class="proof">
-        Running your own orchestrator? Use <code>fuse session</code>, <code>fuse gate</code>, <code>fuse watch --all --json</code>, and <code>fuse judge --combine</code> directly. See <a href="/docs/swarms">Parallel agents and swarms</a>.
-      </p>
-    </section>
-
-    <section class="section">
-      <div class="section-head">
-        <p class="kicker">Benchmarks</p>
-        <h2 id="benchmarks-heading">
-          {fmtTimes(SUMMARY.checkSpeedupMin)} to {fmtTimes(SUMMARY.checkSpeedupMax)} Faster Checks, Up to {fmtTimes(SUMMARY.orchardRestartSpeedup)} Faster LSP Restart
-        </h2>
-        <p>
-          Measured in Fuse {PROVENANCE.version} on .NET {PROVENANCE.dotnetSdk} against real <code>dotnet build</code>, <code>dotnet test</code>, and <code>csharp-ls 0.30.0</code> across four open-source repositories on a controlled Threadripper PRO Linux workstation.
-        </p>
-      </div>
-
-      <div class="tab-group" data-tabs>
-        <div class="tablist-wrap">
-          <div class="tablist" role="tablist" aria-label="Fuse 9.0.0 benchmark comparisons">
-            <button type="button" role="tab" id="tab-bench-check" aria-selected="true" tabindex="0">Check (<code>fuse check</code>)</button>
-            <button type="button" role="tab" id="tab-bench-lsp" aria-selected="false" tabindex="-1">IDE / LSP (<code>fuse lsp</code>)</button>
-            <button type="button" role="tab" id="tab-bench-test" aria-selected="false" tabindex="-1">Tests (<code>fuse test</code>)</button>
-            <button type="button" role="tab" id="tab-bench-swarm" aria-selected="false" tabindex="-1">Code intel and swarms</button>
-          </div>
         </div>
 
-        <div class="tabpanels">
-          <div role="tabpanel" aria-labelledby="tab-bench-check">
-            <div class="tabpanel-body">
-              <div class="repos">
-                {standardCheckRepos.map(({ meta, correctness }) => {
-                  const c = correctness.data;
-                  const ratio = c.dotnetStats.median / c.fuseStats.median;
-                  const pct = Math.max(4, Math.min(100, (c.fuseStats.median / c.dotnetStats.median) * 100));
-                  return (
-                    <div class="repo">
-                      <h3>
-                        {meta.role}
-                        <span><a href={meta.url}>{meta.name}</a>, {meta.projects} projects</span>
-                      </h3>
-                      <div class="lane fuse">
-                        <code>fuse check</code>
-                        <span class="track" aria-hidden="true"><span class="fill" style={`width:${pct.toFixed(1)}%`}></span></span>
-                        <span class="t">{fmtSeconds(c.fuseStats.median)}</span>
-                        <span class="range">{fmtSeconds(c.fuseStats.fastest)} to {fmtSeconds(c.fuseStats.slowest)}, mean {fmtSeconds(c.fuseStats.mean)}</span>
-                      </div>
-                      <div class="lane">
-                        <code>dotnet build</code>
-                        <span class="track" aria-hidden="true"><span class="fill" style="width:100%"></span></span>
-                        <span class="t">{fmtSeconds(c.dotnetStats.median)}</span>
-                        <span class="range">{fmtSeconds(c.dotnetStats.fastest)} to {fmtSeconds(c.dotnetStats.slowest)}, mean {fmtSeconds(c.dotnetStats.mean)}</span>
-                      </div>
-                      <p class="x"><b>{fmtTimes(ratio)}</b> faster at the median ({c.cases} cases)</p>
+        <div class="bench-grid" id="bench-grid">
+          {benchCols.map((col) => (
+            <article class="bench-col">
+              <div class="bench-cmd"><b>{col.title}</b> <span class="vs">{col.vs}</span></div>
+              <p class="bench-stat">{col.stat}</p>
+              <p class="bench-unit">{col.unit}</p>
+
+              <ul class="bench-rows" role="list">
+                {col.rows.map((row) => (
+                  <li class="paired-row">
+                    <div class="b-head">
+                      <span class="b-label">{row.label}</span>
+                      <span class="b-badge">{row.badge}</span>
                     </div>
-                  );
-                })}
-
-                <div class="repo">
-                  <h3>
-                    {orchard.meta.role}
-                    <span><a href={orchard.meta.url}>{orchard.meta.name}</a>, {orchard.meta.projects} projects</span>
-                  </h3>
-                  <div class="lane fuse">
-                    <code>warm body</code>
-                    <span class="track" aria-hidden="true"><span class="fill" style="width:4%"></span></span>
-                    <span class="t">{fmtMs(orchard.latency.data.bodyEdit.p50)}</span>
-                    <span class="range">unchanged P50: {fmtMs(orchard.latency.data.warmUnchanged.p50)}; cold 10-case breaking median: {fmtSeconds(orchard.correctness.data.fuseStats.median)}</span>
-                  </div>
-                  <div class="lane">
-                    <code>clean build</code>
-                    <span class="track" aria-hidden="true"><span class="fill" style="width:100%"></span></span>
-                    <span class="t">89.6 s</span>
-                    <span class="range">full 263-project OrchardCore.slnx build</span>
-                  </div>
-                  <p class="x"><b>0</b> false greens and <b>0</b> false reds on 263 projects</p>
-                </div>
-              </div>
-              <p class="proof">
-                Across all {SUMMARY.totalCorrectnessCases} generated cases, Fuse reported <b>{SUMMARY.totalFalseGreen}</b> false greens and <b>{SUMMARY.totalFalseRed}</b> false reds. See <a href="/docs/benchmarks">Benchmarks</a>.
-              </p>
-            </div>
-          </div>
-
-          <div role="tabpanel" aria-labelledby="tab-bench-lsp" hidden="until-found">
-            <div class="tabpanel-body">
-              <div class="repos">
-                {REPO_BENCHMARKS.map(({ meta, ide }) => {
-                  const d = ide.data;
-                  const b = d.baselineLsp;
-                  const fuseSec = d.warmCacheReadyMs / 1000;
-                  const baseSec = b ? b.coldReadyMs / 1000 : fuseSec;
-                  const ratio = b ? b.coldReadyMs / d.warmCacheReadyMs : 1;
-                  const pct = Math.max(4, Math.min(100, (fuseSec / Math.max(fuseSec, baseSec)) * 100));
-                  return (
-                    <div class="repo">
-                      <h3>
-                        {meta.role}
-                        <span><a href={meta.url}>{meta.name}</a>, {d.projects} projects</span>
-                      </h3>
-                      <div class="lane fuse">
-                        <code>fuse lsp</code>
-                        <span class="track" aria-hidden="true"><span class="fill" style={`width:${pct.toFixed(1)}%`}></span></span>
-                        <span class="t">{fmtSeconds(fuseSec)}</span>
-                        <span class="range">hover {fmtMsPrecise(d.hover.p50)}, lens {fmtMsPrecise(d.codeLens.p50)}, impls {fmtMsPrecise(d.implementation.p50)} ({d.implementationCount}), idle {fmtMb(d.engineIdleWorkingSetMb)}</span>
-                      </div>
-                      <div class="lane">
-                        <code>csharp-ls</code>
-                        <span class="track" aria-hidden="true"><span class="fill" style="width:100%"></span></span>
-                        <span class="t">{fmtSeconds(baseSec)}</span>
-                        <span class="range">wsSym {b ? fmtMsPrecise(b.workspaceSymbol.p50) : 'n/a'} vs {fmtMsPrecise(d.workspaceSymbol.p50)}; idle {b ? fmtMb(b.workingSetMb) : 'n/a'}; no CodeLens</span>
-                      </div>
-                      <p class="x"><b>{fmtTimes(ratio)}</b> faster warm restart; shared CLI PID in {fmtMs(d.cliCheckWhileLspOpenMs)}</p>
+                    <div class="pair-line">
+                      <span class="p-tool is-fuse">{row.fuseName}</span>
+                      <span class="p-track" aria-hidden="true"><i class="p-bar is-fuse" style={`width:${row.fusePct}`}></i></span>
+                      <span class="p-val is-fuse">{row.fuseVal}</span>
                     </div>
-                  );
-                })}
-              </div>
-              <p class="proof">
-                Head to head against <code>csharp-ls 0.30.0</code> on the same repositories and symbols. On every repository, <code>fuse check</code> shared the exact running LSP daemon PID while the editor stayed open. See <a href="/docs/benchmarks#ide-lsp">IDE / LSP benchmarks</a>.
-              </p>
-            </div>
-          </div>
-
-          <div role="tabpanel" aria-labelledby="tab-bench-test" hidden="until-found">
-            <div class="tabpanel-body">
-              <div class="repos">
-                {testRepos.map(({ meta, selection }) => {
-                  const s = selection!.data;
-                  const ratio = s.dotnetStats.median / s.fuseStats.median;
-                  const maxSec = Math.max(s.fuseStats.median, s.dotnetStats.median);
-                  const fusePct = Math.max(5, Math.min(100, (s.fuseStats.median / maxSec) * 100));
-                  const dotPct = Math.max(5, Math.min(100, (s.dotnetStats.median / maxSec) * 100));
-                  return (
-                    <div class="repo">
-                      <h3>
-                        {meta.role}
-                        <span><a href={meta.url}>{meta.name}</a>, {fmtInt(s.totalTests)} tests</span>
-                      </h3>
-                      <div class="lane fuse">
-                        <code>fuse test</code>
-                        <span class="track" aria-hidden="true"><span class="fill" style={`width:${fusePct.toFixed(1)}%`}></span></span>
-                        <span class="t">{fmtSeconds(s.fuseStats.median)}</span>
-                        <span class="range">{fmtSeconds(s.fuseStats.fastest)} to {fmtSeconds(s.fuseStats.slowest)}, mean {fmtSeconds(s.fuseStats.mean)}</span>
-                      </div>
-                      <div class="lane">
-                        <code>dotnet test</code>
-                        <span class="track" aria-hidden="true"><span class="fill" style={`width:${dotPct.toFixed(1)}%`}></span></span>
-                        <span class="t">{fmtSeconds(s.dotnetStats.median)}</span>
-                        <span class="range">{fmtSeconds(s.dotnetStats.fastest)} to {fmtSeconds(s.dotnetStats.slowest)}, mean {fmtSeconds(s.dotnetStats.mean)}</span>
-                      </div>
-                      <p class="x"><b>{ratio >= 1.05 ? `${fmtTimes(ratio)} faster at the median` : `${fmtSeconds(s.fuseStats.mean)} mean vs ${fmtSeconds(s.dotnetStats.mean)}`}</b> ({s.missedCases} missed)</p>
+                    <div class="pair-line">
+                      <span class="p-tool">{row.baseName}</span>
+                      <span class="p-track" aria-hidden="true"><i class="p-bar is-base" style={`width:${row.basePct}`}></i></span>
+                      <span class="p-val">{row.baseVal}</span>
                     </div>
-                  );
-                })}
-              </div>
-              <p class="proof">
-                Across all {SUMMARY.totalSelectionCases} generated mutation cases, <code>fuse test</code> missed <b>{SUMMARY.totalMissedSelection}</b> failing tests. See <a href="/docs/benchmarks#speed-and-accuracy">Benchmarks</a>.
-              </p>
-            </div>
+                  </li>
+                ))}
+              </ul>
+            </article>
+          ))}
+        </div>
+
+        <div class="bench-facts">
+          <div class="fact-cell">
+            <b>{SUMMARY.totalFalseGreen} False Results</b>
+            <span>Across {SUMMARY.totalCorrectnessCases} C# and {FIXTURE_BENCHMARKS.frontend.data.cases.length} frontend cases</span>
           </div>
-
-          <div role="tabpanel" aria-labelledby="tab-bench-swarm" hidden="until-found">
-            <div class="tabpanel-body">
-              <div class="repos">
-                <div class="repo">
-                  <h3>TypeScript and Svelte <span>frontend-fixture, Node {FIXTURE_BENCHMARKS.frontend.data.nodeVersion}</span></h3>
-                  <div class="lane fuse">
-                    <code>body edit</code>
-                    <span class="track" aria-hidden="true"><span class="fill" style="width:49%"></span></span>
-                    <span class="t">{fmtMs(feCase('body-edit'))}</span>
-                    <span class="range">signature break {fmtMs(feCase('signature-break'))}; Svelte template {fmtMs(feCase('svelte-template-break'))}</span>
-                  </div>
-                  <div class="lane">
-                    <code>cold clean</code>
-                    <span class="track" aria-hidden="true"><span class="fill" style="width:100%"></span></span>
-                    <span class="t">{fmtSeconds(feCase('clean') / 1000)}</span>
-                    <span class="range">{FIXTURE_BENCHMARKS.frontend.data.cases.length} of {FIXTURE_BENCHMARKS.frontend.data.cases.length} cases agree with upstream tsc and svelte-check</span>
-                  </div>
-                  <p class="x"><b>Gate passed</b> across TypeScript, Svelte 5, ESLint and Vitest</p>
-                </div>
-
-                <div class="repo">
-                  <h3>Cross-Stack and Bisection <span>contract and bisect fixtures</span></h3>
-                  <div class="lane fuse">
-                    <code>--bisect</code>
-                    <span class="track" aria-hidden="true"><span class="fill" style="width:45%"></span></span>
-                    <span class="t">{fmtMs(FIXTURE_BENCHMARKS.bisect.data.wall.p50)}</span>
-                    <span class="range">isolates 1 breaking slice in {FIXTURE_BENCHMARKS.bisect.data.candidates} candidates; {FIXTURE_BENCHMARKS.bisect.data.candidates - 1} of {FIXTURE_BENCHMARKS.bisect.data.candidates - 1} clean slices kept</span>
-                  </div>
-                  <div class="lane fuse">
-                    <code>impact</code>
-                    <span class="track" aria-hidden="true"><span class="fill" style="width:18%"></span></span>
-                    <span class="t">{fmtMs(csProbe('impact-client-to-dto'))}</span>
-                    <span class="range">generated TS client back to ASP.NET Core DTO ({fmtMs(csProbe('impact-artifact-to-dto'))} OpenAPI)</span>
-                  </div>
-                  <p class="x"><b>Gate passed</b> in memory with zero working-tree writes</p>
-                </div>
-
-                <div class="repo">
-                  <h3>Large-Tree Scale <span>scale-fixture, {fmtInt(FIXTURE_BENCHMARKS.scale.data.filesTotal)} files</span></h3>
-                  <div class="lane fuse">
-                    <code>{fmtInt(FIXTURE_BENCHMARKS.scale.data.filesChanged)} files</code>
-                    <span class="track" aria-hidden="true"><span class="fill" style="width:53%"></span></span>
-                    <span class="t">{fmtSeconds(FIXTURE_BENCHMARKS.scale.data.checkMs / 1000)}</span>
-                    <span class="range">down from 35.9 s in v8.1; peak {fmtMb(FIXTURE_BENCHMARKS.scale.data.enginePeakWorkingSetMb)}</span>
-                  </div>
-                  <div class="lane">
-                    <code>idle RAM</code>
-                    <span class="track" aria-hidden="true"><span class="fill" style="width:35%"></span></span>
-                    <span class="t">{fmtMb(FIXTURE_BENCHMARKS.scale.data.engineIdleWorkingSetMb)}</span>
-                    <span class="range">{FIXTURE_BENCHMARKS.scale.data.projectsTotal} projects, {fmtInt(FIXTURE_BENCHMARKS.scale.data.filesChecked)} files checked</span>
-                  </div>
-                  <p class="x"><b>Gate passed</b> on {FIXTURE_BENCHMARKS.scale.data.projectsTotal} projects and {fmtInt(FIXTURE_BENCHMARKS.scale.data.filesTotal)} C# files</p>
-                </div>
-
-                <div class="repo">
-                  <h3>50 Callers and 64 Worktrees <span>all 4 open-source repos</span></h3>
-                  <div class="lane fuse">
-                    <code>64 worktrees</code>
-                    <span class="track" aria-hidden="true"><span class="fill" style="width:60%"></span></span>
-                    <span class="t">1 PID</span>
-                    <span class="range">64 worktrees on NodaTime, Polly, Jellyfin; 16 on 263-project OrchardCore</span>
-                  </div>
-                  <div class="lane fuse">
-                    <code>50 callers</code>
-                    <span class="track" aria-hidden="true"><span class="fill" style="width:10%"></span></span>
-                    <span class="t">0 timeouts</span>
-                    <span class="range">0 Busy, 0 unanswered, 0 ms queue wait P50 across all 4 repos</span>
-                  </div>
-                  <p class="x"><b>0</b> other-writer attribution leaks on all 4 repositories</p>
-                </div>
-              </div>
-              <p class="proof">
-                Every fixture, concurrency, attribution, code-intelligence, and swarm suite passed its release gate with committed JSON provenance. See <a href="/docs/benchmarks">Benchmarks</a>.
-              </p>
-            </div>
+          <div class="fact-cell">
+            <b>64 Worktrees, One Process</b>
+            <span>50 concurrent callers with 0 timeouts</span>
+          </div>
+          <div class="fact-cell">
+            <b>{SUMMARY.totalMissedSelection} Missed Failing Tests</b>
+            <span>Across {SUMMARY.totalSelectionCases} mutation-selection runs</span>
           </div>
         </div>
       </div>
     </section>
 
-    <section class="section">
-      <div class="section-head">
-        <p class="kicker">Built for Agents and Editors</p>
-        <h2 id="features-heading">Features</h2>
+    <!-- SECTION 4: FEATURES -->
+    <section class="section bt" aria-labelledby="features-title">
+      <div class="container">
+        <div class="section-head">
+          <h2 id="features-title">Features</h2>
+          <a class="btn btn-outline" href="/docs/">Browse All Docs</a>
+          <p class="section-lead">
+            Every capability runs through the CLI, agent hooks, MCP server, or LSP 3.17.
+          </p>
+        </div>
+
+        <div class="feature-pillars">
+          {featureGroups.map((group) => (
+            <div class="fp-col">
+              <h3 class="fp-title">{group.title}</h3>
+              <ul class="fp-list" role="list">
+                {group.items.map((f) => (
+                  <li>
+                    <a class="fp-row" href={f.href}>
+                      <span class="fp-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" set:html={f.icon} />
+                      </span>
+                      <span class="fp-body">
+                        <span class="fp-head">
+                          <b>{f.title}</b>
+                          <span class="fp-cmd">{f.cmd}</span>
+                        </span>
+                        <span class="fp-desc">{f.body}</span>
+                      </span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
       </div>
-      <ul class="features" role="list">
-        <li class="wide">
-          <a href="/docs/editor">
-            <span class="ficon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="3" y="4" width="18" height="16" rx="2" />
-                <path d="m8 10 3 2.5L8 15M13 15h4" />
-              </svg>
-            </span>
-            <b>Review-first LSP 3.17 and Zed Editor extension</b>
-            <span>
-              Runs <code>fuse lsp</code> over stdio backed by the same warm engine your agents use: semantic tokens, inlay hints, clickable CodeLens (derived types, base symbols, references, tests, frontend callers), CamelHumps zero-load workspace symbols, ILSpy metadata decompilation, unsaved overlays, and <code>[introduced]</code> HEAD-delta diagnostics.
-            </span>
-            <i>Editor and LSP (Zed)</i>
-          </a>
-        </li>
-        <li>
-          <a href="/docs/frontend">
-            <span class="ficon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="3" y="4" width="18" height="16" rx="2" />
-                <path d="M3 9h18M9 9v11" />
-              </svg>
-            </span>
-            <b>Frontend and contracts</b>
-            <span>Checks TypeScript, JavaScript, Svelte 5 and SvelteKit against <code>HEAD</code>, keeps ESLint and Vitest warm, and links ASP.NET Core endpoints to OpenAPI documents and generated clients.</span>
-            <i>Frontend and contracts</i>
-          </a>
-        </li>
-        <li>
-          <a href="/docs/swarms">
-            <span class="ficon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="5" cy="5.5" r="2.3" />
-                <circle cx="12" cy="5.5" r="2.3" />
-                <circle cx="19" cy="5.5" r="2.3" />
-                <path d="M5 7.8v1.7a3 3 0 0 0 3 3h8a3 3 0 0 0 3-3V7.8M12 7.8v8.2" />
-                <rect x="7.5" y="16" width="9" height="5.5" rx="1.5" />
-              </svg>
-            </span>
-            <b>Parallel agents and swarm landing</b>
-            <span>Compiles tasks into conflict-free slices, attributes errors per session (<code>causedBy</code>), runs DAG swarms in isolated worktrees, verifies waves in memory, and lands only when you pass <code>--apply</code>.</span>
-            <i>Parallel agents and swarms</i>
-          </a>
-        </li>
-        <li>
-          <a href="/docs/code-intelligence">
-            <span class="ficon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                <path d="m8 6-6 6 6 6M16 6l6 6-6 6" />
-              </svg>
-            </span>
-            <b>Code intelligence and refactoring</b>
-            <span><code>fuse find --all</code>, <code>fuse outline</code>, <code>fuse refs --callers</code> and <code>fuse path</code> navigate code and assets, while <code>fuse refactor</code> and <code>fuse fix</code> verify every edit in memory before <code>--apply</code> writes it.</span>
-            <i>Code intelligence and refactoring</i>
-          </a>
-        </li>
-        <li>
-          <a href="/docs/harnesses">
-            <span class="ficon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M9 2.5v4.5M15 2.5v4.5" />
-                <path d="M6 7h12v3.5a6 6 0 0 1-12 0z" />
-                <path d="M12 16.5v5" />
-              </svg>
-            </span>
-            <b>Hooks and 12-tool MCP server</b>
-            <span>One <code>fuse init</code> registers hooks for Claude Code, Cursor, Codex, Gemini CLI, Copilot CLI, OpenCode and Muse Code, or exposes 6 read-only and 6 mutating MCP tools.</span>
-            <i>Connect your agent</i>
-          </a>
-        </li>
-        <li>
-          <a href="/docs/architecture">
-            <span class="ficon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 3 3 7.5 12 12l9-4.5z" />
-                <path d="m3 12 9 4.5 9-4.5M3 16.5 12 21l9-4.5" />
-              </svg>
-            </span>
-            <b>NativeAOT client and ReadyToRun engine</b>
-            <span>The short-lived <code>fuse</code> CLI starts with zero Roslyn overhead and talks over a persistent named pipe to one ReadyToRun <code>fuse-engine.dll</code> daemon split into 12 capability project pairs.</span>
-            <i>Architecture</i>
-          </a>
-        </li>
-        <li>
-          <a href="/docs/how-it-works">
-            <span class="ficon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="4.5" y="10.5" width="15" height="10.5" rx="2" />
-                <path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" />
-                <circle cx="12" cy="15.7" r="1.2" fill="currentColor" />
-              </svg>
-            </span>
-            <b>Local, safe and zero-config</b>
-            <span>Sends no telemetry, needs no config files, stays silent if a hook cannot answer, and never touches your working tree without an explicit <code>--apply</code> or <code>--autofix</code> flag.</span>
-            <i>How Fuse works</i>
-          </a>
-        </li>
-      </ul>
-      <p class="proof">
-        <b>The cost is memory.</b> Fuse held {fmtMb(minIdleMb)} to {fmtMb(maxIdleMb)} once idle in the 9.0.0 IDE benchmarks (up to {fmtMb(maxPeakMb)} peak active working set on Jellyfin, and {fmtMb(SUMMARY.orchardIdleMb)} idle on 263-project OrchardCore vs {fmtMb(SUMMARY.orchardBaselineMb)} for <code>csharp-ls</code>), and scales its budget with available RAM. <a href="/docs/#costs">What Fuse costs</a>.
-      </p>
     </section>
   </main>
+
+  <script>
+    // Sliding saffron tab indicator + panels
+    document.querySelectorAll<HTMLElement>('[data-tabs]').forEach((group) => {
+      const tablist = group.querySelector<HTMLElement>('.tablist');
+      const ink = group.querySelector<HTMLElement>('.tab-ink');
+      const tabs = Array.from(group.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+      const panels = Array.from(group.querySelectorAll<HTMLElement>('[role="tabpanel"]'));
+
+      function moveInk(tab: HTMLButtonElement | undefined) {
+        if (!ink || !tablist || !tab) return;
+        const tRect = tab.getBoundingClientRect();
+        const lRect = tablist.getBoundingClientRect();
+        ink.style.width = `${tRect.width}px`;
+        ink.style.transform = `translateX(${tRect.left - lRect.left + tablist.scrollLeft}px)`;
+      }
+
+      function activate(index: number, focusTab = false) {
+        tabs.forEach((tab, i) => {
+          const active = i === index;
+          tab.setAttribute('aria-selected', active ? 'true' : 'false');
+          tab.tabIndex = active ? 0 : -1;
+          if (active && focusTab) tab.focus();
+        });
+        panels.forEach((panel, i) => {
+          if (i === index) panel.removeAttribute('hidden');
+          else panel.setAttribute('hidden', 'until-found');
+        });
+        moveInk(tabs[index]);
+      }
+
+      tabs.forEach((tab, i) => {
+        tab.addEventListener('click', () => activate(i, false));
+        tab.addEventListener('keydown', (e) => {
+          let next = -1;
+          if (e.key === 'ArrowRight') next = (i + 1) % tabs.length;
+          else if (e.key === 'ArrowLeft') next = (i - 1 + tabs.length) % tabs.length;
+          else if (e.key === 'Home') next = 0;
+          else if (e.key === 'End') next = tabs.length - 1;
+          if (next >= 0) {
+            e.preventDefault();
+            activate(next, true);
+          }
+        });
+      });
+
+      panels.forEach((panel, i) => {
+        panel.addEventListener('beforematch', () => activate(i, false));
+      });
+
+      moveInk(tabs[0]);
+      window.addEventListener('resize', () => {
+        const activeIdx = tabs.findIndex((t) => t.getAttribute('aria-selected') === 'true');
+        moveInk(tabs[Math.max(0, activeIdx)]);
+      });
+      document.fonts?.ready.then(() => {
+        const activeIdx = tabs.findIndex((t) => t.getAttribute('aria-selected') === 'true');
+        moveInk(tabs[Math.max(0, activeIdx)]);
+      });
+    });
+
+    // Scroll-triggered benchmark bars
+    const benchGrid = document.getElementById('bench-grid');
+    if (benchGrid) {
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (reducedMotion || !('IntersectionObserver' in window)) {
+        benchGrid.classList.add('is-revealed');
+      } else {
+        const bObs = new IntersectionObserver(
+          (entries) => {
+            if (entries.some((e) => e.isIntersecting)) {
+              benchGrid.classList.add('is-revealed');
+              bObs.disconnect();
+            }
+          },
+          { threshold: 0.15 },
+        );
+        bObs.observe(benchGrid);
+      }
+    }
+
+    // Real-time Tab 1 race
+    const raceRoot = document.getElementById('race-demo');
+    if (raceRoot) {
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const terms = Array.from(raceRoot.querySelectorAll<HTMLElement>('.term[data-total]'));
+      const replayBtn = document.querySelector<HTMLButtonElement>('[data-race-replay]');
+      const maxTotal = Math.max(...terms.map((t) => Number(t.dataset.total || '0')));
+      const dotnetBar = raceRoot.querySelector<HTMLElement>('[data-prog="dotnet"]');
+      const fuseBar = raceRoot.querySelector<HTMLElement>('[data-prog="fuse"]');
+      let rafId = 0;
+      let running = false;
+      let elapsed = 0;
+      let lastFrame = 0;
+
+      function renderRace(sec: number) {
+        for (const term of terms) {
+          const total = Number(term.dataset.total || '0');
+          const clamped = Math.min(sec, total);
+          const done = clamped >= total - 0.001;
+          const clock = term.querySelector<HTMLElement>('.clock');
+          if (clock) clock.textContent = `${clamped.toFixed(2)} s`;
+          term.classList.toggle('is-done', done);
+          term.classList.toggle('is-running', running && !done);
+          term.querySelectorAll<HTMLElement>('.ln[data-at]').forEach((ln) => {
+            const at = Number(ln.dataset.at || '0');
+            ln.classList.toggle('is-hidden', clamped + 0.001 < at);
+          });
+          const pct = `${Math.max(0, Math.min(100, (clamped / maxTotal) * 100)).toFixed(1)}%`;
+          if (term.classList.contains('is-fuse') && fuseBar) fuseBar.style.width = pct;
+          if (!term.classList.contains('is-fuse') && dotnetBar) dotnetBar.style.width = pct;
+        }
+      }
+
+      function tick(now: number) {
+        if (!running) return;
+        elapsed += (now - lastFrame) / 1000;
+        lastFrame = now;
+        if (elapsed >= maxTotal) {
+          elapsed = maxTotal;
+          running = false;
+          renderRace(elapsed);
+          return;
+        }
+        renderRace(elapsed);
+        rafId = requestAnimationFrame(tick);
+      }
+
+      function startRace() {
+        cancelAnimationFrame(rafId);
+        elapsed = 0;
+        running = true;
+        lastFrame = performance.now();
+        renderRace(0);
+        rafId = requestAnimationFrame(tick);
+      }
+
+      replayBtn?.addEventListener('click', startRace);
+
+      if (!reducedMotion && 'IntersectionObserver' in window) {
+        let played = false;
+        const obs = new IntersectionObserver(
+          (entries) => {
+            if (played) return;
+            if (entries.some((e) => e.isIntersecting)) {
+              played = true;
+              startRace();
+              obs.disconnect();
+            }
+          },
+          { threshold: 0.25 },
+        );
+        obs.observe(raceRoot);
+      } else {
+        renderRace(maxTotal);
+      }
+    }
+  </script>
+
+  <style>
+    .section {
+      position: relative;
+      padding-block: 4.5rem;
+    }
+
+    .bt {
+      border-top: 1px solid var(--line);
+    }
+
+    @media (min-width: 85em) {
+      .bt::before,
+      .bt::after {
+        content: '';
+        position: absolute;
+        top: -4.5px;
+        left: 50%;
+        z-index: 65;
+        width: 9px;
+        height: 9px;
+        background:
+          linear-gradient(var(--fg), var(--fg)) center / 1px 100% no-repeat,
+          linear-gradient(var(--fg), var(--fg)) center / 100% 1px no-repeat;
+        pointer-events: none;
+      }
+      .bt::before {
+        transform: translateX(calc(var(--frame) / -2 - 4px));
+      }
+      .bt::after {
+        transform: translateX(calc(var(--frame) / 2 - 5px));
+      }
+    }
+
+    .section-head {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 0.45rem 1.5rem;
+      align-items: center;
+      margin-bottom: 2rem;
+    }
+
+    .section-head h2 {
+      margin: 0;
+      font-size: var(--ts-h2);
+      line-height: 1.15;
+      letter-spacing: -0.025em;
+      font-weight: 600;
+    }
+
+    .section-lead {
+      grid-column: 1 / -1;
+      margin: 0;
+      max-width: 90ch;
+      font-size: var(--ts-body);
+      color: var(--muted);
+    }
+
+    /* HERO */
+    .hero {
+      position: relative;
+      padding-block: 4rem 3.5rem;
+      overflow: hidden;
+    }
+
+    @media (max-width: 45em) {
+      .hero {
+        padding-block: 2.25rem 2.75rem;
+      }
+    }
+
+    .hero::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background-image: radial-gradient(var(--dot) 1px, transparent 1px);
+      background-size: 24px 24px;
+      background-position: center top;
+      mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.72), transparent 95%);
+      -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.72), transparent 95%);
+    }
+
+    @media (min-width: 85em) {
+      .hero::before {
+        left: 50%;
+        right: auto;
+        width: var(--frame);
+        transform: translateX(-50%);
+      }
+    }
+
+    .hero > .container {
+      position: relative;
+      z-index: 1;
+    }
+
+    .hero-top {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      justify-content: space-between;
+      align-items: center;
+      gap: 3rem;
+    }
+
+    .hero-copy {
+      max-width: 66rem;
+    }
+
+    .version-badge {
+      display: inline-flex;
+      flex-wrap: nowrap;
+      align-items: center;
+      gap: 0.55rem;
+      max-width: 100%;
+      margin-bottom: 1.25rem;
+      padding: 0.2rem 0.65rem 0.2rem 0.22rem;
+      border: 1px solid var(--line-strong);
+      border-radius: 999px;
+      background: var(--surface);
+      font-size: var(--ts-meta);
+      line-height: 1.3;
+      transition: border-color 0.14s ease;
+    }
+
+    @media (max-width: 34em) {
+      .vb-extra {
+        display: none;
+      }
+      .version-badge {
+        font-size: var(--ts-xs);
+        gap: 0.45rem;
+      }
+    }
+
+    .version-badge:hover {
+      border-color: var(--saffron);
+    }
+
+    .vb-ver {
+      padding: 0.12rem 0.5rem;
+      border-radius: 999px;
+      background: var(--primary);
+      color: var(--primary-fg);
+      font-size: var(--ts-xs);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .vb-text {
+      color: var(--body);
+      font-weight: 500;
+    }
+
+    .vb-arrow {
+      flex: none;
+      color: var(--muted);
+      transition: transform 0.14s ease, color 0.14s ease;
+    }
+
+    .version-badge:hover .vb-arrow {
+      color: var(--saffron-ink);
+      transform: translateX(2px);
+    }
+
+    .hero-mark {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex: none;
+    }
+
+    .hero-mark img {
+      width: clamp(160px, 12vw, 232px);
+      height: clamp(160px, 12vw, 232px);
+    }
+
+    @media (max-width: 60em) {
+      .hero-top {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .hero-mark {
+        display: none;
+      }
+    }
+
+    .hero h1 {
+      margin: 0;
+      max-width: 30ch;
+      font-size: var(--ts-display);
+      line-height: 1.07;
+      letter-spacing: -0.025em;
+      font-weight: 600;
+      text-wrap: balance;
+    }
+
+    .hero-sub {
+      margin: 1.125rem 0 0;
+      max-width: 62ch;
+      font-size: var(--ts-lead);
+      line-height: 1.58;
+      color: var(--body);
+    }
+
+    .nowrap {
+      white-space: nowrap;
+    }
+
+    .hero-cta {
+      margin-top: 1.75rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.6875rem;
+    }
+
+    .install-bar {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.875rem;
+      height: 2.625rem;
+      max-width: 100%;
+      padding: 0 0.45rem 0 0.9375rem;
+      border: 1px solid var(--line-strong);
+      border-radius: calc(var(--radius) - 2px);
+      background: var(--well);
+    }
+
+    .install-bar code {
+      font-family: var(--font-mono);
+      font-size: var(--ts-meta);
+      font-feature-settings: 'liga' 0;
+      background: transparent;
+      border: 0;
+      padding: 0;
+      white-space: nowrap;
+      overflow-x: auto;
+    }
+
+    @media (max-width: 34em) {
+      .install-bar {
+        width: 100%;
+        height: auto;
+        justify-content: space-between;
+        gap: 0.5rem;
+        padding: 0.5rem 0.5rem 0.5rem 0.75rem;
+      }
+      .install-bar code {
+        font-size: var(--ts-xs);
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+    }
+
+    .prompt {
+      color: var(--saffron-ink);
+      user-select: none;
+      margin-right: 0.35rem;
+    }
+
+    .copy-btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: none;
+      width: 3.75rem;
+      height: 1.875rem;
+      border: 1px solid var(--line-strong);
+      border-radius: 0.3rem;
+      background: var(--bg);
+      color: var(--fg);
+      font: 500 var(--ts-xs) var(--font-sans);
+      cursor: pointer;
+      transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+    }
+
+    .copy-btn:hover {
+      background: var(--surface-2);
+    }
+
+    .copy-btn.is-copied {
+      color: var(--ok);
+      border-color: var(--ok);
+    }
+
+    .hero-meta {
+      margin: 1rem 0 0;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      column-gap: 1.5rem;
+      row-gap: 0.35rem;
+      font-size: var(--ts-meta);
+      color: var(--muted);
+    }
+
+    .hero-meta span {
+      position: relative;
+    }
+
+    .hero-meta span + span::before {
+      content: '';
+      position: absolute;
+      left: -0.75rem;
+      top: 50%;
+      width: 1px;
+      height: 0.8em;
+      transform: translateY(-50%);
+      background: var(--line-strong);
+    }
+
+    @media (max-width: 30em) {
+      .hero-meta {
+        column-gap: 1.1rem;
+      }
+      .hero-meta span + span::before {
+        display: none;
+      }
+    }
+
+    /* Metric-first 4x2 Hero Grid */
+    .hero-metrics {
+      list-style: none;
+      margin: 2.75rem 0 0;
+      padding: 0;
+      border-top: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+      display: grid;
+      grid-template-columns: var(--four-cols);
+    }
+
+    .hm-item {
+      min-width: 0;
+      border-left: 1px solid var(--line);
+      border-top: 1px solid var(--line);
+    }
+
+    .hm-item:nth-child(-n + 4) {
+      border-top: 0;
+    }
+
+    .hm-item:nth-child(4n + 1) {
+      border-left: 0;
+    }
+
+    .hm-link {
+      display: grid;
+      gap: 0.25rem;
+      height: 100%;
+      padding: 1.25rem 1.5rem;
+      transition: background 0.12s ease;
+    }
+
+    .hm-item:nth-child(4n + 1) .hm-link {
+      padding-left: 1.25rem;
+      margin-left: -1.25rem;
+    }
+
+    .hm-item:nth-child(4n) .hm-link {
+      padding-right: 1.25rem;
+      margin-right: -1.25rem;
+    }
+
+    .hm-link:hover {
+      background: var(--surface);
+    }
+
+    .hm-val {
+      font-size: 1.5rem;
+      font-weight: 600;
+      line-height: 1.15;
+      letter-spacing: -0.025em;
+      color: var(--fg);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .hm-val.is-accent {
+      color: var(--saffron-ink);
+    }
+
+    .hm-title {
+      margin-top: 0.15rem;
+      font-size: var(--ts-body);
+      font-weight: 600;
+      line-height: 1.3;
+      color: var(--fg);
+    }
+
+    .hm-detail {
+      font-size: var(--ts-meta);
+      line-height: 1.4;
+      color: var(--muted);
+    }
+
+    @media (max-width: 64em) {
+      .hero-metrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .hm-item {
+        border-left: 1px solid var(--line);
+        border-top: 1px solid var(--line);
+      }
+      .hm-item:nth-child(-n + 2) {
+        border-top: 0;
+      }
+      .hm-item:nth-child(2n + 1) {
+        border-left: 0;
+      }
+      .hm-link,
+      .hm-item:nth-child(4n + 1) .hm-link,
+      .hm-item:nth-child(4n) .hm-link {
+        padding: 1.1rem 1.25rem;
+      }
+      .hm-item:nth-child(2n + 1) .hm-link {
+        padding-left: 0;
+      }
+      .hm-item:nth-child(2n) .hm-link {
+        padding-right: 0;
+      }
+    }
+
+    @media (max-width: 34em) {
+      .hero-metrics {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .hm-item,
+      .hm-item:nth-child(-n + 2) {
+        border-left: 0;
+        border-top: 1px solid var(--line);
+      }
+      .hm-item:first-child {
+        border-top: 0;
+      }
+      .hm-link,
+      .hm-item:nth-child(2n + 1) .hm-link,
+      .hm-item:nth-child(2n) .hm-link {
+        padding: 0.85rem 0;
+        margin-inline: 0;
+      }
+    }
+
+    /* IN PRACTICE */
+    .showcase {
+      min-width: 0;
+    }
+
+    .tablist {
+      position: relative;
+      display: flex;
+      gap: 1.5rem;
+      overflow-x: auto;
+      scrollbar-width: none;
+      border-bottom: 1px solid var(--line);
+      margin-bottom: 1.5rem;
+    }
+
+    .tablist::-webkit-scrollbar {
+      display: none;
+    }
+
+    .tablist [role='tab'] {
+      position: relative;
+      flex: none;
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      padding: 0.7rem 0 0.85rem;
+      font: 500 var(--ts-body) var(--font-sans);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: color 0.14s ease;
+    }
+
+    .tablist [role='tab']:hover,
+    .tablist [role='tab'][aria-selected='true'] {
+      color: var(--fg);
+    }
+
+    .tab-ink {
+      position: absolute;
+      left: 0;
+      bottom: -1px;
+      height: 2px;
+      width: 0;
+      background: var(--saffron-bar);
+      pointer-events: none;
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), width 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes panelFade {
+      from {
+        opacity: 0;
+        transform: translateY(4px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .tabpanels [role='tabpanel']:not([hidden]) {
+      animation: panelFade 0.14s ease-out;
+    }
+
+    .race {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1.25rem;
+      min-height: 17rem;
+    }
+
+    @media (max-width: 56em) {
+      .race {
+        grid-template-columns: minmax(0, 1fr);
+        min-height: 0;
+      }
+    }
+
+    .term {
+      display: flex;
+      flex-direction: column;
+      border: 1px solid var(--term-border);
+      border-radius: var(--radius);
+      background: var(--term-bg);
+      color: var(--term-fg);
+      overflow: hidden;
+      min-width: 0;
+    }
+
+    .term.is-fuse {
+      border-color: var(--term-saffron);
+    }
+
+    .term-bar {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0.625rem 1rem 0.72rem;
+      background: var(--term-bar);
+      border-bottom: 1px solid var(--term-border);
+      font-size: var(--ts-meta);
+    }
+
+    .term-title {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 0.2rem 0.65rem;
+      min-width: 0;
+    }
+
+    .term-title b {
+      color: var(--term-fg);
+      font-weight: 600;
+    }
+
+    .term-sub {
+      color: var(--term-muted);
+    }
+
+    .term-right {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex: none;
+    }
+
+    .done-tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.08rem 0.42rem;
+      border-radius: 0.25rem;
+      background: var(--term-done-bg);
+      color: var(--term-muted);
+      font: 500 var(--ts-xs) var(--font-mono);
+      opacity: 0;
+      transition: opacity 0.16s ease;
+    }
+
+    .done-tag.is-saffron {
+      background: var(--term-saffron-tint);
+      color: var(--term-saffron-ink);
+    }
+
+    .term.is-done .done-tag {
+      opacity: 1;
+    }
+
+    .clock {
+      font-family: var(--font-mono);
+      font-size: var(--ts-meta);
+      color: var(--term-muted);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .term.is-fuse .clock,
+    .term.is-done .clock {
+      color: var(--term-fg);
+      font-weight: 500;
+    }
+
+    .term.is-fuse .clock {
+      color: var(--term-saffron-ink);
+    }
+
+    .term-progress {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 3px;
+      background: var(--term-track);
+    }
+
+    .term-progress i {
+      display: block;
+      height: 100%;
+      background: var(--term-base-bar);
+      transition: width 0.08s linear;
+    }
+
+    .term-progress.is-saffron i {
+      background: var(--term-saffron);
+    }
+
+    .term pre {
+      flex: 1;
+      margin: 0;
+      padding: 1rem 1.05rem 1.15rem;
+      font-family: var(--font-mono);
+      font-size: var(--ts-meta);
+      line-height: 1.72;
+      color: var(--term-fg);
+      overflow-x: auto;
+    }
+
+    .term pre code {
+      display: block;
+      font-family: inherit;
+      font-size: inherit;
+      background: transparent;
+      border: 0;
+      padding: 0;
+      color: inherit;
+    }
+
+    .ln {
+      display: block;
+      white-space: pre;
+    }
+
+    .ln.is-hidden {
+      visibility: hidden;
+    }
+
+    .ln.muted,
+    .dim {
+      color: var(--term-muted);
+    }
+
+    .ln.warn {
+      color: var(--term-warn);
+    }
+
+    .ln.err,
+    .ln.err-strong {
+      color: var(--term-err);
+    }
+
+    .ln.err-strong {
+      font-weight: 600;
+    }
+
+    .ln.cause {
+      color: var(--term-saffron-ink);
+    }
+
+    .ln.sum {
+      color: var(--term-fg);
+      font-weight: 600;
+    }
+
+    .ln.ok {
+      color: var(--term-ok);
+    }
+
+    .term .prompt {
+      color: var(--term-saffron-ink);
+    }
+
+    @keyframes blink {
+      0%,
+      49% {
+        opacity: 1;
+      }
+      50%,
+      100% {
+        opacity: 0;
+      }
+    }
+
+    .term-cursor {
+      display: inline-block;
+      visibility: hidden;
+      width: 7px;
+      height: 14px;
+      margin-top: 2px;
+      background: var(--term-muted);
+      vertical-align: middle;
+    }
+
+    .term-cursor.is-saffron {
+      background: var(--term-saffron);
+    }
+
+    .term.is-running .term-cursor {
+      visibility: visible;
+      animation: blink 0.8s steps(1) infinite;
+    }
+
+    .race-caption {
+      margin-top: 0.9rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      font-size: var(--ts-meta);
+      color: var(--muted);
+    }
+
+    .race-caption b {
+      color: var(--fg);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* BENCHMARKS */
+    .bench-head-right {
+      display: flex;
+      align-items: center;
+      gap: 1.25rem;
+    }
+
+    .bench-legend {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      font-size: var(--ts-meta);
+      color: var(--muted);
+    }
+
+    .bench-legend span {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+    }
+
+    .lg-swatch {
+      display: inline-block;
+      width: 0.7rem;
+      height: 0.7rem;
+      border-radius: 2px;
+    }
+
+    .lg-swatch.is-fuse {
+      background: var(--saffron-bar);
+    }
+
+    .lg-swatch.is-base {
+      background: var(--base-bar);
+    }
+
+    .bench-grid {
+      display: grid;
+      grid-template-columns: var(--three-cols);
+      border-top: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .bench-col {
+      min-width: 0;
+      padding: 2rem 2rem 2rem;
+      border-left: 1px solid var(--line);
+    }
+
+    .bench-col:first-child {
+      padding-left: 0;
+      border-left: 0;
+    }
+
+    .bench-col:last-child {
+      padding-right: 0;
+    }
+
+    .bench-cmd {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 0.5rem;
+      margin-bottom: 0.75rem;
+      font-size: var(--ts-meta);
+    }
+
+    .bench-cmd b {
+      font-size: var(--ts-body);
+      font-weight: 600;
+      color: var(--fg);
+    }
+
+    .vs {
+      color: var(--muted);
+    }
+
+    .bench-stat {
+      margin: 0;
+      font-size: var(--ts-h2);
+      font-weight: 600;
+      letter-spacing: -0.025em;
+      line-height: 1.1;
+      color: var(--fg);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .bench-unit {
+      margin: 0.4rem 0 1.6rem;
+      font-size: var(--ts-meta);
+      color: var(--muted);
+    }
+
+    .bench-rows {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 1.25rem;
+    }
+
+    .paired-row {
+      display: grid;
+      gap: 0.35rem;
+    }
+
+    .b-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 0.5rem;
+      font-size: var(--ts-meta);
+    }
+
+    .b-label {
+      color: var(--fg);
+      font-weight: 600;
+    }
+
+    .b-badge {
+      color: var(--saffron-ink);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .pair-line {
+      display: grid;
+      grid-template-columns: 5.5rem 1fr 4.35rem;
+      align-items: center;
+      gap: 0.65rem;
+      font-size: var(--ts-meta);
+    }
+
+    .p-tool {
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .p-tool.is-fuse {
+      color: var(--fg);
+      font-weight: 500;
+    }
+
+    .p-track {
+      height: 0.375rem;
+      background: var(--track);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    .p-bar {
+      display: block;
+      height: 100%;
+      border-radius: 2px;
+      transform-origin: left center;
+      transform: scaleX(0);
+      transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .bench-grid.is-revealed .p-bar {
+      transform: scaleX(1);
+    }
+
+    .p-bar.is-fuse {
+      background: var(--saffron-bar);
+    }
+
+    .p-bar.is-base {
+      background: var(--base-bar);
+    }
+
+    .p-val {
+      text-align: right;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .p-val.is-fuse {
+      color: var(--fg);
+      font-weight: 600;
+    }
+
+    .bench-facts {
+      display: grid;
+      grid-template-columns: var(--three-cols);
+      padding-top: 1.25rem;
+      padding-bottom: 1.25rem;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .fact-cell {
+      display: grid;
+      gap: 0.2rem;
+      padding-inline: 2rem;
+      border-left: 1px solid var(--line);
+    }
+
+    .fact-cell:first-child {
+      padding-left: 0;
+      border-left: 0;
+    }
+
+    .fact-cell:last-child {
+      padding-right: 0;
+    }
+
+    .fact-cell b {
+      font-size: var(--ts-body);
+      font-weight: 600;
+      color: var(--fg);
+    }
+
+    .fact-cell span {
+      font-size: var(--ts-meta);
+      color: var(--muted);
+    }
+
+    @media (max-width: 64em) {
+      .bench-grid,
+      .bench-facts {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .bench-col,
+      .fact-cell {
+        padding-inline: 0;
+        border-left: 0;
+        border-top: 1px solid var(--line);
+      }
+      .bench-col:first-child,
+      .fact-cell:first-child {
+        border-top: 0;
+      }
+      .fact-cell {
+        padding-block: 0.85rem;
+      }
+    }
+
+    @media (max-width: 48em) {
+      .section-head {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .bench-head-right {
+        flex-wrap: wrap;
+      }
+    }
+
+    /* FEATURES */
+    .feature-pillars {
+      display: grid;
+      grid-template-columns: var(--three-cols);
+      border-top: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .fp-col {
+      min-width: 0;
+      padding: 1.75rem 2rem 1.3rem;
+      border-left: 1px solid var(--line);
+    }
+
+    .fp-col:first-child {
+      padding-left: 0;
+      border-left: 0;
+    }
+
+    .fp-col:last-child {
+      padding-right: 0;
+    }
+
+    .fp-title {
+      margin: 0 0 1.1rem;
+      padding-bottom: 0.7rem;
+      border-bottom: 1px solid var(--line);
+      font-size: var(--ts-body);
+      font-weight: 600;
+      color: var(--fg);
+    }
+
+    .fp-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 0.35rem;
+    }
+
+    .fp-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.75rem;
+      padding: 0.65rem 0.6rem;
+      margin-inline: -0.6rem;
+      border-radius: calc(var(--radius) - 2px);
+      transition: background 0.12s ease;
+    }
+
+    .fp-row:hover {
+      background: var(--surface);
+    }
+
+    .fp-icon {
+      flex: none;
+      margin-top: 0.15rem;
+      color: var(--muted);
+      transition: color 0.12s ease;
+    }
+
+    .fp-row:hover .fp-icon {
+      color: var(--saffron-ink);
+    }
+
+    .fp-body {
+      flex: 1;
+      min-width: 0;
+      display: grid;
+      gap: 0.15rem;
+    }
+
+    .fp-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+
+    .fp-head b {
+      font-size: var(--ts-body);
+      font-weight: 600;
+      color: var(--fg);
+      line-height: 1.35;
+    }
+
+    .fp-cmd {
+      flex: none;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--muted);
+      white-space: nowrap;
+      transition: color 0.12s ease;
+    }
+
+    .fp-row:hover .fp-cmd {
+      color: var(--saffron-ink);
+    }
+
+    .fp-desc {
+      font-size: var(--ts-meta);
+      line-height: 1.45;
+      color: var(--muted);
+    }
+
+    @media (max-width: 68em) {
+      .feature-pillars {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .fp-col {
+        padding: 1.5rem 1.5rem 1.2rem;
+        border-left: 1px solid var(--line);
+        border-top: 1px solid var(--line);
+      }
+      .fp-col:nth-child(2n + 1) {
+        padding-left: 0;
+        border-left: 0;
+      }
+      .fp-col:nth-child(-n + 2) {
+        border-top: 0;
+      }
+    }
+
+    @media (max-width: 44em) {
+      .feature-pillars {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .fp-col,
+      .fp-col:nth-child(2n + 1) {
+        padding: 1.35rem 0 1.1rem;
+        border-left: 0;
+        border-top: 1px solid var(--line);
+      }
+      .fp-col:first-child {
+        border-top: 0;
+      }
+    }
+
+    @media (max-width: 30em) {
+      .fp-head {
+        flex-wrap: wrap;
+      }
+    }
+  </style>
 </BaseLayout>

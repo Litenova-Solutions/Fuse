@@ -2,13 +2,15 @@
 import '../styles/global.css';
 import SearchModal from '../components/SearchModal.astro';
 import ThemeToggle from '../components/ThemeToggle.astro';
+import { PROVENANCE } from '../data/benchmarks';
 
 export interface Props {
   title: string;
   description: string;
   canonical: string;
   ogType?: 'website' | 'article';
-  activeNav?: 'home' | 'docs' | 'editor' | 'benchmarks';
+  activeNav?: 'home' | 'docs' | 'editor' | 'benchmarks' | 'changelog';
+  robots?: string;
   wide?: boolean;
   jsonLd?: Record<string, unknown>;
 }
@@ -19,12 +21,12 @@ const {
   canonical,
   ogType = 'website',
   activeNav = 'home',
-  wide = false,
+  robots = 'index, follow, max-image-preview:large, max-snippet:-1',
   jsonLd,
 } = Astro.props;
 
 const ogImage = 'https://fuse.codes/assets/og.png';
-const ogAlt = 'Fuse by LiteNova Solutions: Warm workspace, verification and IDE engine for AI coding agents and editors.';
+const ogAlt = 'Fuse by LiteNova Solutions: One fast engine for .NET builds, tests, Zed LSP, and AI agents.';
 ---
 <!doctype html>
 <html lang="en">
@@ -32,15 +34,16 @@ const ogAlt = 'Fuse by LiteNova Solutions: Warm workspace, verification and IDE 
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#fcfcfb" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#0d1320" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#191919" media="(prefers-color-scheme: dark)" />
     <script is:inline>
       (() => {
         try {
           const saved = localStorage.getItem('fuse-theme');
-          if (saved === 'light' || saved === 'dark') {
-            const meta = document.querySelector('meta[name="color-scheme"]');
-            if (meta) meta.setAttribute('content', saved);
+          if (saved === 'dark' || saved === 'light') {
+            document.documentElement.dataset.theme = saved;
+          } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+            document.documentElement.dataset.theme = 'dark';
           }
         } catch {}
       })();
@@ -48,7 +51,7 @@ const ogAlt = 'Fuse by LiteNova Solutions: Warm workspace, verification and IDE 
     <title>{title}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
-    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <meta name="robots" content={robots} />
     <meta name="author" content="LiteNova Solutions" />
     <meta property="og:type" content={ogType} />
     <meta property="og:site_name" content="Fuse" />
@@ -71,117 +74,186 @@ const ogAlt = 'Fuse by LiteNova Solutions: Warm workspace, verification and IDE 
     <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
     <link rel="sitemap" type="application/xml" href="/sitemap.xml" />
     <link rel="alternate" type="text/plain" title="llms.txt" href="/llms.txt" />
+    <link rel="alternate" type="text/plain" title="llms-full.txt" href="/llms-full.txt" />
     {jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />}
     <noscript>
       <style>
-        .cmd button,
-        .tablist-wrap,
-        .search-btn,
+        .copy-btn,
+        .search-trigger,
         .theme-toggle,
-        .replay {
+        .theme-link,
+        .replay-btn {
           display: none !important;
         }
         [role='tabpanel'][hidden] {
           display: block !important;
           content-visibility: visible !important;
         }
-        [role='tabpanel'] + [role='tabpanel'] .tabpanel-body {
-          margin-top: 2.2rem;
-        }
       </style>
     </noscript>
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to main content</a>
-    <div class:list={['wrap', wide && 'wide']}>
-      <header class="site-header">
-        <a class="brand" href="/" aria-current={activeNav === 'home' ? 'page' : undefined}>
-          <img src="/assets/fuse-icon.svg" alt="" width="26" height="26" />
-          Fuse
+
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="logo" href="/" aria-current={activeNav === 'home' ? 'page' : undefined}>
+          <img class="mark-light" src="/assets/fuse-mark-small-on-light.svg" alt="" width="24" height="24" />
+          <img class="mark-dark" src="/assets/fuse-mark-small-on-dark.svg" alt="" width="24" height="24" />
+          <span>Fuse</span>
         </a>
-        <nav aria-label="Main">
+        <nav class="site-nav" aria-label="Main">
           <a href="/docs/" aria-current={activeNav === 'docs' ? 'page' : undefined}>Docs</a>
-          <a href="/docs/editor" data-hide-xs aria-current={activeNav === 'editor' ? 'page' : undefined}>Editor</a>
+          <a href="/docs/editor" data-hide-sm aria-current={activeNav === 'editor' ? 'page' : undefined}>Editor</a>
           <a href="/docs/benchmarks" aria-current={activeNav === 'benchmarks' ? 'page' : undefined}>Benchmarks</a>
-          <button type="button" class="search-btn" data-search-open aria-label="Search documentation" title="Search documentation (Ctrl+K)">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <a href="/docs/changelog" data-hide-md aria-current={activeNav === 'changelog' ? 'page' : undefined}>Changelog</a>
+        </nav>
+        <div class="header-actions">
+          <button type="button" class="search-trigger" data-search-open aria-label="Search documentation (Ctrl+K)">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
               <circle cx="11" cy="11" r="7" />
               <path d="m20 20-3.5-3.5" />
             </svg>
-            <span class="search-label">Search</span>
+            <span class="search-label">Search docs</span>
             <kbd>Ctrl+K</kbd>
           </button>
           <ThemeToggle />
-          <a class="gh" href="https://github.com/Litenova-Solutions/Fuse" aria-label="Fuse on GitHub" title="Fuse on GitHub">
-            <svg viewBox="0 0 16 16" width="20" height="20" fill="currentColor" aria-hidden="true">
+          <a class="icon-btn" href="https://github.com/Litenova-Solutions/Fuse" aria-label="Fuse on GitHub" title="Fuse on GitHub">
+            <svg viewBox="0 0 16 16" width="17" height="17" fill="currentColor" aria-hidden="true">
               <path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z" />
             </svg>
           </a>
-        </nav>
-      </header>
+          <a class="btn btn-primary header-cta" href="/docs/getting-started">Get Started</a>
+        </div>
+      </div>
+    </header>
 
-      <slot />
+    <slot />
 
-      <footer class="site-footer">
-        <a class="maker" href="https://www.litenova.solutions">
-          <img src="/assets/litenova-mark.svg" alt="" width="20" height="20" />
-          Built by LiteNova Solutions
-        </a>
-        <nav aria-label="Footer">
-          <a href="/docs/">Docs</a>
-          <a href="/docs/editor">Editor</a>
-          <a href="/docs/benchmarks">Benchmarks</a>
-          <a href="/docs/changelog">Changelog</a>
-          <a href="https://www.nuget.org/packages/Fuse">NuGet</a>
-          <a href="https://github.com/Litenova-Solutions/Fuse">GitHub</a>
-        </nav>
-      </footer>
-    </div>
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-top">
+          <div class="footer-brand">
+            <a class="logo" href="/">
+              <span>Fuse</span>
+            </a>
+            <span class="footer-tagline">Faster .NET builds and tests, low-memory LSP 3.17, and multi-agent tools.</span>
+          </div>
+          <a class="footer-maker" href="https://www.litenova.solutions">
+            <img class="mark-light" src="/assets/litenova-mark-small-on-light.svg" alt="" width="24" height="24" />
+            <img class="mark-dark" src="/assets/litenova-mark-small-on-dark.svg" alt="" width="24" height="24" />
+            <span>Built by <b>LiteNova Solutions</b></span>
+          </a>
+        </div>
+
+        <div class="footer-grid">
+          <div class="footer-col">
+            <h2>Start</h2>
+            <ul role="list">
+              <li><a href="/docs/">Overview</a></li>
+              <li><a href="/docs/getting-started">Getting Started</a></li>
+              <li><a href="/docs/editor">Editor and LSP (Zed)</a></li>
+              <li><a href="/docs/harnesses">Connect Your Agent</a></li>
+            </ul>
+          </div>
+
+          <div class="footer-col">
+            <h2>Workflows</h2>
+            <ul role="list">
+              <li><a href="/docs/code-intelligence">Code Intelligence</a></li>
+              <li><a href="/docs/frontend">Frontend and Contracts</a></li>
+              <li><a href="/docs/swarms">Parallel Swarms</a></li>
+              <li><a href="/docs/benchmarks">Benchmarks</a></li>
+            </ul>
+          </div>
+
+          <div class="footer-col">
+            <h2>Reference</h2>
+            <ul role="list">
+              <li><a href="/docs/commands">Commands</a></li>
+              <li><a href="/docs/how-it-works">How It Works</a></li>
+              <li><a href="/docs/limits">Limits</a></li>
+              <li><a href="/docs/faq">FAQ</a></li>
+            </ul>
+          </div>
+
+          <div class="footer-col">
+            <h2>Project</h2>
+            <ul role="list">
+              <li><a href="/docs/architecture">Architecture</a></li>
+              <li><a href="/docs/changelog">Changelog</a></li>
+              <li><a href="https://github.com/Litenova-Solutions/Fuse">GitHub</a></li>
+              <li><a href="https://www.nuget.org/packages/Fuse">NuGet</a></li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="footer-bar">
+          <div class="footer-legal">
+            <span>Apache-2.0 License</span>
+            <span>No Telemetry</span>
+            <span>Local State Only</span>
+          </div>
+          <div class="footer-end">
+            <span>Fuse v{PROVENANCE.version}</span>
+            <button type="button" class="theme-link" data-theme-toggle>Light / Dark</button>
+          </div>
+        </div>
+      </div>
+    </footer>
 
     <SearchModal />
+    <div id="a11y-status" class="sr-only" role="status" aria-live="polite"></div>
 
     <script>
-      // 1. Two-state dark-mode toggle (modern-web-guidance: dark-mode-toggle)
-      const colorMeta = document.querySelector('meta[name="color-scheme"]');
+      const a11yStatus = document.getElementById('a11y-status');
+      function announce(msg: string) {
+        if (!a11yStatus) return;
+        a11yStatus.textContent = '';
+        requestAnimationFrame(() => {
+          a11yStatus.textContent = msg;
+        });
+      }
+
+      // 1. Theme toggle synced with localStorage('fuse-theme') and OS preference
+      const root = document.documentElement;
       const darkMedia = window.matchMedia('(prefers-color-scheme: dark)');
 
-      function getEffectiveTheme(): 'light' | 'dark' {
-        const content = colorMeta?.getAttribute('content');
-        if (content === 'dark' || content === 'light') return content;
-        return darkMedia.matches ? 'dark' : 'light';
+      function currentTheme(): 'light' | 'dark' {
+        return root.dataset.theme === 'dark' ? 'dark' : 'light';
       }
 
-      function updateThemeButton() {
-        const btn = document.querySelector<HTMLButtonElement>('[data-theme-toggle]');
-        if (!btn) return;
-        const effective = getEffectiveTheme();
-        const next = effective === 'dark' ? 'light' : 'dark';
-        btn.setAttribute('aria-label', `Switch to ${next} mode`);
-        btn.setAttribute('title', `Switch to ${next} mode`);
-      }
-
-      document.querySelector('[data-theme-toggle]')?.addEventListener('click', () => {
-        const effective = getEffectiveTheme();
-        const next: 'light' | 'dark' = effective === 'dark' ? 'light' : 'dark';
-        const osTheme: 'light' | 'dark' = darkMedia.matches ? 'dark' : 'light';
-        if (next === osTheme) {
+      function applyTheme(next: 'light' | 'dark', persist: boolean) {
+        root.dataset.theme = next;
+        if (persist) {
           try {
-            localStorage.removeItem('fuse-theme');
+            const osTheme = darkMedia.matches ? 'dark' : 'light';
+            if (next === osTheme) localStorage.removeItem('fuse-theme');
+            else localStorage.setItem('fuse-theme', next);
           } catch {}
-          colorMeta?.setAttribute('content', 'light dark');
-        } else {
-          try {
-            localStorage.setItem('fuse-theme', next);
-          } catch {}
-          colorMeta?.setAttribute('content', next);
         }
-        updateThemeButton();
+        const label = `Switch to ${next === 'dark' ? 'light' : 'dark'} mode`;
+        document.querySelectorAll<HTMLButtonElement>('[data-theme-toggle]').forEach((btn) => {
+          btn.setAttribute('aria-label', label);
+          if (btn.classList.contains('icon-btn')) btn.setAttribute('title', label);
+        });
+      }
+
+      document.querySelectorAll('[data-theme-toggle]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          applyTheme(currentTheme() === 'dark' ? 'light' : 'dark', true);
+        });
       });
 
-      darkMedia.addEventListener('change', () => updateThemeButton());
-      updateThemeButton();
+      darkMedia.addEventListener('change', (e) => {
+        try {
+          if (!localStorage.getItem('fuse-theme')) {
+            applyTheme(e.matches ? 'dark' : 'light', false);
+          }
+        } catch {}
+      });
 
-      // 2. Light-dismiss Search Dialog + lazy Pagefind loader (modern-web-guidance: light-dismiss-a-dialog)
+      // 2. Light-dismiss Search Dialog + lazy Pagefind loader (Ctrl+K, Cmd+K, or '/')
       const searchDialog = document.getElementById('search-dialog') as HTMLDialogElement | null;
       const searchInput = document.getElementById('search-input') as HTMLInputElement | null;
       const searchStatus = document.getElementById('search-status');
@@ -244,18 +316,40 @@ const ogAlt = 'Fuse by LiteNova Solutions: Warm workspace, verification and IDE 
         if (!inside) searchDialog.close();
       });
 
+      const mobileBtn = document.querySelector<HTMLButtonElement>('[data-mobile-nav]');
+      const sidebar = document.getElementById('docs-nav');
+
       document.addEventListener('keydown', (event) => {
+        const target = event.target as HTMLElement | null;
+        const inField =
+          target &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.tagName === 'SELECT' ||
+            target.isContentEditable);
+
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
           event.preventDefault();
           if (searchDialog?.open) searchDialog.close();
           else openSearch();
+          return;
         }
-      });
-
-      searchInput?.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape') {
+        if (event.key === '/' && !inField && !event.ctrlKey && !event.metaKey && !event.altKey) {
+          if (searchDialog && !searchDialog.open) {
+            event.preventDefault();
+            openSearch();
+          }
+          return;
+        }
+        if (event.key === 'Escape' && searchDialog?.open) {
           event.preventDefault();
-          searchDialog?.close();
+          searchDialog.close();
+          return;
+        }
+        if (event.key === 'Escape' && sidebar?.classList.contains('is-open')) {
+          sidebar.classList.remove('is-open');
+          mobileBtn?.setAttribute('aria-expanded', 'false');
+          mobileBtn?.focus();
         }
       });
 
@@ -272,7 +366,7 @@ const ogAlt = 'Fuse by LiteNova Solutions: Warm workspace, verification and IDE 
         const pf = await loadPagefind();
         if (seq !== searchSeq) return;
         if (!pf) {
-          searchStatus.textContent = 'Search index is built during production build.';
+          searchStatus.textContent = 'Search index is generated during production build.';
           searchResults.replaceChildren();
           return;
         }
@@ -291,90 +385,311 @@ const ogAlt = 'Fuse by LiteNova Solutions: Warm workspace, verification and IDE 
           const a = document.createElement('a');
           a.className = 'search-result-link';
           a.href = normalizeResultUrl(item.url);
-          const title = document.createElement('span');
-          title.className = 'search-result-title';
-          title.textContent = item.meta?.title || normalizeResultUrl(item.url);
-          const excerpt = document.createElement('span');
-          excerpt.className = 'search-result-excerpt';
-          excerpt.innerHTML = item.excerpt;
-          a.append(title, excerpt);
+          const t = document.createElement('span');
+          t.className = 'search-result-title';
+          t.textContent = item.meta?.title || normalizeResultUrl(item.url);
+          const ex = document.createElement('span');
+          ex.className = 'search-result-excerpt';
+          ex.innerHTML = item.excerpt;
+          a.append(t, ex);
           a.addEventListener('click', () => searchDialog?.close());
           li.append(a);
           searchResults.append(li);
         }
       });
 
-      // 3. Accessible Tabs with hidden="until-found" and beforematch (modern-web-guidance: tabs, search-hidden-content)
-      document.querySelectorAll<HTMLElement>('[data-tabs]').forEach((group) => {
-        const tabs = Array.from(group.querySelectorAll<HTMLButtonElement>(':scope > .tablist-wrap [role="tab"]'));
-        const panels = Array.from(group.querySelectorAll<HTMLElement>(':scope > .tabpanels > [role="tabpanel"]'));
+      // 3. Scroll-fade helper for horizontal containers (code blocks + tables)
+      function bindScrollFade(outer: HTMLElement, scroller: HTMLElement) {
+        function update() {
+          const scrollable = scroller.scrollWidth > scroller.clientWidth + 1;
+          const atEnd = !scrollable || scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 2;
+          outer.classList.toggle('is-scrollable', scrollable);
+          outer.classList.toggle('is-at-end', atEnd);
+        }
+        scroller.addEventListener('scroll', update, { passive: true });
+        window.addEventListener('resize', update);
+        requestAnimationFrame(update);
+      }
 
-        function activate(index: number, focusTab = false) {
-          tabs.forEach((tab, i) => {
-            const active = i === index;
-            tab.setAttribute('aria-selected', active ? 'true' : 'false');
-            tab.tabIndex = active ? 0 : -1;
-            if (active && focusTab) {
-              tab.focus();
-              tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-            }
-          });
-          panels.forEach((panel, i) => {
-            if (i === index) {
-              panel.removeAttribute('hidden');
-            } else {
-              panel.setAttribute('hidden', 'until-found');
-            }
-          });
+      // 4. Diagnostic line colorization for plain-text terminal output blocks
+      function colorizeOutputBlock(codeEl: HTMLElement) {
+        const lines = (codeEl.textContent ?? '').split('\n');
+        const frag = document.createDocumentFragment();
+        lines.forEach((line, idx) => {
+          const span = document.createElement('span');
+          span.textContent = line;
+          if (/^\s*(removed:|causedBy:)/.test(line)) {
+            span.className = 'out-cause';
+          } else if (/\berror\s+[A-Z]+\d+:|\bFAILED\b|\bBuild FAILED\b|\bActual:/.test(line)) {
+            span.className = 'out-err';
+          } else if (/\bwarning\s+[A-Z]+\d+:|\bExpected:/.test(line)) {
+            span.className = 'out-warn';
+          } else if (/^\s*fuse:/.test(line)) {
+            span.className = 'out-sum';
+          } else if (/^\s*(wrote |PASSED\b|OK\b)/.test(line)) {
+            span.className = 'out-ok';
+          } else if (/^\s*(at |Determining |All projects |#)/.test(line)) {
+            span.className = 'out-muted';
+          }
+          frag.append(span);
+          if (idx < lines.length - 1) frag.append('\n');
+        });
+        codeEl.replaceChildren(frag);
+      }
+
+      // 5. Docs code blocks: dark frame + language label + accessible Copy + fade cue + output highlighting
+      const LANG_LABELS: Record<string, string> = {
+        sh: 'shell',
+        bash: 'bash',
+        shell: 'shell',
+        powershell: 'powershell',
+        ps1: 'powershell',
+        cmd: 'cmd',
+        json: 'json',
+        jsonc: 'jsonc',
+        csharp: 'csharp',
+        cs: 'csharp',
+        ts: 'typescript',
+        typescript: 'typescript',
+        js: 'javascript',
+        javascript: 'javascript',
+        svelte: 'svelte',
+        toml: 'toml',
+        yaml: 'yaml',
+        yml: 'yaml',
+        xml: 'xml',
+        sql: 'sql',
+        markdown: 'markdown',
+        md: 'markdown',
+        rust: 'rust',
+        text: 'terminal output',
+        plaintext: 'text',
+      };
+
+      document.querySelectorAll<HTMLPreElement>('.prose pre').forEach((pre) => {
+        if (pre.closest('.code-frame')) return;
+        const rawLang = (pre.getAttribute('data-language') || 'text').toLowerCase();
+        const label = LANG_LABELS[rawLang] ?? rawLang;
+
+        if (rawLang === 'text') {
+          const codeEl = pre.querySelector('code');
+          if (codeEl) colorizeOutputBlock(codeEl);
         }
 
-        tabs.forEach((tab, i) => {
-          tab.addEventListener('click', () => activate(i, false));
-          tab.addEventListener('keydown', (e) => {
-            let next = -1;
-            if (e.key === 'ArrowRight') next = (i + 1) % tabs.length;
-            else if (e.key === 'ArrowLeft') next = (i - 1 + tabs.length) % tabs.length;
-            else if (e.key === 'Home') next = 0;
-            else if (e.key === 'End') next = tabs.length - 1;
-            if (next >= 0) {
-              e.preventDefault();
-              activate(next, true);
-            }
-          });
+        const frame = document.createElement('div');
+        frame.className = 'code-frame';
+
+        const bar = document.createElement('div');
+        bar.className = 'code-bar';
+
+        const langSpan = document.createElement('span');
+        langSpan.className = 'code-lang';
+        langSpan.textContent = label;
+
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'code-copy';
+        const copyAria = rawLang === 'text' ? 'Copy terminal output' : `Copy ${label} command`;
+        copyBtn.setAttribute('aria-label', copyAria);
+        copyBtn.innerHTML =
+          '<span class="copy-label">Copy</span><svg class="copy-check" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5"/></svg>';
+
+        copyBtn.addEventListener('click', async () => {
+          const code = pre.querySelector('code')?.textContent ?? pre.textContent ?? '';
+          try {
+            await navigator.clipboard.writeText(code);
+            copyBtn.classList.add('is-copied');
+            announce(`Copied ${label} block to clipboard`);
+            setTimeout(() => copyBtn.classList.remove('is-copied'), 2000);
+          } catch {}
         });
 
-        panels.forEach((panel, i) => {
-          panel.addEventListener('beforematch', () => activate(i, false));
-        });
+        bar.append(langSpan, copyBtn);
+        pre.parentNode?.insertBefore(frame, pre);
+        frame.append(bar, pre);
+        bindScrollFade(frame, pre);
       });
 
-      // 4. Copy command buttons
+      // 6. Generic copy buttons (e.g. hero install bar)
       document.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((btn) => {
         btn.addEventListener('click', async () => {
           const text = btn.getAttribute('data-copy') || '';
           try {
             await navigator.clipboard.writeText(text);
-            const prev = btn.textContent;
-            btn.textContent = 'Copied';
+            btn.classList.add('is-copied');
+            btn.setAttribute('aria-label', 'Copied');
+            announce('Copied install command to clipboard');
             setTimeout(() => {
-              btn.textContent = prev || 'Copy';
-            }, 1500);
+              btn.classList.remove('is-copied');
+              btn.setAttribute('aria-label', 'Copy install command');
+            }, 2000);
           } catch {}
         });
       });
 
-      // 5. Mobile sidebar drawer toggle
-      const mobileBtn = document.querySelector<HTMLButtonElement>('[data-mobile-nav]');
-      const sidebar = document.getElementById('docs-nav');
+      // 7. Copy page button (docs top bar)
+      const copyPageBtn = document.querySelector<HTMLButtonElement>('[data-copy-page]');
+      copyPageBtn?.addEventListener('click', async () => {
+        const main = document.querySelector<HTMLElement>('.docs .page');
+        const h1 = main?.querySelector('h1')?.textContent?.trim() ?? document.title;
+        const intro = main?.querySelector('.intro')?.textContent?.trim() ?? '';
+        const prose = main?.querySelector<HTMLElement>('.prose')?.innerText?.trim() ?? '';
+        const payload = `# ${h1}\nURL: ${window.location.href}\n\n${intro}\n\n${prose}`;
+        try {
+          await navigator.clipboard.writeText(payload);
+          copyPageBtn.classList.add('is-copied');
+          const lbl = copyPageBtn.querySelector('.cp-label');
+          if (lbl) lbl.textContent = 'Copied';
+          announce('Copied page text to clipboard');
+          setTimeout(() => {
+            copyPageBtn.classList.remove('is-copied');
+            if (lbl) lbl.textContent = 'Copy page';
+          }, 2000);
+        } catch {}
+      });
+
+      // 8. Clickable heading anchor permalinks (#) inside docs prose
+      document.querySelectorAll<HTMLElement>('.prose h2[id], .prose h3[id]').forEach((heading) => {
+        if (heading.querySelector('.heading-anchor')) return;
+        const id = heading.id;
+        const anchor = document.createElement('a');
+        anchor.className = 'heading-anchor';
+        anchor.href = `#${id}`;
+        anchor.setAttribute('aria-label', `Copy link to ${heading.textContent?.trim() ?? id}`);
+        anchor.innerHTML =
+          '<svg class="ha-hash" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 10.5 9.5 5.5M5 6.5h6.5M4.5 9.5H11M6.2 2.5 5 13.5M11 2.5 9.8 13.5" opacity="0"/><path d="M6.5 9.5 9.5 6.5M7.8 4.8l1.6-1.6a2.3 2.3 0 0 1 3.2 3.2L11 8M8.2 11.2l-1.6 1.6a2.3 2.3 0 0 1-3.2-3.2L5 8"/></svg><svg class="ha-check" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5"/></svg>';
+        anchor.addEventListener('click', async (e) => {
+          e.preventDefault();
+          const url = `${window.location.origin}${window.location.pathname}#${id}`;
+          history.replaceState(null, '', `#${id}`);
+          heading.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          try {
+            await navigator.clipboard.writeText(url);
+            anchor.classList.add('is-copied');
+            announce(`Copied link to ${heading.textContent?.trim() ?? id}`);
+            setTimeout(() => anchor.classList.remove('is-copied'), 1800);
+          } catch {}
+        });
+        heading.append(anchor);
+      });
+
+      // 9. Wrap tables in .table-outer + .table-scroll for pinned right-edge scroll fade
+      document.querySelectorAll<HTMLTableElement>('.prose table').forEach((table) => {
+        let scroller = table.closest<HTMLElement>('.table-scroll');
+        if (!scroller) {
+          scroller = document.createElement('div');
+          scroller.className = 'table-scroll';
+          scroller.setAttribute('role', 'region');
+          scroller.setAttribute('tabindex', '0');
+          scroller.setAttribute('aria-label', 'Scrollable table');
+          table.parentNode?.insertBefore(scroller, table);
+          scroller.append(table);
+        }
+        if (!scroller.parentElement?.classList.contains('table-outer')) {
+          const outer = document.createElement('div');
+          outer.className = 'table-outer';
+          scroller.parentNode?.insertBefore(outer, scroller);
+          outer.append(scroller);
+          bindScrollFade(outer, scroller);
+        }
+      });
+
+      // 10. Mobile docs sidebar drawer toggle
       mobileBtn?.addEventListener('click', () => {
         if (!sidebar) return;
         const open = sidebar.classList.toggle('is-open');
         mobileBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
       });
 
-      // 6. Right-hand TOC scrollspy
-      const tocLinks = Array.from(document.querySelectorAll<HTMLAnchorElement>('.rail a[href^="#"]'));
-      if (tocLinks.length > 0 && 'IntersectionObserver' in window) {
+      // 11. Reading progress bar + Back to top visibility
+      const progressBar = document.getElementById('reading-progress-bar');
+      const docsPage = document.querySelector<HTMLElement>('.docs .page');
+      const railTopBtn = document.getElementById('rail-top-btn');
+
+      if (docsPage && (progressBar || railTopBtn)) {
+        let ticking = false;
+        function updateScrollUI() {
+          ticking = false;
+          if (!docsPage) return;
+          const rect = docsPage.getBoundingClientRect();
+          const total = Math.max(1, docsPage.offsetHeight - window.innerHeight * 0.65);
+          const scrolled = Math.max(0, -rect.top);
+          const pct = Math.max(0, Math.min(1, scrolled / total));
+          if (progressBar) progressBar.style.transform = `scaleX(${pct.toFixed(4)})`;
+          if (railTopBtn) railTopBtn.hidden = window.scrollY < 320;
+        }
+        window.addEventListener(
+          'scroll',
+          () => {
+            if (!ticking) {
+              ticking = true;
+              requestAnimationFrame(updateScrollUI);
+            }
+          },
+          { passive: true },
+        );
+        window.addEventListener('resize', updateScrollUI);
+        updateScrollUI();
+      }
+
+      railTopBtn?.addEventListener('click', () => {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+
+      // 12. Upgrade GitHub-style blockquote alerts (> [!NOTE], [!TIP], [!IMPORTANT], [!WARNING], [!CAUTION])
+      const ALERT_META: Record<string, { kind: string; title: string; icon: string; role: string }> = {
+        NOTE: { kind: 'note', title: 'Note', role: 'note', icon: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>' },
+        TIP: { kind: 'tip', title: 'Tip', role: 'note', icon: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.8 10.6c.7.6 1.2 1.4 1.3 2.4h5c.1-1 .6-1.8 1.3-2.4A6 6 0 0 0 12 3Z"/>' },
+        IMPORTANT: { kind: 'important', title: 'Important', role: 'note', icon: '<path d="M12 3 2.8 19a1.4 1.4 0 0 0 1.2 2h16a1.4 1.4 0 0 0 1.2-2L12 3Z"/><path d="M12 9v4M12 16.5h.01"/>' },
+        WARNING: { kind: 'warning', title: 'Warning', role: 'alert', icon: '<path d="M12 3 2.8 19a1.4 1.4 0 0 0 1.2 2h16a1.4 1.4 0 0 0 1.2-2L12 3Z"/><path d="M12 9v4M12 16.5h.01"/>' },
+        CAUTION: { kind: 'caution', title: 'Caution', role: 'alert', icon: '<circle cx="12" cy="12" r="9"/><path d="M12 8v4.5M12 16h.01"/>' },
+      };
+
+      document.querySelectorAll<HTMLElement>('.prose blockquote').forEach((bq) => {
+        const firstP = bq.querySelector('p');
+        if (!firstP || !firstP.firstChild || firstP.firstChild.nodeType !== Node.TEXT_NODE) return;
+        const raw = firstP.firstChild.textContent ?? '';
+        const match = raw.match(/^\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*(?:\r?\n)?/);
+        if (!match) return;
+        const meta = ALERT_META[match[1]];
+        const rest = raw.slice(match[0].length);
+        if (rest) firstP.firstChild.textContent = rest;
+        else {
+          firstP.firstChild.remove();
+          if (firstP.firstChild?.nodeName === 'BR') firstP.firstChild.remove();
+        }
+        const aside = document.createElement('aside');
+        aside.className = `alert alert-${meta.kind}`;
+        aside.setAttribute('role', meta.role);
+        const titleP = document.createElement('p');
+        titleP.className = 'alert-title';
+        titleP.innerHTML = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${meta.icon}</svg>${meta.title}`;
+        aside.append(titleP);
+        while (bq.firstChild) aside.append(bq.firstChild);
+        bq.replaceWith(aside);
+      });
+
+      // 13. Right-hand TOC scrollspy: auto-expand active H2's H3s + sliding saffron rail ink
+      const tocNav = document.querySelector<HTMLElement>('.rail-nav[data-toc]');
+      const tocLinks = Array.from(document.querySelectorAll<HTMLAnchorElement>('.rail-nav a[href^="#"]'));
+      const railInk = document.getElementById('rail-ink');
+
+      function positionRailInk(link: HTMLAnchorElement | undefined) {
+        if (!railInk || !tocNav || !link) {
+          if (railInk) railInk.style.opacity = '0';
+          return;
+        }
+        const nRect = tocNav.getBoundingClientRect();
+        const lRect = link.getBoundingClientRect();
+        const top = lRect.top - nRect.top + 3;
+        const height = Math.max(16, lRect.height - 6);
+        railInk.style.transform = `translateY(${top}px)`;
+        railInk.style.height = `${height}px`;
+        railInk.style.opacity = '1';
+      }
+
+      if (tocNav && tocLinks.length > 0 && 'IntersectionObserver' in window) {
+        tocNav.setAttribute('data-enhanced', '');
         const headingMap = new Map<Element, HTMLAnchorElement>();
         for (const link of tocLinks) {
           const id = link.getAttribute('href')?.slice(1);
@@ -382,100 +697,57 @@ const ogAlt = 'Fuse by LiteNova Solutions: Warm workspace, verification and IDE 
           const el = document.getElementById(id);
           if (el) headingMap.set(el, link);
         }
+
+        function activateTocLink(activeLink: HTMLAnchorElement) {
+          tocLinks.forEach((l) => l.classList.remove('is-active'));
+          activeLink.classList.add('is-active');
+          const topLi = activeLink.closest<HTMLElement>('.toc-list > li');
+          tocNav?.querySelectorAll<HTMLElement>('.toc-list > li[data-open]').forEach((li) => {
+            if (li !== topLi) li.removeAttribute('data-open');
+          });
+          if (topLi) topLi.setAttribute('data-open', '');
+          requestAnimationFrame(() => positionRailInk(activeLink));
+        }
+
+        activateTocLink(tocLinks[0]);
+
         const observer = new IntersectionObserver(
           (entries) => {
             for (const entry of entries) {
               if (!entry.isIntersecting) continue;
               const activeLink = headingMap.get(entry.target);
-              if (!activeLink) continue;
-              tocLinks.forEach((l) => l.classList.remove('is-active'));
-              activeLink.classList.add('is-active');
+              if (activeLink) activateTocLink(activeLink);
             }
           },
-          { rootMargin: '-80px 0px -70% 0px', threshold: 0 },
+          { rootMargin: '-88px 0px -70% 0px', threshold: 0 },
         );
         headingMap.forEach((_, heading) => observer.observe(heading));
+        window.addEventListener('resize', () => {
+          const current = tocLinks.find((l) => l.classList.contains('is-active'));
+          positionRailInk(current);
+        });
       }
 
-      // 7. Real-speed terminal race (respects prefers-reduced-motion; includes Pause and Replay)
-      const raceRoot = document.getElementById('race-demo');
-      if (raceRoot) {
-        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        const terms = Array.from(raceRoot.querySelectorAll<HTMLElement>('.term[data-total]'));
-        const pauseBtn = document.querySelector<HTMLButtonElement>('[data-race-pause]');
-        const replayBtn = document.querySelector<HTMLButtonElement>('[data-race-replay]');
-        let rafId = 0;
-        let running = false;
-        let elapsed = 0;
-        let lastFrame = 0;
-        const maxTotal = Math.max(...terms.map((t) => Number(t.dataset.total || '0')));
-
-        function renderRace(sec: number) {
-          for (const term of terms) {
-            const total = Number(term.dataset.total || '0');
-            const clamped = Math.min(sec, total);
-            const clock = term.querySelector<HTMLElement>('.clock');
-            if (clock) clock.textContent = `${clamped.toFixed(2)} s`;
-            term.classList.toggle('done', clamped >= total - 0.001);
-            term.querySelectorAll<HTMLElement>('.ln[data-at]').forEach((ln) => {
-              const at = Number(ln.dataset.at || '0');
-              ln.classList.toggle('is-hidden', clamped + 0.001 < at);
-            });
-          }
-        }
-
-        function tick(now: number) {
-          if (!running) return;
-          elapsed += (now - lastFrame) / 1000;
-          lastFrame = now;
-          renderRace(elapsed);
-          if (elapsed < maxTotal) {
-            rafId = requestAnimationFrame(tick);
-          } else {
-            running = false;
-            if (pauseBtn) pauseBtn.textContent = 'Play';
-          }
-        }
-
-        function startRace(fromZero: boolean) {
-          cancelAnimationFrame(rafId);
-          if (fromZero) elapsed = 0;
-          running = true;
-          lastFrame = performance.now();
-          if (pauseBtn) pauseBtn.textContent = 'Pause';
-          rafId = requestAnimationFrame(tick);
-        }
-
-        pauseBtn?.addEventListener('click', () => {
-          if (running) {
-            running = false;
-            cancelAnimationFrame(rafId);
-            pauseBtn.textContent = 'Play';
-          } else {
-            startRace(elapsed >= maxTotal);
-          }
+      // 14. Mobile drawer inline page filter
+      const navFilter = document.querySelector<HTMLInputElement>('[data-nav-filter]');
+      if (navFilter && sidebar) {
+        let savedOpen: boolean[] | null = null;
+        navFilter.addEventListener('input', () => {
+          const q = navFilter.value.trim().toLowerCase();
+          const groups = Array.from(sidebar.querySelectorAll<HTMLDetailsElement>('.nav-group'));
+          if (q && savedOpen === null) savedOpen = groups.map((g) => g.open);
+          sidebar.querySelectorAll<HTMLLIElement>('.nav-tree > li').forEach((li) => {
+            const text = li.textContent?.toLowerCase() ?? '';
+            li.hidden = q !== '' && !text.includes(q);
+          });
+          groups.forEach((g, i) => {
+            const hasMatch = g.querySelector('.nav-tree > li:not([hidden])') !== null;
+            g.hidden = q !== '' && !hasMatch;
+            if (q !== '' && hasMatch) g.open = true;
+            if (q === '' && savedOpen !== null) g.open = Boolean(savedOpen[i]);
+          });
+          if (q === '') savedOpen = null;
         });
-
-        replayBtn?.addEventListener('click', () => startRace(true));
-
-        if (!reducedMotion && 'IntersectionObserver' in window) {
-          let playedOnce = false;
-          const raceObserver = new IntersectionObserver(
-            (entries) => {
-              if (playedOnce) return;
-              if (entries.some((e) => e.isIntersecting)) {
-                playedOnce = true;
-                startRace(true);
-                raceObserver.disconnect();
-              }
-            },
-            { threshold: 0.25 },
-          );
-          raceObserver.observe(raceRoot);
-        } else {
-          renderRace(maxTotal);
-          if (pauseBtn) pauseBtn.textContent = 'Play';
-        }
       }
     </script>
   </body>

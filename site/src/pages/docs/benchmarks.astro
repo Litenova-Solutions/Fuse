@@ -27,7 +27,7 @@ const headings: HeadingItem[] = [
   { depth: 2, slug: 'provenance', text: 'Environment and Result Files' },
 ];
 
-const description = `Fuse ${PROVENANCE.version} benchmarks on .NET ${PROVENANCE.dotnetSdk} across NodaTime, Polly, Jellyfin and 263-project OrchardCore: fuse lsp vs csharp-ls 0.30.0, fuse check vs dotnet build, fuse test vs dotnet test, memory, concurrency, swarms, and full-stack fixtures.`;
+const description = `Fuse ${PROVENANCE.version} benchmarks on .NET ${PROVENANCE.dotnetSdk}: fuse lsp vs csharp-ls, fuse check vs dotnet build, and fuse test across four OSS repos.`;
 const intro = `Every number on this page is loaded directly from committed JSON files in evals/results/ measured on Fuse ${PROVENANCE.version} (.NET ${PROVENANCE.dotnetSdk}, NativeAOT client + ReadyToRun fuse-engine.dll). On NodaTime, Polly and Jellyfin, Fuse checked edits ${fmtTimes(SUMMARY.checkSpeedupMin)} to ${fmtTimes(SUMMARY.checkSpeedupMax)} faster than dotnet build at the median, missed 0 failing tests across all ${SUMMARY.totalSelectionCases} selection cases, and reported ${SUMMARY.totalFalseGreen} false greens and ${SUMMARY.totalFalseRed} false reds across ${SUMMARY.totalCorrectnessCases} correctness cases. On 263-project OrchardCore, fuse lsp restarted from its warm persisted cache in ${fmtSeconds(SUMMARY.orchardWarmRestartSec)} vs ${fmtSeconds(SUMMARY.orchardBaselineSec)} for csharp-ls (${fmtTimes(SUMMARY.orchardRestartSpeedup)} faster) at ${fmtMb(SUMMARY.orchardIdleMb)} idle RAM vs ${fmtMb(SUMMARY.orchardBaselineMb)}.`;
 
 const testRepos = REPO_BENCHMARKS.filter((r) => r.selection !== null);
@@ -57,12 +57,12 @@ const multiAgentRepos = REPO_BENCHMARKS.filter((r) => r.latency.data.multiAgent?
           <th scope="col">Repository</th>
           <th scope="col" class="num">Projects</th>
           <th scope="col" class="num">Fuse cold / warm restart</th>
-          <th scope="col" class="num">csharp-ls cold</th>
-          <th scope="col" class="num">Hover P50 (Fuse vs csharp-ls)</th>
+          <th scope="col" class="num"><span class="nowrap">csharp-ls</span> cold</th>
+          <th scope="col" class="num">Hover P50 (Fuse vs <span class="nowrap">csharp-ls</span>)</th>
           <th scope="col" class="num">CodeLens P50 (count)</th>
-          <th scope="col" class="num">Implementations P50 (Fuse vs csharp-ls)</th>
-          <th scope="col" class="num">Workspace symbol P50 (Fuse vs csharp-ls)</th>
-          <th scope="col" class="num">Active / Idle RSS (Fuse vs csharp-ls)</th>
+          <th scope="col" class="num">Implementations P50 (Fuse vs <span class="nowrap">csharp-ls</span>)</th>
+          <th scope="col" class="num">Workspace symbol P50 (Fuse vs <span class="nowrap">csharp-ls</span>)</th>
+          <th scope="col" class="num">Active / Idle RSS (Fuse vs <span class="nowrap">csharp-ls</span>)</th>
         </tr>
       </thead>
       <tbody>

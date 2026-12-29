@@ -1,11 +1,11 @@
 ---
 title: Frequently Asked Questions
-pageTitle: "Fuse 9.0 FAQ: Agents, Zed LSP, .NET 11, and Comparisons"
-description: "Common questions about Fuse 9.0: how it serves both AI coding agents and Zed via fuse lsp, what it costs in memory, why it requires .NET 11, and how it compares to dotnet build, csharp-ls, and Roslyn MCP servers."
+pageTitle: "Fuse FAQ: Agents, Zed LSP, .NET 11, and Comparisons"
+description: "Common questions about Fuse: shared agent and editor daemon, memory use, .NET 11 requirement, privacy, and comparisons with dotnet build and csharp-ls."
 section: Proof and Internals
-intro: Answers to the most common questions about Fuse 9.0, including how one warm engine now serves both AI coding agents and Zed Editor, what it costs, and how it differs from dotnet build, standalone language servers, and MCP tools.
+intro: Answers to common questions about how Fuse serves AI coding agents and editors from one warm engine, what it costs, and how it compares to other tools.
 audienceFor: developers deciding whether Fuse fits their .NET or full-stack workflow and how it relates to tools they already use.
-audienceAfter: "you know whether Fuse can replace your standalone C# language server, how it works alongside your agent harnesses, and what its exact requirements and trade-offs are."
+audienceAfter: "you know how Fuse works alongside your agent harnesses and editor, what it requires, and where it differs from alternatives."
 dateModified: "2026-12-28"
 ---
 
@@ -13,49 +13,53 @@ dateModified: "2026-12-28"
 
 ### What is Fuse?
 
-Fuse is one warm `.NET 11` and frontend workspace engine shared by AI coding agents and editors. It keeps your C# solution, TypeScript and Svelte 5 packages, symbol graph, and cross-stack API contracts warm in one background daemon (`fuse-engine.dll`) per repository. Agents get introduced-only errors, affected shadow-copy tests, multi-hop code intelligence, and end-to-end swarm orchestration; editors connect to the exact same daemon via `fuse lsp` (LSP 3.17).
+Fuse is one warm .NET 11 and frontend workspace engine shared by AI coding agents and editors. It keeps your C# solution, TypeScript and Svelte 5 packages, symbol graph, and cross-stack API contracts warm in one background daemon (`fuse-engine.dll`) per repository. Agents receive introduced errors, affected shadow-copy tests, code intelligence, and swarm orchestration; editors connect to the same daemon through `fuse lsp`.
 
 ### Is Fuse for AI agents or for people in an editor?
 
-Both. Earlier versions focused exclusively on AI agent hooks and CLI commands, while Fuse 9.0 adds a review-first LSP 3.17 language server (`fuse lsp`) and native Zed extension (`extensions/zed-fuse`) directly on top of the same `Fuse.Engine` daemon. You no longer need to pay double RAM to run a standalone Roslyn or `csharp-ls` server while agents work in the same repository.
+Both. You can run agent hooks and CLI commands alongside `fuse lsp` in Zed (`extensions/zed-fuse`) on top of the same `Fuse.Engine` daemon. That avoids paying memory twice for a standalone C# language server while agents work in the same repository.
 
 ### What does Fuse cost?
 
-Primarily memory while the engine stays warm (it exits automatically after 30 idle minutes, or after 5 minutes if another engine needs memory). In the Fuse 9.0.0 benchmarks on a 125 GiB Linux workstation, idle working set was **641 MB** on NodaTime, **736 MB** on Polly, **1,036 MB** on Jellyfin (41 projects), and **681 MB** idle in LSP mode on 263-project OrchardCore (vs 2,179 MB for `csharp-ls`). On smaller laptops, Fuse scales its ceiling automatically from physical RAM (768 MB up to 32 GB), and `fuse slim` compacts transient caches on demand.
+Fuse costs memory while the engine stays warm. Idle engines exit automatically after 30 minutes to 2 hours depending on cold workspace load time, or after 5 minutes when another engine needs memory. Fuse scales its memory ceiling automatically from physical RAM (768 MB to 32 GB), and `fuse slim` compacts caches on demand.
 
-### Why does Fuse 9.0 require the .NET 11 SDK?
+For measured idle RAM, check latency, and restart timings across benchmark repositories, see [Benchmarks](/docs/benchmarks).
 
-Fuse 9.0 targets `.NET 11` (`net11.0`) to use `.NET 11` runtime and Roslyn performance improvements, ReadyToRun `fuse-engine.dll` packaging, multithreaded MSBuild coalescing (`-mt`), and `--collect-test-map` coverage-assisted test selection. Your own repositories and projects can continue targeting any older framework (`net8.0`, `net9.0`, `net10.0`, `netstandard2.0`, etc.).
+### Why does Fuse require the .NET 11 SDK?
+
+Fuse targets `net11.0` to use .NET 11 runtime and Roslyn improvements, ReadyToRun `fuse-engine.dll` packaging, multithreaded MSBuild coalescing (`-mt`), and `--collect-test-map` coverage-assisted test selection. Your own repositories can target any framework (`net8.0`, `net9.0`, `net10.0`, `netstandard2.0`, or older).
 
 ### Does Fuse need configuration?
 
-No. Run `fuse init` once for agent hooks, or point Zed at `extensions/zed-fuse` / `fuse lsp`. A repository-root `.fuseignore` file is optional and only excludes paths such as vendored fixture projects.
+No. Run `fuse init` once to register agent hooks, or point your editor at `fuse lsp` (`extensions/zed-fuse` for Zed). An optional repository-root `.fuseignore` file only excludes paths such as vendored fixture projects.
 
 ### Does Fuse send code or telemetry anywhere?
 
-No. Everything runs locally. Fuse collects zero telemetry, makes zero network calls of its own, and writes your working tree only when you explicitly run `fuse refactor --apply`, `fuse fix --apply`, `fuse gate --autofix`, or `fuse swarm land --apply`.
+No. Fuse runs locally, sends no telemetry, and makes no network calls of its own. It writes to your working tree only when you explicitly run `fuse refactor --apply`, `fuse fix --apply`, `fuse gate --autofix`, or `fuse swarm land --apply`.
 
 ### Does Fuse check TypeScript and Svelte without a .NET backend?
 
-Yes. Frontend-only repositories need no `.csproj` files, and pure `.NET` repositories start zero Node.js processes. See [Frontend and Contracts](/docs/frontend).
+Yes. Frontend-only repositories need no `.csproj` files, and .NET-only repositories start no Node.js sidecar processes. See [Frontend and Contracts](/docs/frontend).
 
 ## Fuse and Other Tools
 
 | Tool Category | Examples | Where Fuse Differs |
 | --- | --- | --- |
-| Standalone C# LSP servers | `csharp-ls`, Microsoft Roslyn LSP, OmniSharp | Fuse shares one warm daemon across both `fuse lsp` and all AI agent checks/tests, persists disk caches for 3.67 s restarts on 263-project OrchardCore (vs 51.8 s for `csharp-ls`), tags `[introduced]` HEAD-delta diagnostics, adds clickable CodeLens and cross-stack frontend caller links, and runs affected tests and builds. |
-| Build commands | `dotnet build`, MSBuild `-clp:ErrorsOnly` | Fuse keeps the solution warm in memory, reports only errors absent from `HEAD` across dependent projects (2.7x to 7.5x faster at the median on NodaTime, Polly, and Jellyfin), and holds locks and admission slots so parallel builds never collide. |
-| Roslyn MCP servers | SharpLensMcp, RoselineMCP, Serena | Fuse triggers automatically from hooks after every edit without waiting for the agent to remember a tool, diffs against `HEAD`, serves 12 read-only/mutating MCP tools, and also serves your editor via `fuse lsp`. |
-| Test impact analysis | `dotnet-affected`, `dotnet-tia`, NCrunch | Fuse intercepts agent `dotnet test` calls automatically, runs eligible C# edits from shadow copies without MSBuild, supports VSTest and Microsoft.Testing.Platform (xUnit v3), and prints only failures. |
+| Standalone C# LSP servers | `csharp-ls`, Microsoft Roslyn LSP, OmniSharp | Shares one warm daemon across `fuse lsp` and agent checks or tests, persists `.zst` disk caches for fast restarts, tags `[introduced]` HEAD-delta diagnostics, adds CodeLens and cross-stack caller links, and runs affected tests and builds. |
+| Build commands | `dotnet build`, MSBuild `-clp:ErrorsOnly` | Keeps the solution warm in memory, reports only errors absent from `HEAD` across dependent projects, and holds build locks and memory admission slots so parallel builds do not collide. |
+| Roslyn MCP servers | SharpLensMcp, RoselineMCP, Serena | Runs automatically from hooks after each edit without waiting for the agent to call a tool, diffs against `HEAD`, exposes 12 MCP tools, and serves your editor through `fuse lsp`. |
+| Test impact analysis | `dotnet-affected`, `dotnet-tia`, NCrunch | Intercepts agent `dotnet test` calls automatically, runs eligible C# edits from shadow copies without MSBuild, supports VSTest and Microsoft.Testing.Platform (xUnit v3 and TUnit), and prints only failures. |
 
-### Can Fuse replace `csharp-ls` or Roslyn LSP in Zed today?
+For exact side-by-side timing and memory comparisons against `dotnet build` and `csharp-ls`, see [Benchmarks](/docs/benchmarks).
 
-Yes, for review-first navigation, semantic highlighting, inlay hints, clickable CodeLens, downward and upward inheritance, ILSpy metadata-as-source decompilation, cross-stack frontend links, HEAD-delta diagnostics, rename, and quick fixes. If you rely heavily on autocomplete popups while writing boilerplate C# from scratch, note that `textDocument/completion` is not yet included in 9.0.0; see [Editor and LSP (Zed)](/docs/editor) and [Limits](/docs/limits#ide-and-lsp).
+### Can Fuse replace `csharp-ls` or Roslyn LSP in Zed?
+
+Yes, for navigation, semantic tokens, inlay hints, CodeLens, upward and downward inheritance, ILSpy metadata-as-source, cross-stack frontend links, HEAD-delta diagnostics, rename, and deterministic code actions. Autocomplete (`textDocument/completion`) and document formatting are not implemented. See [Editor and LSP](/docs/editor) and [Limits](/docs/limits#ide-and-lsp-fuse-lsp).
 
 ### How is Fuse different from `dotnet build`?
 
-`dotnet build` spawns MSBuild and prints every error and warning in the solution. `fuse check` answers from the warm Roslyn workspace and prints only errors your edits introduced since `HEAD`. Fuse does not replace full release builds: `fuse build` runs real MSBuild (with build locking, error-only formatting, and coalescing) whenever you need custom targets or build artifacts.
+`dotnet build` runs MSBuild and prints every error and warning in the solution. `fuse check` answers from the warm Roslyn workspace and prints only errors introduced since `HEAD`. Run `fuse build` whenever you need MSBuild targets, build artifacts, or warnings; it adds build locking, error-only output, and coalescing.
 
 ### Do indexes survive restarts?
 
-Yes. Fuse persists compressed `.zst` syntax indexes, IDE type indexes, workspace symbol catalogs, stored project graphs, HEAD error baselines, and compiled project summaries under the repository's shared state directory, cutting warm restarts sharply across both editor sessions and agent runs.
+Yes. Fuse persists compressed `.zst` syntax indexes, `WorkspaceTypeIndex`, `WorkspaceSymbolCatalog`, stored project graphs, HEAD error baselines, and compiled project summaries in the repository's shared state directory. Subsequent restarts load those caches instead of rebuilding them from scratch.

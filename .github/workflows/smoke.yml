@@ -44,7 +44,7 @@ jobs:
             runner: windows-latest
             pack: windows
           - rid: osx-arm64
-            runner: macos-latest
+            runner: macos-15
             pack: direct
           # The ARM runner packs a framework-dependent linux-arm64 package, as package.yml packs
           # the musl packages: the cross-build image for linux-arm64 runs on an x64 host.

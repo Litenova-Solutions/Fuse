@@ -19,7 +19,7 @@ on:
         required: true
       os:
         description: Operating systems as a JSON array.
-        default: '["ubuntu-latest", "windows-latest", "macos-latest"]'
+        default: '["ubuntu-latest", "windows-latest", "macos-15-intel"]'
         required: true
       sdk:
         description: Optional additional .NET SDK version to install alongside global.json, such as 11.0.x.
@@ -93,10 +93,10 @@ jobs:
         run: cat TestResults/*_hang.log 2>/dev/null || true
 
   test-macos:
-    name: Test ${{ matrix.shard.name }} (macos-latest)
+    name: Test ${{ matrix.shard.name }} (macos-15-intel)
     needs: [format]
     if: github.event_name != 'workflow_dispatch'
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 45
     strategy:
       fail-fast: false

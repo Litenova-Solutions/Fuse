@@ -20,7 +20,7 @@ public class BackgroundSummaryTests
         Assert.False(SummariesStored(engine.Repo));
 
         using var gate = new RequestGate();
-        var warmer = new BaselineWarmer(engine.Workspace, engine.Checker, gate, engine.Workspace.Log);
+        var warmer = new BaselineWarmer(engine.Workspace, engine.Checker, gate, new Scheduler(Scheduler.DefaultReaderCount), InProcessRequestRouter.NeverShedding(), engine.Workspace.Log);
         var cancellationToken = TestContext.Current.CancellationToken;
         warmer.Schedule(cancellationToken);
         await warmer.WaitAsync().WaitAsync(TimeSpan.FromSeconds(60), cancellationToken);
@@ -55,7 +55,7 @@ public class BackgroundSummaryTests
     public async Task Summary_emission_runs_in_the_background_after_a_request_not_inside_it()
     {
         using var repo = FixtureRepo.CreateStandard();
-        await using var engine = await InProcessRequestRouter.StartAsync(repo);
+        await using var engine = await InProcessRequestRouter.StartAsync(repo, InProcessRequestRouter.NeverShedding());
 
         var answer = Assert.IsType<EngineResponse.CheckAnswered>(await engine.CheckAsync(repo.Full("App/Report.cs")));
         Assert.Empty(answer.Report.Errors);

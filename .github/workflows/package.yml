@@ -24,26 +24,11 @@ env:
 jobs:
   native:
     name: Pack ${{ matrix.rid }}
-    if: ${{ inputs.include_macos || matrix.rid != 'osx-arm64' }}
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - rid: win-x64
-            runner: windows-latest
-          # The Linux native clients link in Microsoft's cross-build images against a glibc 2.27 sysroot, so they run on
-          # every glibc distribution .NET 11 supports, not only on distributions as new as the runner.
-          - rid: linux-x64
-            runner: ubuntu-latest
-            image: mcr.microsoft.com/dotnet-buildtools/prereqs:azurelinux-3.0-net11.0-cross-amd64
-            sysroot: /crossrootfs/x64
-          - rid: linux-arm64
-            runner: ubuntu-latest
-            image: mcr.microsoft.com/dotnet-buildtools/prereqs:azurelinux-3.0-net11.0-cross-arm64
-            sysroot: /crossrootfs/arm64
-          - rid: osx-arm64
-            runner: macos-15
+        include: ${{ fromJSON(inputs.include_macos && '[{"rid":"win-x64","runner":"windows-latest"},{"rid":"linux-x64","runner":"ubuntu-latest","image":"mcr.microsoft.com/dotnet-buildtools/prereqs:azurelinux-3.0-net11.0-cross-amd64","sysroot":"/crossrootfs/x64"},{"rid":"linux-arm64","runner":"ubuntu-latest","image":"mcr.microsoft.com/dotnet-buildtools/prereqs:azurelinux-3.0-net11.0-cross-arm64","sysroot":"/crossrootfs/arm64"},{"rid":"osx-arm64","runner":"macos-15"}]' || '[{"rid":"win-x64","runner":"windows-latest"},{"rid":"linux-x64","runner":"ubuntu-latest","image":"mcr.microsoft.com/dotnet-buildtools/prereqs:azurelinux-3.0-net11.0-cross-amd64","sysroot":"/crossrootfs/x64"},{"rid":"linux-arm64","runner":"ubuntu-latest","image":"mcr.microsoft.com/dotnet-buildtools/prereqs:azurelinux-3.0-net11.0-cross-arm64","sysroot":"/crossrootfs/arm64"}]') }}
     defaults:
       run:
         shell: bash
@@ -122,28 +107,12 @@ jobs:
 
   check:
     name: Install and check (${{ matrix.name }})
-    if: ${{ inputs.include_macos || !startsWith(matrix.name, 'osx-') }}
     needs: [native, portable]
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: win-x64
-            runner: windows-latest
-            expect: native
-          - name: linux-x64
-            runner: ubuntu-latest
-            expect: native
-          - name: linux-arm64
-            runner: ubuntu-24.04-arm
-            expect: native
-          - name: osx-arm64
-            runner: macos-15
-            expect: native
-          - name: osx-x64, framework-dependent
-            runner: macos-15-intel
-            expect: managed
+        include: ${{ fromJSON(inputs.include_macos && '[{"name":"win-x64","runner":"windows-latest","expect":"native"},{"name":"linux-x64","runner":"ubuntu-latest","expect":"native"},{"name":"linux-arm64","runner":"ubuntu-24.04-arm","expect":"native"},{"name":"osx-arm64","runner":"macos-15","expect":"native"},{"name":"osx-x64, framework-dependent","runner":"macos-15-intel","expect":"managed"}]' || '[{"name":"win-x64","runner":"windows-latest","expect":"native"},{"name":"linux-x64","runner":"ubuntu-latest","expect":"native"},{"name":"linux-arm64","runner":"ubuntu-24.04-arm","expect":"native"}]') }}
     defaults:
       run:
         shell: bash

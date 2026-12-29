@@ -29,7 +29,7 @@ public class OpenDocumentOverlayTests
                     DocumentId.CreateNewId(project.Id),
                     "Sample.cs",
                     loader: TextLoader.From(TextAndVersion.Create(SourceText.From(diskText), VersionStamp.Create())),
-                    filePath: filePath));
+                    filePath: repoPath.Absolute));
             var baseSolution = doc.Project.Solution;
 
             var overlay = new OpenDocumentOverlay();
@@ -83,7 +83,7 @@ public class OpenDocumentOverlayTests
                     DocumentId.CreateNewId(project.Id),
                     "Sample.cs",
                     loader: TextLoader.From(TextAndVersion.Create(SourceText.From(diskText), VersionStamp.Create())),
-                    filePath: filePath));
+                    filePath: repoPath.Absolute));
             var baseSolution = doc.Project.Solution;
             // Warm TryGetText on the document just as Roslyn does once read.
             _ = await doc.GetTextAsync(TestContext.Current.CancellationToken);
@@ -136,7 +136,7 @@ public class OpenDocumentOverlayTests
                 DocumentId.CreateNewId(proj1.Id),
                 "Sample.cs",
                 loader: TextLoader.From(TextAndVersion.Create(SourceText.From(diskText), VersionStamp.Create())),
-                filePath: filePath));
+                filePath: repoPath.Absolute));
             var baseSolution1 = doc1.Project.Solution;
 
             using var workspace2 = new AdhocWorkspace();
@@ -145,7 +145,7 @@ public class OpenDocumentOverlayTests
                 DocumentId.CreateNewId(proj2.Id),
                 "Sample.cs",
                 loader: TextLoader.From(TextAndVersion.Create(SourceText.From(diskText), VersionStamp.Create())),
-                filePath: filePath));
+                filePath: repoPath.Absolute));
             var baseSolution2 = doc2.Project.Solution;
 
             var overlay = new OpenDocumentOverlay();

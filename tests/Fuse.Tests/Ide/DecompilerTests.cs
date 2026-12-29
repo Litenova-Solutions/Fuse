@@ -47,7 +47,12 @@ public class DecompilerTests
         finally
         {
             if (Directory.Exists(cacheDir))
+            {
+                // Decompiled metadata-as-source files are marked read-only; clear the flag before deleting on Windows.
+                foreach (var file in Directory.EnumerateFiles(cacheDir, "*", SearchOption.AllDirectories))
+                    File.SetAttributes(file, FileAttributes.Normal);
                 Directory.Delete(cacheDir, recursive: true);
+            }
         }
     }
 }

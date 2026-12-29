@@ -726,13 +726,15 @@ public class LspServerIntegrationTests
 
     private static (int Line, int Character) FindPosition(string source, string needle)
     {
-        var idx = source.IndexOf(needle, StringComparison.Ordinal);
+        var normalizedSource = source.Replace("\r\n", "\n", StringComparison.Ordinal);
+        var normalizedNeedle = needle.Replace("\r\n", "\n", StringComparison.Ordinal);
+        var idx = normalizedSource.IndexOf(normalizedNeedle, StringComparison.Ordinal);
         Assert.True(idx >= 0, $"Could not find '{needle}' in test fixture.");
         var line = 0;
         var col = 0;
         for (var i = 0; i < idx; i++)
         {
-            if (source[i] == '\n')
+            if (normalizedSource[i] == '\n')
             {
                 line++;
                 col = 0;

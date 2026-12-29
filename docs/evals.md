@@ -44,7 +44,7 @@ Fuse.Evals clean
 | Command or Flag | Behavior |
 | --- | --- |
 | `clone <repo>` | Checks out a pinned repository under Fuse's state directory (`~/.local/share/fuse/evals/repos/` on Linux, `%LOCALAPPDATA%/fuse/evals/repos/` on Windows) so Fuse's `Directory.Packages.props` never leaks into target builds. |
-| `chart` | Renders `site/public/assets/benefits.svg` from the latest JSON files in `evals/results/`. |
+| `chart` | Renders `docs/assets/benefits.svg` from the latest JSON files in `evals/results/`. |
 | `--gate` | Exits non-zero if any release threshold fails. |
 
 ## Pinned .NET 11 Repositories
@@ -81,7 +81,7 @@ Generated fixtures (`fixture`, `analyzer-fixture`, `scale-fixture`, `frontend-fi
 
 ## Quoting Numbers in Documentation
 
-All numbers on the landing page and [Benchmarks](/docs/benchmarks) load automatically from `evals/results/*.json` via `site/src/data/benchmarks.ts` at build time. Prose guides link to [Benchmarks](/docs/benchmarks) instead of copying figures.
+All numbers on the landing page and [Benchmarks](/docs/benchmarks) load automatically from `evals/results/*.json` when the `Litenova-Solutions/Sites` pipeline builds `fuse.codes`. Prose guides link to [Benchmarks](/docs/benchmarks) instead of copying figures.
 
 Display values use half-up rounding:
 

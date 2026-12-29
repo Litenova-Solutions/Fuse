@@ -110,7 +110,7 @@
   <Target Name="PackReadmeWithImageUrls" BeforeTargets="_GetPackageFiles">
     <PropertyGroup>
       <PackedReadme>$(IntermediateOutputPath)README.md</PackedReadme>
-      <PackedReadmeText>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../../README.md').Replace('](site/', '](https://raw.githubusercontent.com/Litenova-Solutions/Fuse/v$(Version)/site/').Replace('src="site/', 'src="https://raw.githubusercontent.com/Litenova-Solutions/Fuse/v$(Version)/site/'))</PackedReadmeText>
+      <PackedReadmeText>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../../README.md').Replace('](docs/', '](https://raw.githubusercontent.com/Litenova-Solutions/Fuse/v$(Version)/docs/').Replace('src="docs/', 'src="https://raw.githubusercontent.com/Litenova-Solutions/Fuse/v$(Version)/docs/'))</PackedReadmeText>
     </PropertyGroup>
     <WriteLinesToFile File="$(PackedReadme)" Lines="$([MSBuild]::Escape($(PackedReadmeText)))" Overwrite="true" WriteOnlyWhenDifferent="true" />
     <ItemGroup>

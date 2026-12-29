@@ -35,20 +35,15 @@ A plain `dotnet build` runs the trim and AOT analyzers, so code the native clien
 
 ## Documentation
 
-The documentation is part of the Pure Astro static website in `site/` (built to `site/dist` with Pagefind search and deployed to fuse.codes on Cloudflare Workers Static Assets from `wrangler.jsonc`). Markdown documentation pages live in `site/src/content/docs/`, live benchmark pages bind directly from `evals/results/*.json` via `site/src/data/benchmarks.ts`, and static files (`_headers`, `_redirects`, `robots.txt`, `assets/`) live in `site/public/`.
+Markdown documentation lives in `docs/`, and benchmark data lives in `evals/results/*.json`. The website at `fuse.codes` is built and deployed from the private `Litenova-Solutions/Sites` repository.
 
-Build, verify, and preview the site locally with:
+Verify documentation parity locally with:
 
 ```bash
-npm --prefix site ci
-npm --prefix site run build
-npm --prefix site run verify
-npx wrangler dev
+node scripts/check-docs.mjs
 ```
 
-Adding a new page in `site/src/content/docs/` and `site/src/data/navigation.ts` updates every page's sidebar, pager, `/sitemap.xml`, `/llms.txt`, `/llms-full.txt`, and Pagefind search index automatically. A page that moves gets a line in `site/public/_redirects`, so links to its old address keep working.
-
-The Markdown files outside `site/` are the ones GitHub and the release workflow read. The root `README.md` is also the package's page on nuget.org, so its links are absolute. Its images use paths under `site/public/assets/`. `dotnet pack` rewrites those paths to the version's tag on GitHub, because nuget.org renders no image with a relative path.
+The Markdown files outside `docs/` are the ones GitHub and the release workflow read. The root `README.md` is also the package's page on nuget.org, so its links are absolute. Its images use paths under `docs/assets/`. `dotnet pack` rewrites those paths to the version's tag on GitHub, because nuget.org renders no image with a relative path.
 
 When a change alters output, a command or a limit, update the page that describes it in the same pull request. Every example in a page is an example you ran, and every number quoted from a benchmark follows the rules in [Quoting the numbers](https://fuse.codes/docs/evals#quoting-the-numbers).
 

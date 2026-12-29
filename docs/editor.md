@@ -124,7 +124,7 @@ The output prints the PID and working-set memory of the `Fuse.Engine` daemon ser
 ## Scope and Limits
 
 > [!NOTE]
-> `fuse lsp` omits `textDocument/completion` (autocomplete) and document formatting in 9.0.0. See [Limits](/docs/limits#ide-and-lsp) for the full boundary.
+> `fuse lsp` omits `textDocument/completion` (autocomplete) and document formatting in 9.0.0. See [Limits](/docs/limits#ide-and-lsp-fuse-lsp) for the full boundary.
 
 - **Completion.** `fuse lsp` focuses on navigation, semantic tokens, inlay hints, CodeLens, hover, diagnostics, rename, and quick fixes. Full IntelliSense completion lists are not included.
 - **Formatting.** Keep your editor's formatter, `dotnet format`, or `.editorconfig` active for formatting on save.

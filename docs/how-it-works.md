@@ -121,7 +121,7 @@ Fuse is not a compiler; it runs Roslyn and frontend sidecars to report net-new e
 
 For TypeScript, Svelte 5, SvelteKit, and flat-config ESLint, warm Node.js sidecars run the same working-tree versus `HEAD` subtraction and emit the same `CompilerError` format.
 
-When multiple sessions edit one tree, Fuse tracks which session touched each file and attributes errors to the sessions that caused them. See [Parallel Agents and Swarms](/docs/swarms#sessions-and-per-agent-error-attribution) for session rules.
+When multiple sessions edit one tree, Fuse tracks which session touched each file and attributes errors to the sessions that caused them. See [Parallel Agents and Swarms](/docs/swarms#sessions-and-error-attribution) for session rules.
 
 ## Test Selection and Shadow Runs
 

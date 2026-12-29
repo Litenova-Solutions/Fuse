@@ -16,7 +16,7 @@ Fixes and security updates ship in patch releases of the latest 9.x minor versio
 | Version | Status |
 | --- | --- |
 | `9.0.x` | Supported. Current release (requires the .NET 11 SDK). |
-| `8.1.x` | No longer fixed. Upgrade to 9.0.0 via [Upgrading to 9.0.0](#upgrading-to-9-0-0). |
+| `8.1.x` | No longer fixed. Upgrade to 9.0.0 via [Upgrading to 9.0.0](#upgrading-to-900). |
 | `8.0.x` | No longer fixed. Follow the upgrade steps for 8.1.0 and 9.0.0. |
 | `7.x` / `6.x` / `5.x` | No longer fixed. Follow the upgrade steps for 8.0.0 and 9.0.0. |
 | `< 5.0.0` | Deprecated. |

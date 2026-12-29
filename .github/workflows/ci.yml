@@ -290,12 +290,8 @@ jobs:
       - name: Frontend worker unit tests
         run: node --test tests/Fuse.Tests/Frontend/Workers/*.test.mjs
 
-      - name: Build and verify Astro site
-        run: |
-          npm --prefix site ci
-          npm --prefix site run check
-          npm --prefix site run build
-          npm --prefix site run verify
+      - name: Verify documentation
+        run: node scripts/check-docs.mjs
 
       # On a format failure, the fix as a patch, so it applies with git apply without running dotnet format locally.
       - name: Format patch

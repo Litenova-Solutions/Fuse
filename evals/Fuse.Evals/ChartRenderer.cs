@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 namespace Fuse.Evals;
 
 /// <summary>
-///     Renders <c>site/assets/benefits.svg</c>, the chart the README and the results page show, from the newest correctness and
+///     Renders <c>docs/assets/benefits.svg</c>, the chart the README and the results page show, from the newest correctness and
 ///     selection result of every pinned open-source repository, and below them three tables from the newest correctness,
 ///     selection and latency results: check latency on a warm engine, accuracy against the real build and test run, and
 ///     engine memory. The first two panels are <c>fuse check</c> against <c>dotnet build</c>, and
@@ -203,7 +203,7 @@ internal static partial class ChartRenderer
         svg.Append(CultureInfo.InvariantCulture, $"""<line class="accent-rule" x1="{PadX}" y1="{HeaderHeight}" x2="{Width - PadX}" y2="{HeaderHeight}"/>""").Append('\n');
     }
 
-    /// <summary>The site's icon, site/assets/fuse-icon.svg (assets/logo/icon-rounded-small.svg), drawn in a 32 by 32 box.</summary>
+    /// <summary>The site's icon, docs/assets/fuse-icon.svg (assets/logo/icon-rounded-small.svg), drawn in a 32 by 32 box.</summary>
     private const string Logo = """<rect width="32" height="32" rx="5.87" fill="#0F1B33"/><g transform="translate(4 4) scale(0.1)"><path fill="#F6F7FA" fill-rule="evenodd" d="M0 0H240V240H0ZM20 20V220H220V20Z"/><path fill="#F6F7FA" d="M40 44H200V64H40ZM40 88H155.2V108H40ZM40 132H110.4V152H40Z"/><path fill="#EFA73A" d="M40 176H68.8V196H40Z"/></g>""";
 
     /// <summary>

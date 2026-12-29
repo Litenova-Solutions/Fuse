@@ -2,7 +2,7 @@ using Fuse.Check.Model;
 namespace Fuse.Protocol.Check;
 
 /// <summary>One introduced error as the client receives it.</summary>
-/// <param name="Error">The error itself, the one check model type the wire carries (decision D11 in site/docs/architecture.html).</param>
+/// <param name="Error">The error itself, the one check model type the wire carries (decision D11 in docs/architecture.md).</param>
 /// <param name="Cause">
 ///     The declaration change to print under the error, or null when it prints with none: an error in a target, an
 ///     analyzer error, or an error under a broad reach.

@@ -45,7 +45,7 @@ keyPoints:
 | Boundary | What Fuse Does | What to Run Instead |
 | --- | --- | --- |
 | Static reachability | Selects tests through static call graphs plus `.NET 11` `--collect-test-map` data. It may miss tests invoked only through reflection, string type names, or external configuration. | Run `fuse test --all --solution <solution>` for full verification. |
-| Shadow fallback | Falls back to MSBuild when a test project walks parent directories from `AppContext.BaseDirectory` or `Assembly.Location`, or has changed non-`.cs` resources since the last build. | Anchor fixture paths with `[CallerFilePath]`; see [Best Practices](/docs/best-practices#anchor-test-paths). |
+| Shadow fallback | Falls back to MSBuild when a test project walks parent directories from `AppContext.BaseDirectory` or `Assembly.Location`, or has changed non-`.cs` resources since the last build. | Anchor fixture paths with `[CallerFilePath]`; see [Best Practices](/docs/best-practices#anchor-test-paths-with-callerfilepath). |
 | Shared external resources | Runs isolated test suites in parallel. Tests that bind a fixed port or shared database name can collide across workers. | Isolate ports and database names per test, or run those tests sequentially. |
 | Microsoft.Testing.Platform filters | Caps xUnit v3 and TUnit filter lists at 200 test names before widening to whole test classes. | Narrow your edit or pass an explicit test filter if needed. |
 | Test failures at HEAD | Does not subtract pre-existing test failures at `HEAD`. | Compare failing test names against a clean `HEAD` run. |

@@ -4,7 +4,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace Fuse.Tests.Architecture;
 
 /// <summary>
-///     Enforces the dependency rules in <c>site/docs/architecture.html</c>: every namespace under <c>src/Fuse</c> has a row,
+///     Enforces the dependency rules in <c>docs/architecture.md</c>: every namespace under <c>src/Fuse</c> has a row,
 ///     uses only the namespaces its row allows, no namespace that runs in the client reaches Roslyn or MSBuild, and no
 ///     two namespaces depend on each other. The table here and the one on that page change together.
 /// </summary>
@@ -19,7 +19,7 @@ public class NamespaceDependencyTests
 {
     private const string Roslyn = "Microsoft.CodeAnalysis";
     private const string MsBuild = "Microsoft.Build";
-    private const string Rule2 = "rule 2 of site/docs/architecture.html: no client namespace uses Microsoft.CodeAnalysis, Microsoft.Build, or a Fuse namespace that does";
+    private const string Rule2 = "rule 2 of docs/architecture.md: no client namespace uses Microsoft.CodeAnalysis, Microsoft.Build, or a Fuse namespace that does";
 
     private static readonly string[] Foundation = ["Fuse.Identity", "Fuse.Paths", "Fuse.Failures", "Fuse.Telemetry"];
     private static readonly string[] Sources = ["Fuse.Repo", "Fuse.Graph", "Fuse.Dotnet"];
@@ -112,7 +112,7 @@ public class NamespaceDependencyTests
         Assert.NotEmpty(Code.Value.Files);
         var missing = Code.Value.Files
             .Where(f => RowOf(f.Namespace) is null)
-            .Select(f => $"{f.Path}: {f.Namespace} has no row in the dependency table of site/docs/architecture.html; decide its layer and add the row there and in this test")
+            .Select(f => $"{f.Path}: {f.Namespace} has no row in the dependency table of docs/architecture.md; decide its layer and add the row there and in this test")
             .ToList();
         Assert.True(missing.Count == 0, string.Join('\n', missing));
     }
@@ -130,7 +130,7 @@ public class NamespaceDependencyTests
             {
                 var usedRow = RowOf(used) ?? used;
                 if (usedRow != row && !allowed.Contains(usedRow))
-                    broken.Add($"{file.Path}: {file.Namespace} uses {used}, which its row {row} in site/docs/architecture.html does not allow; {row} may use {Describe(allowed)}");
+                    broken.Add($"{file.Path}: {file.Namespace} uses {used}, which its row {row} in docs/architecture.md does not allow; {row} may use {Describe(allowed)}");
             }
         }
 

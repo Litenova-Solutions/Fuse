@@ -1,4 +1,4 @@
-# <img src="site/public/assets/fuse-icon.svg" alt="Fuse logo" width="32" height="32"> Fuse
+# <img src="docs/assets/fuse-icon.svg" alt="Fuse logo" width="32" height="32"> Fuse
 
 [![NuGet](https://img.shields.io/nuget/v/Fuse)](https://www.nuget.org/packages/Fuse)
 [![NuGet downloads](https://img.shields.io/nuget/dt/Fuse)](https://www.nuget.org/packages/Fuse)
@@ -15,9 +15,9 @@ AI coding agents burn minutes repeating cold `dotnet build`, `tsc`, `eslint`, an
 - **Affected shadow-copy tests (`fuse test`):** runs only tests reachable from your edits without MSBuild when only `.cs` files changed (up to 6.5x faster on Polly and 3.5x faster on Jellyfin HEAD, 0 missed failing tests), plus affected specs in warm Vitest.
 - **Code intelligence and parallel swarms:** `fuse find --all`, `fuse outline`, `fuse refs --callers`, `fuse path`, verified `fuse refactor`, and end-to-end worktree swarms (`fuse plan`, `fuse swarm run`, `fuse swarm verify`, `fuse swarm land`) scaling to 64 git worktrees in 1 engine PID and 50 simultaneous callers with 0 timeouts or `Busy` refusals.
 
-[Website](https://fuse.codes) | [Documentation](https://fuse.codes/docs/) | [Getting Started](https://fuse.codes/docs/getting-started) | [Editor and LSP (Zed)](https://fuse.codes/docs/editor) | [Benchmarks](https://fuse.codes/docs/benchmarks) | [Changelog](https://github.com/Litenova-Solutions/Fuse/blob/main/CHANGELOG.md)
+[Website](https://fuse.codes) | [Documentation](https://fuse.codes/docs) | [Getting Started](https://fuse.codes/docs/getting-started) | [Editor and LSP (Zed)](https://fuse.codes/docs/editor) | [Benchmarks](https://fuse.codes/docs/benchmarks) | [Changelog](https://github.com/Litenova-Solutions/Fuse/blob/main/CHANGELOG.md)
 
-![Fuse 9.0.0 compared with dotnet build, dotnet test, and csharp-ls across NodaTime, Polly, Jellyfin and OrchardCore](site/public/assets/benefits.svg)
+![Fuse 9.0.0 compared with dotnet build, dotnet test, and csharp-ls across NodaTime, Polly, Jellyfin and OrchardCore](docs/assets/benefits.svg)
 
 ## Quick Start
 

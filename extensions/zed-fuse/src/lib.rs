@@ -1,5 +1,7 @@
 use zed_extension_api::{self as zed, settings::LspSettings, Result};
 
+const LANGUAGE_SERVER_ID: &str = "fuse";
+
 struct FuseExtension;
 
 impl zed::Extension for FuseExtension {
@@ -12,6 +14,13 @@ impl zed::Extension for FuseExtension {
         language_server_id: &zed::LanguageServerId,
         worktree: &zed::Worktree,
     ) -> Result<zed::Command> {
+        if language_server_id.as_ref() != LANGUAGE_SERVER_ID {
+            return Err(format!(
+                "unknown language server: {}",
+                language_server_id.as_ref()
+            ));
+        }
+
         let lsp_settings = LspSettings::for_worktree(language_server_id.as_ref(), worktree).ok();
         let binary_settings = lsp_settings.as_ref().and_then(|s| s.binary.as_ref());
 
@@ -43,6 +52,10 @@ impl zed::Extension for FuseExtension {
         language_server_id: &zed::LanguageServerId,
         worktree: &zed::Worktree,
     ) -> Result<Option<zed::serde_json::Value>> {
+        if language_server_id.as_ref() != LANGUAGE_SERVER_ID {
+            return Ok(None);
+        }
+
         let options = LspSettings::for_worktree(language_server_id.as_ref(), worktree)
             .ok()
             .and_then(|s| s.initialization_options);
@@ -54,6 +67,10 @@ impl zed::Extension for FuseExtension {
         language_server_id: &zed::LanguageServerId,
         worktree: &zed::Worktree,
     ) -> Result<Option<zed::serde_json::Value>> {
+        if language_server_id.as_ref() != LANGUAGE_SERVER_ID {
+            return Ok(None);
+        }
+
         let settings = LspSettings::for_worktree(language_server_id.as_ref(), worktree)
             .ok()
             .and_then(|s| s.settings);

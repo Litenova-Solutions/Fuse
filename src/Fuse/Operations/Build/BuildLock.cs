@@ -189,7 +189,14 @@ internal sealed class BuildLock : IDisposable
     ///     A unique slot is deleted when its lock is released and no build holds it; acquiring also prunes stale
     ///     slots, so a killed build leaves nothing behind for good.
     /// </summary>
-    public static BuildLock AcquireIsolated(RepoRoot root, string? workerKey = null)
+    public static BuildLock AcquireIsolated(RepoRoot root, string? workerKey = null) =>
+        AcquireIsolated(root, workerKey, LargeArtifactsThresholdBytes);
+
+    /// <summary>
+    ///     Allocates an isolated <c>--artifacts-path</c> folder using a caller-supplied large-artifacts threshold
+    ///     <paramref name="largeArtifactsThresholdBytes"/> for stale-slot pruning.
+    /// </summary>
+    internal static BuildLock AcquireIsolated(RepoRoot root, string? workerKey, long largeArtifactsThresholdBytes)
     {
         // A slot named for a worker key is shared by design, so it is never owned; a unique one is this lock's to delete.
         var unique = string.IsNullOrWhiteSpace(workerKey);
@@ -202,7 +209,7 @@ internal sealed class BuildLock : IDisposable
         {
             LocalState.RecordRoot(root);
             Directory.CreateDirectory(parent);
-            PruneStaleSlots(parent);
+            PruneStaleSlots(parent, largeArtifactsThresholdBytes);
             Directory.CreateDirectory(artifacts);
             var lockPath = Path.Combine(artifacts, "artifacts.lock");
             ArtifactIsolation isolation = unique ? new ArtifactIsolation.Owned(artifacts) : new ArtifactIsolation.Shared(artifacts);
@@ -400,11 +407,12 @@ internal sealed class BuildLock : IDisposable
 
     /// <summary>
     ///     Deletes the artifact slots under <paramref name="parent"/> that no build holds and nothing wrote within
-    ///     <see cref="StaleSlotAge"/>, scanning at most <see cref="MaxSlotsScanned"/> and deleting at most
-    ///     <see cref="MaxSlotsPruned"/>. A killed build's slot is unheld, so the next acquisition removes it. It never
-    ///     throws: cleanup never breaks the build it runs beside.
+    ///     <see cref="StaleSlotAge"/> (or <see cref="SharedStaleSlotAge"/> when total artifact size exceeds
+    ///     <paramref name="largeArtifactsThresholdBytes"/>), scanning at most <see cref="MaxSlotsScanned"/> and deleting
+    ///     at most <see cref="MaxSlotsPruned"/>. A killed build's slot is unheld, so the next acquisition removes it. It
+    ///     never throws: cleanup never breaks the build it runs beside.
     /// </summary>
-    private static void PruneStaleSlots(string parent)
+    private static void PruneStaleSlots(string parent, long largeArtifactsThresholdBytes)
     {
         List<string> entries;
         try
@@ -416,7 +424,7 @@ internal sealed class BuildLock : IDisposable
             return;
         }
 
-        var staleAge = ArtifactsSizeExceeds(parent, LargeArtifactsThresholdBytes) ? SharedStaleSlotAge : StaleSlotAge;
+        var staleAge = ArtifactsSizeExceeds(parent, largeArtifactsThresholdBytes) ? SharedStaleSlotAge : StaleSlotAge;
         var pruned = 0;
         foreach (var entry in entries)
         {

@@ -366,17 +366,20 @@ public class BuildAdmissionGateTests
     [Fact]
     public void Shared_slot_older_than_four_hours_is_pruned_only_when_artifacts_exceed_the_large_threshold()
     {
+        Assert.Equal(20L * Gb, BuildLock.LargeArtifactsThresholdBytes);
+
         using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string> { ["Lib/Lib.csproj"] = "<Project />" });
         var aged = MakeAgedSlot(repo, "aged-five-hours", TimeSpan.FromHours(5));
+        const long threshold = 4096;
 
-        using (var kept = BuildLock.AcquireIsolated(repo.Root))
+        using (var kept = BuildLock.AcquireIsolated(repo.Root, workerKey: null, largeArtifactsThresholdBytes: threshold))
             Assert.True(kept.IsHeld);
         Assert.True(Directory.Exists(aged), "a five-hour-old slot survives at the 24-hour age");
 
-        MakeLargeSparseFile(repo, "bulk");
-        using (var pruned = BuildLock.AcquireIsolated(repo.Root))
+        MakeArtifactsFile(repo, "bulk", "bulk.bin", 8192);
+        using (var pruned = BuildLock.AcquireIsolated(repo.Root, workerKey: null, largeArtifactsThresholdBytes: threshold))
             Assert.True(pruned.IsHeld);
-        Assert.False(Directory.Exists(aged), "past 20 GB of artifacts the shared age is 4 hours");
+        Assert.False(Directory.Exists(aged), "past the large-artifacts threshold the shared age is 4 hours");
     }
 
     [Fact]
@@ -386,8 +389,11 @@ public class BuildAdmissionGateTests
         var parent = Path.Combine(repo.Root.StateDirectory, "artifacts");
         Assert.False(BuildLock.ArtifactsSizeExceeds(parent, thresholdBytes: 4));
 
-        MakeLargeSparseFile(repo, "bulk");
-        Assert.True(BuildLock.ArtifactsSizeExceeds(parent, BuildLock.LargeArtifactsThresholdBytes));
+        MakeArtifactsFile(repo, "slot-a", "a.bin", 4096);
+        Assert.False(BuildLock.ArtifactsSizeExceeds(parent, thresholdBytes: 6000));
+
+        MakeArtifactsFile(repo, "slot-b", "b.bin", 4096);
+        Assert.True(BuildLock.ArtifactsSizeExceeds(parent, thresholdBytes: 6000));
     }
 
     /// <summary>One budget from round gigabytes, with no active slots and no pressure.</summary>
@@ -440,12 +446,11 @@ public class BuildAdmissionGateTests
         return slot;
     }
 
-    /// <summary>A sparse file past the large-artifacts threshold under slot <paramref name="name"/>, costing no disk.</summary>
-    private static void MakeLargeSparseFile(FixtureRepo repo, string name)
+    /// <summary>A byte file of <paramref name="byteCount"/> bytes under slot <paramref name="slotName"/>.</summary>
+    private static void MakeArtifactsFile(FixtureRepo repo, string slotName, string fileName, int byteCount)
     {
-        var slot = Path.Combine(repo.Root.StateDirectory, "artifacts", name);
+        var slot = Path.Combine(repo.Root.StateDirectory, "artifacts", slotName);
         Directory.CreateDirectory(slot);
-        using var sparse = new FileStream(Path.Combine(slot, "bulk.bin"), FileMode.CreateNew, FileAccess.Write);
-        sparse.SetLength(BuildLock.LargeArtifactsThresholdBytes + Gb);
+        File.WriteAllBytes(Path.Combine(slot, fileName), new byte[byteCount]);
     }
 }

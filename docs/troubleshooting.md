@@ -28,8 +28,9 @@ A hook stays silent when an edit introduces no errors, when an inline hook sees 
 
 | Symptom | Fix |
 | --- | --- |
+| `.cs` files open as Plain Text or `fuse` does not start | Install Zed's official **C#** extension (and **Svelte** for `.svelte` files) for syntax detection, then keep `"language_servers": ["fuse", "!roslyn", "!omnisharp", "!csharp-ls"]` in `settings.json`. |
 | Duplicate C# servers or high RAM | Set `"language_servers": ["fuse", "!roslyn", "!omnisharp", "!csharp-ls"]` under `"languages": { "CSharp": ... }` in Zed `settings.json`. |
-| Zed cannot find `fuse` | Add `~/.dotnet/tools` to your login `PATH`, or set `"lsp": { "fuse": { "binary": { "path": "/full/path/to/fuse", "arguments": ["lsp"] } } }`. |
+| Zed cannot find `fuse` | Add `~/.dotnet/tools` (`%USERPROFILE%\.dotnet\tools` on Windows) to your login `PATH`, or set `"lsp": { "fuse": { "binary": { "path": "/full/path/to/fuse", "arguments": ["lsp"] } } }`. |
 | CodeLens is missing | Set `"code_lens": "on"` in Zed `settings.json` and wait for progress to reach `100%`. |
 | Engine seems disconnected | Open a C# file in Zed and run `fuse status`. It should print `engine running` with a live PID that subsequent `fuse check` calls reuse. |
 | LSP stuck after SDK or branch switch | Run `fuse stop` in the repository, then run `editor: restart language server` in Zed. |

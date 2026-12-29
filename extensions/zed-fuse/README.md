@@ -6,23 +6,27 @@ The Rust layer is intentionally thin (~60 lines in `src/lib.rs`): Zed's extensio
 
 ## Requirements
 
-- Fuse 9.0.0 or later (`fuse` on `PATH` or configured via `lsp.fuse.binary.path` in Zed `settings.json`)
-- Rust toolchain with the `wasm32-wasip2` target (`rustup target add wasm32-wasip2`) when installing as a local dev extension
+- Fuse 9.0.0 or later (`fuse` on `PATH`, `~/.dotnet/tools` on Linux/macOS or `%USERPROFILE%\.dotnet\tools` on Windows, or configured via `lsp.fuse.binary.path` in Zed `settings.json`)
+- Zed's official **C#** extension (and **Svelte** if you edit `.svelte` files), since Zed only ships TypeScript and TSX built in and needs those extensions for syntax grammars and language detection
+- Rust toolchain via `rustup` when installing as a local dev extension (Zed compiles `wasm32-wasip2` automatically if `rustup` is present)
 
-## Build Locally
+## Build Manually (Fallback)
 
 ```bash
+rustup target add wasm32-wasip2
 cargo build --release --target wasm32-wasip2
 cp target/wasm32-wasip2/release/zed_fuse.wasm extension.wasm
 ```
 
 ## Install in Zed
 
-1. Open Zed -> **Extensions** -> **Install Dev Extension** and choose `extensions/zed-fuse/`.
-2. Add the following to your Zed `settings.json` to make Fuse the sole C# language server (replacing Microsoft's standalone Roslyn/OmniSharp servers):
+1. Open Zed -> **Extensions** -> install **C#** (and **Svelte** if needed).
+2. Click **Install Dev Extension** and choose `extensions/zed-fuse/` (extension ID `fuse-lsp`).
+3. Add the following to your Zed `settings.json` to enable CodeLens and make Fuse the sole C# language server (replacing standalone Roslyn, OmniSharp, and `csharp-ls` servers):
 
 ```json
 {
+  "code_lens": "on",
   "languages": {
     "CSharp": {
       "language_servers": ["fuse", "!roslyn", "!omnisharp", "!csharp-ls"]
@@ -39,4 +43,4 @@ cp target/wasm32-wasip2/release/zed_fuse.wasm extension.wasm
 }
 ```
 
-Omit the `lsp.fuse.binary` block if Fuse 9.0.0+ is already on your `PATH` (for example `~/.dotnet/tools/fuse`).
+Omit the `lsp.fuse.binary` block if Fuse 9.0.0+ is already on your `PATH` (`~/.dotnet/tools/fuse` on Linux/macOS or `%USERPROFILE%\.dotnet\tools\fuse.exe` on Windows).

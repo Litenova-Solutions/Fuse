@@ -88,7 +88,7 @@ For C#-only edits, Fuse emits changed assemblies into a shadow copy and skips MS
 
 ## 5. Connect Zed (Optional)
 
-Install `extensions/zed-fuse` as a dev extension and disable stock C# servers so Zed shares the same engine:
+Install Zed's official **C#** extension (for `.cs` syntax detection), install `extensions/zed-fuse` as a dev extension, and disable stock C# servers so Zed shares the same engine:
 
 ```json
 {

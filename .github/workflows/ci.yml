@@ -1,8 +1,9 @@
 name: CI
 
-# This workflow never runs more than 20 jobs at once: build-tests (2), format (1), and net11-compat (1) start
-# together; test shards peak at 12 (6 shards on ubuntu-latest and windows-latest) alongside Package (which
-# starts after format passes, with macOS jobs skipped on pull_request). The smoke workflow runs 3 jobs on PRs.
+# This workflow never runs more than 20 jobs at once: build-tests (2), format (1), net11-compat (1), and
+# zed-extension (1) start together; test shards peak at 12 (6 shards on ubuntu-latest and windows-latest)
+# alongside Package (which starts after format passes, with macOS jobs skipped on pull_request). The smoke
+# workflow runs 3 jobs on PRs.
 
 on:
   push:
@@ -298,6 +299,56 @@ jobs:
         with:
           name: format-patch
           path: format.patch
+
+  zed-extension:
+    name: Build Zed extension (wasm32-wasip2)
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Cache Cargo and target
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            extensions/zed-fuse/target
+          key: zed-extension-${{ runner.os }}-${{ hashFiles('extensions/zed-fuse/Cargo.lock') }}
+          restore-keys: |
+            zed-extension-${{ runner.os }}-
+
+      - name: Install wasm32-wasip2 Rust target
+        run: rustup target add wasm32-wasip2
+
+      - name: Validate Zed extension manifest and license
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f extensions/zed-fuse/LICENSE
+          grep -q "Apache License" extensions/zed-fuse/LICENSE
+          grep -q "Version 2.0" extensions/zed-fuse/LICENSE
+          node -e '
+            const fs = require("fs");
+            const ext = fs.readFileSync("extensions/zed-fuse/extension.toml", "utf8");
+            const cargo = fs.readFileSync("extensions/zed-fuse/Cargo.toml", "utf8");
+            const idMatch = ext.match(/^id\s*=\s*"([^"]+)"/m);
+            const schemaMatch = ext.match(/^schema_version\s*=\s*(\d+)/m);
+            const extVerMatch = ext.match(/^version\s*=\s*"(\d+\.\d+\.\d+)"/m);
+            const cargoVerMatch = cargo.match(/^version\s*=\s*"(\d+\.\d+\.\d+)"/m);
+            if (!idMatch || idMatch[1] !== "fuse-lsp") throw new Error("Expected extension.toml id = \"fuse-lsp\"");
+            if (!schemaMatch || schemaMatch[1] !== "1") throw new Error("Expected schema_version = 1");
+            if (!extVerMatch || !cargoVerMatch || extVerMatch[1] !== cargoVerMatch[1]) {
+              throw new Error("extension.toml and Cargo.toml versions must match plain major.minor.patch SemVer");
+            }
+            if (/^\[lib\]/m.test(ext)) throw new Error("Source extension.toml must not declare [lib]");
+          '
+
+      - name: Build wasm32-wasip2 component
+        run: |
+          cargo build --manifest-path extensions/zed-fuse/Cargo.toml --release --target wasm32-wasip2 --locked
+          test -f extensions/zed-fuse/target/wasm32-wasip2/release/zed_fuse.wasm
 
   # Package runs after the tests, so the run never exceeds 20 concurrent jobs: 6 shards on 3 OS plus Format
   # is 19 while the tests run, then the package jobs run on their own. It still runs when the tests fail, so a

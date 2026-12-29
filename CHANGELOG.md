@@ -41,8 +41,8 @@ Released 2026-12-28. Compared with 8.1.0, Fuse 9.0.0 moves its runtime baseline 
 
 ### Documentation
 
-- Rebuilt [fuse.codes](https://fuse.codes) as a Pure Astro static site (`site/` built to `site/dist` for Cloudflare Workers Static Assets) with static Pagefind `Ctrl+K` search, light and dark themes, auto-generated `/sitemap.xml`, `/llms.txt`, and `/llms-full.txt`, and build-time JSON binding from `evals/results/*.json` so landing-page and benchmark numbers stay synchronized with committed results.
-- Added [Editor and LSP (Zed)](https://fuse.codes/docs/editor), consolidated [Parallel Agents and Swarms](https://fuse.codes/docs/swarms) (with 301 redirects from `/docs/parallel-agents` and `/docs/planning`), updated [Benchmarks](https://fuse.codes/docs/benchmarks) and `site/public/assets/benefits.svg` with Fuse 9.0.0 .NET 11 results including head-to-head `csharp-ls 0.30.0` comparisons, updated [Architecture](https://fuse.codes/docs/architecture) (Decisions D40 to D43), and refreshed `README.md`.
+- Rebuilt [fuse.codes](https://fuse.codes) from `docs/`, `docs/assets/`, and committed `evals/results/*.json` in `Litenova-Solutions/Sites` using Astro 7 static output, Pagefind `Ctrl+K` search, light and dark themes, auto-generated `/sitemap.xml`, `/llms.txt`, and `/llms-full.txt`, and Cloudflare Workers Static Assets with Deploy Hook rebuilds.
+- Added [Editor and LSP (Zed)](https://fuse.codes/docs/editor), consolidated [Parallel Agents and Swarms](https://fuse.codes/docs/swarms) (with 301 redirects from `/docs/parallel-agents` and `/docs/planning`), updated [Benchmarks](https://fuse.codes/docs/benchmarks) and `docs/assets/benefits.svg` with Fuse 9.0.0 .NET 11 results including head-to-head `csharp-ls 0.30.0` comparisons, updated [Architecture](https://fuse.codes/docs/architecture) (Decisions D40 to D43), and refreshed `README.md`.
 
 ## 8.1.0
 

@@ -41,7 +41,7 @@ fuse init
 
 ### 3. Connect Zed Editor (Optional)
 
-Install `extensions/zed-fuse/` as a dev extension in Zed and disable standalone C# servers in Zed `settings.json` so Zed shares the exact same `Fuse.Engine` daemon as your agents:
+Install Zed's official **C#** extension (and **Svelte** for `.svelte` files) for syntax detection, install `extensions/zed-fuse/` as a dev extension in Zed, and disable standalone C# servers in Zed `settings.json` so Zed shares the exact same `Fuse.Engine` daemon as your agents:
 
 ```json
 {

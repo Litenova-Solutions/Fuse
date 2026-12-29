@@ -6,7 +6,7 @@ section: Start
 intro: Connect Zed (via extensions/zed-fuse) or any LSP 3.17 editor to the same Fuse.Engine daemon your AI coding agents use. You avoid loading a second Roslyn workspace and get navigation, CodeLens, hover, ILSpy decompilation, and HEAD-delta diagnostics.
 audienceFor: developers using Zed or another LSP 3.17 editor on .NET or .NET + TypeScript/Svelte repositories.
 audienceAfter: you can install extensions/zed-fuse, disable other C# servers in Zed, review supported LSP methods, and verify the shared engine PID.
-dateModified: "2026-12-28"
+dateModified: "2026-12-29"
 keyPoints:
   - fuse lsp is a NativeAOT LSP 3.17 stdio bridge backed by the repository's shared Fuse.Engine daemon.
   - The Interactive scheduler lane puts editor reads ahead of Agent commands and Background warming, and IOpenDocumentOverlay isolates unsaved buffers.
@@ -28,11 +28,18 @@ See [Benchmarks](/docs/benchmarks#ide-lsp) for warm restart, query latency, and 
 
 ## Install in Zed
 
-The Zed extension at `extensions/zed-fuse/` is a 64-line Rust/Wasm (`wasm32-wasip2`) wrapper. It registers `fuse lsp` for C#, TypeScript, TSX, and Svelte; all Roslyn, ILSpy, and contract logic runs inside `Fuse.Ide` and `Fuse.Engine`.
+The Zed extension at `extensions/zed-fuse/` (`fuse-lsp`) is a thin Rust/Wasm (`wasm32-wasip2`) wrapper. It registers `fuse lsp` for C#, TypeScript, TSX, and Svelte; all Roslyn, ILSpy, and contract logic runs inside `Fuse.Ide` and `Fuse.Engine`.
 
-### 1. Build the Extension
+### 1. Install Prerequisites
 
-Install Fuse (`dotnet tool install -g Fuse`) on your `PATH`. To build the dev extension from a Fuse checkout:
+1. Install Fuse (`dotnet tool install -g Fuse`) on your `PATH`.
+2. In Zed **Extensions**, install Zed's official **C#** extension (and **Svelte** if you edit `.svelte` files). Zed includes TypeScript and TSX support built in, but relies on those extensions for `.cs` and `.svelte` syntax grammars and language detection so `fuse lsp` can attach.
+
+### 2. Install the Dev Extension
+
+With `rustup` installed, Zed compiles Rust dev extensions automatically: in Zed, open **Extensions**, click **Install Dev Extension**, and select `extensions/zed-fuse/`.
+
+If Zed cannot find the `wasm32-wasip2` target or you want to prebuild manually from a Fuse checkout:
 
 ```bash
 rustup target add wasm32-wasip2
@@ -41,11 +48,9 @@ cargo build --release --target wasm32-wasip2
 cp target/wasm32-wasip2/release/zed_fuse.wasm extension.wasm
 ```
 
-In Zed, open **Extensions**, click **Install Dev Extension**, and select `extensions/zed-fuse/`.
+### 3. Configure `settings.json`
 
-### 2. Configure `settings.json`
-
-Disable other C# language servers so Zed does not start a second Roslyn or `csharp-ls` process, and enable CodeLens:
+Disable the stock C# language servers provided by Zed's **C#** extension so Zed does not start a second Roslyn or `csharp-ls` process, and enable CodeLens:
 
 ```json
 {
@@ -58,7 +63,7 @@ Disable other C# language servers so Zed does not start a second Roslyn or `csha
 }
 ```
 
-If `fuse` is not on your default `PATH`, specify its binary path:
+If `fuse` is not on your default `PATH` (`~/.dotnet/tools` on Linux/macOS or `%USERPROFILE%\.dotnet\tools` on Windows), specify its binary path:
 
 ```json
 {
@@ -73,7 +78,7 @@ If `fuse` is not on your default `PATH`, specify its binary path:
 }
 ```
 
-### 3. Other LSP 3.17 Editors
+### 4. Other LSP 3.17 Editors
 
 Point your editor's C# LSP client to `fuse lsp` (or `fuse lsp --stdio`) with the repository root as the workspace URI. No config file is required.
 

@@ -406,7 +406,7 @@ public class TestSelectionTests
 
         // A copied assembly keeps the write time of the build output it came from; an emitted one has the time it was written.
         var directory = Path.GetDirectoryName(shadow.Assembly)!;
-        foreach (var built in new[] { "Lib/bin/Debug/net10.0/Lib.dll", "Lib.Tests/bin/Debug/net10.0/Lib.Tests.dll" })
+        foreach (var built in new[] { "Lib/bin/Debug/net11.0/Lib.dll", "Lib.Tests/bin/Debug/net11.0/Lib.Tests.dll" })
             Assert.Equal(File.GetLastWriteTimeUtc(engine.Repo.Full(built)), File.GetLastWriteTimeUtc(Path.Combine(directory, Path.GetFileName(built))));
         var outcome = await RunAsync(engine.Repo, shadow, run.Filter);
         Assert.Equal((1, 0), (outcome.Failed, outcome.Passed));
@@ -446,7 +446,7 @@ public class TestSelectionTests
             ["Core/Core.csproj"] = """
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup>
-                    <TargetFramework>net10.0</TargetFramework>
+                    <TargetFramework>net11.0</TargetFramework>
                   </PropertyGroup>
                 </Project>
                 """,
@@ -461,7 +461,7 @@ public class TestSelectionTests
             ["TestUtils/TestUtils.csproj"] = """
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup>
-                    <TargetFramework>net10.0</TargetFramework>
+                    <TargetFramework>net11.0</TargetFramework>
                   </PropertyGroup>
                   <ItemGroup>
                     <ProjectReference Include="..\Core\Core.csproj" />
@@ -479,7 +479,7 @@ public class TestSelectionTests
             ["Core.Tests/Core.Tests.csproj"] = """
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup>
-                    <TargetFramework>net10.0</TargetFramework>
+                    <TargetFramework>net11.0</TargetFramework>
                     <IsTestProject>true</IsTestProject>
                   </PropertyGroup>
                   <ItemGroup>

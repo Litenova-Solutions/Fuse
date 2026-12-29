@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <NoWarn>$(NoWarn);NU1605</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Fuse.Ide.Abstractions/Fuse.Ide.Abstractions.csproj" />
+    <ProjectReference Include="../Fuse.Primitives/Fuse.Primitives.csproj" />
+    <ProjectReference Include="../Fuse.Protocol/Fuse.Protocol.csproj" />
+    <ProjectReference Include="../Fuse.Workspace.Abstractions/Fuse.Workspace.Abstractions.csproj" />
+    <ProjectReference Include="../Fuse.Workspace/Fuse.Workspace.csproj" />
+    <ProjectReference Include="../Fuse.Indexing.Abstractions/Fuse.Indexing.Abstractions.csproj" />
+    <ProjectReference Include="../Fuse.Indexing/Fuse.Indexing.csproj" />
+    <ProjectReference Include="../Fuse.Frontend.Abstractions/Fuse.Frontend.Abstractions.csproj" />
+    <ProjectReference Include="../Fuse.Frontend/Fuse.Frontend.csproj" />
+    <ProjectReference Include="../Fuse.Contracts.Abstractions/Fuse.Contracts.Abstractions.csproj" />
+    <ProjectReference Include="../Fuse.Contracts/Fuse.Contracts.csproj" />
+    <ProjectReference Include="../Fuse.Diagnostics.Abstractions/Fuse.Diagnostics.Abstractions.csproj" />
+    <ProjectReference Include="../Fuse.Diagnostics/Fuse.Diagnostics.csproj" />
+    <ProjectReference Include="../Fuse.Navigation.Abstractions/Fuse.Navigation.Abstractions.csproj" />
+    <ProjectReference Include="../Fuse.Navigation/Fuse.Navigation.csproj" />
+    <ProjectReference Include="../Fuse.Refactoring.Abstractions/Fuse.Refactoring.Abstractions.csproj" />
+    <ProjectReference Include="../Fuse.Refactoring/Fuse.Refactoring.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="fuse-engine" />
+    <InternalsVisibleTo Include="Fuse.Tests" />
+  </ItemGroup>
+
+</Project>

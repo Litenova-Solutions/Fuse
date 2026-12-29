@@ -1,6 +1,5 @@
-using System.Runtime.CompilerServices;
+using System.Diagnostics;
 using Fuse.Cli;
-using Fuse.Engine.Server;
 using Fuse.Protocol.Transport;
 namespace Fuse;
 
@@ -14,7 +13,7 @@ internal static class Program
         return await CommandDispatcher.DispatchAsync(args).ConfigureAwait(false);
     }
 
-    /// <summary>Runs <c>fuse engine</c> for the repository at <paramref name="rest"/>, or prints its usage.</summary>
+    /// <summary>Runs <c>fuse engine</c> by forwarding to the shared-framework <c>fuse-engine.dll</c> host.</summary>
     private static async Task<int> RunEngineAsync(string[] rest)
     {
         Console.OutputEncoding = new System.Text.UTF8Encoding(false);
@@ -27,32 +26,49 @@ internal static class Program
 
         if (CommandDispatcher.HasHelp(rest))
             return CommandDispatcher.PrintCommandUsage(CommandDispatcher.HelpFor("engine"), 0);
-        try
-        {
-            return rest.Length == 1
-                ? await EngineAsync(rest[0]).ConfigureAwait(false)
-                : CommandDispatcher.PrintCommandUsage(CommandUsage.Engine, 2);
-        }
-        catch (OperationCanceledException) when (cancel.IsCancellationRequested)
-        {
-            return 130;
-        }
-    }
+        if (rest.Length != 1)
+            return CommandDispatcher.PrintCommandUsage(CommandUsage.Engine, 2);
 
-    /// <summary>
-    ///     <c>fuse engine &lt;root&gt;</c>. The native client cannot load MSBuild or analyzers, so the engine runs only from
-    ///     <see cref="EngineVersion.ManagedAssembly"/>. The check reads <see cref="RuntimeFeature.IsDynamicCodeSupported"/>
-    ///     itself, not <see cref="EngineVersion.IsNativeClient"/>, because the native compiler treats that property as a
-    ///     constant only where it is read directly, and then leaves the engine, Roslyn and MSBuild out of the native client.
-    /// </summary>
-    private static async Task<int> EngineAsync(string root)
-    {
-        if (!RuntimeFeature.IsDynamicCodeSupported)
+        if (EngineVersion.ManagedDirectory is not { } directory)
         {
-            await Console.Error.WriteLineAsync($"fuse: the engine runs from {EngineVersion.ManagedAssembly} on the .NET runtime, not from the native client; the client starts it").ConfigureAwait(false);
+            await Console.Error.WriteLineAsync($"fuse: cannot locate {EngineVersion.ManagedAssembly} beside the client").ConfigureAwait(false);
             return 2;
         }
 
-        return await EngineServer.RunAsync(root).ConfigureAwait(false);
+        var assembly = Path.Combine(directory, EngineVersion.ManagedAssembly);
+        if (!File.Exists(assembly))
+        {
+            await Console.Error.WriteLineAsync($"fuse: engine assembly not found at {assembly}").ConfigureAwait(false);
+            return 2;
+        }
+
+        var info = new ProcessStartInfo("dotnet")
+        {
+            UseShellExecute = false,
+        };
+        info.ArgumentList.Add(assembly);
+        info.ArgumentList.Add("engine");
+        info.ArgumentList.Add(rest[0]);
+
+        using var process = Process.Start(info);
+        if (process is null)
+            return 1;
+        try
+        {
+            await process.WaitForExitAsync(cancel.Token).ConfigureAwait(false);
+            return process.ExitCode;
+        }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+        {
+            try
+            {
+                process.Kill(entireProcessTree: true);
+            }
+            catch (InvalidOperationException)
+            {
+            }
+
+            return 130;
+        }
     }
 }

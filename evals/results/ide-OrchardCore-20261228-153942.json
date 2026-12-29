@@ -1,0 +1,122 @@
+{
+  "suite": "ide",
+  "repo": "OrchardCore",
+  "commit": "9fe43a21021fbfe2b177ecac6fc079ad23335894",
+  "fuseBuild": "9.0.0",
+  "dotnetSdk": "11.0.101",
+  "projects": 263,
+  "targetFile": "src/OrchardCore/OrchardCore.Abstractions/Modules/StartupBase.cs",
+  "targetSymbol": "StartupBase",
+  "consumerFile": "src/OrchardCore.Modules/OrchardCore.Admin/Startup.cs",
+  "coldReadyMs": 14999.4,
+  "warmCacheReadyMs": 3667.8,
+  "hover": {
+    "p50": 1.3,
+    "p95": 204.9,
+    "max": 204.9,
+    "n": 5,
+    "p99": 204.9
+  },
+  "codeLens": {
+    "p50": 2.1,
+    "p95": 74.5,
+    "max": 74.5,
+    "n": 5,
+    "p99": 74.5
+  },
+  "codeLensCount": 12,
+  "implementation": {
+    "p50": 6.9,
+    "p95": 7.8,
+    "max": 7.8,
+    "n": 5,
+    "p99": 7.8
+  },
+  "implementationCount": 413,
+  "declaration": {
+    "p50": 0.7,
+    "p95": 0.9,
+    "max": 0.9,
+    "n": 5,
+    "p99": 0.9
+  },
+  "declarationCount": 1,
+  "definition": {
+    "p50": 0.7,
+    "p95": 1,
+    "max": 1,
+    "n": 5,
+    "p99": 1
+  },
+  "workspaceSymbol": {
+    "p50": 18.6,
+    "p95": 33.8,
+    "max": 33.8,
+    "n": 5,
+    "p99": 33.8
+  },
+  "workspaceSymbolCount": 24,
+  "semanticTokensFull": {
+    "p50": 1.1,
+    "p95": 1.6,
+    "max": 1.6,
+    "n": 5,
+    "p99": 1.6
+  },
+  "semanticTokensDelta": {
+    "p50": 230.8,
+    "p95": 274.7,
+    "max": 274.7,
+    "n": 5,
+    "p99": 274.7
+  },
+  "incrementalDiagnostic": {
+    "p50": 567.2,
+    "p95": 781.3,
+    "max": 781.3,
+    "n": 5,
+    "p99": 781.3
+  },
+  "introducedDiagnosticVerified": true,
+  "sharedEnginePid": 995380,
+  "cliCheckSharedSamePid": true,
+  "cliCheckWhileLspOpenMs": 45.2,
+  "engineWorkingSetMb": 1085.2,
+  "enginePeakWorkingSetMb": 1183.6,
+  "engineIdleWorkingSetMb": 680.5,
+  "baselineLsp": {
+    "name": "csharp-ls",
+    "version": "csharp-ls, 0.30.0 (Rusn\u0117)",
+    "coldReadyMs": 51760.4,
+    "hover": {
+      "p50": 0.6,
+      "p95": 1.2,
+      "max": 1.2,
+      "n": 5,
+      "p99": 1.2
+    },
+    "implementation": {
+      "p50": 11.7,
+      "p95": 51015.9,
+      "max": 51015.9,
+      "n": 5,
+      "p99": 51015.9
+    },
+    "implementationCount": 413,
+    "workspaceSymbol": {
+      "p50": 115.9,
+      "p95": 119.6,
+      "max": 119.6,
+      "n": 5,
+      "p99": 119.6
+    },
+    "workspaceSymbolCount": 2,
+    "workingSetMb": 2178.7,
+    "peakWorkingSetMb": 2178.7,
+    "supportsCodeLens": true,
+    "supportsHeadDeltaDiagnostics": false,
+    "note": null
+  },
+  "treeCleanAfter": true,
+  "gateFailures": []
+}

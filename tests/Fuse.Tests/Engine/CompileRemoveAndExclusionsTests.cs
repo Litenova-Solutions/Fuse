@@ -96,7 +96,7 @@ public class CompileRemoveAndExclusionsTests
     }
 
     [Fact]
-    public async Task The_stored_graph_v4_round_trips_exclusions_configs_and_relative_targets()
+    public async Task The_stored_graph_round_trips_exclusions_configs_and_relative_targets()
     {
         using var repo = FixtureRepo.CreateEmpty(new Dictionary<string, string>
         {
@@ -129,7 +129,7 @@ public class CompileRemoveAndExclusionsTests
         Assert.Equal(repo.Full("Lib/test.runsettings"), evaluatedLib.RunSettings);
 
         var storedJson = JsonNode.Parse(File.ReadAllText(StoredGraphFile(repo)))!;
-        Assert.Equal(4, storedJson["Version"]!.GetValue<int>());
+        Assert.Equal(GraphStore.FormatVersion, storedJson["Version"]!.GetValue<int>());
         var storedLib = storedJson["Projects"]!.AsArray().Single()!;
         Assert.Equal(evaluatedLib.EnableDefaultCompileItems, storedLib["EnableDefaultCompileItems"]!.GetValue<bool>());
         var storedTargets = storedLib["TargetPaths"]!.AsArray().Select(t => t!.GetValue<string>()).ToList();

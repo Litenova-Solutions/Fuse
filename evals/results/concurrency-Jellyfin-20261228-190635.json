@@ -1,0 +1,1718 @@
+{
+  "suite": "concurrency",
+  "repo": "Jellyfin",
+  "commit": "8d9b2e8f7a75476ef4a9830960d8a38991f7144a",
+  "fuseBuild": "9.0.0",
+  "runner": "local",
+  "callerCounts": [
+    1,
+    10,
+    25,
+    50
+  ],
+  "coldStartMs": 1155.3116,
+  "levels": [
+    {
+      "callers": 1,
+      "wallMs": 2085.5645,
+      "wall": {
+        "p50": 2083.5,
+        "p95": 2083.5,
+        "max": 2083.5,
+        "n": 1,
+        "p99": 2083.5
+      },
+      "queue": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 2,
+        "p99": 0
+      },
+      "engine": {
+        "p50": 0,
+        "p95": 2011,
+        "max": 2011,
+        "n": 2,
+        "p99": 2011
+      },
+      "gateByHolder": {
+        "baseline_warm": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 2,
+          "p99": 0
+        }
+      },
+      "calls": [
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-1-1",
+          "file": "Emby.Naming/Audio/AlbumParser.cs",
+          "wallMs": 2083.537,
+          "exitCode": 2,
+          "errors": 6,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        }
+      ],
+      "errors": 6,
+      "timeouts": 0,
+      "busyAnswers": 0,
+      "unanswered": 0,
+      "stopTimeouts": 0,
+      "statusTimeouts": 0,
+      "byKind": {
+        "post-edit": {
+          "calls": 1,
+          "wall": {
+            "p50": 2083.5,
+            "p95": 2083.5,
+            "max": 2083.5,
+            "n": 1,
+            "p99": 2083.5
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 2,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 0,
+            "p95": 2011,
+            "max": 2011,
+            "n": 2,
+            "p99": 2011
+          },
+          "errors": 6,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "scoped": {
+          "calls": 0,
+          "wall": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "stop": {
+          "calls": 0,
+          "wall": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "test-plan": {
+          "calls": 0,
+          "wall": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        }
+      },
+      "status": {
+        "calls": 1,
+        "wall": {
+          "p50": 22.9,
+          "p95": 22.9,
+          "max": 22.9,
+          "n": 1,
+          "p99": 22.9
+        },
+        "queue": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 1,
+          "p99": 0
+        },
+        "engine": {
+          "p50": 1,
+          "p95": 1,
+          "max": 1,
+          "n": 1,
+          "p99": 1
+        },
+        "timeouts": 0,
+        "busyAnswers": 0,
+        "unanswered": 0
+      },
+      "enginePeakWorkingSetMb": 658.6
+    },
+    {
+      "callers": 10,
+      "wallMs": 183877.2651,
+      "wall": {
+        "p50": 3993.1,
+        "p95": 183853.9,
+        "max": 183853.9,
+        "n": 10,
+        "p99": 183853.9
+      },
+      "queue": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 13,
+        "p99": 0
+      },
+      "engine": {
+        "p50": 2894,
+        "p95": 58755,
+        "max": 58755,
+        "n": 13,
+        "p99": 58755
+      },
+      "gateByHolder": {
+        "CheckChanges": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 2,
+          "p99": 0
+        },
+        "baseline_warm": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 11,
+          "p99": 0
+        }
+      },
+      "calls": [
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-10-1",
+          "file": "Emby.Naming/Audio/AlbumParser.cs",
+          "wallMs": 3993.1036,
+          "exitCode": 2,
+          "errors": 6,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-10-2",
+          "file": "Emby.Photos/PhotoProvider.cs",
+          "wallMs": 3044.4201,
+          "exitCode": 1,
+          "errors": 2,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-10-3",
+          "file": "Emby.Server.Implementations/AppBase/BaseApplicationPaths.cs",
+          "wallMs": 8673.7634,
+          "exitCode": 0,
+          "errors": 20,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-10-4",
+          "file": "Jellyfin.Api/Auth/AnonymousLanAccessPolicy/AnonymousLanAccessHandler.cs",
+          "wallMs": 158698.2847,
+          "exitCode": 1,
+          "errors": 1,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-10-5",
+          "file": "Jellyfin.Data/DayOfWeekHelper.cs",
+          "wallMs": 835.0572,
+          "exitCode": 2,
+          "errors": 1,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-10-6",
+          "file": "Jellyfin.Server/Configuration/CorsPolicyProvider.cs",
+          "wallMs": 8778.4153,
+          "exitCode": 1,
+          "errors": 4,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-10-7",
+          "file": "Jellyfin.Server.Implementations/Activity/ActivityManager.cs",
+          "wallMs": 8669.3641,
+          "exitCode": 0,
+          "errors": 20,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-10-8",
+          "file": "MediaBrowser.Common/Configuration/ConfigurationManagerExtensions.cs",
+          "wallMs": 183853.8909,
+          "exitCode": 1,
+          "errors": 1,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-10-9",
+          "file": "MediaBrowser.Controller/BaseItemManager/BaseItemManager.cs",
+          "wallMs": 2976.1697,
+          "exitCode": 2,
+          "errors": 5,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-10-10",
+          "file": "MediaBrowser.LocalMetadata/BaseXmlProvider.cs",
+          "wallMs": 2795.1608,
+          "exitCode": 1,
+          "errors": 6,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        }
+      ],
+      "errors": 66,
+      "timeouts": 0,
+      "busyAnswers": 0,
+      "unanswered": 0,
+      "stopTimeouts": 0,
+      "statusTimeouts": 0,
+      "byKind": {
+        "post-edit": {
+          "calls": 3,
+          "wall": {
+            "p50": 2976.2,
+            "p95": 3993.1,
+            "max": 3993.1,
+            "n": 3,
+            "p99": 3993.1
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 6,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 763,
+            "p95": 2894,
+            "max": 2894,
+            "n": 6,
+            "p99": 2894
+          },
+          "errors": 12,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "scoped": {
+          "calls": 3,
+          "wall": {
+            "p50": 3044.4,
+            "p95": 8778.4,
+            "max": 8778.4,
+            "n": 3,
+            "p99": 8778.4
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 3,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 2957,
+            "p95": 8730,
+            "max": 8730,
+            "n": 3,
+            "p99": 8730
+          },
+          "errors": 12,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "stop": {
+          "calls": 2,
+          "wall": {
+            "p50": 8669.4,
+            "p95": 8673.8,
+            "max": 8673.8,
+            "n": 2,
+            "p99": 8673.8
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 2,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 8617,
+            "p95": 8643,
+            "max": 8643,
+            "n": 2,
+            "p99": 8643
+          },
+          "errors": 40,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "test-plan": {
+          "calls": 2,
+          "wall": {
+            "p50": 158698.3,
+            "p95": 183853.9,
+            "max": 183853.9,
+            "n": 2,
+            "p99": 183853.9
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 2,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 24164,
+            "p95": 58755,
+            "max": 58755,
+            "n": 2,
+            "p99": 58755
+          },
+          "errors": 2,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        }
+      },
+      "status": {
+        "calls": 10,
+        "wall": {
+          "p50": 60.4,
+          "p95": 91.7,
+          "max": 91.7,
+          "n": 10,
+          "p99": 91.7
+        },
+        "queue": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 10,
+          "p99": 0
+        },
+        "engine": {
+          "p50": 1,
+          "p95": 24,
+          "max": 24,
+          "n": 10,
+          "p99": 24
+        },
+        "timeouts": 0,
+        "busyAnswers": 0,
+        "unanswered": 0
+      },
+      "enginePeakWorkingSetMb": 1924.3
+    },
+    {
+      "callers": 25,
+      "wallMs": 218985.5507,
+      "wall": {
+        "p50": 2667.9,
+        "p95": 195759.7,
+        "max": 218982.8,
+        "n": 25,
+        "p99": 218982.8
+      },
+      "queue": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 32,
+        "p99": 0
+      },
+      "engine": {
+        "p50": 1046,
+        "p95": 20771,
+        "max": 21056,
+        "n": 32,
+        "p99": 21056
+      },
+      "gateByHolder": {
+        "CheckPaths": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 26,
+          "p99": 0
+        }
+      },
+      "calls": [
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-25-1",
+          "file": "Emby.Naming/Audio/AlbumParser.cs",
+          "wallMs": 1397.6077,
+          "exitCode": 2,
+          "errors": 6,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-25-2",
+          "file": "Emby.Photos/PhotoProvider.cs",
+          "wallMs": 994.3689,
+          "exitCode": 1,
+          "errors": 2,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-25-3",
+          "file": "Emby.Server.Implementations/AppBase/BaseApplicationPaths.cs",
+          "wallMs": 4209.8856,
+          "exitCode": 0,
+          "errors": 20,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-25-4",
+          "file": "Jellyfin.Api/Auth/AnonymousLanAccessPolicy/AnonymousLanAccessHandler.cs",
+          "wallMs": 156006.4445,
+          "exitCode": 1,
+          "errors": 3,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-25-5",
+          "file": "Jellyfin.Data/DayOfWeekHelper.cs",
+          "wallMs": 189.2308,
+          "exitCode": 2,
+          "errors": 1,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-25-6",
+          "file": "Jellyfin.Server/Configuration/CorsPolicyProvider.cs",
+          "wallMs": 2667.9226,
+          "exitCode": 1,
+          "errors": 4,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-25-7",
+          "file": "Jellyfin.Server.Implementations/Activity/ActivityManager.cs",
+          "wallMs": 4208.8047,
+          "exitCode": 0,
+          "errors": 20,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-25-8",
+          "file": "MediaBrowser.Common/Configuration/ConfigurationManagerExtensions.cs",
+          "wallMs": 144699.1327,
+          "exitCode": 1,
+          "errors": 3,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-25-9",
+          "file": "MediaBrowser.Controller/BaseItemManager/BaseItemManager.cs",
+          "wallMs": 1224.9723,
+          "exitCode": 2,
+          "errors": 5,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-25-10",
+          "file": "MediaBrowser.LocalMetadata/BaseXmlProvider.cs",
+          "wallMs": 934.9078,
+          "exitCode": 1,
+          "errors": 6,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-25-11",
+          "file": "MediaBrowser.MediaEncoding/Attachments/AttachmentExtractor.cs",
+          "wallMs": 4208.6147,
+          "exitCode": 0,
+          "errors": 20,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-25-12",
+          "file": "MediaBrowser.Model/Configuration/LibraryOptions.cs",
+          "wallMs": 136602.6165,
+          "exitCode": 1,
+          "errors": 3,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-25-13",
+          "file": "MediaBrowser.Providers/Books/AudioBookMetadataService.cs",
+          "wallMs": 1223.7931,
+          "exitCode": 2,
+          "errors": 5,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-25-14",
+          "file": "MediaBrowser.XbmcMetadata/Configuration/NfoConfigurationExtension.cs",
+          "wallMs": 910.1107,
+          "exitCode": 1,
+          "errors": 1,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-25-15",
+          "file": "src/Jellyfin.CodeAnalysis/AsyncDisposalPatternAnalyzer.cs",
+          "wallMs": 4206.9891,
+          "exitCode": 0,
+          "errors": 20,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-25-16",
+          "file": "src/Jellyfin.Database/Jellyfin.Database.Implementations/DescendantQueryHelper.cs",
+          "wallMs": 195759.6925,
+          "exitCode": 1,
+          "errors": 3,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-25-17",
+          "file": "src/Jellyfin.Database/Jellyfin.Database.Providers.Sqlite/DoNotUseReturningClauseConvention.cs",
+          "wallMs": 987.9935,
+          "exitCode": 2,
+          "errors": 1,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-25-18",
+          "file": "src/Jellyfin.Drawing/ImageProcessor.cs",
+          "wallMs": 1183.7756,
+          "exitCode": 1,
+          "errors": 20,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-25-19",
+          "file": "src/Jellyfin.Drawing.Skia/PercentPlayedDrawer.cs",
+          "wallMs": 4207.8566,
+          "exitCode": 0,
+          "errors": 20,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-25-20",
+          "file": "src/Jellyfin.Extensions/CopyToExtensions.cs",
+          "wallMs": 218982.7559,
+          "exitCode": 1,
+          "errors": 3,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-25-21",
+          "file": "src/Jellyfin.LiveTv/Channels/ChannelDynamicMediaSourceProvider.cs",
+          "wallMs": 1225.8651,
+          "exitCode": 2,
+          "errors": 1,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-25-22",
+          "file": "src/Jellyfin.MediaEncoding.Hls/Cache/CacheDecorator.cs",
+          "wallMs": 910.5824,
+          "exitCode": 1,
+          "errors": 3,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-25-23",
+          "file": "src/Jellyfin.MediaEncoding.Keyframes/FfProbe/FfProbeKeyframeExtractor.cs",
+          "wallMs": 4206.5061,
+          "exitCode": 0,
+          "errors": 20,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-25-24",
+          "file": "src/Jellyfin.Networking/AutoDiscoveryHost.cs",
+          "wallMs": 177684.5154,
+          "exitCode": 1,
+          "errors": 3,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-25-25",
+          "file": "Emby.Naming/Audio/AudioFileParser.cs",
+          "wallMs": 1139.3858,
+          "exitCode": 2,
+          "errors": 2,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        }
+      ],
+      "errors": 195,
+      "timeouts": 0,
+      "busyAnswers": 0,
+      "unanswered": 0,
+      "stopTimeouts": 0,
+      "statusTimeouts": 0,
+      "byKind": {
+        "post-edit": {
+          "calls": 7,
+          "wall": {
+            "p50": 1223.8,
+            "p95": 1397.6,
+            "max": 1397.6,
+            "n": 7,
+            "p99": 1397.6
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 14,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 0,
+            "p95": 1277,
+            "max": 1277,
+            "n": 14,
+            "p99": 1277
+          },
+          "errors": 21,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "scoped": {
+          "calls": 6,
+          "wall": {
+            "p50": 934.9,
+            "p95": 2667.9,
+            "max": 2667.9,
+            "n": 6,
+            "p99": 2667.9
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 6,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 874,
+            "p95": 2599,
+            "max": 2599,
+            "n": 6,
+            "p99": 2599
+          },
+          "errors": 36,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "stop": {
+          "calls": 6,
+          "wall": {
+            "p50": 4207.9,
+            "p95": 4209.9,
+            "max": 4209.9,
+            "n": 6,
+            "p99": 4209.9
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 6,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 4140,
+            "p95": 4154,
+            "max": 4154,
+            "n": 6,
+            "p99": 4154
+          },
+          "errors": 120,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "test-plan": {
+          "calls": 6,
+          "wall": {
+            "p50": 156006.4,
+            "p95": 218982.8,
+            "max": 218982.8,
+            "n": 6,
+            "p99": 218982.8
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 6,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 20059,
+            "p95": 21056,
+            "max": 21056,
+            "n": 6,
+            "p99": 21056
+          },
+          "errors": 18,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        }
+      },
+      "status": {
+        "calls": 25,
+        "wall": {
+          "p50": 53.2,
+          "p95": 64.3,
+          "max": 66.6,
+          "n": 25,
+          "p99": 66.6
+        },
+        "queue": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 25,
+          "p99": 0
+        },
+        "engine": {
+          "p50": 0,
+          "p95": 1,
+          "max": 1,
+          "n": 25,
+          "p99": 1
+        },
+        "timeouts": 0,
+        "busyAnswers": 0,
+        "unanswered": 0
+      },
+      "enginePeakWorkingSetMb": 2358.4
+    },
+    {
+      "callers": 50,
+      "wallMs": 238933.0199,
+      "wall": {
+        "p50": 4393.4,
+        "p95": 231564.4,
+        "max": 238931.1,
+        "n": 50,
+        "p99": 238931.1
+      },
+      "queue": {
+        "p50": 0,
+        "p95": 1329.5,
+        "max": 1841.9,
+        "n": 63,
+        "p99": 1841.9
+      },
+      "engine": {
+        "p50": 2513,
+        "p95": 21496,
+        "max": 31914,
+        "n": 63,
+        "p99": 31914
+      },
+      "gateByHolder": {
+        "CheckChanges": {
+          "p50": 0,
+          "p95": 1516.7,
+          "max": 1841.9,
+          "n": 51,
+          "p99": 1841.9
+        }
+      },
+      "calls": [
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-1",
+          "file": "Emby.Naming/Audio/AlbumParser.cs",
+          "wallMs": 2756.0114,
+          "exitCode": 2,
+          "errors": 6,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-2",
+          "file": "Emby.Photos/PhotoProvider.cs",
+          "wallMs": 1953.2206,
+          "exitCode": 1,
+          "errors": 2,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-3",
+          "file": "Emby.Server.Implementations/AppBase/BaseApplicationPaths.cs",
+          "wallMs": 14298.4731,
+          "exitCode": 0,
+          "errors": 20,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-4",
+          "file": "Jellyfin.Api/Auth/AnonymousLanAccessPolicy/AnonymousLanAccessHandler.cs",
+          "wallMs": 159053.9588,
+          "exitCode": 1,
+          "errors": 3,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-5",
+          "file": "Jellyfin.Data/DayOfWeekHelper.cs",
+          "wallMs": 1995.581,
+          "exitCode": 2,
+          "errors": 1,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-6",
+          "file": "Jellyfin.Server/Configuration/CorsPolicyProvider.cs",
+          "wallMs": 4293.9667,
+          "exitCode": 1,
+          "errors": 4,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-7",
+          "file": "Jellyfin.Server.Implementations/Activity/ActivityManager.cs",
+          "wallMs": 14248.154,
+          "exitCode": 0,
+          "errors": 20,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-8",
+          "file": "MediaBrowser.Common/Configuration/ConfigurationManagerExtensions.cs",
+          "wallMs": 158599.888,
+          "exitCode": 1,
+          "errors": 3,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-9",
+          "file": "MediaBrowser.Controller/BaseItemManager/BaseItemManager.cs",
+          "wallMs": 2328.5021,
+          "exitCode": 2,
+          "errors": 5,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-10",
+          "file": "MediaBrowser.LocalMetadata/BaseXmlProvider.cs",
+          "wallMs": 2910.9062,
+          "exitCode": 1,
+          "errors": 6,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-11",
+          "file": "MediaBrowser.MediaEncoding/Attachments/AttachmentExtractor.cs",
+          "wallMs": 14268.6175,
+          "exitCode": 0,
+          "errors": 20,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-12",
+          "file": "MediaBrowser.Model/Configuration/LibraryOptions.cs",
+          "wallMs": 232091.0819,
+          "exitCode": 1,
+          "errors": 3,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-13",
+          "file": "MediaBrowser.Providers/Books/AudioBookMetadataService.cs",
+          "wallMs": 3243.317,
+          "exitCode": 2,
+          "errors": 5,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-14",
+          "file": "MediaBrowser.XbmcMetadata/Configuration/NfoConfigurationExtension.cs",
+          "wallMs": 2809.9351,
+          "exitCode": 1,
+          "errors": 1,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-15",
+          "file": "src/Jellyfin.CodeAnalysis/AsyncDisposalPatternAnalyzer.cs",
+          "wallMs": 14265.4573,
+          "exitCode": 0,
+          "errors": 20,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-16",
+          "file": "src/Jellyfin.Database/Jellyfin.Database.Implementations/DescendantQueryHelper.cs",
+          "wallMs": 238931.1352,
+          "exitCode": 1,
+          "errors": 3,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-17",
+          "file": "src/Jellyfin.Database/Jellyfin.Database.Providers.Sqlite/DoNotUseReturningClauseConvention.cs",
+          "wallMs": 2382.5943,
+          "exitCode": 2,
+          "errors": 1,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-18",
+          "file": "src/Jellyfin.Drawing/ImageProcessor.cs",
+          "wallMs": 2577.3175,
+          "exitCode": 1,
+          "errors": 20,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-19",
+          "file": "src/Jellyfin.Drawing.Skia/PercentPlayedDrawer.cs",
+          "wallMs": 14258.5561,
+          "exitCode": 0,
+          "errors": 20,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-20",
+          "file": "src/Jellyfin.Extensions/CopyToExtensions.cs",
+          "wallMs": 182661.2821,
+          "exitCode": 1,
+          "errors": 3,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-21",
+          "file": "src/Jellyfin.LiveTv/Channels/ChannelDynamicMediaSourceProvider.cs",
+          "wallMs": 2295.569,
+          "exitCode": 2,
+          "errors": 1,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-22",
+          "file": "src/Jellyfin.MediaEncoding.Hls/Cache/CacheDecorator.cs",
+          "wallMs": 1713.4807,
+          "exitCode": 1,
+          "errors": 3,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-23",
+          "file": "src/Jellyfin.MediaEncoding.Keyframes/FfProbe/FfProbeKeyframeExtractor.cs",
+          "wallMs": 14294.2058,
+          "exitCode": 0,
+          "errors": 20,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-24",
+          "file": "src/Jellyfin.Networking/AutoDiscoveryHost.cs",
+          "wallMs": 171378.7034,
+          "exitCode": 1,
+          "errors": 3,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-25",
+          "file": "Emby.Naming/Audio/AudioFileParser.cs",
+          "wallMs": 2325.7716,
+          "exitCode": 2,
+          "errors": 2,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-26",
+          "file": "Emby.Server.Implementations/AppBase/BaseConfigurationManager.cs",
+          "wallMs": 4393.4306,
+          "exitCode": 1,
+          "errors": 18,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-27",
+          "file": "Jellyfin.Api/Auth/CustomAuthenticationHandler.cs",
+          "wallMs": 14265.1371,
+          "exitCode": 0,
+          "errors": 20,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-28",
+          "file": "Jellyfin.Data/UserEntityExtensions.cs",
+          "wallMs": 231564.3846,
+          "exitCode": 1,
+          "errors": 3,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-29",
+          "file": "Jellyfin.Server/CoreAppHost.cs",
+          "wallMs": 5865.3116,
+          "exitCode": 2,
+          "errors": 20,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-30",
+          "file": "Jellyfin.Server.Implementations/DbConfiguration/DatabaseConfigurationFactory.cs",
+          "wallMs": 3748.0654,
+          "exitCode": 1,
+          "errors": 1,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-31",
+          "file": "MediaBrowser.Common/Configuration/EncodingConfigurationExtensions.cs",
+          "wallMs": 14244.8418,
+          "exitCode": 0,
+          "errors": 20,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-32",
+          "file": "MediaBrowser.Controller/Channels/Channel.cs",
+          "wallMs": 159540.1092,
+          "exitCode": 1,
+          "errors": 3,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-33",
+          "file": "MediaBrowser.LocalMetadata/Images/CollectionFolderLocalImageProvider.cs",
+          "wallMs": 2554.661,
+          "exitCode": 2,
+          "errors": 1,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-34",
+          "file": "MediaBrowser.MediaEncoding/BdInfo/BdInfoDirectoryInfo.cs",
+          "wallMs": 1993.9096,
+          "exitCode": 1,
+          "errors": 1,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-35",
+          "file": "MediaBrowser.Model/Configuration/TypeOptions.cs",
+          "wallMs": 14262.5163,
+          "exitCode": 0,
+          "errors": 20,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-36",
+          "file": "MediaBrowser.Providers/Books/BookMetadataService.cs",
+          "wallMs": 213188.3148,
+          "exitCode": 1,
+          "errors": 3,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-37",
+          "file": "MediaBrowser.XbmcMetadata/Configuration/NfoConfigurationFactory.cs",
+          "wallMs": 2310.2238,
+          "exitCode": 2,
+          "errors": 1,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-38",
+          "file": "src/Jellyfin.Database/Jellyfin.Database.Implementations/Entities/ActivityLog.cs",
+          "wallMs": 418.177,
+          "exitCode": 1,
+          "errors": 1,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-39",
+          "file": "src/Jellyfin.Database/Jellyfin.Database.Providers.Sqlite/Migrations/20200514181226_AddActivityLog.cs",
+          "wallMs": 14244.596,
+          "exitCode": 0,
+          "errors": 20,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-40",
+          "file": "src/Jellyfin.Drawing/NullImageEncoder.cs",
+          "wallMs": 195151.1807,
+          "exitCode": 1,
+          "errors": 3,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-41",
+          "file": "src/Jellyfin.Drawing.Skia/SkiaEncoder.cs",
+          "wallMs": 3541.1254,
+          "exitCode": 2,
+          "errors": 1,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-42",
+          "file": "src/Jellyfin.Extensions/DictionaryExtensions.cs",
+          "wallMs": 479.5199,
+          "exitCode": 1,
+          "errors": 6,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-43",
+          "file": "src/Jellyfin.LiveTv/Channels/ChannelImageProvider.cs",
+          "wallMs": 14261.0954,
+          "exitCode": 0,
+          "errors": 20,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-44",
+          "file": "src/Jellyfin.MediaEncoding.Hls/Extensions/MediaEncodingHlsServiceCollectionExtensions.cs",
+          "wallMs": 212752.1986,
+          "exitCode": 1,
+          "errors": 3,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-45",
+          "file": "src/Jellyfin.MediaEncoding.Keyframes/Matroska/Extensions/EbmlReaderExtensions.cs",
+          "wallMs": 2013.768,
+          "exitCode": 2,
+          "errors": 2,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-46",
+          "file": "src/Jellyfin.Networking/HappyEyeballs/HttpClientExtension.cs",
+          "wallMs": 1798.4232,
+          "exitCode": 1,
+          "errors": 5,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-47",
+          "file": "Emby.Naming/AudioBook/AudioBookFileInfo.cs",
+          "wallMs": 14263.087,
+          "exitCode": 0,
+          "errors": 20,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-48",
+          "file": "Emby.Server.Implementations/AppBase/ConfigurationHelper.cs",
+          "wallMs": 183108.1235,
+          "exitCode": 1,
+          "errors": 3,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-49",
+          "file": "Jellyfin.Api/Auth/DefaultAuthorizationPolicy/DefaultAuthorizationHandler.cs",
+          "wallMs": 2933.9661,
+          "exitCode": 2,
+          "errors": 12,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-50",
+          "file": "Jellyfin.Server/Extensions/ApiApplicationBuilderExtensions.cs",
+          "wallMs": 4348.2071,
+          "exitCode": 1,
+          "errors": 4,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        }
+      ],
+      "errors": 406,
+      "timeouts": 0,
+      "busyAnswers": 0,
+      "unanswered": 0,
+      "stopTimeouts": 0,
+      "statusTimeouts": 0,
+      "byKind": {
+        "post-edit": {
+          "calls": 13,
+          "wall": {
+            "p50": 2382.6,
+            "p95": 5865.3,
+            "max": 5865.3,
+            "n": 13,
+            "p99": 5865.3
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 1329.5,
+            "max": 1603.9,
+            "n": 26,
+            "p99": 1603.9
+          },
+          "engine": {
+            "p50": 0,
+            "p95": 3011,
+            "max": 5757,
+            "n": 26,
+            "p99": 5757
+          },
+          "errors": 58,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "scoped": {
+          "calls": 13,
+          "wall": {
+            "p50": 2577.3,
+            "p95": 4393.4,
+            "max": 4393.4,
+            "n": 13,
+            "p99": 4393.4
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 1841.9,
+            "max": 1841.9,
+            "n": 13,
+            "p99": 1841.9
+          },
+          "engine": {
+            "p50": 2406,
+            "p95": 4330,
+            "max": 4330,
+            "n": 13,
+            "p99": 4330
+          },
+          "errors": 72,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "stop": {
+          "calls": 12,
+          "wall": {
+            "p50": 14262.5,
+            "p95": 14298.5,
+            "max": 14298.5,
+            "n": 12,
+            "p99": 14298.5
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 1516.7,
+            "max": 1516.7,
+            "n": 12,
+            "p99": 1516.7
+          },
+          "engine": {
+            "p50": 14166,
+            "p95": 14225,
+            "max": 14225,
+            "n": 12,
+            "p99": 14225
+          },
+          "errors": 240,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "test-plan": {
+          "calls": 12,
+          "wall": {
+            "p50": 183108.1,
+            "p95": 238931.1,
+            "max": 238931.1,
+            "n": 12,
+            "p99": 238931.1
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 12,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 18000,
+            "p95": 31914,
+            "max": 31914,
+            "n": 12,
+            "p99": 31914
+          },
+          "errors": 36,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        }
+      },
+      "status": {
+        "calls": 50,
+        "wall": {
+          "p50": 75.9,
+          "p95": 100.9,
+          "max": 105.7,
+          "n": 50,
+          "p99": 105.7
+        },
+        "queue": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 50,
+          "p99": 0
+        },
+        "engine": {
+          "p50": 0,
+          "p95": 15,
+          "max": 16,
+          "n": 50,
+          "p99": 16
+        },
+        "timeouts": 0,
+        "busyAnswers": 0,
+        "unanswered": 0
+      },
+      "enginePeakWorkingSetMb": 2902.6
+    }
+  ],
+  "throughputByCallers": {
+    "1": 0.48,
+    "10": 0.05,
+    "25": 0.11,
+    "50": 0.21
+  },
+  "signalMismatches": 0,
+  "enginePeakWorkingSetMb": 2902.6,
+  "engineIdleWorkingSetMb": 1323.4,
+  "idleWaitMs": 44672.7,
+  "treeCleanAfter": true,
+  "gatePassed": true,
+  "gateFailures": []
+}

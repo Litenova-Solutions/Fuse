@@ -24,9 +24,11 @@ internal static class FixtureGenerator
 
         // The fixture lives inside the Fuse repository; these files stop MSBuild from importing Fuse's own build settings.
         var evalSdk = Environment.GetEnvironmentVariable("FUSE_EVAL_SDK");
-        var sdkJson = evalSdk is not null && evalSdk.StartsWith("11.", StringComparison.Ordinal)
-            ? """{ "sdk": { "version": "11.0.100", "rollForward": "latestFeature" } }"""
-            : """{ "sdk": { "version": "10.0.100", "rollForward": "latestFeature" } }""";
+        var useNet10 = evalSdk is not null && evalSdk.StartsWith("10.", StringComparison.Ordinal);
+        var sdkJson = useNet10
+            ? """{ "sdk": { "version": "10.0.100", "rollForward": "latestFeature" } }"""
+            : """{ "sdk": { "version": "11.0.100", "rollForward": "latestFeature" } }""";
+        var tfm = useNet10 ? "net10.0" : "net11.0";
         await File.WriteAllTextAsync(Path.Combine(directory, "global.json"), sdkJson);
         await File.WriteAllTextAsync(Path.Combine(directory, "Directory.Build.props"), "<Project />");
         await File.WriteAllTextAsync(Path.Combine(directory, "Directory.Build.targets"), "<Project />");
@@ -35,11 +37,11 @@ internal static class FixtureGenerator
             "<Project><PropertyGroup><ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally></PropertyGroup></Project>");
         await Run("git", "init", "-q");
         await Run("dotnet", "new", "sln", "-n", "Fixture", "--format", "sln");
-        await Run("dotnet", "new", "classlib", "-n", "Core", "-o", "src/Core", "-f", "net10.0");
-        await Run("dotnet", "new", "classlib", "-n", "Services", "-o", "src/Services", "-f", "net10.0");
-        await Run("dotnet", "new", "console", "-n", "App", "-o", "src/App", "-f", "net10.0");
-        await Run("dotnet", "new", "xunit", "-n", "Core.Tests", "-o", "tests/Core.Tests", "-f", "net10.0");
-        await Run("dotnet", "new", "xunit", "-n", "Services.Tests", "-o", "tests/Services.Tests", "-f", "net10.0");
+        await Run("dotnet", "new", "classlib", "-n", "Core", "-o", "src/Core", "-f", tfm);
+        await Run("dotnet", "new", "classlib", "-n", "Services", "-o", "src/Services", "-f", tfm);
+        await Run("dotnet", "new", "console", "-n", "App", "-o", "src/App", "-f", tfm);
+        await Run("dotnet", "new", "xunit", "-n", "Core.Tests", "-o", "tests/Core.Tests", "-f", tfm);
+        await Run("dotnet", "new", "xunit", "-n", "Services.Tests", "-o", "tests/Services.Tests", "-f", tfm);
         await Run("dotnet", "add", "src/Services", "reference", "src/Core");
         await Run("dotnet", "add", "src/App", "reference", "src/Services");
         await Run("dotnet", "add", "tests/Core.Tests", "reference", "src/Core");

@@ -97,11 +97,11 @@ internal static class WatchOperation
                     if (json)
                     {
                         var line = new WatchEvent.Waiting { Session = session, Message = $"watching session {session}; no stored answer yet" }.ToLine();
-                        await output.WriteLineAsync(JsonSerializer.Serialize(line, ProtocolJson.Default.WatchEventLine)).ConfigureAwait(false);
+                        await output.WriteLineAsync(JsonSerializer.Serialize(line, ProtocolJson.Default.WatchEventLine).AsMemory(), cancellationToken).ConfigureAwait(false);
                     }
                     else
                     {
-                        await output.WriteLineAsync($"fuse: watching session {session}; no stored answer yet").ConfigureAwait(false);
+                        await output.WriteLineAsync($"fuse: watching session {session}; no stored answer yet".AsMemory(), cancellationToken).ConfigureAwait(false);
                     }
 
                     await output.FlushAsync(cancellationToken).ConfigureAwait(false);
@@ -160,7 +160,7 @@ internal static class WatchOperation
                 if (!emitted && seen.Count == 0 && !waitingPrinted)
                 {
                     if (!json)
-                        await output.WriteLineAsync("fuse: watching all sessions; no stored answer yet").ConfigureAwait(false);
+                        await output.WriteLineAsync("fuse: watching all sessions; no stored answer yet".AsMemory(), cancellationToken).ConfigureAwait(false);
                     await output.FlushAsync(cancellationToken).ConfigureAwait(false);
                     waitingPrinted = true;
                 }

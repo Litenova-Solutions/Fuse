@@ -39,7 +39,7 @@ public class PlanRunTests
         var filter = LongFilter();
         var project = repo.Full("Lib.Tests/Lib.Tests.csproj");
         // The standard fixture is built, so its test assembly can run the way a shadow run's copy does.
-        var shadow = new TestRun(project, "Lib.Tests", new TestRunMode.Shadow(repo.Full("Lib.Tests/bin/Debug/net10.0/Lib.Tests.dll")), filter, false, null, [], []);
+        var shadow = new TestRun(project, "Lib.Tests", new TestRunMode.Shadow(repo.Full("Lib.Tests/bin/Debug/net11.0/Lib.Tests.dll")), filter, false, null, [], []);
         var build = shadow with { Mode = new TestRunMode.Build() };
 
         foreach (var (run, mode) in new[] { (shadow, "from shadow copy (without MSBuild)"), (build, "built with MSBuild") })
@@ -57,7 +57,7 @@ public class PlanRunTests
         // The project's own settings narrow every run to Greets, as dotnet test on the project would.
         repo.Write("Lib.Tests/probe.runsettings", "<RunSettings><RunConfiguration><TestCaseFilter>FullyQualifiedName~Greets</TestCaseFilter></RunConfiguration></RunSettings>");
         var shadow = new TestRun(
-            repo.Full("Lib.Tests/Lib.Tests.csproj"), "Lib.Tests", new TestRunMode.Shadow(repo.Full("Lib.Tests/bin/Debug/net10.0/Lib.Tests.dll")), null, false, repo.Full("Lib.Tests/probe.runsettings"), [], []);
+            repo.Full("Lib.Tests/Lib.Tests.csproj"), "Lib.Tests", new TestRunMode.Shadow(repo.Full("Lib.Tests/bin/Debug/net11.0/Lib.Tests.dll")), null, false, repo.Full("Lib.Tests/probe.runsettings"), [], []);
 
         // A whole selection and one with a filter: the project's filter applies to both.
         foreach (var run in new[] { shadow, shadow with { Filter = "FullyQualifiedName~Lib.Tests." } })

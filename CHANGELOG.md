@@ -4,6 +4,46 @@ This file lists the changes in each release. The release workflow publishes each
 
 The [changelog page](https://fuse.codes/docs/changelog) explains each release with its upgrade steps and says which versions are supported. Each release groups its changes as Added, Changed, Removed, Fixed, Security and Documentation, listing only the groups it has. Versions before 5.0.0 are deprecated.
 
+## 9.0.0
+
+Released 2026-12-28. Compared with 8.1.0, Fuse 9.0.0 moves its runtime baseline to the .NET 11 SDK, splits the NativeAOT client from a modular ReadyToRun `fuse-engine.dll` daemon, and introduces a review-first LSP 3.17 language server (`fuse lsp`) with a native Zed extension (`extensions/zed-fuse`) so editors and AI coding agents share one warm Roslyn, frontend, and contract engine per repository. Required upgrade actions: install the .NET 11 SDK before updating with `dotnet tool update -g Fuse`; projects inside your repository can keep targeting older frameworks. An 8.1.0 engine restarts as 9.0.0 on the next request. If you use Zed, install `extensions/zed-fuse` and disable standalone C# servers in Zed settings so `fuse lsp` shares the repository engine.
+
+### Added
+
+- `fuse lsp [--stdio]`: NativeAOT Content-Length framed JSON-RPC 2.0 / LSP 3.17 stdio language server backed by the repository's shared warm `Fuse.Engine` daemon. Runs on the `Interactive` scheduler lane ahead of agent commands and background warming, and isolates unsaved editor buffers per client through `IOpenDocumentOverlay` so typing in the editor never leaks into disk-backed agent checks. See [Editor and LSP (Zed)](https://fuse.codes/docs/editor).
+- Review-first C# and cross-stack IDE capabilities in `Fuse.Ide`:
+  - `textDocument/semanticTokens/full`, `/full/delta`, and `/range` from Roslyn classification (20 token types and 5 modifiers).
+  - `textDocument/inlayHint` for inferred `var` types, `foreach` element types, implicit lambda parameter types, and non-obvious argument parameter names.
+  - Individually clickable `textDocument/codeLens` commands (`editor.action.showReferences`) above types, interfaces, enums, methods, and endpoints reporting derived types, implementations, overrides, base symbols, reference counts, test counts, and cross-stack frontend callers.
+  - `textDocument/hover` Markdown cards showing signatures, parsed XML documentation, base/override relationships, derived type counts, reference and test counts, and linked frontend consumers.
+  - Downward inheritance via `textDocument/implementation` (transitive derived classes including generic base types, derived interfaces, concrete implementations, and overrides) and upward inheritance via `textDocument/declaration` (direct base class, interfaces, overridden base member, or implemented interface member, with ILSpy fallback and root-symbol fallback to definition).
+  - `textDocument/definition` with on-demand metadata-as-source decompilation (`IlSpySymbolDecompiler`, `ICSharpCode.Decompiler`) caching read-only `.cs` files under Fuse's local state directory (`metadata-as-source/`) for NuGet and .NET BCL types (including type-forwarded BCL types).
+  - `textDocument/typeDefinition`, cross-stack `textDocument/references`, `textDocument/documentSymbol`, zero-load CamelHumps `workspace/symbol` (C# declarations plus indexed non-C# assets), and call hierarchy (`prepareCallHierarchy`, `incomingCalls`, `outgoingCalls`).
+  - `textDocument/publishDiagnostics` tagging errors introduced relative to `HEAD` with `[introduced]` on unsaved buffers, plus in-memory `textDocument/prepareRename`, `textDocument/rename`, and `textDocument/codeAction` returning LSP `WorkspaceEdit` payloads without writing disk.
+  - Phased percentage `$/progress` reporting from workspace evaluation through project loading, backed by persisted `.zst` disk caches (`ide-type-index` and `ide-symbol-catalog`) for fast warm restarts (3.67 s warm restart vs 51.8 s for `csharp-ls 0.30.0` on 263-project OrchardCore).
+- `extensions/zed-fuse/`: Rust/Wasm (`wasm32-wasip2`) Zed editor extension registering `fuse lsp` for C#, TypeScript, TSX, and Svelte. See [Editor and LSP (Zed)](https://fuse.codes/docs/editor).
+- `smoke/Fuse.Smoke.Aot/`: NativeAOT smoke project verifying zero trim or AOT warnings across the client and foundation assemblies (`Fuse.Primitives`, `Fuse.Protocol`, `Fuse.Repository`, and `Fuse.Transport`).
+- `Fuse.Evals ide` suite driving real stdio LSP 3.17 sessions with cold ready, warm-cache restart, interactive verb latencies, unsaved `[introduced]` diagnostics, shared-engine PID verification alongside `fuse check`, memory telemetry, and optional `--compare-lsp` external baseline measurements. See [Evals](https://fuse.codes/docs/evals).
+
+### Changed
+
+- **Breaking runtime requirement:** Fuse 9.0.0 targets `net11.0` and requires the .NET 11 SDK installed to run `fuse` and `fuse-engine.dll` (repositories you inspect can still target older frameworks). Stored project graphs bump to `GraphStore` format version 5 and rebuild automatically on first run.
+- Compile-time NativeAOT client and engine separation: `src/Fuse/Fuse.csproj` (`fuse`) compiles as a pure NativeAOT client with zero references to `Microsoft.CodeAnalysis.*`, `Microsoft.Build.*`, or `ICSharpCode.Decompiler` and zero `IL2104`/`IL3053` suppressions. `src/Fuse.Engine/Fuse.Engine.csproj` (`fuse-engine.dll`, `UseAppHost=false`) ships beside the client in every tool package (with ReadyToRun enabled automatically on matching native RIDs `linux-x64`, `win-x64`, and `osx-arm64`), replacing `dotnet fuse.dll` engine launches.
+- Solution structure split from a single project into 31 projects in `Fuse.slnx` (10 engine capability pairs `Fuse.<Capability>.Abstractions` + `Fuse.<Capability>`, foundation libraries, `Fuse.Engine`, `Fuse`, `Fuse.Smoke.Aot`, `Fuse.Tests`, and `Fuse.Evals`) with the 10-file folder cap and 1-type-per-file rule enforced across all of `src/` by `NamespaceDependencyTests`. See [Architecture](https://fuse.codes/docs/architecture).
+- Engine `Scheduler` upgraded to a 3-lane priority queue (`Interactive`, `Agent`, `Background`) so editor LSP requests and interactive hooks execute ahead of batch agent commands and background warming on pinned immutable workspace generations.
+- Benchmark repository ladder updated to four .NET 11 open-source repositories: NodaTime (15 projects), Polly (15 projects, xUnit v3 / MTP), Jellyfin HEAD (41 projects, OpenAPI + xUnit v3), and OrchardCore HEAD (263 projects, TypeScript monorepo). See [Benchmarks](https://fuse.codes/docs/benchmarks).
+
+### Fixed
+
+- When `EngineClient` hit its request deadline while backing off after an engine `Busy` response, it returned `ErrorCode.Timeout` instead of `ErrorCode.Busy`. It now preserves and returns the last `Busy` response.
+- On the .NET 11 SDK, RID-less `dotnet pack` of `src/Fuse/Fuse.csproj` failed with `NETSDK1047` when building the pointer package `Fuse.<version>.nupkg`. `SkipInnerRidPackagesOnPointerPack` disables inner RID package generation during pointer-only packs while per-RID packs continue emitting every `Litenova.Fuse.<rid>` package.
+- When a selection mutation dropped a loop/cursor increment or flipped a loop condition (for example in `NodaTime`'s `TextCursor.cs`), `dotnet test` could spin indefinitely during eval truth generation. `BehaviorMutator` now skips loop conditions and loop or cursor advance statements.
+
+### Documentation
+
+- Rebuilt [fuse.codes](https://fuse.codes) from `docs/`, `docs/assets/`, and committed `evals/results/*.json` in `Litenova-Solutions/Sites` using Astro 7 static output, Pagefind `Ctrl+K` search, light and dark themes, auto-generated `/sitemap.xml`, `/llms.txt`, and `/llms-full.txt`, and Cloudflare Workers Static Assets with Deploy Hook rebuilds.
+- Added [Editor and LSP (Zed)](https://fuse.codes/docs/editor), consolidated [Parallel Agents and Swarms](https://fuse.codes/docs/swarms) (with 301 redirects from `/docs/parallel-agents` and `/docs/planning`), updated [Benchmarks](https://fuse.codes/docs/benchmarks) and `docs/assets/benefits.svg` with Fuse 9.0.0 .NET 11 results including head-to-head `csharp-ls 0.30.0` comparisons, updated [Architecture](https://fuse.codes/docs/architecture) (Decisions D40 to D43), and refreshed `README.md`.
+
 ## 8.1.0
 
 Released 2026-12-24. Compared with 8.0.0, this release turns Fuse into a full code-intelligence, verification and swarm-orchestration engine: it adds syntax-indexed symbol and non-C# asset search (`fuse find`), multi-hop semantic call and dependency paths (`fuse path`), transitive callers (`fuse refs --callers --depth`), symbol-level and cross-asset impact (`fuse impact --symbol`), a continuous DAG swarm runner (`fuse swarm run`), finer plan slicing (`--granularity`), and engine and worktree hardening for high-concurrency workstations. No upgrade steps are required. Update with `dotnet tool update -g Fuse`; an 8.0.0 engine restarts as 8.1.0 on the next request. Run `fuse init --instructions` again if you want the refreshed instructions block in `AGENTS.md`, `CLAUDE.md` or `GEMINI.md`.

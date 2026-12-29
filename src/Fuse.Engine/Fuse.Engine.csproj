@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>fuse-engine</AssemblyName>
+    <UseAppHost>false</UseAppHost>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <PredefinedCulturesOnly>false</PredefinedCulturesOnly>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <IsPackable>false</IsPackable>
+    <NoWarn>$(NoWarn);NU1605</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Fuse.Primitives/Fuse.Primitives.csproj" />
+    <ProjectReference Include="../Fuse.Protocol/Fuse.Protocol.csproj" />
+    <ProjectReference Include="../Fuse.Repository.Abstractions/Fuse.Repository.Abstractions.csproj" />
+    <ProjectReference Include="../Fuse.Repository/Fuse.Repository.csproj" />
+    <ProjectReference Include="../Fuse.Transport.Abstractions/Fuse.Transport.Abstractions.csproj" />
+    <ProjectReference Include="../Fuse.Transport/Fuse.Transport.csproj" />
+    <ProjectReference Include="../Fuse.Workspace.Abstractions/Fuse.Workspace.Abstractions.csproj" />
+    <ProjectReference Include="../Fuse.Workspace/Fuse.Workspace.csproj" />
+    <ProjectReference Include="../Fuse.Indexing.Abstractions/Fuse.Indexing.Abstractions.csproj" />
+    <ProjectReference Include="../Fuse.Indexing/Fuse.Indexing.csproj" />
+    <ProjectReference Include="../Fuse.Frontend.Abstractions/Fuse.Frontend.Abstractions.csproj" />
+    <ProjectReference Include="../Fuse.Frontend/Fuse.Frontend.csproj" />
+    <ProjectReference Include="../Fuse.Contracts.Abstractions/Fuse.Contracts.Abstractions.csproj" />
+    <ProjectReference Include="../Fuse.Contracts/Fuse.Contracts.csproj" />
+    <ProjectReference Include="../Fuse.Diagnostics.Abstractions/Fuse.Diagnostics.Abstractions.csproj" />
+    <ProjectReference Include="../Fuse.Diagnostics/Fuse.Diagnostics.csproj" />
+    <ProjectReference Include="../Fuse.Navigation.Abstractions/Fuse.Navigation.Abstractions.csproj" />
+    <ProjectReference Include="../Fuse.Navigation/Fuse.Navigation.csproj" />
+    <ProjectReference Include="../Fuse.Testing.Abstractions/Fuse.Testing.Abstractions.csproj" />
+    <ProjectReference Include="../Fuse.Testing/Fuse.Testing.csproj" />
+    <ProjectReference Include="../Fuse.Swarm.Abstractions/Fuse.Swarm.Abstractions.csproj" />
+    <ProjectReference Include="../Fuse.Swarm/Fuse.Swarm.csproj" />
+    <ProjectReference Include="../Fuse.Refactoring.Abstractions/Fuse.Refactoring.Abstractions.csproj" />
+    <ProjectReference Include="../Fuse.Refactoring/Fuse.Refactoring.csproj" />
+    <ProjectReference Include="../Fuse.Ide.Abstractions/Fuse.Ide.Abstractions.csproj" />
+    <ProjectReference Include="../Fuse.Ide/Fuse.Ide.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Fuse.Tests" />
+    <InternalsVisibleTo Include="Fuse.Evals" />
+  </ItemGroup>
+
+</Project>

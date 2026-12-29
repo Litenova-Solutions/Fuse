@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
+    <EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Fuse.Primitives/Fuse.Primitives.csproj" />
+    <ProjectReference Include="../Fuse.Protocol/Fuse.Protocol.csproj" />
+    <InternalsVisibleTo Include="Fuse.Transport" />
+    <InternalsVisibleTo Include="fuse-engine" />
+    <InternalsVisibleTo Include="fuse" />
+    <InternalsVisibleTo Include="Fuse.Tests" />
+    <InternalsVisibleTo Include="Fuse.Evals" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,1732 @@
+{
+  "suite": "concurrency",
+  "repo": "Polly",
+  "commit": "63b0c8b820679e060cfa7414ad91a85805643cb9",
+  "fuseBuild": "9.0.0",
+  "runner": "local",
+  "callerCounts": [
+    1,
+    10,
+    25,
+    50
+  ],
+  "coldStartMs": 773.5952,
+  "levels": [
+    {
+      "callers": 1,
+      "wallMs": 245.9574,
+      "wall": {
+        "p50": 242.8,
+        "p95": 242.8,
+        "max": 242.8,
+        "n": 1,
+        "p99": 242.8
+      },
+      "queue": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 1,
+        "p99": 0
+      },
+      "engine": {
+        "p50": 171,
+        "p95": 171,
+        "max": 171,
+        "n": 1,
+        "p99": 171
+      },
+      "gateByHolder": {
+        "baseline_warm": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 1,
+          "p99": 0
+        }
+      },
+      "calls": [
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-1-1",
+          "file": "bench/Polly.Benchmarks/Cache.cs",
+          "wallMs": 242.7951,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        }
+      ],
+      "errors": 0,
+      "timeouts": 0,
+      "busyAnswers": 0,
+      "unanswered": 0,
+      "stopTimeouts": 0,
+      "statusTimeouts": 0,
+      "byKind": {
+        "post-edit": {
+          "calls": 1,
+          "wall": {
+            "p50": 242.8,
+            "p95": 242.8,
+            "max": 242.8,
+            "n": 1,
+            "p99": 242.8
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 1,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 171,
+            "p95": 171,
+            "max": 171,
+            "n": 1,
+            "p99": 171
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "scoped": {
+          "calls": 0,
+          "wall": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "stop": {
+          "calls": 0,
+          "wall": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "test-plan": {
+          "calls": 0,
+          "wall": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 0,
+            "p99": 0
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        }
+      },
+      "status": {
+        "calls": 1,
+        "wall": {
+          "p50": 26.3,
+          "p95": 26.3,
+          "max": 26.3,
+          "n": 1,
+          "p99": 26.3
+        },
+        "queue": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 1,
+          "p99": 0
+        },
+        "engine": {
+          "p50": 1,
+          "p95": 1,
+          "max": 1,
+          "n": 1,
+          "p99": 1
+        },
+        "timeouts": 0,
+        "busyAnswers": 0,
+        "unanswered": 0
+      },
+      "enginePeakWorkingSetMb": 500.7
+    },
+    {
+      "callers": 10,
+      "wallMs": 46999.2356,
+      "wall": {
+        "p50": 2159.3,
+        "p95": 46998.8,
+        "max": 46998.8,
+        "n": 10,
+        "p99": 46998.8
+      },
+      "queue": {
+        "p50": 0,
+        "p95": 0.1,
+        "max": 0.1,
+        "n": 10,
+        "p99": 0.1
+      },
+      "engine": {
+        "p50": 2121,
+        "p95": 18034,
+        "max": 18034,
+        "n": 10,
+        "p99": 18034
+      },
+      "gateByHolder": {
+        "CheckPaths": {
+          "p50": 0,
+          "p95": 0.1,
+          "max": 0.1,
+          "n": 8,
+          "p99": 0.1
+        },
+        "baseline_warm": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 1,
+          "p99": 0
+        }
+      },
+      "calls": [
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-10-1",
+          "file": "bench/Polly.Benchmarks/Cache.cs",
+          "wallMs": 987.6686,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-10-2",
+          "file": "bench/Polly.Core.Benchmarks/BridgeBenchmark.cs",
+          "wallMs": 1245.4207,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-10-3",
+          "file": "src/Polly/AsyncPolicy.ContextAndKeys.cs",
+          "wallMs": 4933.7912,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-10-4",
+          "file": "src/Polly.Core/CircuitBreaker/BrokenCircuitException.cs",
+          "wallMs": 46998.7552,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-10-5",
+          "file": "src/Polly.Extensions/DependencyInjection/AddResiliencePipelineContext.cs",
+          "wallMs": 2492.4331,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-10-6",
+          "file": "src/Polly.RateLimiting/RateLimiterRejectedException.cs",
+          "wallMs": 2159.2572,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-10-7",
+          "file": "src/Polly.Testing/ResiliencePipelineExtensions.cs",
+          "wallMs": 4930.7858,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-10-8",
+          "file": "src/Snippets/Docs/Chaos.Behavior.cs",
+          "wallMs": 43189.8579,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-10-9",
+          "file": "test/Polly.TestUtils/FakeTelemetryListener.cs",
+          "wallMs": 914.305,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-10-10",
+          "file": "bench/Polly.Benchmarks/Retry.cs",
+          "wallMs": 1007.0061,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        }
+      ],
+      "errors": 0,
+      "timeouts": 0,
+      "busyAnswers": 0,
+      "unanswered": 0,
+      "stopTimeouts": 0,
+      "statusTimeouts": 0,
+      "byKind": {
+        "post-edit": {
+          "calls": 3,
+          "wall": {
+            "p50": 987.7,
+            "p95": 2492.4,
+            "max": 2492.4,
+            "n": 3,
+            "p99": 2492.4
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 3,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 950,
+            "p95": 2464,
+            "max": 2464,
+            "n": 3,
+            "p99": 2464
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "scoped": {
+          "calls": 3,
+          "wall": {
+            "p50": 1245.4,
+            "p95": 2159.3,
+            "max": 2159.3,
+            "n": 3,
+            "p99": 2159.3
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0.1,
+            "max": 0.1,
+            "n": 3,
+            "p99": 0.1
+          },
+          "engine": {
+            "p50": 1216,
+            "p95": 2121,
+            "max": 2121,
+            "n": 3,
+            "p99": 2121
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "stop": {
+          "calls": 2,
+          "wall": {
+            "p50": 4930.8,
+            "p95": 4933.8,
+            "max": 4933.8,
+            "n": 2,
+            "p99": 4933.8
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 2,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 4892,
+            "p95": 4893,
+            "max": 4893,
+            "n": 2,
+            "p99": 4893
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "test-plan": {
+          "calls": 2,
+          "wall": {
+            "p50": 43189.9,
+            "p95": 46998.8,
+            "max": 46998.8,
+            "n": 2,
+            "p99": 46998.8
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0.1,
+            "max": 0.1,
+            "n": 2,
+            "p99": 0.1
+          },
+          "engine": {
+            "p50": 3670,
+            "p95": 18034,
+            "max": 18034,
+            "n": 2,
+            "p99": 18034
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        }
+      },
+      "status": {
+        "calls": 10,
+        "wall": {
+          "p50": 28,
+          "p95": 55.9,
+          "max": 55.9,
+          "n": 10,
+          "p99": 55.9
+        },
+        "queue": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 10,
+          "p99": 0
+        },
+        "engine": {
+          "p50": 2,
+          "p95": 6,
+          "max": 6,
+          "n": 10,
+          "p99": 6
+        },
+        "timeouts": 0,
+        "busyAnswers": 0,
+        "unanswered": 0
+      },
+      "enginePeakWorkingSetMb": 1326.9
+    },
+    {
+      "callers": 25,
+      "wallMs": 45190.8258,
+      "wall": {
+        "p50": 1502.3,
+        "p95": 43281.8,
+        "max": 45188.6,
+        "n": 25,
+        "p99": 45188.6
+      },
+      "queue": {
+        "p50": 0,
+        "p95": 0,
+        "max": 0,
+        "n": 25,
+        "p99": 0
+      },
+      "engine": {
+        "p50": 1464,
+        "p95": 5917,
+        "max": 6328,
+        "n": 25,
+        "p99": 6328
+      },
+      "gateByHolder": {
+        "CheckPaths": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 19,
+          "p99": 0
+        },
+        "speculative_test_warm": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 1,
+          "p99": 0
+        }
+      },
+      "calls": [
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-25-1",
+          "file": "bench/Polly.Benchmarks/Cache.cs",
+          "wallMs": 569.2913,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-25-2",
+          "file": "bench/Polly.Core.Benchmarks/BridgeBenchmark.cs",
+          "wallMs": 570.1921,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-25-3",
+          "file": "src/Polly/AsyncPolicy.ContextAndKeys.cs",
+          "wallMs": 3318.6657,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-25-4",
+          "file": "src/Polly.Core/CircuitBreaker/BrokenCircuitException.cs",
+          "wallMs": 41250.8421,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-25-5",
+          "file": "src/Polly.Extensions/DependencyInjection/AddResiliencePipelineContext.cs",
+          "wallMs": 650.161,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-25-6",
+          "file": "src/Polly.RateLimiting/RateLimiterRejectedException.cs",
+          "wallMs": 1120.8132,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-25-7",
+          "file": "src/Polly.Testing/ResiliencePipelineExtensions.cs",
+          "wallMs": 3312.1948,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-25-8",
+          "file": "src/Snippets/Docs/Chaos.Behavior.cs",
+          "wallMs": 37350.795,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-25-9",
+          "file": "test/Polly.TestUtils/FakeTelemetryListener.cs",
+          "wallMs": 292.0176,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-25-10",
+          "file": "bench/Polly.Benchmarks/Retry.cs",
+          "wallMs": 738.7907,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-25-11",
+          "file": "bench/Polly.Core.Benchmarks/CircuitBreakerBenchmark.cs",
+          "wallMs": 3313.9047,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-25-12",
+          "file": "src/Polly/AsyncPolicy.ExecuteOverloads.cs",
+          "wallMs": 31156.7054,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-25-13",
+          "file": "src/Polly.Core/CircuitBreaker/CircuitBreakerManualControl.cs",
+          "wallMs": 651.4177,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-25-14",
+          "file": "src/Polly.Extensions/DependencyInjection/AddResiliencePipelinesContext.cs",
+          "wallMs": 1502.3408,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-25-15",
+          "file": "src/Polly.RateLimiting/RateLimiterResiliencePipelineBuilderExtensions.cs",
+          "wallMs": 3303.5494,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-25-16",
+          "file": "src/Snippets/Docs/Chaos.Fault.cs",
+          "wallMs": 39258.9842,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-25-17",
+          "file": "test/Polly.TestUtils/OutcomeExtensions.cs",
+          "wallMs": 326.5224,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-25-18",
+          "file": "bench/Polly.Benchmarks/Workloads.cs",
+          "wallMs": 735.5769,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-25-19",
+          "file": "bench/Polly.Core.Benchmarks/CircuitBreakerOpenedBenchmark.cs",
+          "wallMs": 3316.3418,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-25-20",
+          "file": "src/Polly/AsyncPolicy.TResult.ExecuteOverloads.cs",
+          "wallMs": 45188.5774,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-25-21",
+          "file": "src/Polly.Core/CircuitBreaker/CircuitBreakerResiliencePipelineBuilderExtensions.cs",
+          "wallMs": 659.708,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-25-22",
+          "file": "src/Polly.Extensions/DependencyInjection/PollyServiceCollectionExtensions.cs",
+          "wallMs": 1499.775,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-25-23",
+          "file": "src/Polly.RateLimiting/RateLimiterResilienceStrategy.cs",
+          "wallMs": 3309.2323,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-25-24",
+          "file": "src/Snippets/Docs/Chaos.Index.cs",
+          "wallMs": 43281.7653,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-25-25",
+          "file": "test/Polly.TestUtils/TestResilienceStrategy.cs",
+          "wallMs": 288.1664,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        }
+      ],
+      "errors": 0,
+      "timeouts": 0,
+      "busyAnswers": 0,
+      "unanswered": 0,
+      "stopTimeouts": 0,
+      "statusTimeouts": 0,
+      "byKind": {
+        "post-edit": {
+          "calls": 7,
+          "wall": {
+            "p50": 569.3,
+            "p95": 659.7,
+            "max": 659.7,
+            "n": 7,
+            "p99": 659.7
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 7,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 521,
+            "p95": 616,
+            "max": 616,
+            "n": 7,
+            "p99": 616
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "scoped": {
+          "calls": 6,
+          "wall": {
+            "p50": 738.8,
+            "p95": 1502.3,
+            "max": 1502.3,
+            "n": 6,
+            "p99": 1502.3
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 6,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 703,
+            "p95": 1464,
+            "max": 1464,
+            "n": 6,
+            "p99": 1464
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "stop": {
+          "calls": 6,
+          "wall": {
+            "p50": 3312.2,
+            "p95": 3318.7,
+            "max": 3318.7,
+            "n": 6,
+            "p99": 3318.7
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 6,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 3274,
+            "p95": 3278,
+            "max": 3278,
+            "n": 6,
+            "p99": 3278
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "test-plan": {
+          "calls": 6,
+          "wall": {
+            "p50": 39259,
+            "p95": 45188.6,
+            "max": 45188.6,
+            "n": 6,
+            "p99": 45188.6
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 6,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 1868,
+            "p95": 6328,
+            "max": 6328,
+            "n": 6,
+            "p99": 6328
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        }
+      },
+      "status": {
+        "calls": 25,
+        "wall": {
+          "p50": 47.1,
+          "p95": 54.1,
+          "max": 54.8,
+          "n": 25,
+          "p99": 54.8
+        },
+        "queue": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 25,
+          "p99": 0
+        },
+        "engine": {
+          "p50": 1,
+          "p95": 3,
+          "max": 5,
+          "n": 25,
+          "p99": 5
+        },
+        "timeouts": 0,
+        "busyAnswers": 0,
+        "unanswered": 0
+      },
+      "enginePeakWorkingSetMb": 1555.9
+    },
+    {
+      "callers": 50,
+      "wallMs": 65279.7855,
+      "wall": {
+        "p50": 2400.3,
+        "p95": 57760.4,
+        "max": 65277.2,
+        "n": 50,
+        "p99": 65277.2
+      },
+      "queue": {
+        "p50": 0,
+        "p95": 705.6,
+        "max": 858.2,
+        "n": 50,
+        "p99": 858.2
+      },
+      "engine": {
+        "p50": 1990,
+        "p95": 4801,
+        "max": 7553,
+        "n": 50,
+        "p99": 7553
+      },
+      "gateByHolder": {
+        "CheckPaths": {
+          "p50": 0,
+          "p95": 709.3,
+          "max": 858.2,
+          "n": 38,
+          "p99": 858.2
+        },
+        "speculative_test_warm": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 1,
+          "p99": 0
+        }
+      },
+      "calls": [
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-1",
+          "file": "bench/Polly.Benchmarks/Cache.cs",
+          "wallMs": 815.9825,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-2",
+          "file": "bench/Polly.Core.Benchmarks/BridgeBenchmark.cs",
+          "wallMs": 1301.4855,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-3",
+          "file": "src/Polly/AsyncPolicy.ContextAndKeys.cs",
+          "wallMs": 4819.3098,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-4",
+          "file": "src/Polly.Core/CircuitBreaker/BrokenCircuitException.cs",
+          "wallMs": 48869.6621,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-5",
+          "file": "src/Polly.Extensions/DependencyInjection/AddResiliencePipelineContext.cs",
+          "wallMs": 972.9101,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-6",
+          "file": "src/Polly.RateLimiting/RateLimiterRejectedException.cs",
+          "wallMs": 1706.4101,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-7",
+          "file": "src/Polly.Testing/ResiliencePipelineExtensions.cs",
+          "wallMs": 4865.118,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-8",
+          "file": "src/Snippets/Docs/Chaos.Behavior.cs",
+          "wallMs": 32727.663,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-9",
+          "file": "test/Polly.TestUtils/FakeTelemetryListener.cs",
+          "wallMs": 397.742,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-10",
+          "file": "bench/Polly.Benchmarks/Retry.cs",
+          "wallMs": 1094.9066,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-11",
+          "file": "bench/Polly.Core.Benchmarks/CircuitBreakerBenchmark.cs",
+          "wallMs": 4860.977,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-12",
+          "file": "src/Polly/AsyncPolicy.ExecuteOverloads.cs",
+          "wallMs": 51259.0735,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-13",
+          "file": "src/Polly.Core/CircuitBreaker/CircuitBreakerManualControl.cs",
+          "wallMs": 813.0732,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-14",
+          "file": "src/Polly.Extensions/DependencyInjection/AddResiliencePipelinesContext.cs",
+          "wallMs": 2067.9315,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-15",
+          "file": "src/Polly.RateLimiting/RateLimiterResiliencePipelineBuilderExtensions.cs",
+          "wallMs": 4851.3276,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-16",
+          "file": "src/Snippets/Docs/Chaos.Fault.cs",
+          "wallMs": 38260.5992,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-17",
+          "file": "test/Polly.TestUtils/OutcomeExtensions.cs",
+          "wallMs": 629.5529,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-18",
+          "file": "bench/Polly.Benchmarks/Workloads.cs",
+          "wallMs": 1114.317,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-19",
+          "file": "bench/Polly.Core.Benchmarks/CircuitBreakerOpenedBenchmark.cs",
+          "wallMs": 4837.7912,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-20",
+          "file": "src/Polly/AsyncPolicy.TResult.ExecuteOverloads.cs",
+          "wallMs": 65277.1807,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-21",
+          "file": "src/Polly.Core/CircuitBreaker/CircuitBreakerResiliencePipelineBuilderExtensions.cs",
+          "wallMs": 1010.8724,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-22",
+          "file": "src/Polly.Extensions/DependencyInjection/PollyServiceCollectionExtensions.cs",
+          "wallMs": 2095.7498,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-23",
+          "file": "src/Polly.RateLimiting/RateLimiterResilienceStrategy.cs",
+          "wallMs": 4852.8848,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-24",
+          "file": "src/Snippets/Docs/Chaos.Index.cs",
+          "wallMs": 42337.8969,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-25",
+          "file": "test/Polly.TestUtils/TestResilienceStrategy.cs",
+          "wallMs": 407.8421,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-26",
+          "file": "bench/Polly.Core.Benchmarks/CompositeComponentBenchmark.cs",
+          "wallMs": 1296.002,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-27",
+          "file": "src/Polly/Bulkhead/AsyncBulkheadEngine.cs",
+          "wallMs": 4860.4735,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-28",
+          "file": "src/Polly.Core/CircuitBreaker/CircuitBreakerResilienceStrategy.cs",
+          "wallMs": 44615.4761,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-29",
+          "file": "src/Polly.Extensions/Registry/ConfigureBuilderContextExtensions.cs",
+          "wallMs": 968.4393,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-30",
+          "file": "src/Snippets/Docs/Chaos.Latency.cs",
+          "wallMs": 1490.3095,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-31",
+          "file": "test/Polly.TestUtils/TestUtilities.cs",
+          "wallMs": 4861.6613,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-32",
+          "file": "bench/Polly.Core.Benchmarks/DelegatingComponentBenchmark.cs",
+          "wallMs": 46648.4078,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-33",
+          "file": "src/Polly/Bulkhead/AsyncBulkheadPolicy.cs",
+          "wallMs": 1520.0171,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-34",
+          "file": "src/Polly.Core/CircuitBreaker/CircuitBreakerStateProvider.cs",
+          "wallMs": 2400.3014,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-35",
+          "file": "src/Polly.Extensions/Telemetry/TagsList.cs",
+          "wallMs": 4830.3753,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-36",
+          "file": "src/Snippets/Docs/Chaos.Outcome.cs",
+          "wallMs": 57760.4416,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-37",
+          "file": "bench/Polly.Core.Benchmarks/MultipleStrategiesBenchmark.cs",
+          "wallMs": 1168.3886,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-38",
+          "file": "src/Polly/Bulkhead/AsyncBulkheadSyntax.cs",
+          "wallMs": 3396.6298,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-39",
+          "file": "src/Polly.Core/CircuitBreaker/Controller/AdvancedCircuitBehavior.cs",
+          "wallMs": 4830.5199,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-40",
+          "file": "src/Polly.Extensions/Telemetry/TelemetryListenerImpl.cs",
+          "wallMs": 40362.3055,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-41",
+          "file": "src/Snippets/Docs/CircuitBreaker.cs",
+          "wallMs": 742.3446,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-42",
+          "file": "bench/Polly.Core.Benchmarks/PipelineBenchmark.cs",
+          "wallMs": 1307.2334,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-43",
+          "file": "src/Polly/Bulkhead/AsyncBulkheadTResultSyntax.cs",
+          "wallMs": 4833.7843,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-44",
+          "file": "src/Polly.Core/CircuitBreaker/Controller/CircuitStateController.cs",
+          "wallMs": 63185.7698,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-45",
+          "file": "src/Polly.Extensions/Telemetry/TelemetryResiliencePipelineBuilderExtensions.cs",
+          "wallMs": 1348.2987,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-46",
+          "file": "src/Snippets/Docs/DependencyInjection.cs",
+          "wallMs": 1488.3753,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "stop",
+          "session": "eval-concurrency-50-47",
+          "file": "bench/Polly.Core.Benchmarks/RateLimiterBenchmark.cs",
+          "wallMs": 4840.5202,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "test-plan",
+          "session": "eval-concurrency-50-48",
+          "file": "src/Polly/Bulkhead/BulkheadEngine.cs",
+          "wallMs": 34848.4479,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "post-edit",
+          "session": "eval-concurrency-50-49",
+          "file": "src/Polly.Core/CircuitBreaker/Controller/ScheduledTaskExecutor.cs",
+          "wallMs": 769.0319,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        },
+        {
+          "kind": "scoped",
+          "session": "eval-concurrency-50-50",
+          "file": "src/Polly.Extensions/Telemetry/TelemetrySource.cs",
+          "wallMs": 2259.9848,
+          "exitCode": 0,
+          "errors": 0,
+          "timedOut": false,
+          "busy": false,
+          "unanswered": false
+        }
+      ],
+      "errors": 0,
+      "timeouts": 0,
+      "busyAnswers": 0,
+      "unanswered": 0,
+      "stopTimeouts": 0,
+      "statusTimeouts": 0,
+      "byKind": {
+        "post-edit": {
+          "calls": 13,
+          "wall": {
+            "p50": 816,
+            "p95": 1520,
+            "max": 1520,
+            "n": 13,
+            "p99": 1520
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 709.3,
+            "max": 709.3,
+            "n": 13,
+            "p99": 709.3
+          },
+          "engine": {
+            "p50": 677,
+            "p95": 1123,
+            "max": 1123,
+            "n": 13,
+            "p99": 1123
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "scoped": {
+          "calls": 13,
+          "wall": {
+            "p50": 1490.3,
+            "p95": 3396.6,
+            "max": 3396.6,
+            "n": 13,
+            "p99": 3396.6
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 676.1,
+            "max": 676.1,
+            "n": 13,
+            "p99": 676.1
+          },
+          "engine": {
+            "p50": 1433,
+            "p95": 3356,
+            "max": 3356,
+            "n": 13,
+            "p99": 3356
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "stop": {
+          "calls": 12,
+          "wall": {
+            "p50": 4840.5,
+            "p95": 4865.1,
+            "max": 4865.1,
+            "n": 12,
+            "p99": 4865.1
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 858.2,
+            "max": 858.2,
+            "n": 12,
+            "p99": 858.2
+          },
+          "engine": {
+            "p50": 4755,
+            "p95": 4801,
+            "max": 4801,
+            "n": 12,
+            "p99": 4801
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        },
+        "test-plan": {
+          "calls": 12,
+          "wall": {
+            "p50": 44615.5,
+            "p95": 65277.2,
+            "max": 65277.2,
+            "n": 12,
+            "p99": 65277.2
+          },
+          "queue": {
+            "p50": 0,
+            "p95": 0,
+            "max": 0,
+            "n": 12,
+            "p99": 0
+          },
+          "engine": {
+            "p50": 2037,
+            "p95": 7553,
+            "max": 7553,
+            "n": 12,
+            "p99": 7553
+          },
+          "errors": 0,
+          "timeouts": 0,
+          "busyAnswers": 0,
+          "unanswered": 0
+        }
+      },
+      "status": {
+        "calls": 50,
+        "wall": {
+          "p50": 56,
+          "p95": 89.2,
+          "max": 96.3,
+          "n": 50,
+          "p99": 96.3
+        },
+        "queue": {
+          "p50": 0,
+          "p95": 0,
+          "max": 0,
+          "n": 50,
+          "p99": 0
+        },
+        "engine": {
+          "p50": 1,
+          "p95": 3,
+          "max": 5,
+          "n": 50,
+          "p99": 5
+        },
+        "timeouts": 0,
+        "busyAnswers": 0,
+        "unanswered": 0
+      },
+      "enginePeakWorkingSetMb": 1821.2
+    }
+  ],
+  "throughputByCallers": {
+    "1": 4.07,
+    "10": 0.21,
+    "25": 0.55,
+    "50": 0.77
+  },
+  "signalMismatches": 0,
+  "enginePeakWorkingSetMb": 1821.2,
+  "engineIdleWorkingSetMb": 987.7,
+  "idleWaitMs": 35407.6,
+  "treeCleanAfter": true,
+  "gatePassed": true,
+  "gateFailures": []
+}

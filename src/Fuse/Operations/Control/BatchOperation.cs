@@ -81,7 +81,7 @@ internal static class BatchOperation
             {
                 if (answer is EngineResponse.Unanswered)
                     anyUnanswered = true;
-                await output.WriteLineAsync(ProtocolJson.Serialize(answer)).ConfigureAwait(false);
+                await output.WriteLineAsync(ProtocolJson.Serialize(answer).AsMemory(), cancellationToken).ConfigureAwait(false);
             }
 
             await output.FlushAsync(cancellationToken).ConfigureAwait(false);

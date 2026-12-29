@@ -12,24 +12,24 @@ internal static class WatchRenderer
         var line = ev.ToLine();
         if (json)
         {
-            await output.WriteLineAsync(JsonSerializer.Serialize(line, ProtocolJson.Default.WatchEventLine)).ConfigureAwait(false);
+            await output.WriteLineAsync(JsonSerializer.Serialize(line, ProtocolJson.Default.WatchEventLine).AsMemory(), cancellationToken).ConfigureAwait(false);
             await output.FlushAsync(cancellationToken).ConfigureAwait(false);
             return;
         }
 
         if (line.EventType == "guard_violation")
         {
-            await output.WriteLineAsync($"fuse: guard {line.GuardName} violation on {line.ViolatedPattern}: {line.Declaration ?? line.Message}").ConfigureAwait(false);
+            await output.WriteLineAsync($"fuse: guard {line.GuardName} violation on {line.ViolatedPattern}: {line.Declaration ?? line.Message}".AsMemory(), cancellationToken).ConfigureAwait(false);
         }
         else
         {
             foreach (var error in line.Errors)
-                await output.WriteLineAsync(error.Error.ToString()).ConfigureAwait(false);
+                await output.WriteLineAsync(error.Error.ToString().AsMemory(), cancellationToken).ConfigureAwait(false);
             var who = line.Session is { Length: > 0 } s ? $"session {s}: " : "";
             var summary = line.Message ?? (line.ErrorCount == 0
                 ? $"no errors introduced; generation {line.Generation}; tree {line.Tree}"
                 : $"{line.ErrorCount} error(s) introduced; generation {line.Generation}; tree {line.Tree}");
-            await output.WriteLineAsync($"fuse: {who}{summary}").ConfigureAwait(false);
+            await output.WriteLineAsync($"fuse: {who}{summary}".AsMemory(), cancellationToken).ConfigureAwait(false);
         }
 
         await output.FlushAsync(cancellationToken).ConfigureAwait(false);
@@ -58,7 +58,7 @@ internal static class WatchRenderer
                 }
 
                 var line = new WatchEvent.SessionUpdated { Session = session, Generation = generation, Tree = tree, ErrorCount = count, Errors = [.. reported] }.ToLine();
-                await output.WriteLineAsync(JsonSerializer.Serialize(line, ProtocolJson.Default.WatchEventLine)).ConfigureAwait(false);
+                await output.WriteLineAsync(JsonSerializer.Serialize(line, ProtocolJson.Default.WatchEventLine).AsMemory(), cancellationToken).ConfigureAwait(false);
                 return true;
             }
 

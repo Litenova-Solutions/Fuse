@@ -37,13 +37,13 @@ internal static class HookCommand
         // Help names no harness or event; it prints the usage the same way an unknown one does.
         if (args.Contains("--help") || args.Contains("-h"))
         {
-            await Console.Error.WriteLineAsync(Usage).ConfigureAwait(false);
+            await Console.Error.WriteLineAsync(Usage.AsMemory(), cancellationToken).ConfigureAwait(false);
             return 0;
         }
 
         if (args.Length < 2 || SupportedHarnesses.Find(args[0]) is not { } harness || args[1] is not (HookEvent.PostEdit or HookEvent.PreShell or HookEvent.Stop))
         {
-            await Console.Error.WriteLineAsync(Usage).ConfigureAwait(false);
+            await Console.Error.WriteLineAsync(Usage.AsMemory(), cancellationToken).ConfigureAwait(false);
             return 0;
         }
 

@@ -1,0 +1,189 @@
+{
+  "suite": "refactor",
+  "repo": "OrchardCore",
+  "commit": "9fe43a21021fbfe2b177ecac6fc079ad23335894",
+  "fuseBuild": "9.0.0",
+  "dotnetSdk": "11.0.101",
+  "outline": {
+    "directory": "src/OrchardCore/OrchardCore.DisplayManagement",
+    "fileCount": 189,
+    "rawSourceBytes": 527331,
+    "skeleton": {
+      "wallLatency": {
+        "p50": 36.3,
+        "p95": 44.9,
+        "max": 44.9,
+        "n": 5,
+        "p99": 44.9
+      },
+      "engineLatency": {
+        "p50": 3,
+        "p95": 11,
+        "max": 11,
+        "n": 5,
+        "p99": 11
+      },
+      "reportFileCount": 189,
+      "reportTypeCount": 230,
+      "outputBytes": 164544,
+      "compressionRatio": 3.2
+    },
+    "types": {
+      "wallLatency": {
+        "p50": 28.8,
+        "p95": 29.2,
+        "max": 29.2,
+        "n": 5,
+        "p99": 29.2
+      },
+      "engineLatency": {
+        "p50": 2,
+        "p95": 2,
+        "max": 2,
+        "n": 5,
+        "p99": 2
+      },
+      "reportFileCount": 189,
+      "reportTypeCount": 230,
+      "outputBytes": 39140,
+      "compressionRatio": 13.47
+    }
+  },
+  "refs": {
+    "symbol": "OrchardCore.DataPipelines.Steps.IDataPipelineFileTransferClient",
+    "kind": "interface",
+    "declaringFile": "src/OrchardCore.Modules/OrchardCore.DataPipelines/Steps/Destinations/IDataPipelineFileTransferClient.cs",
+    "wallLatency": {
+      "p50": 30,
+      "p95": 19831.5,
+      "max": 19831.5,
+      "n": 5,
+      "p99": 19831.5
+    },
+    "engineLatency": {
+      "p50": 19798,
+      "p95": 19798,
+      "max": 19798,
+      "n": 5,
+      "p99": 19798
+    },
+    "definitions": 1,
+    "implementations": 3,
+    "references": 11,
+    "totalReferenceCount": 11
+  },
+  "rename": {
+    "symbol": "OrchardCore.DataPipelines.Steps.IDataPipelineFileTransferClient",
+    "newName": "IDataPipelineFileTransferClientEvalRenamed",
+    "preview": {
+      "previewLatency": {
+        "p50": 60132,
+        "p95": 61589.4,
+        "max": 61589.4,
+        "n": 3,
+        "p99": 61589.4
+      },
+      "previewEngineLatency": {
+        "p50": 60103,
+        "p95": 61562,
+        "max": 61562,
+        "n": 3,
+        "p99": 61562
+      },
+      "previewClean": true,
+      "previewEdits": 9,
+      "previewMoves": 1,
+      "previewDeletes": 0,
+      "introducedErrors": 0,
+      "otherFileMentions": 0,
+      "conflictKinds": []
+    },
+    "applyExitCode": 0,
+    "buildExitCode": 0,
+    "buildErrors": []
+  },
+  "move": {
+    "source": "src/OrchardCore/OrchardCore.DisplayManagement/OrchardDisplayHelper.cs",
+    "destination": "src/OrchardCore/OrchardCore.DisplayManagement/EvalMove/OrchardDisplayHelper.cs",
+    "preview": {
+      "previewLatency": {
+        "p50": 20620.5,
+        "p95": 22041.3,
+        "max": 22041.3,
+        "n": 3,
+        "p99": 22041.3
+      },
+      "previewEngineLatency": {
+        "p50": 20593,
+        "p95": 22015,
+        "max": 22015,
+        "n": 3,
+        "p99": 22015
+      },
+      "previewClean": true,
+      "previewEdits": 3,
+      "previewMoves": 1,
+      "previewDeletes": 0,
+      "introducedErrors": 0,
+      "otherFileMentions": 50,
+      "conflictKinds": []
+    },
+    "applyExitCode": 0,
+    "buildExitCode": 0,
+    "buildErrors": []
+  },
+  "treeCleanAfter": true,
+  "find": {
+    "query": "IDataPipelineFileTransferClient",
+    "cSharpWallLatency": {
+      "p50": 589.5,
+      "p95": 592.4,
+      "max": 592.4,
+      "n": 5,
+      "p99": 592.4
+    },
+    "cSharpEngineLatency": {
+      "p50": 565,
+      "p95": 567,
+      "max": 567,
+      "n": 5,
+      "p99": 567
+    },
+    "cSharpTotalCount": 1,
+    "allAssetsWallLatency": {
+      "p50": 641.6,
+      "p95": 654.8,
+      "max": 654.8,
+      "n": 5,
+      "p99": 654.8
+    },
+    "allAssetsEngineLatency": {
+      "p50": 618,
+      "p95": 630,
+      "max": 630,
+      "n": 5,
+      "p99": 630
+    },
+    "allAssetsTotalCount": 1
+  },
+  "path": {
+    "fromSymbol": "OrchardCore.Admin.AdminFilter.OnActionExecutionAsync",
+    "toSymbol": "OrchardCore.Admin.AdminFilter.AuthorizeAsync",
+    "wallLatency": {
+      "p50": 125.3,
+      "p95": 173.5,
+      "max": 173.5,
+      "n": 3,
+      "p99": 173.5
+    },
+    "engineLatency": {
+      "p50": 98,
+      "p95": 147,
+      "max": 147,
+      "n": 3,
+      "p99": 147
+    },
+    "pathCount": 1,
+    "shortestHops": 1
+  }
+}

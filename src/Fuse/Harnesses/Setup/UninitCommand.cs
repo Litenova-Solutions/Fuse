@@ -17,7 +17,7 @@ internal static class UninitCommand
     {
         if (args.Length > 0)
         {
-            await Console.Error.WriteLineAsync("usage: fuse uninit").ConfigureAwait(false);
+            await Console.Error.WriteLineAsync("usage: fuse uninit".AsMemory(), cancellationToken).ConfigureAwait(false);
             return 2;
         }
 
@@ -30,7 +30,7 @@ internal static class UninitCommand
         var root = RepoRoot.Find(startDirectory);
         if (root is null)
         {
-            await error.WriteLineAsync($"fuse: {ErrorMessages.NotARepository}").ConfigureAwait(false);
+            await error.WriteLineAsync($"fuse: {ErrorMessages.NotARepository}".AsMemory(), cancellationToken).ConfigureAwait(false);
             return 2;
         }
 
@@ -47,7 +47,7 @@ internal static class UninitCommand
             {
                 if (remove() is { } file)
                 {
-                    await output.WriteLineAsync($"{(file.Deleted ? "deleted" : "wrote")} {file.Path}").ConfigureAwait(false);
+                    await output.WriteLineAsync($"{(file.Deleted ? "deleted" : "wrote")} {file.Path}".AsMemory(), cancellationToken).ConfigureAwait(false);
                     changed++;
                     if (step is not null)
                         steps.Add(step);
@@ -55,21 +55,21 @@ internal static class UninitCommand
             }
             catch (Exception e) when (e is System.Text.Json.JsonException or IOException)
             {
-                await error.WriteLineAsync($"fuse: {e.Message}").ConfigureAwait(false);
+                await error.WriteLineAsync($"fuse: {e.Message}".AsMemory(), cancellationToken).ConfigureAwait(false);
                 return 2;
             }
         }
 
         // The engine holds the repository's state directory open, so it stops first.
         var stopped = await StopOperation.RunAsync(root, all: false, cancellationToken).ConfigureAwait(false);
-        await output.WriteLineAsync(stopped.Text).ConfigureAwait(false);
-        await output.WriteLineAsync(DeleteState(root)).ConfigureAwait(false);
+        await output.WriteLineAsync(stopped.Text.AsMemory(), cancellationToken).ConfigureAwait(false);
+        await output.WriteLineAsync(DeleteState(root).AsMemory(), cancellationToken).ConfigureAwait(false);
 
-        await output.WriteLineAsync(changed > 0
+        await output.WriteLineAsync((changed > 0
             ? "fuse: removed Fuse from this repository; `dotnet tool uninstall -g Fuse` removes the tool itself"
-            : "fuse: this repository has nothing fuse init wrote").ConfigureAwait(false);
+            : "fuse: this repository has nothing fuse init wrote").AsMemory(), cancellationToken).ConfigureAwait(false);
         foreach (var step in steps)
-            await output.WriteLineAsync($"fuse: {step}").ConfigureAwait(false);
+            await output.WriteLineAsync($"fuse: {step}".AsMemory(), cancellationToken).ConfigureAwait(false);
         return 0;
     }
 

@@ -1,0 +1,195 @@
+{
+  "suite": "refactor",
+  "repo": "NodaTime",
+  "commit": "381e1113a4fe7ea6a828bfe27e1e47cda2de1efd",
+  "fuseBuild": "9.0.0",
+  "dotnetSdk": "11.0.101",
+  "outline": {
+    "directory": "src/NodaTime",
+    "fileCount": 182,
+    "rawSourceBytes": 1669014,
+    "skeleton": {
+      "wallLatency": {
+        "p50": 38.5,
+        "p95": 41.6,
+        "max": 41.6,
+        "n": 5,
+        "p99": 41.6
+      },
+      "engineLatency": {
+        "p50": 3,
+        "p95": 4,
+        "max": 4,
+        "n": 5,
+        "p99": 4
+      },
+      "reportFileCount": 182,
+      "reportTypeCount": 269,
+      "outputBytes": 443547,
+      "compressionRatio": 3.76
+    },
+    "types": {
+      "wallLatency": {
+        "p50": 25.7,
+        "p95": 43.7,
+        "max": 43.7,
+        "n": 5,
+        "p99": 43.7
+      },
+      "engineLatency": {
+        "p50": 2,
+        "p95": 2,
+        "max": 2,
+        "n": 5,
+        "p99": 2
+      },
+      "reportFileCount": 182,
+      "reportTypeCount": 269,
+      "outputBytes": 35360,
+      "compressionRatio": 47.2
+    }
+  },
+  "refs": {
+    "symbol": "NodaTime.IClock",
+    "kind": "interface",
+    "declaringFile": "src/NodaTime/IClock.cs",
+    "wallLatency": {
+      "p50": 22.3,
+      "p95": 23.5,
+      "max": 23.5,
+      "n": 5,
+      "p99": 23.5
+    },
+    "engineLatency": {
+      "p50": 457,
+      "p95": 457,
+      "max": 457,
+      "n": 5,
+      "p99": 457
+    },
+    "definitions": 1,
+    "implementations": 3,
+    "references": 70,
+    "totalReferenceCount": 70
+  },
+  "rename": {
+    "symbol": "NodaTime.IClock",
+    "newName": "IClockEvalRenamed",
+    "preview": {
+      "previewLatency": {
+        "p50": 4241.8,
+        "p95": 4311,
+        "max": 4311,
+        "n": 3,
+        "p99": 4311
+      },
+      "previewEngineLatency": {
+        "p50": 4219,
+        "p95": 4287,
+        "max": 4287,
+        "n": 3,
+        "p99": 4287
+      },
+      "previewClean": true,
+      "previewEdits": 6,
+      "previewMoves": 1,
+      "previewDeletes": 0,
+      "introducedErrors": 0,
+      "otherFileMentions": 2,
+      "conflictKinds": []
+    },
+    "applyExitCode": 0,
+    "buildExitCode": 0,
+    "buildErrors": []
+  },
+  "move": {
+    "source": "src/NodaTime/Annotations/MutableAttribute.cs",
+    "destination": "src/NodaTime/EvalMove/MutableAttribute.cs",
+    "preview": {
+      "previewLatency": {
+        "p50": 429.9,
+        "p95": 438.4,
+        "max": 438.4,
+        "n": 3,
+        "p99": 438.4
+      },
+      "previewEngineLatency": {
+        "p50": 406,
+        "p95": 416,
+        "max": 416,
+        "n": 3,
+        "p99": 416
+      },
+      "previewClean": true,
+      "previewEdits": 11,
+      "previewMoves": 1,
+      "previewDeletes": 0,
+      "introducedErrors": 0,
+      "otherFileMentions": 0,
+      "conflictKinds": []
+    },
+    "applyExitCode": 0,
+    "buildExitCode": 1,
+    "buildErrors": [
+      "src/NodaTime/AmbiguousTimeException.cs(41,2): error CS0246: The type or namespace name \u0027MutableAttribute\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+      "src/NodaTime/AmbiguousTimeException.cs(41,2): error CS0246: The type or namespace name \u0027Mutable\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+      "src/NodaTime/SkippedTimeException.cs(40,2): error CS0246: The type or namespace name \u0027MutableAttribute\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+      "src/NodaTime/SkippedTimeException.cs(40,2): error CS0246: The type or namespace name \u0027Mutable\u0027 could not be found (are you missing a using directive or an assembly reference?)",
+      "src/NodaTime/PeriodBuilder.cs(20,2): error CS0246: The type or namespace name \u0027MutableAttribute\u0027 could not be found (are you missing a using directive or an assembly reference?)"
+    ]
+  },
+  "treeCleanAfter": true,
+  "find": {
+    "query": "IClock",
+    "cSharpWallLatency": {
+      "p50": 101.5,
+      "p95": 107.6,
+      "max": 107.6,
+      "n": 5,
+      "p99": 107.6
+    },
+    "cSharpEngineLatency": {
+      "p50": 78,
+      "p95": 82,
+      "max": 82,
+      "n": 5,
+      "p99": 82
+    },
+    "cSharpTotalCount": 1,
+    "allAssetsWallLatency": {
+      "p50": 113,
+      "p95": 121.9,
+      "max": 121.9,
+      "n": 5,
+      "p99": 121.9
+    },
+    "allAssetsEngineLatency": {
+      "p50": 88,
+      "p95": 98,
+      "max": 98,
+      "n": 5,
+      "p99": 98
+    },
+    "allAssetsTotalCount": 2
+  },
+  "path": {
+    "fromSymbol": "NodaTime.NzdPrinter.Program.Main",
+    "toSymbol": "NodaTime.NzdPrinter.Program.ReadStringPool",
+    "wallLatency": {
+      "p50": 65.6,
+      "p95": 65.7,
+      "max": 65.7,
+      "n": 3,
+      "p99": 65.7
+    },
+    "engineLatency": {
+      "p50": 18,
+      "p95": 19,
+      "max": 19,
+      "n": 3,
+      "p99": 19
+    },
+    "pathCount": 1,
+    "shortestHops": 1
+  }
+}

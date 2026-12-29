@@ -11,8 +11,13 @@ name: Smoke
 
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
@@ -29,23 +34,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - rid: linux-x64
-            runner: ubuntu-latest
-            pack: docker
-            image: mcr.microsoft.com/dotnet-buildtools/prereqs:azurelinux-3.0-net10.0-cross-amd64
-            sysroot: /crossrootfs/x64
-          - rid: win-x64
-            runner: windows-latest
-            pack: windows
-          - rid: osx-arm64
-            runner: macos-latest
-            pack: direct
-          # The ARM runner packs a framework-dependent linux-arm64 package, as package.yml packs
-          # the musl packages: the cross-build image for linux-arm64 runs on an x64 host.
-          - rid: linux-arm64
-            runner: ubuntu-24.04-arm
-            pack: managed-rid
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"rid":"linux-x64","runner":"ubuntu-latest","pack":"docker","image":"mcr.microsoft.com/dotnet-buildtools/prereqs:azurelinux-3.0-net11.0-cross-amd64","sysroot":"/crossrootfs/x64"},{"rid":"win-x64","runner":"windows-latest","pack":"windows"},{"rid":"linux-arm64","runner":"ubuntu-24.04-arm","pack":"managed-rid"}]' || '[{"rid":"linux-x64","runner":"ubuntu-latest","pack":"docker","image":"mcr.microsoft.com/dotnet-buildtools/prereqs:azurelinux-3.0-net11.0-cross-amd64","sysroot":"/crossrootfs/x64"},{"rid":"win-x64","runner":"windows-latest","pack":"windows"},{"rid":"osx-arm64","runner":"macos-15","pack":"direct"},{"rid":"linux-arm64","runner":"ubuntu-24.04-arm","pack":"managed-rid"}]') }}
     defaults:
       run:
         shell: bash
@@ -70,7 +59,7 @@ jobs:
           git config --global user.name "Fuse CI"
 
       - name: Pack the pointer package
-        run: dotnet pack src/Fuse/Fuse.csproj -c Release -p:PublishAot=true -o artifacts
+        run: dotnet pack src/Fuse/Fuse.csproj -c Release -o artifacts
 
       - name: Pack in the cross-build image
         if: matrix.pack == 'docker'

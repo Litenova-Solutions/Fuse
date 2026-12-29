@@ -80,7 +80,7 @@ public class RepositoryEdgeCaseTests
     {
         await using var engine = await InProcessEngine.StartAsync();
         Assert.Empty((await engine.CheckAsync("Lib/Calc.cs")).Errors);
-        const string generated = "Lib/obj/Debug/net10.0/Lib.GlobalUsings.g.cs";
+        const string generated = "Lib/obj/Debug/net11.0/Lib.GlobalUsings.g.cs";
         Assert.NotEmpty(engine.Workspace.Baseline.GetDocumentIdsWithFilePath(engine.Repo.Full(generated)));
 
         // It has no HEAD content, because build output is not committed; applying it would drop it from the baseline. The

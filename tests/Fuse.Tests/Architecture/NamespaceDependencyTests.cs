@@ -4,7 +4,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace Fuse.Tests.Architecture;
 
 /// <summary>
-///     Enforces the dependency rules in <c>site/docs/architecture.html</c>: every namespace under <c>src/Fuse</c> has a row,
+///     Enforces the dependency rules in <c>docs/architecture.md</c>: every namespace under <c>src/Fuse</c> has a row,
 ///     uses only the namespaces its row allows, no namespace that runs in the client reaches Roslyn or MSBuild, and no
 ///     two namespaces depend on each other. The table here and the one on that page change together.
 /// </summary>
@@ -19,7 +19,7 @@ public class NamespaceDependencyTests
 {
     private const string Roslyn = "Microsoft.CodeAnalysis";
     private const string MsBuild = "Microsoft.Build";
-    private const string Rule2 = "rule 2 of site/docs/architecture.html: no client namespace uses Microsoft.CodeAnalysis, Microsoft.Build, or a Fuse namespace that does";
+    private const string Rule2 = "rule 2 of docs/architecture.md: no client namespace uses Microsoft.CodeAnalysis, Microsoft.Build, or a Fuse namespace that does";
 
     private static readonly string[] Foundation = ["Fuse.Identity", "Fuse.Paths", "Fuse.Failures", "Fuse.Telemetry"];
     private static readonly string[] Sources = ["Fuse.Repo", "Fuse.Graph", "Fuse.Dotnet"];
@@ -38,42 +38,58 @@ public class NamespaceDependencyTests
         ["Fuse.Paths"] = ["Fuse.Identity"],
         ["Fuse.Failures"] = [],
         ["Fuse.Telemetry"] = [],
-        ["Fuse.Dotnet"] = [.. Foundation],
-        ["Fuse.Repo"] = ["Fuse.Dotnet", .. Foundation],
-        ["Fuse.Graph"] = ["Fuse.Repo", "Fuse.Dotnet", .. Foundation],
-        ["Fuse.Workspace"] = [.. Sources, .. Foundation],
+        ["Fuse.Repository.Abstractions"] = [.. Foundation],
+        ["Fuse.Transport.Abstractions"] = ["Fuse.Protocol", .. Foundation],
+        ["Fuse.Dotnet"] = ["Fuse.Repository.Abstractions", .. Foundation],
+        ["Fuse.Repo"] = ["Fuse.Repository.Abstractions", "Fuse.Dotnet", .. Foundation],
+        ["Fuse.Graph"] = ["Fuse.Repository.Abstractions", "Fuse.Repo", "Fuse.Dotnet", .. Foundation],
+        ["Fuse.Workspace.Abstractions"] = ["Fuse.Graph", .. Sources, .. Foundation],
+        ["Fuse.Workspace"] = ["Fuse.Workspace.Abstractions", .. Sources, .. Foundation],
+        ["Fuse.Indexing.Abstractions"] = ["Fuse.Workspace.Abstractions", .. Foundation],
+        ["Fuse.Indexing"] = ["Fuse.Indexing.Abstractions", "Fuse.Workspace.Abstractions", "Fuse.Workspace", .. Sources, .. Foundation],
+        ["Fuse.Workspace.Indexing"] = ["Fuse.Indexing.Abstractions", "Fuse.Workspace.Abstractions", "Fuse.Workspace", .. Sources, .. Foundation],
         ["Fuse.Changes.Model"] = [.. Foundation],
-        ["Fuse.Changes"] = ["Fuse.Changes.Model", "Fuse.Workspace", .. Sources, .. Foundation],
+        ["Fuse.Changes"] = ["Fuse.Changes.Model", "Fuse.Workspace.Abstractions", "Fuse.Workspace", .. Sources, .. Foundation],
         // A feature's model may use the model of Fuse.Changes, which has no Roslyn, but not Fuse.Changes itself.
         ["Fuse.Check.Model"] = ["Fuse.Changes.Model", .. Foundation],
         ["Fuse.Testing.Model"] = ["Fuse.Changes.Model", .. Foundation],
         ["Fuse.Judge.Merge"] = [.. Foundation],
         ["Fuse.Judge.Model"] = ["Fuse.Changes.Model", "Fuse.Judge.Merge", .. Foundation],
-        ["Fuse.Languages.Model"] = ["Fuse.Check.Model", "Fuse.Changes.Model", .. Foundation],
-        ["Fuse.Languages"] = ["Fuse.Languages.Model", "Fuse.Check.Model", "Fuse.Changes.Model", .. Sources, .. Foundation],
-        ["Fuse.Languages.Frontend"] = ["Fuse.Languages", "Fuse.Languages.Model", "Fuse.Check.Model", "Fuse.Changes.Model", .. Sources, .. Foundation],
-        ["Fuse.Contracts.Model"] = ["Fuse.Languages.Model", "Fuse.Changes.Model", .. Foundation],
-        ["Fuse.Contracts"] = ["Fuse.Contracts.Model", "Fuse.Languages", "Fuse.Languages.Model", "Fuse.Changes", "Fuse.Changes.Model", "Fuse.Workspace", .. Sources, .. Foundation],
-        ["Fuse.Check"] = ["Fuse.Check.Model", "Fuse.Languages", "Fuse.Languages.Model", "Fuse.Changes", "Fuse.Changes.Model", "Fuse.Workspace", .. Sources, .. Foundation],
-        ["Fuse.Testing"] = ["Fuse.Testing.Model", "Fuse.Languages", "Fuse.Languages.Model", "Fuse.Changes", "Fuse.Changes.Model", "Fuse.Workspace", .. Sources, .. Foundation],
+        ["Fuse.Frontend.Abstractions"] = ["Fuse.Check.Model", "Fuse.Changes.Model", .. Foundation],
+        ["Fuse.Languages.Model"] = ["Fuse.Frontend.Abstractions", "Fuse.Check.Model", "Fuse.Changes.Model", .. Foundation],
+        ["Fuse.Languages"] = ["Fuse.Frontend.Abstractions", "Fuse.Languages.Model", "Fuse.Check.Model", "Fuse.Changes.Model", .. Sources, .. Foundation],
+        ["Fuse.Languages.Frontend"] = ["Fuse.Frontend.Abstractions", "Fuse.Languages", "Fuse.Languages.Model", "Fuse.Check.Model", "Fuse.Changes.Model", .. Sources, .. Foundation],
+        ["Fuse.Contracts.Abstractions"] = ["Fuse.Languages.Model", "Fuse.Changes.Model", .. Foundation],
+        ["Fuse.Contracts.Model"] = ["Fuse.Contracts.Abstractions", "Fuse.Languages.Model", "Fuse.Changes.Model", .. Foundation],
+        ["Fuse.Contracts"] = ["Fuse.Contracts.Abstractions", "Fuse.Contracts.Model", "Fuse.Languages", "Fuse.Languages.Model", "Fuse.Changes", "Fuse.Changes.Model", "Fuse.Workspace.Abstractions", "Fuse.Workspace", .. Sources, .. Foundation],
+        ["Fuse.Diagnostics.Abstractions"] = ["Fuse.Check.Model", "Fuse.Changes.Model", .. Foundation],
+        ["Fuse.Check"] = ["Fuse.Diagnostics.Abstractions", "Fuse.Check.Model", "Fuse.Languages", "Fuse.Languages.Model", "Fuse.Changes", "Fuse.Changes.Model", "Fuse.Workspace.Abstractions", "Fuse.Workspace", "Fuse.Workspace.Indexing", "Fuse.Indexing.Abstractions", "Fuse.Indexing", .. Sources, .. Foundation],
+        ["Fuse.Testing.Abstractions"] = ["Fuse.Testing.Model", "Fuse.Changes.Model", .. Foundation],
+        ["Fuse.Testing"] = ["Fuse.Testing.Abstractions", "Fuse.Testing.Model", "Fuse.Languages", "Fuse.Languages.Model", "Fuse.Changes", "Fuse.Changes.Model", "Fuse.Workspace.Abstractions", "Fuse.Workspace", "Fuse.Workspace.Indexing", "Fuse.Indexing.Abstractions", "Fuse.Indexing", .. Sources, .. Foundation],
         // The judge scores candidates with the check's own steps.
-        ["Fuse.Judge"] = ["Fuse.Judge.Model", "Fuse.Judge.Merge", "Fuse.Languages", "Fuse.Languages.Model", "Fuse.Contracts", "Fuse.Contracts.Model", "Fuse.Check", "Fuse.Check.Model", "Fuse.Changes", "Fuse.Changes.Model", "Fuse.Workspace", .. Sources, .. Foundation],
-        ["Fuse.Inspection"] = ["Fuse.Languages", "Fuse.Languages.Model", "Fuse.Contracts", "Fuse.Contracts.Model", "Fuse.Check", "Fuse.Check.Model", "Fuse.Testing", "Fuse.Testing.Model", "Fuse.Changes", "Fuse.Changes.Model", "Fuse.Workspace", .. Sources, .. Foundation],
+        ["Fuse.Swarm.Abstractions"] = ["Fuse.Judge.Model", "Fuse.Planning.Model", "Fuse.Contracts.Abstractions", "Fuse.Changes.Model", .. Foundation],
+        ["Fuse.Judge"] = ["Fuse.Swarm.Abstractions", "Fuse.Judge.Model", "Fuse.Judge.Merge", "Fuse.Languages", "Fuse.Languages.Model", "Fuse.Contracts.Abstractions", "Fuse.Contracts", "Fuse.Contracts.Model", "Fuse.Diagnostics.Abstractions", "Fuse.Check", "Fuse.Check.Model", "Fuse.Changes", "Fuse.Changes.Model", "Fuse.Workspace.Abstractions", "Fuse.Workspace", .. Sources, .. Foundation],
+        ["Fuse.Inspection"] = ["Fuse.Swarm.Abstractions", "Fuse.Languages", "Fuse.Languages.Model", "Fuse.Contracts.Abstractions", "Fuse.Contracts", "Fuse.Contracts.Model", "Fuse.Diagnostics.Abstractions", "Fuse.Check", "Fuse.Check.Model", "Fuse.Testing.Abstractions", "Fuse.Testing", "Fuse.Testing.Model", "Fuse.Changes", "Fuse.Changes.Model", "Fuse.Workspace.Abstractions", "Fuse.Workspace", "Fuse.Workspace.Indexing", "Fuse.Indexing.Abstractions", "Fuse.Indexing", .. Sources, .. Foundation],
+        ["Fuse.Navigation.Abstractions"] = ["Fuse.Navigation.Model", "Fuse.Changes.Model", .. Foundation],
         ["Fuse.Navigation.Model"] = ["Fuse.Changes.Model", .. Foundation],
-        ["Fuse.Navigation"] = ["Fuse.Navigation.Model", "Fuse.Languages", "Fuse.Languages.Model", "Fuse.Changes", "Fuse.Changes.Model", "Fuse.Workspace", .. Sources, .. Foundation],
+        ["Fuse.Navigation"] = ["Fuse.Navigation.Abstractions", "Fuse.Navigation.Model", "Fuse.Languages", "Fuse.Languages.Model", "Fuse.Contracts.Abstractions", "Fuse.Contracts", "Fuse.Changes", "Fuse.Changes.Model", "Fuse.Workspace.Abstractions", "Fuse.Workspace", "Fuse.Workspace.Indexing", "Fuse.Indexing.Abstractions", "Fuse.Indexing", .. Sources, .. Foundation],
+        ["Fuse.Refactoring.Abstractions"] = ["Fuse.Refactor.Model", "Fuse.Changes.Model", "Fuse.Check.Model", "Fuse.Navigation.Model", .. Foundation],
         ["Fuse.Refactor.Model"] = ["Fuse.Changes.Model", "Fuse.Check.Model", "Fuse.Navigation.Model", .. Foundation],
-        ["Fuse.Refactor"] = ["Fuse.Refactor.Model", "Fuse.Languages", "Fuse.Languages.Model", "Fuse.Navigation", "Fuse.Navigation.Model", "Fuse.Check", "Fuse.Check.Model", "Fuse.Judge", "Fuse.Judge.Model", "Fuse.Changes", "Fuse.Changes.Model", "Fuse.Workspace", .. Sources, .. Foundation],
+        ["Fuse.Refactor"] = ["Fuse.Refactoring.Abstractions", "Fuse.Refactor.Model", "Fuse.Languages", "Fuse.Languages.Model", "Fuse.Navigation.Abstractions", "Fuse.Navigation", "Fuse.Navigation.Model", "Fuse.Diagnostics.Abstractions", "Fuse.Check", "Fuse.Check.Model", "Fuse.Judge", "Fuse.Judge.Model", "Fuse.Changes", "Fuse.Changes.Model", "Fuse.Workspace.Abstractions", "Fuse.Workspace", "Fuse.Workspace.Indexing", "Fuse.Indexing.Abstractions", "Fuse.Indexing", .. Sources, .. Foundation],
         ["Fuse.Planning.Model"] = ["Fuse.Languages.Model", "Fuse.Contracts.Model", "Fuse.Changes.Model", .. Foundation],
-        ["Fuse.Planning"] = ["Fuse.Planning.Model", "Fuse.Inspection", "Fuse.Contracts", "Fuse.Contracts.Model", "Fuse.Languages", "Fuse.Languages.Model", "Fuse.Check.Model", "Fuse.Changes", "Fuse.Changes.Model", "Fuse.Workspace", .. Sources, .. Foundation],
-        ["Fuse.Engine"] = [.. Features, "Fuse.Languages", "Fuse.Languages.Model", "Fuse.Languages.Frontend", "Fuse.Contracts", "Fuse.Contracts.Model", "Fuse.Planning", "Fuse.Planning.Model", "Fuse.Changes", "Fuse.Changes.Model", "Fuse.Workspace", .. Sources, .. Foundation, "Fuse.Protocol"],
+        ["Fuse.Planning"] = ["Fuse.Swarm.Abstractions", "Fuse.Planning.Model", "Fuse.Inspection", "Fuse.Contracts.Abstractions", "Fuse.Contracts", "Fuse.Contracts.Model", "Fuse.Languages", "Fuse.Languages.Model", "Fuse.Check.Model", "Fuse.Changes", "Fuse.Changes.Model", "Fuse.Workspace.Abstractions", "Fuse.Workspace", "Fuse.Workspace.Indexing", .. Sources, .. Foundation],
+        ["Fuse.Ide.Abstractions"] = ["Fuse.Protocol", "Fuse.Workspace.Abstractions", .. Foundation],
+        ["Fuse.Ide"] = ["Fuse.Ide.Abstractions", "Fuse.Protocol", "Fuse.Workspace.Abstractions", "Fuse.Workspace", "Fuse.Workspace.Indexing", "Fuse.Indexing.Abstractions", "Fuse.Indexing", "Fuse.Contracts.Abstractions", "Fuse.Contracts", "Fuse.Contracts.Model", "Fuse.Diagnostics.Abstractions", "Fuse.Check", "Fuse.Check.Model", "Fuse.Navigation.Abstractions", "Fuse.Navigation", "Fuse.Navigation.Model", "Fuse.Refactoring.Abstractions", "Fuse.Refactor", "Fuse.Refactor.Model", "Fuse.Frontend.Abstractions", "Fuse.Languages", "Fuse.Languages.Model", "Fuse.Changes", "Fuse.Changes.Model", .. Sources, .. Foundation],
+        ["Fuse.Engine"] = [.. Features, "Fuse.Workspace.Abstractions", "Fuse.Workspace.Indexing", "Fuse.Indexing.Abstractions", "Fuse.Indexing", "Fuse.Frontend.Abstractions", "Fuse.Languages", "Fuse.Languages.Model", "Fuse.Languages.Frontend", "Fuse.Contracts.Abstractions", "Fuse.Contracts", "Fuse.Contracts.Model", "Fuse.Diagnostics.Abstractions", "Fuse.Navigation.Abstractions", "Fuse.Refactoring.Abstractions", "Fuse.Testing.Abstractions", "Fuse.Swarm.Abstractions", "Fuse.Planning", "Fuse.Planning.Model", "Fuse.Ide.Abstractions", "Fuse.Ide", "Fuse.Changes", "Fuse.Changes.Model", "Fuse.Workspace", "Fuse.Transport.Abstractions", "Fuse.Repository.Abstractions", .. Sources, .. Foundation, "Fuse.Protocol"],
         // Decision D11: the wire carries the check model's CompilerError unchanged.
         ["Fuse.Protocol"] = [.. Foundation, "Fuse.Check.Model"],
-        ["Fuse.Client"] = ["Fuse.Protocol", "Fuse.Repo", "Fuse.Dotnet", .. Foundation],
-        ["Fuse.Operations"] = ["Fuse.Client", "Fuse.Protocol", "Fuse.Repo", "Fuse.Dotnet", .. Foundation],
+        ["Fuse.Client"] = ["Fuse.Transport.Abstractions", "Fuse.Repository.Abstractions", "Fuse.Protocol", "Fuse.Repo", "Fuse.Dotnet", .. Foundation],
+        ["Fuse.Operations"] = ["Fuse.Transport.Abstractions", "Fuse.Repository.Abstractions", "Fuse.Client", "Fuse.Protocol", "Fuse.Repo", "Fuse.Dotnet", .. Foundation],
         ["Fuse.Harnesses"] = ["Fuse.Operations", "Fuse.Protocol", "Fuse.Repo", .. Foundation],
         ["Fuse.Hooks"] = ["Fuse.Harnesses", "Fuse.Operations", "Fuse.Protocol", "Fuse.Repo", .. Foundation],
         ["Fuse.Mcp"] = ["Fuse.Operations", "Fuse.Client", "Fuse.Protocol", "Fuse.Repo", .. Foundation],
-        ["Fuse.Cli"] = ["Fuse.Hooks", "Fuse.Mcp", "Fuse.Harnesses", "Fuse.Operations", "Fuse.Client", "Fuse.Protocol", "Fuse.Repo", "Fuse.Dotnet", .. Foundation],
+        ["Fuse.Lsp"] = ["Fuse.Transport.Abstractions", "Fuse.Client", "Fuse.Protocol", "Fuse.Repo", .. Foundation],
+        ["Fuse.Cli"] = ["Fuse.Hooks", "Fuse.Mcp", "Fuse.Lsp", "Fuse.Harnesses", "Fuse.Operations", "Fuse.Transport.Abstractions", "Fuse.Repository.Abstractions", "Fuse.Client", "Fuse.Protocol", "Fuse.Repo", "Fuse.Dotnet", .. Foundation],
         ["Fuse"] = null,
     };
 
@@ -83,10 +99,10 @@ public class NamespaceDependencyTests
     ///     <c>CompilerError</c>. A hook pays for every assembly it loads.
     /// </summary>
     private static readonly string[] ClientSide =
-        ["Fuse.Cli", "Fuse.Hooks", "Fuse.Mcp", "Fuse.Harnesses", "Fuse.Operations", "Fuse.Client", "Fuse.Protocol", "Fuse.Check.Model", "Fuse.Repo", "Fuse.Dotnet", .. Foundation];
+        ["Fuse.Cli", "Fuse.Hooks", "Fuse.Mcp", "Fuse.Lsp", "Fuse.Harnesses", "Fuse.Operations", "Fuse.Transport.Abstractions", "Fuse.Repository.Abstractions", "Fuse.Client", "Fuse.Protocol", "Fuse.Check.Model", "Fuse.Repo", "Fuse.Dotnet", .. Foundation];
 
     /// <summary>The rows rule 2 names as using Roslyn or MSBuild, whether or not a file in them names it directly.</summary>
-    private static readonly string[] EngineSide = ["Fuse.Graph", "Fuse.Workspace", "Fuse.Changes", "Fuse.Languages", "Fuse.Languages.Model", "Fuse.Languages.Frontend", "Fuse.Contracts", "Fuse.Contracts.Model", "Fuse.Planning", "Fuse.Planning.Model", "Fuse.Check", "Fuse.Testing", "Fuse.Judge", "Fuse.Judge.Model", "Fuse.Judge.Merge", "Fuse.Inspection", "Fuse.Navigation", "Fuse.Navigation.Model", "Fuse.Refactor", "Fuse.Refactor.Model", "Fuse.Engine"];
+    private static readonly string[] EngineSide = ["Fuse.Graph", "Fuse.Workspace.Abstractions", "Fuse.Workspace", "Fuse.Workspace.Indexing", "Fuse.Indexing.Abstractions", "Fuse.Indexing", "Fuse.Changes", "Fuse.Frontend.Abstractions", "Fuse.Languages", "Fuse.Languages.Model", "Fuse.Languages.Frontend", "Fuse.Contracts.Abstractions", "Fuse.Contracts", "Fuse.Contracts.Model", "Fuse.Diagnostics.Abstractions", "Fuse.Planning", "Fuse.Planning.Model", "Fuse.Swarm.Abstractions", "Fuse.Check", "Fuse.Testing.Abstractions", "Fuse.Testing", "Fuse.Judge", "Fuse.Judge.Model", "Fuse.Judge.Merge", "Fuse.Inspection", "Fuse.Navigation.Abstractions", "Fuse.Navigation", "Fuse.Navigation.Model", "Fuse.Refactoring.Abstractions", "Fuse.Refactor", "Fuse.Refactor.Model", "Fuse.Ide.Abstractions", "Fuse.Ide", "Fuse.Engine"];
 
     private static readonly Lazy<Scan> Code = new(Scan.Read);
 
@@ -96,7 +112,7 @@ public class NamespaceDependencyTests
         Assert.NotEmpty(Code.Value.Files);
         var missing = Code.Value.Files
             .Where(f => RowOf(f.Namespace) is null)
-            .Select(f => $"{f.Path}: {f.Namespace} has no row in the dependency table of site/docs/architecture.html; decide its layer and add the row there and in this test")
+            .Select(f => $"{f.Path}: {f.Namespace} has no row in the dependency table of docs/architecture.md; decide its layer and add the row there and in this test")
             .ToList();
         Assert.True(missing.Count == 0, string.Join('\n', missing));
     }
@@ -114,7 +130,7 @@ public class NamespaceDependencyTests
             {
                 var usedRow = RowOf(used) ?? used;
                 if (usedRow != row && !allowed.Contains(usedRow))
-                    broken.Add($"{file.Path}: {file.Namespace} uses {used}, which its row {row} in site/docs/architecture.html does not allow; {row} may use {Describe(allowed)}");
+                    broken.Add($"{file.Path}: {file.Namespace} uses {used}, which its row {row} in docs/architecture.md does not allow; {row} may use {Describe(allowed)}");
             }
         }
 
@@ -227,7 +243,7 @@ public class NamespaceDependencyTests
             {
                 if (call == "Process.Start"
                     && (row is "Fuse.Dotnet" or "Fuse.Client"
-                        || string.Equals(file.Path, "src/Fuse/Repo/Git/GitBlobReader.cs", StringComparison.Ordinal)))
+                        || string.Equals(file.Path, "src/Fuse.Repository/Repo/Git/GitBlobReader.cs", StringComparison.Ordinal)))
                 {
                     continue;
                 }
@@ -319,7 +335,7 @@ public class NamespaceDependencyTests
         public static Scan Read()
         {
             var repository = RepositoryRoot();
-            var source = Path.Combine(repository, "src", "Fuse");
+            var source = Path.Combine(repository, "src");
             var parsed = Directory.EnumerateFiles(source, "*.cs", SearchOption.AllDirectories)
                 .Where(f => !Path.GetRelativePath(source, f).Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Any(s => s is "bin" or "obj"))
                 .Order(StringComparer.Ordinal)

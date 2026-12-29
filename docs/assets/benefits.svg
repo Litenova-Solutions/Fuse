@@ -1,0 +1,325 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 2610" width="800" height="2610" role="img" aria-labelledby="t d">
+<title id="t">Fuse compared with dotnet build and dotnet test (fuse.codes)</title>
+<desc id="d">Fuse, one warm .NET and frontend engine for your agents and your editor (fuse.codes, github.com/Litenova-Solutions/Fuse). Check an edit, fuse check against dotnet build. NodaTime (15 projects): 0.46 seconds with Fuse, 1.26 seconds with dotnet, 2.7x faster at the median; Fuse 0.03 to 8.15 s, mean 1.05 s, P95 3.67 s; dotnet 0.43 to 5.29 s, mean 1.84 s, P95 5.25 s; Polly (15 projects): 0.47 seconds with Fuse, 3.49 seconds with dotnet, 7.5x faster at the median; Fuse 0.05 to 15.9 s, mean 1.40 s, P95 4.99 s; dotnet 0.75 to 12.9 s, mean 4.93 s, P95 11.3 s; Jellyfin (41 projects): 0.58 seconds with Fuse, 3.01 seconds with dotnet, 5.2x faster at the median; Fuse 0.06 to 60.3 s, mean 3.77 s, P95 13.8 s; dotnet 0.52 to 34.2 s, mean 6.07 s, P95 33.6 s; OrchardCore (263 projects): 22.6 seconds with Fuse, 6.83 seconds with dotnet, 3.3x slower at the median; Fuse 0.04 to 291.0 s, mean 64.3 s, P95 291.0 s; dotnet 5.43 to 27.2 s, mean 10.2 s, P95 27.2 s. Run the affected tests, fuse test against dotnet test. NodaTime (50,408 tests): 34.0 seconds with Fuse, 33.8 seconds with dotnet, 1.0x slower at the median; Fuse 0.04 to 38.9 s, mean 27.3 s, P95 38.9 s; dotnet 24.3 to 35.9 s, mean 32.5 s, P95 35.9 s; Polly (6,220 tests): 5.05 seconds with Fuse, 32.7 seconds with dotnet, 6.5x faster at the median; Fuse 1.38 to 25.2 s, mean 7.41 s, P95 25.2 s; dotnet 32.3 to 33.1 s, mean 32.7 s, P95 33.1 s; Jellyfin (4,596 tests): 52.1 seconds with Fuse, 180.5 seconds with dotnet, 3.5x faster at the median; Fuse 0.28 to 128.1 s, mean 52.5 s, P95 128.1 s; dotnet 173.5 to 198.1 s, mean 182.3 s, P95 198.1 s. IDE language server (fuse lsp), Warm-cache restart, hover / CodeLens P50, workspace/symbol P50, and idle shared-engine RAM. NodaTime: Warm restart 4.75 s, Hover / CodeLens 1 ms / 3 ms, Workspace symbol 4 ms, Idle RAM 641 MB; Polly: Warm restart 5.98 s, Hover / CodeLens 2 ms / 3 ms, Workspace symbol 7 ms, Idle RAM 736 MB; Jellyfin: Warm restart 13.6 s, Hover / CodeLens 2 ms / 2 ms, Workspace symbol 8 ms, Idle RAM 1,585 MB; OrchardCore: Warm restart 3.67 s, Hover / CodeLens 1 ms / 2 ms, Workspace symbol 19 ms, Idle RAM 681 MB. Check on a warm engine, fuse check, P50 / P95 over the edits of each kind. NodaTime: Body edit 425 / 453 ms, Signature edit 2,282 / 6,391 ms, Nothing changed, P50 23 ms; Polly: Body edit 149 / 256 ms, Signature edit 834 / 5,387 ms, Nothing changed, P50 29 ms; Jellyfin: Body edit 150 / 1,682 ms, Signature edit 115 / 34,068 ms, Nothing changed, P50 26 ms; OrchardCore: Body edit 769 / 27,960 ms, Signature edit 13,729 / 52,456 ms, Nothing changed, P50 31 ms. Accuracy against the real build and test run, Counted against dotnet build and dotnet test on the same edits. NodaTime: Build failed, Fuse passed 0 of 30 edits, Error the build contradicts 0 of 30 edits, Failing test not run 0 of 7 changes; Polly: Build failed, Fuse passed 0 of 30 edits, Error the build contradicts 0 of 30 edits, Failing test not run 0 of 7 changes; Jellyfin: Build failed, Fuse passed 0 of 30 edits, Error the build contradicts 0 of 30 edits, Failing test not run 0 of 1 changes; OrchardCore: Build failed, Fuse passed 0 of 10 edits, Error the build contradicts 0 of 10 edits, Failing test not run n/a. Code intelligence and navigation, Warm fuse find, fuse outline --types (with byte compression), and fuse refs. NodaTime: fuse find P50 102 ms, outline --types 26 ms (47.2x), fuse refs P50 22 ms; Polly: fuse find P50 127 ms, outline --types 37 ms (17.2x), fuse refs P50 28 ms; Jellyfin: fuse find P50 359 ms, outline --types 29 ms (54.5x), fuse refs P50 23 ms; OrchardCore: fuse find P50 590 ms, outline --types 29 ms (13.5x), fuse refs P50 30 ms. Engine memory, Working set of the engine process. NodaTime: After the checks 745 MB, Peak 1,272 MB, Idle 672 MB; Polly: After the checks 1,194 MB, Peak 1,194 MB, Idle 826 MB; Jellyfin: After the checks 1,037 MB, Peak 1,455 MB, Idle 1,036 MB; OrchardCore: After the checks 7,256 MB, Peak 7,688 MB, Idle 3,735 MB. Swarm hypervisor and CLI, Zero-restore worktree check, brief check, and 20-request batch / multi-worktree RAM. NodaTime: Zero-restore P50 8,913 ms, Brief check P50 108 ms, Batch / Worktree RAM 25 ms / 3,077 MB (64w); Polly: Zero-restore P50 130 ms, Brief check P50 132 ms, Batch / Worktree RAM 55 ms / 1,172 MB (64w); Jellyfin: Zero-restore P50 9,712 ms, Brief check P50 139 ms, Batch / Worktree RAM 34 ms / 7,094 MB (64w); OrchardCore: Zero-restore P50 8,212 ms, Brief check P50 1,088 ms, Batch / Worktree RAM 42 ms / 4,337 MB (16w). Median times over the eval cases, each with the range from the fastest to the slowest case, the mean and P95, on an AMD Ryzen Threadripper PRO 5955WX Linux workstation (125 GiB RAM).</desc>
+<style>
+  .bg { fill: #fcfcfb; stroke: #e3e2dc; }
+  .brand { font-size: 24px; font-weight: 700; letter-spacing: -0.3px; }
+  .tagline { font-size: 13.5px; fill: #525760; }
+  .site { font-size: 14px; font-weight: 600; fill: #0f1b33; }
+  .repo-url { font-size: 12.5px; fill: #525760; }
+  .rule { stroke: #e3e2dc; }
+  .accent-rule { stroke: #efa73a; stroke-width: 2.5; }
+  text { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; fill: #0f1b33; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace; }
+  .panel { font-size: 21px; font-weight: 700; letter-spacing: -0.3px; }
+  .sub { font-size: 14px; fill: #525760; }
+  .sub .mono { font-size: 13px; }
+  .repo { font-size: 15px; font-weight: 600; }
+  .meta, .note { font-size: 13px; fill: #525760; }
+  .note { font-size: 12.5px; }
+  .cmd, .t { font-size: 13.5px; fill: #525760; }
+  .t { font-variant-numeric: tabular-nums; }
+  .fuse-text { fill: #0f1b33; font-weight: 600; }
+  .speed { font-size: 13px; fill: #525760; }
+  .speed tspan { fill: #0f1b33; font-weight: 700; }
+  .stats { font-size: 11.5px; fill: #525760; font-variant-numeric: tabular-nums; }
+  .track { fill: #e7e6e0; }
+  .fill-slow { fill: #b2b5bc; }
+  .fill-fuse { fill: #0f1b33; }
+  .card { fill: #f3f2ee; }
+  .th { font-size: 12px; fill: #525760; font-weight: 600; }
+  .td { font-size: 13.5px; fill: #0f1b33; font-variant-numeric: tabular-nums; }
+  .td.good { fill: #9a5700; font-weight: 700; }
+  .row-rule { stroke: #e3e2dc; }
+  @media (prefers-color-scheme: dark) {
+    .card { fill: #151e30; }
+    .th { fill: #9ba7bb; }
+    .td { fill: #eef2f8; }
+    .td.good { fill: #f4b956; }
+    .row-rule { stroke: #25314a; }
+    .bg { fill: #0d1320; stroke: #25314a; }
+    .tagline, .repo-url { fill: #9ba7bb; }
+    .site { fill: #f4b956; }
+    .rule { stroke: #25314a; }
+    text, .fuse-text, .speed tspan { fill: #eef2f8; }
+    .sub, .meta, .note, .cmd, .t, .speed, .stats { fill: #9ba7bb; }
+    .fuse-text { fill: #eef2f8; }
+    .track { fill: #222d44; }
+    .fill-slow { fill: #52607a; }
+    .fill-fuse { fill: #efa73a; }
+  }
+</style>
+<rect class="bg" x="0.5" y="0.5" width="799" height="2609" rx="12"/>
+<g transform="translate(36,26) scale(1.25)"><rect width="32" height="32" rx="5.87" fill="#0F1B33"/><g transform="translate(4 4) scale(0.1)"><path fill="#F6F7FA" fill-rule="evenodd" d="M0 0H240V240H0ZM20 20V220H220V20Z"/><path fill="#F6F7FA" d="M40 44H200V64H40ZM40 88H155.2V108H40ZM40 132H110.4V152H40Z"/><path fill="#EFA73A" d="M40 176H68.8V196H40Z"/></g></g>
+<text class="brand" x="88" y="48">Fuse</text>
+<text class="tagline" x="88" y="68">One warm .NET and frontend engine for your agents and your editor</text>
+<a href="https://fuse.codes"><text class="site" x="764" y="46" text-anchor="end">fuse.codes</text></a>
+<a href="https://github.com/Litenova-Solutions/Fuse"><text class="repo-url" x="764" y="66" text-anchor="end">github.com/Litenova-Solutions/Fuse</text></a>
+<line class="accent-rule" x1="36" y1="92" x2="764" y2="92"/>
+<text class="panel" x="36" y="140">Check an edit</text>
+<text class="sub" x="36" y="164"><tspan class="mono">fuse check</tspan> vs <tspan class="mono">dotnet build</tspan></text>
+<rect class="card" x="20" y="186" width="368" height="154" rx="10"/>
+<text class="repo" x="36" y="214">NodaTime</text>
+<text class="meta" x="372" y="214" text-anchor="end">15 projects</text>
+<text class="cmd mono fuse-text" x="36" y="243.5">fuse check</text>
+<path class="track" d="M144,234h156a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-156z"/>
+<path class="fill-fuse" d="M144,234h54.26a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-54.26z"/>
+<text class="t fuse-text" x="372" y="243.5" text-anchor="end">0.46 s</text>
+<text class="cmd mono" x="36" y="265.5">dotnet build</text>
+<path class="fill-slow" d="M144,256h156a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-156z"/>
+<text class="t" x="372" y="265.5" text-anchor="end">1.26 s</text>
+<text class="speed" x="36" y="291"><tspan>2.7x</tspan> faster at the median</text>
+<text class="stats" x="36" y="311">Fuse: 0.03 to 8.15 s, mean 1.05 s, P95 3.67 s</text>
+<text class="stats" x="36" y="328">dotnet: 0.43 to 5.29 s, mean 1.84 s, P95 5.25 s</text>
+<rect class="card" x="412" y="186" width="368" height="154" rx="10"/>
+<text class="repo" x="428" y="214">Polly</text>
+<text class="meta" x="764" y="214" text-anchor="end">15 projects</text>
+<text class="cmd mono fuse-text" x="428" y="243.5">fuse check</text>
+<path class="track" d="M536,234h156a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-156z"/>
+<path class="fill-fuse" d="M536,234h17.43a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-17.43z"/>
+<text class="t fuse-text" x="764" y="243.5" text-anchor="end">0.47 s</text>
+<text class="cmd mono" x="428" y="265.5">dotnet build</text>
+<path class="fill-slow" d="M536,256h156a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-156z"/>
+<text class="t" x="764" y="265.5" text-anchor="end">3.49 s</text>
+<text class="speed" x="428" y="291"><tspan>7.5x</tspan> faster at the median</text>
+<text class="stats" x="428" y="311">Fuse: 0.05 to 15.9 s, mean 1.40 s, P95 4.99 s</text>
+<text class="stats" x="428" y="328">dotnet: 0.75 to 12.9 s, mean 4.93 s, P95 11.3 s</text>
+<rect class="card" x="20" y="352" width="368" height="154" rx="10"/>
+<text class="repo" x="36" y="380">Jellyfin</text>
+<text class="meta" x="372" y="380" text-anchor="end">41 projects</text>
+<text class="cmd mono fuse-text" x="36" y="409.5">fuse check</text>
+<path class="track" d="M144,400h156a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-156z"/>
+<path class="fill-fuse" d="M144,400h26.84a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-26.84z"/>
+<text class="t fuse-text" x="372" y="409.5" text-anchor="end">0.58 s</text>
+<text class="cmd mono" x="36" y="431.5">dotnet build</text>
+<path class="fill-slow" d="M144,422h156a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-156z"/>
+<text class="t" x="372" y="431.5" text-anchor="end">3.01 s</text>
+<text class="speed" x="36" y="457"><tspan>5.2x</tspan> faster at the median</text>
+<text class="stats" x="36" y="477">Fuse: 0.06 to 60.3 s, mean 3.77 s, P95 13.8 s</text>
+<text class="stats" x="36" y="494">dotnet: 0.52 to 34.2 s, mean 6.07 s, P95 33.6 s</text>
+<rect class="card" x="412" y="352" width="368" height="154" rx="10"/>
+<text class="repo" x="428" y="380">OrchardCore</text>
+<text class="meta" x="764" y="380" text-anchor="end">263 projects</text>
+<text class="cmd mono fuse-text" x="428" y="409.5">fuse check</text>
+<path class="track" d="M536,400h156a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-156z"/>
+<path class="fill-fuse" d="M536,400h156a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-156z"/>
+<text class="t fuse-text" x="764" y="409.5" text-anchor="end">22.6 s</text>
+<text class="cmd mono" x="428" y="431.5">dotnet build</text>
+<path class="fill-slow" d="M536,422h156a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-156z"/>
+<text class="t" x="764" y="431.5" text-anchor="end">6.83 s</text>
+<text class="speed" x="428" y="457"><tspan>3.3x</tspan> slower at the median</text>
+<text class="stats" x="428" y="477">Fuse: 0.04 to 291.0 s, mean 64.3 s, P95 291.0 s</text>
+<text class="stats" x="428" y="494">dotnet: 5.43 to 27.2 s, mean 10.2 s, P95 27.2 s</text>
+<line class="rule" x1="36" y1="532" x2="764" y2="532"/>
+<text class="panel" x="36" y="580">Run the affected tests</text>
+<text class="sub" x="36" y="604"><tspan class="mono">fuse test</tspan> vs <tspan class="mono">dotnet test</tspan></text>
+<rect class="card" x="20" y="626" width="368" height="154" rx="10"/>
+<text class="repo" x="36" y="654">NodaTime</text>
+<text class="meta" x="372" y="654" text-anchor="end">50,408 tests</text>
+<text class="cmd mono fuse-text" x="36" y="683.5">fuse test</text>
+<path class="track" d="M144,674h156a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-156z"/>
+<path class="fill-fuse" d="M144,674h156a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-156z"/>
+<text class="t fuse-text" x="372" y="683.5" text-anchor="end">34.0 s</text>
+<text class="cmd mono" x="36" y="705.5">dotnet test</text>
+<path class="fill-slow" d="M144,696h156a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-156z"/>
+<text class="t" x="372" y="705.5" text-anchor="end">33.8 s</text>
+<text class="speed" x="36" y="731"><tspan>1.0x</tspan> slower at the median</text>
+<text class="stats" x="36" y="751">Fuse: 0.04 to 38.9 s, mean 27.3 s, P95 38.9 s</text>
+<text class="stats" x="36" y="768">dotnet: 24.3 to 35.9 s, mean 32.5 s, P95 35.9 s</text>
+<rect class="card" x="412" y="626" width="368" height="154" rx="10"/>
+<text class="repo" x="428" y="654">Polly</text>
+<text class="meta" x="764" y="654" text-anchor="end">6,220 tests</text>
+<text class="cmd mono fuse-text" x="428" y="683.5">fuse test</text>
+<path class="track" d="M536,674h156a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-156z"/>
+<path class="fill-fuse" d="M536,674h20.72a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-20.72z"/>
+<text class="t fuse-text" x="764" y="683.5" text-anchor="end">5.05 s</text>
+<text class="cmd mono" x="428" y="705.5">dotnet test</text>
+<path class="fill-slow" d="M536,696h156a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-156z"/>
+<text class="t" x="764" y="705.5" text-anchor="end">32.7 s</text>
+<text class="speed" x="428" y="731"><tspan>6.5x</tspan> faster at the median</text>
+<text class="stats" x="428" y="751">Fuse: 1.38 to 25.2 s, mean 7.41 s, P95 25.2 s</text>
+<text class="stats" x="428" y="768">dotnet: 32.3 to 33.1 s, mean 32.7 s, P95 33.1 s</text>
+<rect class="card" x="216" y="792" width="368" height="154" rx="10"/>
+<text class="repo" x="232" y="820">Jellyfin</text>
+<text class="meta" x="568" y="820" text-anchor="end">4,596 tests</text>
+<text class="cmd mono fuse-text" x="232" y="849.5">fuse test</text>
+<path class="track" d="M340,840h156a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-156z"/>
+<path class="fill-fuse" d="M340,840h42.16a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-42.16z"/>
+<text class="t fuse-text" x="568" y="849.5" text-anchor="end">52.1 s</text>
+<text class="cmd mono" x="232" y="871.5">dotnet test</text>
+<path class="fill-slow" d="M340,862h156a4,4 0 0 1 4,4v2a4,4 0 0 1 -4,4h-156z"/>
+<text class="t" x="568" y="871.5" text-anchor="end">180.5 s</text>
+<text class="speed" x="232" y="897"><tspan>3.5x</tspan> faster at the median</text>
+<text class="stats" x="232" y="917">Fuse: 0.28 to 128.1 s, mean 52.5 s, P95 128.1 s</text>
+<text class="stats" x="232" y="934">dotnet: 173.5 to 198.1 s, mean 182.3 s, P95 198.1 s</text>
+<line class="rule" x1="36" y1="972" x2="764" y2="972"/>
+<text class="panel" x="36" y="1020">IDE language server (fuse lsp)</text>
+<text class="sub" x="36" y="1044">Warm-cache restart, hover / CodeLens P50, workspace/symbol P50, and idle shared-engine RAM</text>
+<rect class="card" x="20" y="1058" width="760" height="148" rx="10"/>
+<text class="th" x="330" y="1080" text-anchor="end">Warm restart</text>
+<text class="th" x="474" y="1080" text-anchor="end">Hover / CodeLens</text>
+<text class="th" x="618" y="1080" text-anchor="end">Workspace symbol</text>
+<text class="th" x="762" y="1080" text-anchor="end">Idle RAM</text>
+<line class="row-rule" x1="36" y1="1089" x2="764" y2="1089"/>
+<text class="repo" x="36" y="1108">NodaTime</text>
+<text class="td" x="330" y="1108" text-anchor="end">4.75 s</text>
+<text class="td" x="474" y="1108" text-anchor="end">1 ms / 3 ms</text>
+<text class="td" x="618" y="1108" text-anchor="end">4 ms</text>
+<text class="td" x="762" y="1108" text-anchor="end">641 MB</text>
+<line class="row-rule" x1="36" y1="1117" x2="764" y2="1117"/>
+<text class="repo" x="36" y="1136">Polly</text>
+<text class="td" x="330" y="1136" text-anchor="end">5.98 s</text>
+<text class="td" x="474" y="1136" text-anchor="end">2 ms / 3 ms</text>
+<text class="td" x="618" y="1136" text-anchor="end">7 ms</text>
+<text class="td" x="762" y="1136" text-anchor="end">736 MB</text>
+<line class="row-rule" x1="36" y1="1145" x2="764" y2="1145"/>
+<text class="repo" x="36" y="1164">Jellyfin</text>
+<text class="td" x="330" y="1164" text-anchor="end">13.6 s</text>
+<text class="td" x="474" y="1164" text-anchor="end">2 ms / 2 ms</text>
+<text class="td" x="618" y="1164" text-anchor="end">8 ms</text>
+<text class="td" x="762" y="1164" text-anchor="end">1,585 MB</text>
+<line class="row-rule" x1="36" y1="1173" x2="764" y2="1173"/>
+<text class="repo" x="36" y="1192">OrchardCore</text>
+<text class="td" x="330" y="1192" text-anchor="end">3.67 s</text>
+<text class="td" x="474" y="1192" text-anchor="end">1 ms / 2 ms</text>
+<text class="td" x="618" y="1192" text-anchor="end">19 ms</text>
+<text class="td" x="762" y="1192" text-anchor="end">681 MB</text>
+<line class="rule" x1="36" y1="1232" x2="764" y2="1232"/>
+<text class="panel" x="36" y="1280">Check on a warm engine</text>
+<text class="sub" x="36" y="1304">fuse check, P50 / P95 over the edits of each kind</text>
+<rect class="card" x="20" y="1318" width="760" height="148" rx="10"/>
+<text class="th" x="378" y="1340" text-anchor="end">Body edit</text>
+<text class="th" x="570" y="1340" text-anchor="end">Signature edit</text>
+<text class="th" x="762" y="1340" text-anchor="end">Nothing changed, P50</text>
+<line class="row-rule" x1="36" y1="1349" x2="764" y2="1349"/>
+<text class="repo" x="36" y="1368">NodaTime</text>
+<text class="td" x="378" y="1368" text-anchor="end">425 / 453 ms</text>
+<text class="td" x="570" y="1368" text-anchor="end">2,282 / 6,391 ms</text>
+<text class="td" x="762" y="1368" text-anchor="end">23 ms</text>
+<line class="row-rule" x1="36" y1="1377" x2="764" y2="1377"/>
+<text class="repo" x="36" y="1396">Polly</text>
+<text class="td" x="378" y="1396" text-anchor="end">149 / 256 ms</text>
+<text class="td" x="570" y="1396" text-anchor="end">834 / 5,387 ms</text>
+<text class="td" x="762" y="1396" text-anchor="end">29 ms</text>
+<line class="row-rule" x1="36" y1="1405" x2="764" y2="1405"/>
+<text class="repo" x="36" y="1424">Jellyfin</text>
+<text class="td" x="378" y="1424" text-anchor="end">150 / 1,682 ms</text>
+<text class="td" x="570" y="1424" text-anchor="end">115 / 34,068 ms</text>
+<text class="td" x="762" y="1424" text-anchor="end">26 ms</text>
+<line class="row-rule" x1="36" y1="1433" x2="764" y2="1433"/>
+<text class="repo" x="36" y="1452">OrchardCore</text>
+<text class="td" x="378" y="1452" text-anchor="end">769 / 27,960 ms</text>
+<text class="td" x="570" y="1452" text-anchor="end">13,729 / 52,456 ms</text>
+<text class="td" x="762" y="1452" text-anchor="end">31 ms</text>
+<line class="rule" x1="36" y1="1492" x2="764" y2="1492"/>
+<text class="panel" x="36" y="1540">Accuracy against the real build and test run</text>
+<text class="sub" x="36" y="1564">Counted against dotnet build and dotnet test on the same edits</text>
+<rect class="card" x="20" y="1578" width="760" height="148" rx="10"/>
+<text class="th" x="378" y="1600" text-anchor="end">Build failed, Fuse passed</text>
+<text class="th" x="570" y="1600" text-anchor="end">Error the build contradicts</text>
+<text class="th" x="762" y="1600" text-anchor="end">Failing test not run</text>
+<line class="row-rule" x1="36" y1="1609" x2="764" y2="1609"/>
+<text class="repo" x="36" y="1628">NodaTime</text>
+<text class="td good" x="378" y="1628" text-anchor="end">0 of 30 edits</text>
+<text class="td good" x="570" y="1628" text-anchor="end">0 of 30 edits</text>
+<text class="td good" x="762" y="1628" text-anchor="end">0 of 7 changes</text>
+<line class="row-rule" x1="36" y1="1637" x2="764" y2="1637"/>
+<text class="repo" x="36" y="1656">Polly</text>
+<text class="td good" x="378" y="1656" text-anchor="end">0 of 30 edits</text>
+<text class="td good" x="570" y="1656" text-anchor="end">0 of 30 edits</text>
+<text class="td good" x="762" y="1656" text-anchor="end">0 of 7 changes</text>
+<line class="row-rule" x1="36" y1="1665" x2="764" y2="1665"/>
+<text class="repo" x="36" y="1684">Jellyfin</text>
+<text class="td good" x="378" y="1684" text-anchor="end">0 of 30 edits</text>
+<text class="td good" x="570" y="1684" text-anchor="end">0 of 30 edits</text>
+<text class="td good" x="762" y="1684" text-anchor="end">0 of 1 changes</text>
+<line class="row-rule" x1="36" y1="1693" x2="764" y2="1693"/>
+<text class="repo" x="36" y="1712">OrchardCore</text>
+<text class="td good" x="378" y="1712" text-anchor="end">0 of 10 edits</text>
+<text class="td good" x="570" y="1712" text-anchor="end">0 of 10 edits</text>
+<text class="td" x="762" y="1712" text-anchor="end">n/a</text>
+<line class="rule" x1="36" y1="1752" x2="764" y2="1752"/>
+<text class="panel" x="36" y="1800">Code intelligence and navigation</text>
+<text class="sub" x="36" y="1824">Warm fuse find, fuse outline --types (with byte compression), and fuse refs</text>
+<rect class="card" x="20" y="1838" width="760" height="148" rx="10"/>
+<text class="th" x="378" y="1860" text-anchor="end">fuse find P50</text>
+<text class="th" x="570" y="1860" text-anchor="end">outline --types</text>
+<text class="th" x="762" y="1860" text-anchor="end">fuse refs P50</text>
+<line class="row-rule" x1="36" y1="1869" x2="764" y2="1869"/>
+<text class="repo" x="36" y="1888">NodaTime</text>
+<text class="td" x="378" y="1888" text-anchor="end">102 ms</text>
+<text class="td" x="570" y="1888" text-anchor="end">26 ms (47.2x)</text>
+<text class="td" x="762" y="1888" text-anchor="end">22 ms</text>
+<line class="row-rule" x1="36" y1="1897" x2="764" y2="1897"/>
+<text class="repo" x="36" y="1916">Polly</text>
+<text class="td" x="378" y="1916" text-anchor="end">127 ms</text>
+<text class="td" x="570" y="1916" text-anchor="end">37 ms (17.2x)</text>
+<text class="td" x="762" y="1916" text-anchor="end">28 ms</text>
+<line class="row-rule" x1="36" y1="1925" x2="764" y2="1925"/>
+<text class="repo" x="36" y="1944">Jellyfin</text>
+<text class="td" x="378" y="1944" text-anchor="end">359 ms</text>
+<text class="td" x="570" y="1944" text-anchor="end">29 ms (54.5x)</text>
+<text class="td" x="762" y="1944" text-anchor="end">23 ms</text>
+<line class="row-rule" x1="36" y1="1953" x2="764" y2="1953"/>
+<text class="repo" x="36" y="1972">OrchardCore</text>
+<text class="td" x="378" y="1972" text-anchor="end">590 ms</text>
+<text class="td" x="570" y="1972" text-anchor="end">29 ms (13.5x)</text>
+<text class="td" x="762" y="1972" text-anchor="end">30 ms</text>
+<line class="rule" x1="36" y1="2012" x2="764" y2="2012"/>
+<text class="panel" x="36" y="2060">Engine memory</text>
+<text class="sub" x="36" y="2084">Working set of the engine process</text>
+<rect class="card" x="20" y="2098" width="760" height="148" rx="10"/>
+<text class="th" x="378" y="2120" text-anchor="end">After the checks</text>
+<text class="th" x="570" y="2120" text-anchor="end">Peak</text>
+<text class="th" x="762" y="2120" text-anchor="end">Idle</text>
+<line class="row-rule" x1="36" y1="2129" x2="764" y2="2129"/>
+<text class="repo" x="36" y="2148">NodaTime</text>
+<text class="td" x="378" y="2148" text-anchor="end">745 MB</text>
+<text class="td" x="570" y="2148" text-anchor="end">1,272 MB</text>
+<text class="td" x="762" y="2148" text-anchor="end">672 MB</text>
+<line class="row-rule" x1="36" y1="2157" x2="764" y2="2157"/>
+<text class="repo" x="36" y="2176">Polly</text>
+<text class="td" x="378" y="2176" text-anchor="end">1,194 MB</text>
+<text class="td" x="570" y="2176" text-anchor="end">1,194 MB</text>
+<text class="td" x="762" y="2176" text-anchor="end">826 MB</text>
+<line class="row-rule" x1="36" y1="2185" x2="764" y2="2185"/>
+<text class="repo" x="36" y="2204">Jellyfin</text>
+<text class="td" x="378" y="2204" text-anchor="end">1,037 MB</text>
+<text class="td" x="570" y="2204" text-anchor="end">1,455 MB</text>
+<text class="td" x="762" y="2204" text-anchor="end">1,036 MB</text>
+<line class="row-rule" x1="36" y1="2213" x2="764" y2="2213"/>
+<text class="repo" x="36" y="2232">OrchardCore</text>
+<text class="td" x="378" y="2232" text-anchor="end">7,256 MB</text>
+<text class="td" x="570" y="2232" text-anchor="end">7,688 MB</text>
+<text class="td" x="762" y="2232" text-anchor="end">3,735 MB</text>
+<line class="rule" x1="36" y1="2272" x2="764" y2="2272"/>
+<text class="panel" x="36" y="2320">Swarm hypervisor and CLI</text>
+<text class="sub" x="36" y="2344">Zero-restore worktree check, brief check, and 20-request batch / multi-worktree RAM</text>
+<rect class="card" x="20" y="2358" width="760" height="148" rx="10"/>
+<text class="th" x="378" y="2380" text-anchor="end">Zero-restore P50</text>
+<text class="th" x="570" y="2380" text-anchor="end">Brief check P50</text>
+<text class="th" x="762" y="2380" text-anchor="end">Batch / Worktree RAM</text>
+<line class="row-rule" x1="36" y1="2389" x2="764" y2="2389"/>
+<text class="repo" x="36" y="2408">NodaTime</text>
+<text class="td" x="378" y="2408" text-anchor="end">8,913 ms</text>
+<text class="td" x="570" y="2408" text-anchor="end">108 ms</text>
+<text class="td" x="762" y="2408" text-anchor="end">25 ms / 3,077 MB (64w)</text>
+<line class="row-rule" x1="36" y1="2417" x2="764" y2="2417"/>
+<text class="repo" x="36" y="2436">Polly</text>
+<text class="td" x="378" y="2436" text-anchor="end">130 ms</text>
+<text class="td" x="570" y="2436" text-anchor="end">132 ms</text>
+<text class="td" x="762" y="2436" text-anchor="end">55 ms / 1,172 MB (64w)</text>
+<line class="row-rule" x1="36" y1="2445" x2="764" y2="2445"/>
+<text class="repo" x="36" y="2464">Jellyfin</text>
+<text class="td" x="378" y="2464" text-anchor="end">9,712 ms</text>
+<text class="td" x="570" y="2464" text-anchor="end">139 ms</text>
+<text class="td" x="762" y="2464" text-anchor="end">34 ms / 7,094 MB (64w)</text>
+<line class="row-rule" x1="36" y1="2473" x2="764" y2="2473"/>
+<text class="repo" x="36" y="2492">OrchardCore</text>
+<text class="td" x="378" y="2492" text-anchor="end">8,212 ms</text>
+<text class="td" x="570" y="2492" text-anchor="end">1,088 ms</text>
+<text class="td" x="762" y="2492" text-anchor="end">42 ms / 4,337 MB (16w)</text>
+<text class="note" x="36" y="2548">Bars are medians over the eval cases: each dotnet bar is 100 percent, each Fuse bar its share of it.</text>
+<text class="note" x="36" y="2566">Under them: fastest to slowest case, mean and P95. Threadripper PRO 5955WX (16c/32t, 128 GB, Linux).</text>
+<text class="note" x="36" y="2584">Fuse 9.0.0, measured 2026-12-28. Every number and how it was measured: fuse.codes/docs/benchmarks</text>
+</svg>

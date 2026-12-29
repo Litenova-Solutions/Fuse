@@ -25,7 +25,7 @@ Everyone who takes part follows the [Code of Conduct](.github/CODE_OF_CONDUCT.md
 
 CI also packs the tool (`.github/workflows/package.yml`). It packs the native client for win-x64, linux-x64, linux-arm64 and osx-arm64, each on its own operating system, and the Linux ones against a glibc 2.27 sysroot. It packs the framework-dependent packages for every other platform. It then installs the packages on each platform and runs `.github/scripts/check-installed-tool.sh`. That script checks that the command is the native client, that `fuse check` finds an introduced error in a fresh repository, that the hooks and the MCP server answer, and that one engine of the same build served every call.
 
-To build the native client locally, publish for your platform, for example `dotnet publish src/Fuse -c Release -r win-x64 -o artifacts/native`. The output holds the native `fuse` and, beside it, the `fuse.dll` it starts the engine from. The native compile needs the platform's C toolchain:
+To build the native client locally, publish for your platform, for example `dotnet publish src/Fuse -c Release -r win-x64 -o artifacts/native`. The output holds the native `fuse` client and, beside it, the ReadyToRun `fuse-engine.dll` daemon and capability assemblies it launches. The native compile needs the platform's C toolchain:
 
 - on Windows, the Visual Studio "Desktop development with C++" workload, with `vswhere.exe` reachable (it is in `C:\Program Files (x86)\Microsoft Visual Studio\Installer`, which a Developer PowerShell puts on the `PATH`)
 - on Linux, `clang` and `zlib1g-dev` or the distribution's equivalent
@@ -35,11 +35,15 @@ A plain `dotnet build` runs the trim and AOT analyzers, so code the native clien
 
 ## Documentation
 
-The documentation is part of the website in `site/`. The site is static HTML with no build step, and it is served at fuse.codes from `main`. The pages are in `site/docs/`. The stylesheet, icons and images they share with the home page are in `site/assets/`. The root of `site/` holds only the home page, the not-found page, and the files hosts and crawlers read there (`_headers`, `_redirects`, `robots.txt`, `sitemap.xml`, `llms.txt`).
+Markdown documentation lives in `docs/`, and benchmark data lives in `evals/results/*.json`. The website at `fuse.codes` is built and deployed from the private `Litenova-Solutions/Sites` repository.
 
-Serve the site with `npx wrangler dev` from the repository root to see it as it will look: it serves `site/` the way fuse.codes does, so links without `.html` resolve. Opening a file straight from the checkout does not follow those links. Each documentation page carries the same header, sidebar and footer, so a new page adds its link to the sidebar of every page, and its URL to `site/sitemap.xml` and `site/llms.txt`. A page that moves gets a line in `site/_redirects`, so links to its old address keep working.
+Verify documentation parity locally with:
 
-The Markdown files that remain are the ones GitHub and the release workflow read. The root `README.md` is also the package's page on nuget.org, so its links are absolute. Its images use paths under `site/`. `dotnet pack` rewrites those paths to the version's tag on GitHub, because nuget.org renders no image with a relative path.
+```bash
+node scripts/check-docs.mjs
+```
+
+The Markdown files outside `docs/` are the ones GitHub and the release workflow read. The root `README.md` is also the package's page on nuget.org, so its links are absolute. Its images use paths under `docs/assets/`. `dotnet pack` rewrites those paths to the version's tag on GitHub, because nuget.org renders no image with a relative path.
 
 When a change alters output, a command or a limit, update the page that describes it in the same pull request. Every example in a page is an example you ran, and every number quoted from a benchmark follows the rules in [Quoting the numbers](https://fuse.codes/docs/evals#quoting-the-numbers).
 

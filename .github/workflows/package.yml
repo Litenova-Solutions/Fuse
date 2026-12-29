@@ -7,6 +7,12 @@ name: Package
 
 on:
   workflow_call:
+    inputs:
+      include_macos:
+        description: Whether to pack and verify macOS packages
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: read
@@ -22,21 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - rid: win-x64
-            runner: windows-latest
-          # The Linux native clients link in Microsoft's cross-build images against a glibc 2.27 sysroot, so they run on
-          # every glibc distribution .NET 10 supports, not only on distributions as new as the runner.
-          - rid: linux-x64
-            runner: ubuntu-latest
-            image: mcr.microsoft.com/dotnet-buildtools/prereqs:azurelinux-3.0-net10.0-cross-amd64
-            sysroot: /crossrootfs/x64
-          - rid: linux-arm64
-            runner: ubuntu-latest
-            image: mcr.microsoft.com/dotnet-buildtools/prereqs:azurelinux-3.0-net10.0-cross-arm64
-            sysroot: /crossrootfs/arm64
-          - rid: osx-arm64
-            runner: macos-latest
+        include: ${{ fromJSON(inputs.include_macos && '[{"rid":"win-x64","runner":"windows-latest"},{"rid":"linux-x64","runner":"ubuntu-latest","image":"mcr.microsoft.com/dotnet-buildtools/prereqs:azurelinux-3.0-net11.0-cross-amd64","sysroot":"/crossrootfs/x64"},{"rid":"linux-arm64","runner":"ubuntu-latest","image":"mcr.microsoft.com/dotnet-buildtools/prereqs:azurelinux-3.0-net11.0-cross-arm64","sysroot":"/crossrootfs/arm64"},{"rid":"osx-arm64","runner":"macos-15"}]' || '[{"rid":"win-x64","runner":"windows-latest"},{"rid":"linux-x64","runner":"ubuntu-latest","image":"mcr.microsoft.com/dotnet-buildtools/prereqs:azurelinux-3.0-net11.0-cross-amd64","sysroot":"/crossrootfs/x64"},{"rid":"linux-arm64","runner":"ubuntu-latest","image":"mcr.microsoft.com/dotnet-buildtools/prereqs:azurelinux-3.0-net11.0-cross-arm64","sysroot":"/crossrootfs/arm64"}]') }}
     defaults:
       run:
         shell: bash
@@ -101,7 +93,7 @@ jobs:
 
       - name: Pack
         run: |
-          dotnet pack src/Fuse/Fuse.csproj -c Release -p:PublishAot=true -o artifacts
+          dotnet pack src/Fuse/Fuse.csproj -c Release -o artifacts
           dotnet pack src/Fuse/Fuse.csproj -c Release -r any -o artifacts
           for rid in linux-musl-x64 linux-musl-arm64; do
             dotnet pack src/Fuse/Fuse.csproj -c Release -r "$rid" -p:PublishAot=false -p:SelfContained=false -p:UseAppHost=false -o artifacts
@@ -120,22 +112,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: win-x64
-            runner: windows-latest
-            expect: native
-          - name: linux-x64
-            runner: ubuntu-latest
-            expect: native
-          - name: linux-arm64
-            runner: ubuntu-24.04-arm
-            expect: native
-          - name: osx-arm64
-            runner: macos-latest
-            expect: native
-          - name: osx-x64, framework-dependent
-            runner: macos-15-intel
-            expect: managed
+        include: ${{ fromJSON(inputs.include_macos && '[{"name":"win-x64","runner":"windows-latest","expect":"native"},{"name":"linux-x64","runner":"ubuntu-latest","expect":"native"},{"name":"linux-arm64","runner":"ubuntu-24.04-arm","expect":"native"},{"name":"osx-arm64","runner":"macos-15","expect":"native"},{"name":"osx-x64, framework-dependent","runner":"macos-15-intel","expect":"managed"}]' || '[{"name":"win-x64","runner":"windows-latest","expect":"native"},{"name":"linux-x64","runner":"ubuntu-latest","expect":"native"},{"name":"linux-arm64","runner":"ubuntu-24.04-arm","expect":"native"}]') }}
     defaults:
       run:
         shell: bash

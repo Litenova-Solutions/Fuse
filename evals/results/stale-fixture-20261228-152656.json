@@ -1,0 +1,18 @@
+{
+  "suite": "stale",
+  "repo": "fixture",
+  "commit": "e33db80d2a7d35ab330436df81eb49444ec78ee8",
+  "fuseBuild": "9.0.0",
+  "target": "src/Core/Geometry.cs",
+  "postEditErrors": 1,
+  "postEditMs": 111.0127,
+  "checkErrors": 0,
+  "checkMs": 54.1507,
+  "stopErrors": 0,
+  "stopMs": 44.7198,
+  "stopBlocked": false,
+  "staleDelivered": 0,
+  "staleLines": [],
+  "rechecked": true,
+  "treeCleanAfter": true
+}

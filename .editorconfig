@@ -12,6 +12,8 @@ csharp_style_namespace_declarations = file_scoped:error
 dotnet_diagnostic.IDE0161.severity = error
 # Classes keep explicit fields and constructors; primary constructors are for records only.
 dotnet_diagnostic.IDE0290.severity = none
+# Instantiated collaborators keep instance methods even when stateless, avoiding procedural static dumps.
+dotnet_diagnostic.CA1822.severity = none
 # An unused using fails dotnet format --verify-no-changes.
 dotnet_diagnostic.IDE0005.severity = warning
 

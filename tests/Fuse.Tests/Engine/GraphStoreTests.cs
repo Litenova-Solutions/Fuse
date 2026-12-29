@@ -118,8 +118,8 @@ public class GraphStoreTests
         var cancellationToken = TestContext.Current.CancellationToken;
         repo.Replace(
             "Lib/Lib.csproj",
-            "<TargetFramework>net10.0</TargetFramework>",
-            "<RootNamespace>Custom.Root</RootNamespace>\n    <TargetFramework>net10.0</TargetFramework>");
+            "<TargetFramework>net11.0</TargetFramework>",
+            "<RootNamespace>Custom.Root</RootNamespace>\n    <TargetFramework>net11.0</TargetFramework>");
 
         var evaluated = await RepoGraph.EvaluateAsync(repo.Root, cancellationToken);
         Assert.Empty(evaluated.Failures);
@@ -148,7 +148,7 @@ public class GraphStoreTests
         Assert.NotNull(stored);
         var version = stored["Version"];
         Assert.NotNull(version);
-        Assert.Equal(4, version.GetValue<int>());
+        Assert.Equal(5, version.GetValue<int>());
 
         // A graph written by Fuse 7.1.0 carries version 2 and no root namespace: it is another graph, not this one.
         stored["Version"] = 2;
@@ -162,7 +162,7 @@ public class GraphStoreTests
         Assert.NotNull(rewritten);
         var rewrittenVersion = rewritten["Version"];
         Assert.NotNull(rewrittenVersion);
-        Assert.Equal(4, rewrittenVersion.GetValue<int>());
+        Assert.Equal(5, rewrittenVersion.GetValue<int>());
     }
 
     [Fact]
@@ -186,6 +186,57 @@ public class GraphStoreTests
         Assert.False(Directory.Exists(oldest));
         Assert.True(Directory.Exists(middle));
         Assert.True(Directory.Exists(newest));
+    }
+
+    [Fact]
+    public async Task Shared_additional_files_are_deduplicated_in_the_stored_graph()
+    {
+        using var repo = FixtureRepo.CreateStandard();
+        var cancellationToken = TestContext.Current.CancellationToken;
+        repo.Write("specs/a.yaml", "kind: spec\n");
+        repo.Write("specs/b.yaml", "kind: spec\n");
+        repo.Write("Directory.Build.props", """
+            <Project>
+              <ItemGroup>
+                <AdditionalFiles Include="$(MSBuildThisFileDirectory)specs/**/*.yaml" />
+              </ItemGroup>
+            </Project>
+            """);
+
+        var evaluated = await RepoGraph.EvaluateAsync(repo.Root, cancellationToken);
+        Assert.Empty(evaluated.Failures);
+        var rawJson = File.ReadAllText(GraphFile(repo));
+        Assert.Contains("\"SharedAdditionalFileSets\"", rawJson, StringComparison.Ordinal);
+        Assert.Contains("\"AdditionalFilesSetId\":0", rawJson, StringComparison.Ordinal);
+
+        var stored = await RepoGraph.EvaluateAsync(repo.Root, cancellationToken);
+        AssertGraphEqual(evaluated, stored);
+        foreach (var proj in stored.Projects)
+        {
+            Assert.Contains(proj.AdditionalFiles, f => f.Relative == "specs/a.yaml");
+            Assert.Contains(proj.NonSources, f => f.Relative == "specs/a.yaml");
+        }
+    }
+
+    [Fact]
+    public async Task Editing_one_project_salvages_unchanged_projects_and_rebuilds_exact_graph()
+    {
+        using var repo = FixtureRepo.CreateStandard();
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        var initial = await RepoGraph.EvaluateAsync(repo.Root, cancellationToken);
+        Assert.Empty(initial.Failures);
+        Assert.NotNull(GraphStore.TryReadLatestForSalvage(repo.Root));
+
+        // Modify only App.csproj (adding a benign comment); Lib.csproj and App.Tests.csproj stay unchanged and salvageable.
+        repo.Write("App/App.csproj", repo.Read("App/App.csproj") + "<!-- salvage test -->\n");
+        var paths = initial.Projects.Select(p => p.Path).ToList();
+        Assert.Null(GraphStore.TryLoad(repo.Root, paths));
+
+        var salvaged = await RepoGraph.EvaluateAsync(repo.Root, cancellationToken);
+        Assert.Empty(salvaged.Failures);
+        AssertGraphEqual(initial, salvaged);
+        Assert.NotNull(GraphStore.TryLoad(repo.Root, paths));
     }
 
     private static string GraphFile(FixtureRepo repo) =>

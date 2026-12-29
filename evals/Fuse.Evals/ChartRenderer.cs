@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 namespace Fuse.Evals;
 
 /// <summary>
-///     Renders <c>site/assets/benefits.svg</c>, the chart the README and the results page show, from the newest correctness and
+///     Renders <c>docs/assets/benefits.svg</c>, the chart the README and the results page show, from the newest correctness and
 ///     selection result of every pinned open-source repository, and below them three tables from the newest correctness,
 ///     selection and latency results: check latency on a warm engine, accuracy against the real build and test run, and
 ///     engine memory. The first two panels are <c>fuse check</c> against <c>dotnet build</c>, and
@@ -59,50 +59,51 @@ internal static partial class ChartRenderer
     private const int TableBottom = 14;
 
     private const string Style = """
-          .bg { fill: #fcfcfb; stroke: #e4e3de; }
+          .bg { fill: #fcfcfb; stroke: #e3e2dc; }
           .brand { font-size: 24px; font-weight: 700; letter-spacing: -0.3px; }
-          .tagline { font-size: 13.5px; fill: #5b5a55; }
-          .site { font-size: 14px; font-weight: 600; fill: #6d4aff; }
-          .repo-url { font-size: 12.5px; fill: #5b5a55; }
-          .rule { stroke: #e4e3de; }
-          text { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; fill: #0b0b0b; }
+          .tagline { font-size: 13.5px; fill: #525760; }
+          .site { font-size: 14px; font-weight: 600; fill: #0f1b33; }
+          .repo-url { font-size: 12.5px; fill: #525760; }
+          .rule { stroke: #e3e2dc; }
+          .accent-rule { stroke: #efa73a; stroke-width: 2.5; }
+          text { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; fill: #0f1b33; }
           .mono { font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace; }
           .panel { font-size: 21px; font-weight: 700; letter-spacing: -0.3px; }
-          .sub { font-size: 14px; fill: #5b5a55; }
+          .sub { font-size: 14px; fill: #525760; }
           .sub .mono { font-size: 13px; }
           .repo { font-size: 15px; font-weight: 600; }
-          .meta, .note { font-size: 13px; fill: #5b5a55; }
+          .meta, .note { font-size: 13px; fill: #525760; }
           .note { font-size: 12.5px; }
-          .cmd, .t { font-size: 13.5px; fill: #5b5a55; }
+          .cmd, .t { font-size: 13.5px; fill: #525760; }
           .t { font-variant-numeric: tabular-nums; }
-          .fuse-text { fill: #0b0b0b; font-weight: 600; }
-          .speed { font-size: 13px; fill: #5b5a55; }
-          .speed tspan { fill: #0b0b0b; font-weight: 600; }
-          .stats { font-size: 11.5px; fill: #5b5a55; font-variant-numeric: tabular-nums; }
-          .track { fill: #ebeae6; }
-          .fill-slow { fill: #b4b3ad; }
-          .fill-fuse { fill: #6d4aff; }
-          .card { fill: #f2f1ee; }
-          .th { font-size: 12px; fill: #5b5a55; font-weight: 600; }
-          .td { font-size: 13.5px; fill: #0b0b0b; font-variant-numeric: tabular-nums; }
-          .td.good { fill: #5b3fd6; font-weight: 600; }
-          .row-rule { stroke: #e4e3de; }
+          .fuse-text { fill: #0f1b33; font-weight: 600; }
+          .speed { font-size: 13px; fill: #525760; }
+          .speed tspan { fill: #0f1b33; font-weight: 700; }
+          .stats { font-size: 11.5px; fill: #525760; font-variant-numeric: tabular-nums; }
+          .track { fill: #e7e6e0; }
+          .fill-slow { fill: #b2b5bc; }
+          .fill-fuse { fill: #0f1b33; }
+          .card { fill: #f3f2ee; }
+          .th { font-size: 12px; fill: #525760; font-weight: 600; }
+          .td { font-size: 13.5px; fill: #0f1b33; font-variant-numeric: tabular-nums; }
+          .td.good { fill: #9a5700; font-weight: 700; }
+          .row-rule { stroke: #e3e2dc; }
           @media (prefers-color-scheme: dark) {
-            .card { fill: #22221f; }
-            .th { fill: #b9b8af; }
-            .td { fill: #f4f4f0; }
-            .td.good { fill: #9b85ff; }
-            .row-rule { stroke: #34332f; }
-            .bg { fill: #1a1a19; stroke: #34332f; }
-            .tagline, .repo-url { fill: #b9b8af; }
-            .site { fill: #9b85ff; }
-            .rule { stroke: #34332f; }
-            text, .fuse-text, .speed tspan { fill: #f4f4f0; }
-            .sub, .meta, .note, .cmd, .t, .speed, .stats { fill: #b9b8af; }
-            .fuse-text { fill: #f4f4f0; }
-            .track { fill: #2e2d2a; }
-            .fill-slow { fill: #6f6e68; }
-            .fill-fuse { fill: #9b85ff; }
+            .card { fill: #151e30; }
+            .th { fill: #9ba7bb; }
+            .td { fill: #eef2f8; }
+            .td.good { fill: #f4b956; }
+            .row-rule { stroke: #25314a; }
+            .bg { fill: #0d1320; stroke: #25314a; }
+            .tagline, .repo-url { fill: #9ba7bb; }
+            .site { fill: #f4b956; }
+            .rule { stroke: #25314a; }
+            text, .fuse-text, .speed tspan { fill: #eef2f8; }
+            .sub, .meta, .note, .cmd, .t, .speed, .stats { fill: #9ba7bb; }
+            .fuse-text { fill: #eef2f8; }
+            .track { fill: #222d44; }
+            .fill-slow { fill: #52607a; }
+            .fill-fuse { fill: #efa73a; }
           }
         """;
 
@@ -196,13 +197,13 @@ internal static partial class ChartRenderer
     {
         svg.Append(CultureInfo.InvariantCulture, $"""<g transform="translate({PadX},26) scale(1.25)">{Logo}</g>""").Append('\n');
         svg.Append(CultureInfo.InvariantCulture, $"""<text class="brand" x="{PadX + 52}" y="48">Fuse</text>""").Append('\n');
-        svg.Append(CultureInfo.InvariantCulture, $"""<text class="tagline" x="{PadX + 52}" y="68">Warm workspace, verification and swarm engine for AI coding agents</text>""").Append('\n');
+        svg.Append(CultureInfo.InvariantCulture, $"""<text class="tagline" x="{PadX + 52}" y="68">One warm .NET and frontend engine for your agents and your editor</text>""").Append('\n');
         svg.Append(CultureInfo.InvariantCulture, $"""<a href="https://fuse.codes"><text class="site" x="{Width - PadX}" y="46" text-anchor="end">fuse.codes</text></a>""").Append('\n');
         svg.Append(CultureInfo.InvariantCulture, $"""<a href="https://github.com/Litenova-Solutions/Fuse"><text class="repo-url" x="{Width - PadX}" y="66" text-anchor="end">github.com/Litenova-Solutions/Fuse</text></a>""").Append('\n');
-        svg.Append(CultureInfo.InvariantCulture, $"""<line class="rule" x1="{PadX}" y1="{HeaderHeight}" x2="{Width - PadX}" y2="{HeaderHeight}"/>""").Append('\n');
+        svg.Append(CultureInfo.InvariantCulture, $"""<line class="accent-rule" x1="{PadX}" y1="{HeaderHeight}" x2="{Width - PadX}" y2="{HeaderHeight}"/>""").Append('\n');
     }
 
-    /// <summary>The site's icon, site/assets/fuse-icon.svg (assets/logo/icon-rounded-small.svg), drawn in a 32 by 32 box.</summary>
+    /// <summary>The site's icon, docs/assets/fuse-icon.svg (assets/logo/icon-rounded-small.svg), drawn in a 32 by 32 box.</summary>
     private const string Logo = """<rect width="32" height="32" rx="5.87" fill="#0F1B33"/><g transform="translate(4 4) scale(0.1)"><path fill="#F6F7FA" fill-rule="evenodd" d="M0 0H240V240H0ZM20 20V220H220V20Z"/><path fill="#F6F7FA" d="M40 44H200V64H40ZM40 88H155.2V108H40ZM40 132H110.4V152H40Z"/><path fill="#EFA73A" d="M40 176H68.8V196H40Z"/></g>""";
 
     /// <summary>
@@ -321,15 +322,31 @@ internal static partial class ChartRenderer
     /// </summary>
     private static List<Table> ReadTables(string results)
     {
+        var ide = new List<(string Repo, string[] Cells, bool[] Good)>();
         var latency = new List<(string Repo, string[] Cells, bool[] Good)>();
         var memory = new List<(string Repo, string[] Cells, bool[] Good)>();
         var accuracy = new List<(string Repo, string[] Cells, bool[] Good)>();
         var navigation = new List<(string Repo, string[] Cells, bool[] Good)>();
         var swarm = new List<(string Repo, string[] Cells, bool[] Good)>();
-        var swarmWorktreeLabel = "4-wt";
         foreach (var repo in PinnedRepo.All)
         {
             var name = SplitLabel(repo.CheckLabel).Name;
+            if (Latest(results, $"ide-{repo.Name}-") is { } ideFile)
+            {
+                var warmReady = Seconds(ideFile.GetProperty("warmCacheReadyMs").GetDouble() / 1000.0);
+                var hover = Milliseconds(ideFile.GetProperty("hover").GetProperty("p50").GetDouble());
+                var codeLens = Milliseconds(ideFile.GetProperty("codeLens").GetProperty("p50").GetDouble());
+                var wsSym = Milliseconds(ideFile.GetProperty("workspaceSymbol").GetProperty("p50").GetDouble());
+                var idleRss = Megabytes(ideFile, "engineIdleWorkingSetMb");
+                ide.Add((name,
+                [
+                    warmReady,
+                    $"{hover} / {codeLens}",
+                    wsSym,
+                    idleRss,
+                ], [false, false, false, false]));
+            }
+
             if (Latest(results, $"latency-{repo.Name}-") is { } file)
             {
                 latency.Add((name,
@@ -346,19 +363,31 @@ internal static partial class ChartRenderer
                 ], [false, false, false]));
             }
 
-            if (Latest(results, $"correctness-{repo.Name}-") is { } correctness && Latest(results, $"selection-{repo.Name}-") is { } selection)
+            if (Latest(results, $"correctness-{repo.Name}-") is { } correctness)
             {
                 var cases = correctness.GetProperty("cases").GetInt32();
                 var falseGreen = correctness.GetProperty("falseGreen").GetInt32();
                 var falseRed = correctness.GetProperty("falseRedCases").GetInt32();
-                var missed = selection.GetProperty("missedCases").GetInt32();
-                var withFailures = selection.GetProperty("withFailures").GetInt32();
-                accuracy.Add((name,
-                [
-                    $"{falseGreen} of {cases} edits",
-                    $"{falseRed} of {cases} edits",
-                    $"{missed} of {withFailures} changes",
-                ], [falseGreen == 0, falseRed == 0, missed == 0]));
+                if (Latest(results, $"selection-{repo.Name}-") is { } selection)
+                {
+                    var missed = selection.GetProperty("missedCases").GetInt32();
+                    var withFailures = selection.GetProperty("withFailures").GetInt32();
+                    accuracy.Add((name,
+                    [
+                        $"{falseGreen} of {cases} edits",
+                        $"{falseRed} of {cases} edits",
+                        $"{missed} of {withFailures} changes",
+                    ], [falseGreen == 0, falseRed == 0, missed == 0]));
+                }
+                else
+                {
+                    accuracy.Add((name,
+                    [
+                        $"{falseGreen} of {cases} edits",
+                        $"{falseRed} of {cases} edits",
+                        "n/a",
+                    ], [falseGreen == 0, falseRed == 0, false]));
+                }
             }
 
             if (Latest(results, $"refactor-{repo.Name}-") is { } refactorFile
@@ -393,18 +422,19 @@ internal static partial class ChartRenderer
                 && batch.TryGetProperty("totalMs", out var batchMs)
                 && worktrees.TryGetProperty("multiWorktreeWorkingSetMb", out var multiMb))
             {
-                if (worktrees.TryGetProperty("secondaryWorktrees", out var secWt))
-                    swarmWorktreeLabel = $"{secWt.GetInt32() + 1}-wt";
+                var wtCount = worktrees.TryGetProperty("secondaryWorktrees", out var secWt) ? secWt.GetInt32() + 1 : 16;
                 swarm.Add((name,
                 [
                     Milliseconds(zeroRestoreP50.GetDouble()),
                     Milliseconds(briefP50.GetDouble()),
-                    $"{Whole(batchMs.GetDouble())} ms / {Whole(multiMb.GetDouble())} MB",
+                    $"{Whole(batchMs.GetDouble())} ms / {Whole(multiMb.GetDouble())} MB ({wtCount}w)",
                 ], [false, false, false]));
             }
         }
 
         var tables = new List<Table>();
+        if (ide.Count > 0)
+            tables.Add(new Table("IDE language server (fuse lsp)", "Warm-cache restart, hover / CodeLens P50, workspace/symbol P50, and idle shared-engine RAM", ["Warm restart", "Hover / CodeLens", "Workspace symbol", "Idle RAM"], ide));
         if (latency.Count > 0)
             tables.Add(new Table("Check on a warm engine", "fuse check, P50 / P95 over the edits of each kind", ["Body edit", "Signature edit", "Nothing changed, P50"], latency));
         if (accuracy.Count > 0)
@@ -414,7 +444,7 @@ internal static partial class ChartRenderer
         if (memory.Count > 0)
             tables.Add(new Table("Engine memory", "Working set of the engine process", ["After the checks", "Peak", "Idle"], memory));
         if (swarm.Count > 0)
-            tables.Add(new Table("Swarm hypervisor and CLI", $"Zero-restore worktree check, brief check, and 20-request batch / {swarmWorktreeLabel} RAM", ["Zero-restore P50", "Brief check P50", $"Batch / {swarmWorktreeLabel} RAM"], swarm));
+            tables.Add(new Table("Swarm hypervisor and CLI", "Zero-restore worktree check, brief check, and 20-request batch / multi-worktree RAM", ["Zero-restore P50", "Brief check P50", "Batch / Worktree RAM"], swarm));
         return tables;
     }
 
@@ -516,7 +546,7 @@ internal static partial class ChartRenderer
             sentences.Add($"{table.Title}, {table.Subtitle}. {string.Join("; ", cells)}.");
         }
 
-        sentences.Insert(0, "Fuse, a warm workspace, verification and swarm engine for AI coding agents (fuse.codes, github.com/Litenova-Solutions/Fuse).");
+        sentences.Insert(0, "Fuse, one warm .NET and frontend engine for your agents and your editor (fuse.codes, github.com/Litenova-Solutions/Fuse).");
         sentences.Add("Median times over the eval cases, each with the range from the fastest to the slowest case, the mean and P95, on an AMD Ryzen Threadripper PRO 5955WX Linux workstation (125 GiB RAM).");
         return string.Join(' ', sentences);
     }

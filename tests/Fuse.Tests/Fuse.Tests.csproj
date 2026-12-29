@@ -15,6 +15,33 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../src/Fuse.Primitives/Fuse.Primitives.csproj" />
+    <ProjectReference Include="../../src/Fuse.Protocol/Fuse.Protocol.csproj" />
+    <ProjectReference Include="../../src/Fuse.Repository.Abstractions/Fuse.Repository.Abstractions.csproj" />
+    <ProjectReference Include="../../src/Fuse.Repository/Fuse.Repository.csproj" />
+    <ProjectReference Include="../../src/Fuse.Transport.Abstractions/Fuse.Transport.Abstractions.csproj" />
+    <ProjectReference Include="../../src/Fuse.Transport/Fuse.Transport.csproj" />
+    <ProjectReference Include="../../src/Fuse.Workspace.Abstractions/Fuse.Workspace.Abstractions.csproj" />
+    <ProjectReference Include="../../src/Fuse.Workspace/Fuse.Workspace.csproj" />
+    <ProjectReference Include="../../src/Fuse.Indexing.Abstractions/Fuse.Indexing.Abstractions.csproj" />
+    <ProjectReference Include="../../src/Fuse.Indexing/Fuse.Indexing.csproj" />
+    <ProjectReference Include="../../src/Fuse.Frontend.Abstractions/Fuse.Frontend.Abstractions.csproj" />
+    <ProjectReference Include="../../src/Fuse.Frontend/Fuse.Frontend.csproj" />
+    <ProjectReference Include="../../src/Fuse.Contracts.Abstractions/Fuse.Contracts.Abstractions.csproj" />
+    <ProjectReference Include="../../src/Fuse.Contracts/Fuse.Contracts.csproj" />
+    <ProjectReference Include="../../src/Fuse.Diagnostics.Abstractions/Fuse.Diagnostics.Abstractions.csproj" />
+    <ProjectReference Include="../../src/Fuse.Diagnostics/Fuse.Diagnostics.csproj" />
+    <ProjectReference Include="../../src/Fuse.Navigation.Abstractions/Fuse.Navigation.Abstractions.csproj" />
+    <ProjectReference Include="../../src/Fuse.Navigation/Fuse.Navigation.csproj" />
+    <ProjectReference Include="../../src/Fuse.Testing.Abstractions/Fuse.Testing.Abstractions.csproj" />
+    <ProjectReference Include="../../src/Fuse.Testing/Fuse.Testing.csproj" />
+    <ProjectReference Include="../../src/Fuse.Swarm.Abstractions/Fuse.Swarm.Abstractions.csproj" />
+    <ProjectReference Include="../../src/Fuse.Swarm/Fuse.Swarm.csproj" />
+    <ProjectReference Include="../../src/Fuse.Refactoring.Abstractions/Fuse.Refactoring.Abstractions.csproj" />
+    <ProjectReference Include="../../src/Fuse.Refactoring/Fuse.Refactoring.csproj" />
+    <ProjectReference Include="../../src/Fuse.Ide.Abstractions/Fuse.Ide.Abstractions.csproj" />
+    <ProjectReference Include="../../src/Fuse.Ide/Fuse.Ide.csproj" />
+    <ProjectReference Include="../../src/Fuse.Engine/Fuse.Engine.csproj" />
     <ProjectReference Include="../../src/Fuse/Fuse.csproj" />
     <Using Include="Xunit" />
     <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />

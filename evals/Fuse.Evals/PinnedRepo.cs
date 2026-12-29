@@ -26,18 +26,15 @@ internal sealed record PinnedRepo(
     public static IReadOnlyList<PinnedRepo> All { get; } =
     [
         // The counts are the .csproj entries of the pinned solution whose files exist, which is what the suites evaluate.
-        // FluentValidation is the small repository: a library, an extension project that depends on it, one xUnit test
-        // project for three target frameworks, and a benchmark project, so a signature edit still reaches a dependent.
-        new("FluentValidation", "https://github.com/FluentValidation/FluentValidation", "fa3c160b17796ff67d6aa5ae6c4b05b471f1a791", "FluentValidation.sln", "FluentValidation, 4 projects", "FluentValidation, 2,664 tests"),
-        new("NodaTime", "https://github.com/nodatime/NodaTime", "fcd80e11216ba403ccce0abbcedc41ba37bb352e", "src/NodaTime.slnx", "NodaTime, 15 projects", "NodaTime, 42,700 tests"),
-        // Pinned to the final commit before Jellyfin moved to Roslyn 5: its in-repo analyzer is built against a newer
-        // compiler than any SDK that resolves on a machine whose newest SDK is 10.0.112, and Roslyn refuses that (CS9057).
-        new("Jellyfin", "https://github.com/jellyfin/Jellyfin", "1d7c6af520da5c84ceac1c21a1d2da34837540ac", "Jellyfin.sln", "Jellyfin, 40 projects", "Jellyfin, 2,535 tests"),
-        // Polly: 15 projects layered on Polly.Core (Polly, Extensions, RateLimiting, Testing), six xUnit v3 test projects
-        // on Microsoft.Testing.Platform targeting net8.0 to net10.0, and analyzers that read additional files. It is the
-        // fourth repository because its test projects reach disjoint layers of the code, so affected-test selection can
-        // narrow, and because it runs the testing platform the other three do not.
-        new("Polly", "https://github.com/App-vNext/Polly", "31d7ac300743b10163d00ef72fccea88f3acabad", "Polly.slnx", "Polly, 15 projects", "Polly, xUnit v3 on the testing platform"),
+        // All four repositories build natively on the .NET 11 SDK and span a 15-to-263-project ladder:
+        // 1. NodaTime: strict TreatWarningsAsErrors core library + massive test suite (15 projects).
+        // 2. Polly: layered library with xUnit v3 on Microsoft.Testing.Platform and additional-files analyzers (15 projects).
+        // 3. Jellyfin: real-world ASP.NET Core media server with OpenAPI and 17 xUnit v3 test projects (41 projects).
+        // 4. OrchardCore: enterprise modular ASP.NET Core CMS and framework with 263 projects and 550 TypeScript files.
+        new("NodaTime", "https://github.com/nodatime/NodaTime", "381e1113a4fe7ea6a828bfe27e1e47cda2de1efd", "src/NodaTime.slnx", "NodaTime, 15 projects", "NodaTime, 42,700 tests"),
+        new("Polly", "https://github.com/App-vNext/Polly", "63b0c8b820679e060cfa7414ad91a85805643cb9", "Polly.slnx", "Polly, 15 projects", "Polly, xUnit v3 on the testing platform"),
+        new("Jellyfin", "https://github.com/jellyfin/Jellyfin", "8d9b2e8f7a75476ef4a9830960d8a38991f7144a", "Jellyfin.slnx", "Jellyfin, 41 projects", "Jellyfin, 17 test projects"),
+        new("OrchardCore", "https://github.com/OrchardCMS/OrchardCore", "9fe43a21021fbfe2b177ecac6fc079ad23335894", "OrchardCore.slnx", "OrchardCore, 263 projects", "OrchardCore, 28 test projects"),
     ];
 
     /// <summary>Deletes <see cref="StateDirectory"/>, which holds the checkouts; the generated fixture is not in it.</summary>

@@ -32,11 +32,11 @@ on:
         type: boolean
         default: false
       sdk:
-        description: Target .NET SDK version for the measured repository (10.0.x or 11.0.x).
+        description: Target .NET SDK version for the measured repository (11.0.x or 10.0.x).
         type: string
-        default: '10.0.x'
+        default: '11.0.x'
       sdk-tag:
-        description: Artifact name suffix for the selected SDK (empty for 10.0.x, -net11 for 11.0.x).
+        description: Artifact name suffix for the selected SDK (empty for 11.0.x, -net10 for 10.0.x).
         type: string
         default: ''
       msbuild-mt:
@@ -47,7 +47,7 @@ on:
 env:
   DOTNET_NOLOGO: '1'
   DOTNET_CLI_TELEMETRY_OPTOUT: '1'
-  EVALS: dotnet evals/Fuse.Evals/bin/Release/net10.0/Fuse.Evals.dll
+  EVALS: dotnet evals/Fuse.Evals/bin/Release/net11.0/Fuse.Evals.dll
   FUSE_EVAL_SDK: ${{ inputs.sdk }}
   FUSE_EVAL_MSBUILD_MT: ${{ inputs.msbuild-mt && '1' || '0' }}
 
@@ -73,7 +73,7 @@ jobs:
             9.0.x
           global-json-file: global.json
       - name: Install target .NET SDK (${{ inputs.sdk }})
-        if: ${{ inputs.sdk != '10.0.x' }}
+        if: ${{ inputs.sdk != '11.0.x' }}
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: ${{ inputs.sdk }}
@@ -152,7 +152,7 @@ jobs:
             9.0.x
           global-json-file: global.json
       - name: Install target .NET SDK (${{ inputs.sdk }})
-        if: ${{ inputs.sdk != '10.0.x' }}
+        if: ${{ inputs.sdk != '11.0.x' }}
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: ${{ inputs.sdk }}

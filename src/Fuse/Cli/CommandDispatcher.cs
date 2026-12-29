@@ -1,5 +1,6 @@
 using Fuse.Harnesses.Setup;
 using Fuse.Hooks;
+using Fuse.Lsp;
 using Fuse.Operations;
 using Fuse.Operations.Session;
 using Fuse.Paths;
@@ -61,6 +62,7 @@ internal static class CommandDispatcher
                 "stop" => await ControlCliCommand.StopAsync(rest, cancel.Token).ConfigureAwait(false),
                 "hook" => await HookCommand.RunAsync(rest, cancel.Token).ConfigureAwait(false),
                 "mcp" => await ControlCliCommand.McpAsync(rest, cancel.Token).ConfigureAwait(false),
+                "lsp" => await LspCommand.RunAsync(rest, cancel.Token).ConfigureAwait(false),
                 "--version" or "version" => PrintVersion(),
                 "help" or "--help" or "-h" => PrintUsage(0),
                 _ => PrintUsage(2),
@@ -116,6 +118,7 @@ internal static class CommandDispatcher
         "init" => CommandUsage.Init,
         "uninit" => CommandUsage.Uninit,
         "mcp" => CommandUsage.Mcp,
+        "lsp" => CommandUsage.Lsp,
         "engine" => CommandUsage.Engine,
         "--version" or "version" => CommandUsage.Version,
         _ => CommandUsage.Top,

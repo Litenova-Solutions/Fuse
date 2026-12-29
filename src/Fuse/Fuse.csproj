@@ -4,87 +4,87 @@
     <OutputType>Exe</OutputType>
     <AssemblyName>fuse</AssemblyName>
     <InvariantGlobalization>true</InvariantGlobalization>
-    <!-- The engine runs the repository's source generators, and some look a culture up by name, as the Regex generator
-         does for [GeneratedRegex(..., "en-US")]. With only predefined cultures that lookup throws in invariant mode, the
-         generator writes no implementation, and the check reports an error dotnet build does not have. -->
-    <PredefinedCulturesOnly>false</PredefinedCulturesOnly>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>fuse</ToolCommandName>
     <PackageId>Fuse</PackageId>
-    <Description>Faster .NET and TypeScript/Svelte build, check, test, planning, and swarm loop for AI coding agents: reports only introduced errors, runs affected tests, plans and lands parallel worktrees, and shares one warm engine across agents through hooks and a 12-tool MCP server.</Description>
-    <PackageTags>dotnet-tool;ai-agent;roslyn;typescript;svelte;claude-code;hooks;mcp;csharp</PackageTags>
+    <Description>Faster .NET and TypeScript/Svelte build, check, test, planning, swarm, and IDE language-server engine for AI coding agents and editors.</Description>
+    <PackageTags>dotnet-tool;ai-agent;roslyn;typescript;svelte;lsp;zed;claude-code;hooks;mcp;csharp</PackageTags>
     <PackageProjectUrl>https://github.com/Litenova-Solutions/Fuse</PackageProjectUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageIcon>icon.png</PackageIcon>
-    <!-- The client ships compiled ahead of time to native code for win-x64, linux-x64, linux-arm64 and osx-arm64, and as
-         fuse.dll on the shared framework everywhere else. The musl RIDs get framework-dependent packages of their own
-         because the RID graph maps them to the glibc RIDs, whose native client cannot run on musl. The analyzers run in
-         every build, so client code that would break the native client fails the build; the engine's code reaches no
-         annotated member. .github/workflows/package.yml packs each package. -->
     <ToolPackageRuntimeIdentifiers>win-x64;linux-x64;linux-arm64;osx-arm64;linux-musl-x64;linux-musl-arm64;any</ToolPackageRuntimeIdentifiers>
+    <IsAotCompatible>true</IsAotCompatible>
     <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
     <EnableAotAnalyzer>true</EnableAotAnalyzer>
     <EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
   </PropertyGroup>
 
-  <!-- PublishAot only for a native pack or publish (-r win-x64 and so on) and for the pointer package (-p:PublishAot=true).
-       Set on a plain build it would also turn off dynamic code in fuse.runtimeconfig.json, which the engine runs with. -->
   <PropertyGroup Condition="'$(RuntimeIdentifier)' != '' and '$(RuntimeIdentifier)' != 'any'">
     <PublishAot>true</PublishAot>
-    <!-- Roslyn, MSBuild and System.Composition run only in the engine, never in the native client. -->
-    <NoWarn>$(NoWarn);IL2104;IL3053</NoWarn>
-    <!-- The native client's symbols are far larger than the client; the package carries the engine's fuse.pdb. -->
     <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
   </PropertyGroup>
 
-  <!-- Roslyn 5.12 asks for Microsoft.Build.Framework 18.7.1, while Fuse compiles its own MSBuild use against
-       the 18.0 of the oldest SDK it supports (see Directory.Packages.props) and runs on the SDK's MSBuild through
-       the locator, whose assemblies replace the package's at run time. The downgrade warning is suppressed for that
-       reason; it is a NuGet version notice, not an analyzer. -->
-  <PropertyGroup>
-    <NoWarn>$(NoWarn);NU1605</NoWarn>
-  </PropertyGroup>
-
   <ItemGroup>
-    <PackageReference Include="Microsoft.Build" ExcludeAssets="runtime" PrivateAssets="all" />
-    <PackageReference Include="Microsoft.Build.Framework" ExcludeAssets="runtime" PrivateAssets="all" />
-    <PackageReference Include="Microsoft.Build.Locator" />
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
-    <PackageReference Include="Microsoft.CodeAnalysis.Workspaces.MSBuild" />
+    <ProjectReference Include="../Fuse.Primitives/Fuse.Primitives.csproj" />
+    <ProjectReference Include="../Fuse.Protocol/Fuse.Protocol.csproj" />
+    <ProjectReference Include="../Fuse.Repository.Abstractions/Fuse.Repository.Abstractions.csproj" />
+    <ProjectReference Include="../Fuse.Repository/Fuse.Repository.csproj" />
+    <ProjectReference Include="../Fuse.Transport.Abstractions/Fuse.Transport.Abstractions.csproj" />
+    <ProjectReference Include="../Fuse.Transport/Fuse.Transport.csproj" />
     <PackageReference Include="ModelContextProtocol.Core" />
   </ItemGroup>
 
   <ItemGroup>
     <EmbeddedResource Include="Harnesses/Adapters/opencode-plugin.js" LogicalName="Fuse.Harnesses.opencode-plugin.js" />
-    <EmbeddedResource Include="Languages/Frontend/Workers/frontend-worker.mjs" LogicalName="Fuse.Languages.Frontend.Workers.frontend-worker.mjs" />
-    <EmbeddedResource Include="Languages/Frontend/Workers/ts-ast-scanner.mjs" LogicalName="Fuse.Languages.Frontend.Workers.ts-ast-scanner.mjs" />
-    <EmbeddedResource Include="Languages/Frontend/Workers/eslint-runner.mjs" LogicalName="Fuse.Languages.Frontend.Workers.eslint-runner.mjs" />
-    <EmbeddedResource Include="Languages/Frontend/Workers/vitest-runner.mjs" LogicalName="Fuse.Languages.Frontend.Workers.vitest-runner.mjs" />
     <None Include="icon.png" Pack="true" PackagePath="/" />
     <InternalsVisibleTo Include="Fuse.Tests" />
     <InternalsVisibleTo Include="Fuse.Evals" />
   </ItemGroup>
 
-  <!-- The native client cannot run the engine, so a native publish, and with it each RID-specific tool package, also
-       carries the engine: this project published for the shared framework, without an apphost, into the same folder.
-       EngineVersion reads the module id of that fuse.dll, so the native client and the engine it starts agree on the
-       build. It builds into bin/engine and obj/engine, because building into the usual folders without an apphost would
-       make MSBuild's incremental clean delete the fuse.exe apphost of a normal build there. -->
-  <Target Name="PublishEngineBesideNativeClient" AfterTargets="Publish" Condition="'$(PublishAot)' == 'true' and '$(RuntimeIdentifier)' != ''">
-    <MSBuild Projects="$(MSBuildProjectFullPath)"
+  <!-- Publish Fuse.Engine (shared-framework fuse-engine.dll + capability assemblies) beside every published or packed client (NativeAOT, Windows shim, any, and musl).
+       Enables ReadyToRun automatically when target RID matches the host SDK RID (linux-x64, win-x64, osx-arm64), and falls back to portable IL for cross-builds, musl, and any. -->
+  <PropertyGroup>
+    <EnginePublishReadyToRun Condition="'$(EnginePublishReadyToRun)' == ''">true</EnginePublishReadyToRun>
+  </PropertyGroup>
+  <Target Name="PublishEngineBesideClient" AfterTargets="Publish" Condition="'$(_ToolPackageShouldIncludeImplementation)' != 'false' or '$(_IsPacking)' != 'true'">
+    <PropertyGroup>
+      <_EngineUseR2R>false</_EngineUseR2R>
+      <_EngineUseR2R Condition="'$(EnginePublishReadyToRun)' == 'true' and '$(RuntimeIdentifier)' != '' and '$(RuntimeIdentifier)' != 'any' and '$(RuntimeIdentifier)' == '$(NETCoreSdkPortableRuntimeIdentifier)'">true</_EngineUseR2R>
+    </PropertyGroup>
+    <MSBuild Condition="'$(_EngineUseR2R)' == 'true'"
+             Projects="../Fuse.Engine/Fuse.Engine.csproj"
+             Targets="Restore"
+             RemoveProperties="PublishAot;PublishSingleFile;PublishTrimmed;SysRoot;LinkerFlavor;PackAsTool;PackAsToolShimRuntimeIdentifiers;NativeClientShim;_IsPublishing;_IsPacking;NoBuild;OutputPath;IntermediateOutputPath"
+             Properties="Configuration=$(Configuration);RuntimeIdentifier=$(RuntimeIdentifier);SelfContained=false;PublishReadyToRun=true" />
+    <MSBuild Condition="'$(_EngineUseR2R)' == 'true'"
+             Projects="../Fuse.Engine/Fuse.Engine.csproj"
              Targets="Publish"
-             RemoveProperties="RuntimeIdentifier;PublishAot;SelfContained;_IsPublishing;NoBuild"
-             Properties="UseAppHost=false;PublishDir=$([MSBuild]::NormalizeDirectory($(PublishDir)));OutputPath=$([MSBuild]::NormalizeDirectory($(MSBuildProjectDirectory), 'bin', 'engine', $(Configuration)));IntermediateOutputPath=$([MSBuild]::NormalizeDirectory($(MSBuildProjectDirectory), 'obj', 'engine', $(Configuration)))" />
+             RemoveProperties="PublishAot;PublishSingleFile;PublishTrimmed;SysRoot;LinkerFlavor;PackAsTool;PackAsToolShimRuntimeIdentifiers;NativeClientShim;_IsPublishing;_IsPacking;NoBuild;OutputPath;IntermediateOutputPath"
+             Properties="Configuration=$(Configuration);RuntimeIdentifier=$(RuntimeIdentifier);SelfContained=false;PublishReadyToRun=true;PublishDir=$([MSBuild]::NormalizeDirectory($(PublishDir)))" />
+    <MSBuild Condition="'$(_EngineUseR2R)' != 'true'"
+             Projects="../Fuse.Engine/Fuse.Engine.csproj"
+             Targets="Restore"
+             RemoveProperties="RuntimeIdentifier;PublishAot;PublishSingleFile;PublishTrimmed;SelfContained;PublishReadyToRun;SysRoot;LinkerFlavor;PackAsTool;PackAsToolShimRuntimeIdentifiers;NativeClientShim;_IsPublishing;_IsPacking;NoBuild;OutputPath;IntermediateOutputPath"
+             Properties="Configuration=$(Configuration)" />
+    <MSBuild Condition="'$(_EngineUseR2R)' != 'true'"
+             Projects="../Fuse.Engine/Fuse.Engine.csproj"
+             Targets="Publish"
+             RemoveProperties="RuntimeIdentifier;PublishAot;PublishSingleFile;PublishTrimmed;SelfContained;PublishReadyToRun;SysRoot;LinkerFlavor;PackAsTool;PackAsToolShimRuntimeIdentifiers;NativeClientShim;_IsPublishing;_IsPacking;NoBuild;OutputPath;IntermediateOutputPath"
+             Properties="Configuration=$(Configuration);PublishDir=$([MSBuild]::NormalizeDirectory($(PublishDir)))" />
   </Target>
 
-  <!-- The SDK names each RID-specific package <PackageId>.<RID>, and nuget.org reserves the Fuse. prefix without an
-       owner, so it refuses Fuse.win-x64 and the rest ("The package ID is reserved"). The RID packages are named
-       Litenova.Fuse.<RID> instead, and the pointer package's DotnetToolSettings.xml, which dotnet tool install reads to
-       find them, names them so. EngineVersion finds the native client's fuse.dll under that name in the tool store. -->
   <PropertyGroup>
     <RidPackageIdPrefix>Litenova.Fuse</RidPackageIdPrefix>
   </PropertyGroup>
+  <!-- RID-specific tool packages are packed explicitly per platform (-r <rid>); a RID-less dotnet pack produces only the pointer package Fuse.<version>.nupkg. -->
+  <Target Name="SkipInnerRidPackagesOnPointerPack"
+          AfterTargets="SetDotnetToolPackageType"
+          Condition="'$(RuntimeIdentifier)' == '' and '$(CreateRidSpecificToolPackages)' == 'true'">
+    <PropertyGroup>
+      <CreateRidSpecificToolPackages>false</CreateRidSpecificToolPackages>
+    </PropertyGroup>
+  </Target>
   <Target Name="NameRidPackage" AfterTargets="SetPackToolProperties" Condition="$(CreateRidSpecificToolPackages) and '$(RuntimeIdentifier)' != ''">
     <PropertyGroup>
       <PackageId>$(RidPackageIdPrefix).$(RuntimeIdentifier)</PackageId>
@@ -97,13 +97,6 @@
     <WriteLinesToFile File="$(_ToolsSettingsFilePath)" Lines="$([MSBuild]::Escape($(_PointerSettings)))" Overwrite="true" WriteOnlyWhenDifferent="true" />
   </Target>
 
-  <!-- On Windows the SDK installs a native tool behind a fuse.cmd batch file, which Git Bash, the shell Claude Code runs
-       hooks in, cannot run. So the win-x64 package is framework-dependent, and its packaged shim, which dotnet tool
-       install copies by file name to the tools directory as the fuse command, is the native client published before
-       the pack:
-         dotnet publish -r win-x64 -o <dir>
-         dotnet pack -r win-x64 -p:PublishAot=false -p:UseAppHost=false -p:PackAsToolShimRuntimeIdentifiers=win-x64 -p:NativeClientShim=<dir>/fuse.exe
-       dotnet tool run and tool manifests still run fuse.dll on the shared framework. -->
   <Target Name="UseNativeClientAsPackagedShim" AfterTargets="GenerateShimsAssets" Condition="'$(NativeClientShim)' != ''">
     <Error Condition="'$(PackAsToolShimRuntimeIdentifiers)' == ''" Text="NativeClientShim needs PackAsToolShimRuntimeIdentifiers, or the SDK generates no shim to replace." />
     <Error Condition="!Exists('$(NativeClientShim)')" Text="NativeClientShim '$(NativeClientShim)' does not exist." />
@@ -114,11 +107,10 @@
     <Copy SourceFiles="$(NativeClientShim)" DestinationFiles="$(_NativeClientShimTarget)" SkipUnchangedFiles="false" />
   </Target>
 
-  <!-- nuget.org renders no image with a relative path, so the packed README points the repository's images at this version's tag, which the publish workflow packs from. -->
   <Target Name="PackReadmeWithImageUrls" BeforeTargets="_GetPackageFiles">
     <PropertyGroup>
       <PackedReadme>$(IntermediateOutputPath)README.md</PackedReadme>
-      <PackedReadmeText>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../../README.md').Replace('](site/', '](https://raw.githubusercontent.com/Litenova-Solutions/Fuse/v$(Version)/site/'))</PackedReadmeText>
+      <PackedReadmeText>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../../README.md').Replace('](docs/', '](https://raw.githubusercontent.com/Litenova-Solutions/Fuse/v$(Version)/docs/').Replace('src="docs/', 'src="https://raw.githubusercontent.com/Litenova-Solutions/Fuse/v$(Version)/docs/'))</PackedReadmeText>
     </PropertyGroup>
     <WriteLinesToFile File="$(PackedReadme)" Lines="$([MSBuild]::Escape($(PackedReadmeText)))" Overwrite="true" WriteOnlyWhenDifferent="true" />
     <ItemGroup>

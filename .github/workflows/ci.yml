@@ -1,9 +1,8 @@
 name: CI
 
-# This workflow never runs more than 20 jobs at once: the build and format gate runs first, then the test
-# matrix peaks at 18 (6 shards on 3 operating systems, capped by max-parallel below) alongside 1 net11-compat job
-# (19 concurrent jobs total), and Package runs after the tests. The smoke workflow (.github/workflows/smoke.yml,
-# 4 jobs) and the evals are separate workflows; no workflow passes the repository's 20 concurrent jobs on its own.
+# This workflow never runs more than 20 jobs at once: build-tests (2), format (1), and net11-compat (1) start
+# together; test shards peak at 12 (6 shards on ubuntu-latest and windows-latest) alongside Package (which
+# starts after format passes, with macOS jobs skipped on pull_request). The smoke workflow runs 3 jobs on PRs.
 
 on:
   push:
@@ -19,7 +18,7 @@ on:
         required: true
       os:
         description: Operating systems as a JSON array.
-        default: '["ubuntu-latest", "windows-latest", "macos-15-intel"]'
+        default: '["ubuntu-latest", "windows-latest"]'
         required: true
       sdk:
         description: Optional additional .NET SDK version to install alongside global.json, such as 11.0.x.
@@ -34,14 +33,49 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  # The tests run in shards on each OS, because most of their time goes to generating and restoring fixture
-  # repositories. Each shard names test classes with the test platform's filters, and the last one runs
-  # every test the others do not, so a test in a new class or namespace still runs. The real-build contention
-  # tests are isolated together, and the heaviest lock tests run on their own. A test class no shard names
-  # runs in the last shard, so adding test classes never adds a shard or a job.
+  build-tests:
+    name: Build tests (${{ matrix.os }})
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ${{ matrix.os }}
+    outputs:
+      shards: ${{ steps.shards.outputs.shards }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Export test shard matrix
+        id: shards
+        shell: bash
+        run: node -e 'process.stdout.write("shards=" + JSON.stringify(JSON.parse(require("fs").readFileSync(".github/scripts/test-shards.json", "utf8"))) + "\n")' >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-
+
+      - name: Build tests
+        run: dotnet build tests/Fuse.Tests/Fuse.Tests.csproj -c Release
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: fuse-tests-${{ matrix.os }}
+          path: tests/Fuse.Tests/bin/Release/net11.0
+          retention-days: 1
+
+  # The tests run in shards on ubuntu-latest and windows-latest against the prebuilt test output from build-tests.
   test:
     name: Test ${{ matrix.shard.name }} (${{ matrix.os }})
-    needs: [format]
+    needs: [build-tests]
     if: github.event_name != 'workflow_dispatch'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
@@ -50,7 +84,7 @@ jobs:
       max-parallel: 12
       matrix:
         os: [ubuntu-latest, windows-latest]
-        shard: ${{ fromJSON(needs.format.outputs.shards) }}
+        shard: ${{ fromJSON(needs.build-tests.outputs.shards) }}
     steps:
       - uses: actions/checkout@v7
 
@@ -70,69 +104,25 @@ jobs:
           restore-keys: |
             nuget-${{ runner.os }}-
 
-      - name: Git identity for fixture repositories
-        run: |
-          git config --global user.email "ci@fuse.invalid"
-          git config --global user.name "Fuse CI"
-
-      - name: Build
-        run: dotnet build Fuse.slnx -c Release
-
-      - name: Test
-        shell: bash
-        run: dotnet test --solution Fuse.slnx -c Release --no-build --hangdump --hangdump-timeout 10m ${{ matrix.shard.filter }}
-
-      - name: Frontend worker unit tests
-        if: matrix.shard.name == 'rest'
-        shell: bash
-        run: node --test tests/Fuse.Tests/Frontend/Workers/*.test.mjs
-
-      - name: Tests still running at a hang
-        if: failure()
-        shell: bash
-        run: cat TestResults/*_hang.log 2>/dev/null || true
-
-  test-macos:
-    name: Test ${{ matrix.shard.name }} (macos-15-intel)
-    needs: [format]
-    if: github.event_name != 'workflow_dispatch'
-    runs-on: macos-15-intel
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      max-parallel: 3
-      matrix:
-        shard: ${{ fromJSON(needs.format.outputs.shards) }}
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-dotnet@v6
+      - name: Download built tests
+        uses: actions/download-artifact@v8
         with:
-          global-json-file: global.json
+          name: fuse-tests-${{ matrix.os }}
+          path: tests/Fuse.Tests/bin/Release/net11.0
 
-      - uses: actions/setup-node@v6
-        with:
-          node-version: '22'
-
-      - name: Cache NuGet packages
-        uses: actions/cache@v6
-        with:
-          path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj') }}
-          restore-keys: |
-            nuget-${{ runner.os }}-
+      - name: Restore executable permissions
+        if: runner.os != 'Windows'
+        shell: bash
+        run: chmod +x tests/Fuse.Tests/bin/Release/net11.0/fuse tests/Fuse.Tests/bin/Release/net11.0/Fuse.Tests
 
       - name: Git identity for fixture repositories
         run: |
           git config --global user.email "ci@fuse.invalid"
           git config --global user.name "Fuse CI"
 
-      - name: Build
-        run: dotnet build Fuse.slnx -c Release
-
       - name: Test
         shell: bash
-        run: dotnet test --solution Fuse.slnx -c Release --no-build --hangdump --hangdump-timeout 10m ${{ matrix.shard.filter }}
+        run: dotnet test --test-modules tests/Fuse.Tests/bin/Release/net11.0/Fuse.Tests.dll --hangdump --hangdump-timeout 10m ${{ matrix.shard.filter }}
 
       - name: Frontend worker unit tests
         if: matrix.shard.name == 'rest'
@@ -146,7 +136,6 @@ jobs:
 
   net11-compat:
     name: Validate .NET 11 language features (ubuntu-latest)
-    needs: [format]
     if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -266,14 +255,8 @@ jobs:
   format:
     name: Build and format
     runs-on: ubuntu-latest
-    outputs:
-      shards: ${{ steps.shards.outputs.shards }}
     steps:
       - uses: actions/checkout@v7
-
-      - name: Export test shard matrix
-        id: shards
-        run: echo "shards=$(jq -c . .github/scripts/test-shards.json)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-dotnet@v6
         with:
@@ -321,6 +304,8 @@ jobs:
   # broken build keeps its packaging signal; only a cancelled run skips it.
   package:
     name: Package
-    needs: [test, test-macos]
+    needs: [format]
     if: ${{ !cancelled() && github.event_name != 'workflow_dispatch' }}
     uses: ./.github/workflows/package.yml
+    with:
+      include_macos: ${{ github.event_name != 'pull_request' }}

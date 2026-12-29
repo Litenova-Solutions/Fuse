@@ -341,7 +341,7 @@ public class JudgeAndRefactorHardeningTests : IDisposable
         var outcome = await new JudgeShadowTester(engine.Workspace)
             .RunAsync(verdict, generation!, TestContext.Current.CancellationToken);
 
-        Assert.True(outcome.TestsPassed);
+        Assert.True(outcome.TestsPassed, outcome.TestOutput);
         Assert.Equal(4, outcome.Passed);
         Assert.Equal(0, outcome.OmittedTestProjects);
         Assert.Equal(0, outcome.UnpreparedTestProjects);

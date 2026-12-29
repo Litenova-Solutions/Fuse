@@ -29,6 +29,7 @@ env:
 jobs:
   smoke:
     name: Smoke (${{ matrix.rid }})
+    if: ${{ github.event_name != 'pull_request' || matrix.rid != 'osx-arm64' }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:

@@ -7,6 +7,12 @@ name: Package
 
 on:
   workflow_call:
+    inputs:
+      include_macos:
+        description: Whether to pack and verify macOS packages
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: read
@@ -18,6 +24,7 @@ env:
 jobs:
   native:
     name: Pack ${{ matrix.rid }}
+    if: ${{ inputs.include_macos || matrix.rid != 'osx-arm64' }}
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -115,6 +122,7 @@ jobs:
 
   check:
     name: Install and check (${{ matrix.name }})
+    if: ${{ inputs.include_macos || !startsWith(matrix.name, 'osx-') }}
     needs: [native, portable]
     runs-on: ${{ matrix.runner }}
     strategy:

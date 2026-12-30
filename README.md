@@ -11,7 +11,7 @@ One warm `.NET 11` and frontend workspace engine shared by your AI coding agents
 AI coding agents burn minutes repeating cold `dotnet build`, `tsc`, `eslint`, and `dotnet test` runs while standalone C# language servers (`csharp-ls`, OmniSharp, Roslyn LSP) load a second multi-gigabyte copy of the same solution in RAM. Fuse keeps your C# solution, TypeScript and Svelte 5 packages, symbol graph, and cross-stack API contracts warm in **one shared daemon (`fuse-engine.dll`) per repository**:
 
 - **HEAD-diffed full-stack checks (`fuse check`):** reports only errors introduced since `HEAD` across C#, TypeScript, JavaScript, Svelte 5, SvelteKit, and flat-config ESLint (2.7x to 7.5x faster than `dotnet build` at the median on NodaTime, Polly, and Jellyfin on `.NET 11`, with 0 false greens and 0 false reds across 100 correctness cases).
-- **Review-first LSP 3.17 language server (`fuse lsp`):** native Zed extension (`extensions/zed-fuse`) sharing the exact same engine PID with clickable CodeLens, downward and upward inheritance, ILSpy metadata-as-source decompilation, cross-stack frontend caller links, and `[introduced]` diagnostics. On 263-project OrchardCore, warm-cache LSP restarts take **3.67 s vs 51.8 s** for `csharp-ls 0.30.0` (**14.1x faster**), finding all **413** implementations of `StartupBase` in **6.9 ms** at **681 MB** idle RAM (vs 2,179 MB).
+- **Native LSP 3.17 language server (`fuse lsp`):** native Zed extension (`extensions/zed-fuse`) sharing the exact same engine PID with clickable CodeLens, downward and upward inheritance, ILSpy metadata-as-source decompilation, cross-stack frontend caller links, and `[introduced]` diagnostics. On 263-project OrchardCore, warm-cache LSP restarts take **3.67 s vs 51.8 s** for `csharp-ls 0.30.0` (**14.1x faster**), finding all **413** implementations of `StartupBase` in **6.9 ms** at **681 MB** idle RAM (vs 2,179 MB).
 - **Affected shadow-copy tests (`fuse test`):** runs only tests reachable from your edits without MSBuild when only `.cs` files changed (up to 6.5x faster on Polly and 3.5x faster on Jellyfin HEAD, 0 missed failing tests), plus affected specs in warm Vitest.
 - **Code intelligence and parallel swarms:** `fuse find --all`, `fuse outline`, `fuse refs --callers`, `fuse path`, verified `fuse refactor`, and end-to-end worktree swarms (`fuse plan`, `fuse swarm run`, `fuse swarm verify`, `fuse swarm land`) scaling to 64 git worktrees in 1 engine PID and 50 simultaneous callers with 0 timeouts or `Busy` refusals.
 
@@ -41,14 +41,14 @@ fuse init
 
 ### 3. Connect Zed Editor (Optional)
 
-Install Zed's official **C#** extension (and **Svelte** for `.svelte` files) for syntax detection, install `extensions/zed-fuse/` as a dev extension in Zed, and disable standalone C# servers in Zed `settings.json` so Zed shares the exact same `Fuse.Engine` daemon as your agents:
+Install Zed's official **C#** extension (and **Svelte** for `.svelte` files) for syntax detection, and install `extensions/zed-fuse/` as a dev extension in Zed. Zed starts `fuse` automatically alongside `roslyn` (keeping `roslyn` autocomplete). To enable CodeLens and make Fuse the sole C# server sharing the exact same `Fuse.Engine` daemon as your agents, disable `roslyn` in Zed `settings.json`:
 
 ```json
 {
   "code_lens": "on",
   "languages": {
     "CSharp": {
-      "language_servers": ["fuse", "!roslyn", "!omnisharp", "!csharp-ls"]
+      "language_servers": ["fuse", "!roslyn", "..."]
     }
   }
 }

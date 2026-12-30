@@ -6,7 +6,7 @@ section: Proof and Internals
 intro: Answers to common questions about how Fuse serves AI coding agents and editors from one warm engine, what it costs, and how it compares to other tools.
 audienceFor: developers deciding whether Fuse fits their .NET or full-stack workflow and how it relates to tools they already use.
 audienceAfter: "you know how Fuse works alongside your agent harnesses and editor, what it requires, and where it differs from alternatives."
-dateModified: "2026-12-28"
+dateModified: "2026-12-30"
 ---
 
 ## About Fuse
@@ -54,7 +54,7 @@ For exact side-by-side timing and memory comparisons against `dotnet build` and 
 
 ### Can Fuse replace `csharp-ls` or Roslyn LSP in Zed?
 
-Yes, for navigation, semantic tokens, inlay hints, CodeLens, upward and downward inheritance, ILSpy metadata-as-source, cross-stack frontend links, HEAD-delta diagnostics, rename, and deterministic code actions. Autocomplete (`textDocument/completion`) and document formatting are not implemented. See [Editor and LSP](/docs/editor) and [Limits](/docs/limits#ide-and-lsp-fuse-lsp).
+Yes, for navigation, semantic tokens, inlay hints, CodeLens, upward and downward inheritance, ILSpy metadata-as-source, cross-stack frontend links, HEAD-delta diagnostics, rename, and deterministic code actions. Autocomplete (`textDocument/completion`) and document formatting are not implemented. By default Zed runs `fuse` alongside `roslyn` (preserving `roslyn` autocomplete and formatting), or you can disable `roslyn` with `"!roslyn"` to run Fuse alone on one shared engine. See [Editor and LSP](/docs/editor) and [Limits](/docs/limits#ide-and-lsp-fuse-lsp).
 
 ### How is Fuse different from `dotnet build`?
 

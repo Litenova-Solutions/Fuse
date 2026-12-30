@@ -6,7 +6,7 @@ section: Workflows
 intro: Fuse stays fast and exact when uncommitted trees stay small, workers verify through Fuse instead of raw dotnet loops, and tests stay shadow-copy safe.
 audienceFor: developers and swarm orchestrators running Fuse day to day across .NET and frontend repositories.
 audienceAfter: you can keep check latency low, avoid redundant MSBuild fallbacks, and act on every fuse note advisory.
-dateModified: "2026-12-28"
+dateModified: "2026-12-30"
 ---
 
 ## Keep the Uncommitted Tree Small
@@ -15,7 +15,7 @@ Commit finished work before launching a wave and between waves. Once uncommitted
 
 ## Share One Engine Between Zed and Agents
 
-Disable stock C# language servers (`!roslyn`, `!omnisharp`, `!csharp-ls`) in Zed after installing `extensions/zed-fuse`. This keeps one warm Roslyn workspace per repository instead of two. See [How It Works](/docs/how-it-works#generations-and-3-lane-scheduler) for how `IOpenDocumentOverlay` and the `Interactive` lane isolate editor buffers from agent checks.
+Zed already disables `csharp-ls` and `omnisharp` by default. Disabling `roslyn` (`"language_servers": ["fuse", "!roslyn", "..."]`) in Zed after installing `extensions/zed-fuse` keeps one warm Roslyn workspace per repository instead of running `roslyn` alongside `fuse`. See [How It Works](/docs/how-it-works#generations-and-3-lane-scheduler) for how `IOpenDocumentOverlay` and the `Interactive` lane isolate editor buffers from agent checks.
 
 ## Isolate Every Parallel Worker
 

@@ -6,7 +6,7 @@ section: Reference
 intro: Symptom-by-symptom fixes for agent hooks, Zed LSP sessions, slow checks, locked files, frontend advisories, and swarm landing refusals, plus where Fuse stores its logs.
 audienceFor: developers debugging a silent hook, a Zed LSP issue, a slow check, or a refused build or swarm land.
 audienceAfter: you know how to inspect fuse status, engine.log, and hook.log, resolve common environment issues, and restart the engine safely.
-dateModified: "2026-12-28"
+dateModified: "2026-12-30"
 keyPoints:
   - A silent hook usually means the edit is clean; run fuse check directly to confirm.
   - Read engine.log for loads, phases, analyzers, and memory; read hook.log for hook payload errors and dropped deliveries.
@@ -28,9 +28,9 @@ A hook stays silent when an edit introduces no errors, when an inline hook sees 
 
 | Symptom | Fix |
 | --- | --- |
-| `.cs` files open as Plain Text or `fuse` does not start | Install Zed's official **C#** extension (and **Svelte** for `.svelte` files) for syntax detection, then keep `"language_servers": ["fuse", "!roslyn", "!omnisharp", "!csharp-ls"]` in `settings.json`. |
-| Duplicate C# servers or high RAM | Set `"language_servers": ["fuse", "!roslyn", "!omnisharp", "!csharp-ls"]` under `"languages": { "CSharp": ... }` in Zed `settings.json`. |
-| Zed cannot find `fuse` | Add `~/.dotnet/tools` (`%USERPROFILE%\.dotnet\tools` on Windows) to your login `PATH`, or set `"lsp": { "fuse": { "binary": { "path": "/full/path/to/fuse", "arguments": ["lsp"] } } }`. |
+| `.cs` files open as Plain Text or `fuse` does not start | Install Zed's official **C#** extension (and **Svelte** for `.svelte` files) for syntax detection, and verify `fuse` is not disabled with `"!fuse"` in `settings.json`. |
+| Duplicate C# servers or high RAM | Set `"language_servers": ["fuse", "!roslyn", "..."]` under `"languages": { "CSharp": ... }` in Zed `settings.json` (also add `"!omnisharp"` and `"!csharp-ls"` if you previously enabled them). |
+| Zed cannot find `fuse` | `fuse-lsp` checks `lsp.fuse.binary.path`, then `fuse` on `PATH`, then downloads the matching GitHub release automatically; check network access or set `"lsp": { "fuse": { "binary": { "path": "/full/path/to/fuse", "arguments": ["lsp"] } } }`. |
 | CodeLens is missing | Set `"code_lens": "on"` in Zed `settings.json` and wait for progress to reach `100%`. |
 | Engine seems disconnected | Open a C# file in Zed and run `fuse status`. It should print `engine running` with a live PID that subsequent `fuse check` calls reuse. |
 | LSP stuck after SDK or branch switch | Run `fuse stop` in the repository, then run `editor: restart language server` in Zed. |

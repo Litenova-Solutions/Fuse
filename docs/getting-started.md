@@ -6,7 +6,7 @@ section: Start
 intro: Install Fuse, register hooks in two commands, run your first introduced-error check and affected test pass, and optionally connect Zed to the same engine.
 audienceFor: a developer with a .NET, TypeScript, or Svelte repository who wants faster agent checks and editor navigation.
 audienceAfter: your agents run Fuse through hooks, and you can invoke checks, tests, or LSP sessions directly. Read Editor and LSP (Zed) or Connect Your Agent next.
-dateModified: "2026-12-28"
+dateModified: "2026-12-30"
 ---
 
 ## Requirements
@@ -88,13 +88,14 @@ For C#-only edits, Fuse emits changed assemblies into a shadow copy and skips MS
 
 ## 5. Connect Zed (Optional)
 
-Install Zed's official **C#** extension (for `.cs` syntax detection), install `extensions/zed-fuse` as a dev extension, and disable stock C# servers so Zed shares the same engine:
+Install Zed's official **C#** extension (for `.cs` syntax detection) and `extensions/zed-fuse` as a dev extension. Zed starts `fuse` automatically alongside `roslyn` (keeping `roslyn` autocomplete). To enable CodeLens and run Fuse as the sole C# server sharing one engine, add `"!roslyn"` in `settings.json`:
 
 ```json
 {
+  "code_lens": "on",
   "languages": {
     "CSharp": {
-      "language_servers": ["fuse", "!roslyn", "!omnisharp", "!csharp-ls"]
+      "language_servers": ["fuse", "!roslyn", "..."]
     }
   }
 }

@@ -5,7 +5,7 @@ description: "Connect Zed and LSP 3.17 editors to fuse lsp. Share one engine wit
 section: Start
 intro: Connect Zed (via extensions/zed-fuse) or any LSP 3.17 editor to the same Fuse.Engine daemon your AI coding agents use. You avoid loading a second Roslyn workspace and get navigation, CodeLens, hover, ILSpy decompilation, and HEAD-delta diagnostics.
 audienceFor: developers using Zed or another LSP 3.17 editor on .NET or .NET + TypeScript/Svelte repositories.
-audienceAfter: you can install extensions/zed-fuse, disable other C# servers in Zed, review supported LSP methods, and verify the shared engine PID.
+audienceAfter: you can install extensions/zed-fuse, choose between side-by-side mode with roslyn or Fuse as the sole C# server, review supported LSP methods, and verify the shared engine PID.
 dateModified: "2026-12-30"
 keyPoints:
   - fuse lsp is a NativeAOT LSP 3.17 stdio bridge backed by the repository's shared Fuse.Engine daemon.
@@ -50,20 +50,32 @@ cp target/wasm32-wasip2/release/zed_fuse.wasm extension.wasm
 
 ### 3. Configure `settings.json`
 
-Disable the stock C# language servers provided by Zed's **C#** extension so Zed does not start a second Roslyn or `csharp-ls` process, and enable CodeLens:
+Zed's default C# configuration (`["roslyn", "!csharp-ls", "!omnisharp", "..."]`) already disables `csharp-ls` and `omnisharp` and starts `fuse` automatically after install.
+
+- **Side-by-side mode (default):** leaving `language_servers` unchanged runs `roslyn` and `fuse` together, keeping `roslyn` autocomplete and formatting alongside Fuse's CodeLens, ILSpy, navigation, HEAD-delta diagnostics, and frontend caller links, at the cost of a second C# server in RAM. Add `"code_lens": "on"` to show clickable CodeLens:
+
+```json
+{
+  "code_lens": "on"
+}
+```
+
+- **Single-engine mode (minimum RAM):** disable `roslyn` so Zed shares only the repository's `Fuse.Engine` daemon:
 
 ```json
 {
   "code_lens": "on",
   "languages": {
     "CSharp": {
-      "language_servers": ["fuse", "!roslyn", "!omnisharp", "!csharp-ls"]
+      "language_servers": ["fuse", "!roslyn", "..."]
     }
   }
 }
 ```
 
-If `fuse` is not on your default `PATH` (`~/.dotnet/tools` on Linux/macOS or `%USERPROFILE%\.dotnet\tools` on Windows), specify its binary path:
+If you previously enabled `omnisharp` or `csharp-ls`, include `"!omnisharp"` and `"!csharp-ls"` as well.
+
+Omit `lsp.fuse.binary` unless you want to pin a custom binary path; otherwise `fuse-lsp` uses `fuse` on your `PATH` (`~/.dotnet/tools` on Linux/macOS or `%USERPROFILE%\.dotnet\tools` on Windows) or downloads the matching GitHub release automatically:
 
 ```json
 {

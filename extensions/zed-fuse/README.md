@@ -26,18 +26,37 @@ cp target/wasm32-wasip2/release/zed_fuse.wasm extension.wasm
 
 ## Install in Zed
 
-1. Open Zed -> **Extensions** -> install **C#** (and **Svelte** if needed).
+1. Open Zed, open **Extensions**, and install **C#** (and **Svelte** if needed).
 2. Click **Install Dev Extension** and choose `extensions/zed-fuse/` (extension ID `fuse-lsp`).
-3. Add the following to your Zed `settings.json` to enable CodeLens and make Fuse the sole C# language server (replacing standalone Roslyn, OmniSharp, and `csharp-ls` servers):
+3. Choose whether to run Fuse alongside Zed's built-in `roslyn` server or as the sole C# language server. Zed's built-in C# defaults (`["roslyn", "!csharp-ls", "!omnisharp", "..."]`) already disable `csharp-ls` and `omnisharp` and enable `fuse` automatically after install with no `language_servers` edit.
+
+   - **Side-by-side with `roslyn` (default):** keeps `roslyn` autocomplete and formatting alongside Fuse's CodeLens, ILSpy, navigation, diagnostics, and TypeScript/Svelte links (at the cost of two C# servers in RAM). Add `"code_lens": "on"` in `settings.json` to show clickable CodeLens:
+
+   ```json
+   {
+     "code_lens": "on"
+   }
+   ```
+
+   - **Fuse as the sole C# server (one shared engine, lower RAM):** disable `roslyn` in `settings.json`:
+
+   ```json
+   {
+     "code_lens": "on",
+     "languages": {
+       "CSharp": {
+         "language_servers": ["fuse", "!roslyn", "..."]
+       }
+     }
+   }
+   ```
+
+   Add `"!omnisharp"` and `"!csharp-ls"` to that list if you previously enabled them.
+
+4. Optional binary override: add `"lsp.fuse.binary"` only if you want a custom binary path; otherwise `fuse` on `PATH` (`~/.dotnet/tools/fuse` on Linux/macOS or `%USERPROFILE%\.dotnet\tools\fuse.exe` on Windows) is used or the extension downloads the matching GitHub release automatically:
 
 ```json
 {
-  "code_lens": "on",
-  "languages": {
-    "CSharp": {
-      "language_servers": ["fuse", "!roslyn", "!omnisharp", "!csharp-ls"]
-    }
-  },
   "lsp": {
     "fuse": {
       "binary": {
@@ -48,5 +67,3 @@ cp target/wasm32-wasip2/release/zed_fuse.wasm extension.wasm
   }
 }
 ```
-
-Omit the `lsp.fuse.binary` block if Fuse 9.0.0+ is already on your `PATH` (`~/.dotnet/tools/fuse` on Linux/macOS or `%USERPROFILE%\.dotnet\tools\fuse.exe` on Windows).

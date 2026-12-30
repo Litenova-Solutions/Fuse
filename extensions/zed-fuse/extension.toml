@@ -3,7 +3,7 @@ name = "Fuse LSP"
 version = "9.0.0"
 schema_version = 1
 authors = ["Litenova Solutions"]
-description = "Review-first C#, TypeScript, and Svelte language server powered by the shared Fuse engine."
+description = "Fast native C# language server for navigation, CodeLens, ILSpy decompilation, diagnostics, and TypeScript/Svelte links."
 repository = "https://github.com/Litenova-Solutions/Fuse"
 
 [language_servers.fuse]
@@ -15,3 +15,13 @@ CSharp = "csharp"
 TypeScript = "typescript"
 TSX = "typescriptreact"
 Svelte = "svelte"
+
+[[capabilities]]
+kind = "download_file"
+host = "github.com"
+path = ["Litenova-Solutions", "Fuse", "releases", "**"]
+
+[[capabilities]]
+kind = "download_file"
+host = "release-assets.githubusercontent.com"
+path = ["**"]

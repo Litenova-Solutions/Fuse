@@ -6,7 +6,7 @@ section: Start
 intro: Connect Zed (via extensions/zed-fuse) or any LSP 3.17 editor to the same Fuse.Engine daemon your AI coding agents use. You avoid loading a second Roslyn workspace and get navigation, CodeLens, hover, ILSpy decompilation, and HEAD-delta diagnostics.
 audienceFor: developers using Zed or another LSP 3.17 editor on .NET or .NET + TypeScript/Svelte repositories.
 audienceAfter: you can install extensions/zed-fuse, disable other C# servers in Zed, review supported LSP methods, and verify the shared engine PID.
-dateModified: "2026-12-29"
+dateModified: "2026-12-30"
 keyPoints:
   - fuse lsp is a NativeAOT LSP 3.17 stdio bridge backed by the repository's shared Fuse.Engine daemon.
   - The Interactive scheduler lane puts editor reads ahead of Agent commands and Background warming, and IOpenDocumentOverlay isolates unsaved buffers.
@@ -28,11 +28,11 @@ See [Benchmarks](/docs/benchmarks#ide-lsp) for warm restart, query latency, and 
 
 ## Install in Zed
 
-The Zed extension at `extensions/zed-fuse/` (`fuse-lsp`) is a thin Rust/Wasm (`wasm32-wasip2`) wrapper. It registers `fuse lsp` for C#, TypeScript, TSX, and Svelte; all Roslyn, ILSpy, and contract logic runs inside `Fuse.Ide` and `Fuse.Engine`.
+The Zed extension at `extensions/zed-fuse/` (`fuse-lsp`) is a Rust/Wasm (`wasm32-wasip2`) wrapper. It registers `fuse lsp` for C#, TypeScript, TSX, and Svelte; all Roslyn, ILSpy, and contract logic runs inside `Fuse.Ide` and `Fuse.Engine`.
 
 ### 1. Install Prerequisites
 
-1. Install Fuse (`dotnet tool install -g Fuse`) on your `PATH`.
+1. Install the **.NET 11 SDK**. When `fuse` is already on your `PATH` (for example via `dotnet tool install -g Fuse`), Zed uses that binary so your editor and CLI/agent commands share one engine; otherwise the extension downloads the matching Fuse release automatically from GitHub on first start.
 2. In Zed **Extensions**, install Zed's official **C#** extension (and **Svelte** if you edit `.svelte` files). Zed includes TypeScript and TSX support built in, but relies on those extensions for `.cs` and `.svelte` syntax grammars and language detection so `fuse lsp` can attach.
 
 ### 2. Install the Dev Extension

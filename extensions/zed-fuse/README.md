@@ -1,12 +1,18 @@
 # Fuse Extension for Zed
 
-Native Zed editor extension registering the `fuse` LSP 3.17 language server (`fuse lsp`) for C# (`CSharp`), TypeScript (`TypeScript`, `TSX`), and Svelte (`Svelte`).
+Fast native C# language server extension (`fuse lsp`) for Zed covering C# (`CSharp`), TypeScript (`TypeScript`, `TSX`), and Svelte (`Svelte`) with navigation, CodeLens, ILSpy metadata-as-source decompilation, diagnostics, and cross-stack contract links.
 
-The Rust layer is intentionally thin (~60 lines in `src/lib.rs`): Zed's extension host only loads WebAssembly components (`wasm32-wasip2`) compiled against `zed_extension_api`. All compiler analysis, Roslyn semantic tokens, inlay hints, Code Lens, ILSpy metadata-as-source decompilation, `[introduced]` HEAD-delta diagnostics, and cross-stack contract navigation live in C# inside `Fuse.Ide` and `Fuse.Engine`, bridged through the NativeAOT `fuse lsp` command.
+The Rust layer compiled to `wasm32-wasip2` locates or downloads `fuse` and starts `fuse lsp`; all Roslyn, ILSpy, and contract logic runs in C# inside `Fuse.Ide` and `Fuse.Engine`.
+
+## Binary Resolution
+
+1. `lsp.fuse.binary.path` in Zed `settings.json`
+2. `fuse` on `PATH` (for example `~/.dotnet/tools/fuse` or `%USERPROFILE%\.dotnet\tools\fuse.exe`, sharing one engine with the Fuse CLI)
+3. Automatic download of the matching release asset from GitHub (`Litenova-Solutions/Fuse`) into Zed's extension work directory
 
 ## Requirements
 
-- Fuse 9.0.0 or later (`fuse` on `PATH`, `~/.dotnet/tools` on Linux/macOS or `%USERPROFILE%\.dotnet\tools` on Windows, or configured via `lsp.fuse.binary.path` in Zed `settings.json`)
+- **.NET 11 SDK** installed on the machine (needed by `fuse-engine.dll` to load MSBuild workspaces; installing `Fuse` globally with `dotnet tool install -g Fuse` is optional because Zed downloads the release binary automatically if missing from `PATH`)
 - Zed's official **C#** extension (and **Svelte** if you edit `.svelte` files), since Zed only ships TypeScript and TSX built in and needs those extensions for syntax grammars and language detection
 - Rust toolchain via `rustup` when installing as a local dev extension (Zed compiles `wasm32-wasip2` automatically if `rustup` is present)
 
